@@ -1,1 +1,78 @@
+name: Daily upstream sync
 
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'silinyuriy/idrive7-apps'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Sync with original repository
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          BEFORE=$(git rev-parse HEAD)
+
+          git fetch --no-tags \
+            https://github.com/cauliflowermossgrape/idrive7-apps.git main
+
+          git merge --no-edit FETCH_HEAD
+
+          if ! git diff --quiet "$BEFORE" HEAD -- .github/workflows/; then
+            echo "::error::Upstream workflow changes require manual review."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import json
+          import ast
+          from pathlib import Path
+
+          config = json.loads(
+              Path("mgu-repo.json").read_text(encoding="utf-8")
+          )
+
+          args = config["apps"]["build"]["args"]
+
+          assert args == ["{id}", "--language", "ru"], \
+              "Russian build configuration was changed"
+
+          source = Path("kit/tools/localize.py").read_text(
+              encoding="utf-8"
+          )
+
+          ast.parse(source)
+
+          assert "package_version(s['version'], 'en')" in source, \
+              "Package version configuration was changed"
+
+          print("Russian localization checks passed")
+          PY
+
+          if [ "$BEFORE" = "$(git rev-parse HEAD)" ]; then
+            echo "Repository is already up to date."
+          else
+            git push origin HEAD:main
+            echo "Synchronization completed successfully."
+          fi
