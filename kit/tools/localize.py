@@ -54,7 +54,7 @@ def localize_spec(spec, language):
     language = normalize_language(language)
     words = load_locale(language)
     s = copy.deepcopy(spec)
-    s['version'] = package_version(s['version'], language)
+    s['version'] = package_version(s['version'], 'en')
     s['title'] = text(s['title'], words)
     if language == 'zh-CN' and isinstance(s.get('startWidget'), dict) and 'name' in s['startWidget']:
         s['startWidget']['name'] = text(s['startWidget']['name'], words)
