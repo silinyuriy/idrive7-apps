@@ -49,6 +49,7 @@
  * methods differ from canvas.js (no convex/triangle: use quad), the HUD on a Canvas; nothing is
  * learned from the demo drive.
  */
+const { format } = require('./kit/i18n');
 const fs = require('fs');
 const path = require('path');
 const mgu = require('./kit/mgu');
@@ -656,7 +657,7 @@ async function runRedline(ctx) {
             // cold oil is always shown: with the guard on it also lowers the shift point
             if (coldOil) {
                 cv.roundRect(40, 392, 300, 36, 8, withAlpha(t.cold, 0.2));
-                cv.text(sp.cold ? 'Cold  ·  limit ' + sp.rpm : 'Oil cold  ·  go easy', 190, 418, 22, t.cold, { align: 'center', font: 'bold', spacing: 0.3 });
+                cv.text(sp.cold ? format("Cold  ·  limit {0}", sp.rpm) : 'Oil cold  ·  go easy', 190, 418, 22, t.cold, { align: 'center', font: 'bold', spacing: 0.3 });
             }
             cv.text('Peak ' + (peakRpm ? Math.round(peakRpm) : '--') + '  ·  Limiter ' + limiterHits + 'x', 40, 476, 22, t.dim, { font: 'bold', spacing: 0.3 });
 
@@ -699,7 +700,7 @@ async function runRedline(ctx) {
             const cnt = (v) => aimed.filter((s) => s.verdict === v).length;
             const spot = cnt('SPOT ON');
             cv.text(n ? Math.round(spot / n * 100) + '%' : '--', 832, 199, 96, n ? GREEN : t.dim, { font: 'num' });
-            cv.text('Spot on  (' + n + ' graded)', 836, 235, 22, t.dim, { font: 'bold', spacing: 0.3 });
+            cv.text(format("Spot on  ({0} graded)", n), 836, 235, 22, t.dim, { font: 'bold', spacing: 0.3 });
             ['EARLY', 'SPOT ON', 'LATE', 'COLD REV', 'LIMITER'].forEach((v, i) => {
                 const y = 276 + Math.round(i * pitch), c = cnt(v), f = n ? c / n : 0;
                 cv.text(G.nameCase(v), 836, y + 22, 22, VCOL[v], { font: 'bold', spacing: 0.3 });
@@ -711,8 +712,8 @@ async function runRedline(ctx) {
             if (n) {
                 const ys = aimed.slice(0, 30).map((s) => s.rpm - s.target);
                 const avg = ys.reduce((a, b) => a + b, 0) / ys.length;
-                cv.text('Avg ' + (avg >= 0 ? '+' : '') + Math.round(avg) + ' rpm vs shift point', 1240, 199, 24, t.text, { align: 'center', font: 'bold' });
-                cv.text('Peak ' + Math.round(sessionRpm) + ' RPM  ·  ' + G.fmt(mph() ? peakSpeed / MPH : peakSpeed, 0) + (mph() ? ' mph' : ' km/h'), 1240, 235, 22, t.dim, { align: 'center', font: 'bold', spacing: 0.3 });
+                cv.text(format("Avg {0} rpm vs shift point", (avg >= 0 ? '+' : '') + Math.round(avg)), 1240, 199, 24, t.text, { align: 'center', font: 'bold' });
+                cv.text(format("Peak {0} RPM  ·  {1} {2}", Math.round(sessionRpm), G.fmt(mph() ? peakSpeed / MPH : peakSpeed, 0), mph() ? 'mph' : 'km/h'), 1240, 235, 22, t.dim, { align: 'center', font: 'bold', spacing: 0.3 });
             }
         }
 
@@ -777,13 +778,15 @@ async function runRedline(ctx) {
             if (studio.panel === 'tyres') {
                 const w = HudTyres.widgetOf(settings), live = tyres.value();
                 HudTyres.drawWidget(HudDraw.scaled(cv, 3, 432 - HudTyres.TW * 1.5, 172 - HudTyres.TH * 1.5), live || HudTyres.SAMPLE, w, o.style === 'vfd' ? 'vfd' : o.palette);
-                const note = w.show === 'off' ? 'Off: not shown on the HUD' : (live ? 'Your tyres now' : 'A sample') + (w.show === 'low' ? '; on the HUD only while a tyre is low' : '');
+                const tyreLabel = live ? 'Your tyres now' : 'A sample';
+                const note = w.show === 'off' ? 'Off: not shown on the HUD'
+                    : w.show === 'low' ? format('{0}; on the HUD only while a tyre is low', tyreLabel) : tyreLabel;
                 cv.text(note, 432, 314, 15, t.dim, { align: 'center', font: 'bold' });
             } else HudDraw.drawLayer(HudDraw.scaled(cv, 2, px + sh[0] * 2, py + sh[1] * 2), f);
             // Comfort / Eco Pro on Don't show: say so over the preview (the setup under it stays)
             if (comfort && cmode === 'hide') {
                 cv.roundRect(24, 48, 816, 276, 12, withAlpha('#000000', 0.9));
-                cv.text("Redline's HUD is off in " + modeName, 432, 176, 26, t.text, { align: 'center', font: 'bold' });
+                cv.text(format("Redline's HUD is off in {0}", modeName), 432, 176, 26, t.text, { align: 'center', font: 'bold' });
                 cv.text("BMW's own HUD shows instead. Pick Same as Sport or Its own to bring it back", 432, 212, 18, t.dim, { align: 'center' });
             }
             // the strip above the preview: which HUD this page edits (and, for Comfort, what it shows), in a quiet
@@ -862,7 +865,7 @@ async function runRedline(ctx) {
             // PLACE: say when the size or position puts part of the tach off the windshield's window
             const off = studio.panel === 'place' ? Hud.outsideGlass(Hud.placeOf(P), o.style) : {};
             const offText = Object.keys(off).map((k) => k + ' ' + off[k] + ' px').join(', ');
-            const hint = over ? nOn + ' on: the first ' + Hud.MAX_READOUTS + ' that have a value show'
+            const hint = over ? format("{0} on: the first {1} that have a value show", nOn, Hud.MAX_READOUTS)
                 : offText ? 'Partly outside the windshield (' + offText + '), as measured on one car' : STUDIO_HINT[studio.panel];
             cv.text(hint, 1576, 388, 16, over || offText ? t.warn : t.dim, { align: 'right' });
             // two columns of controls: the left one's label at 40, the right one's at RX
@@ -1063,21 +1066,21 @@ async function runRedline(ctx) {
                 cv.text(k ? k.toFixed(1) : pr.n ? 'learning ' + pr.n + '/' + pr.of : '--', 1300, y, k ? 22 : 18, k ? t.text : t.dim, { align: 'right', font: k ? 'num' : 'bold' });
             }
             // no shift point yet though ratios are known: the curve has to reach the redline
-            if (!Object.keys(table).length && shiftMap.ratio(1)) { cv.text('Shift points need full-throttle pulls up to the redline (' + redline() + ')', 836, y + 26, 15, t.dim); y += 18; }
+            if (!Object.keys(table).length && shiftMap.ratio(1)) { cv.text(format("Shift points need full-throttle pulls up to the redline ({0})", redline()), 836, y + 26, 15, t.dim); y += 18; }
             const lim = limiter.value(), lead = hud ? hud.learned() : null;
             y += 42;
             cv.fillRect(836, y - 30, 712, 1, withAlpha(t.tick, 0.6));
             cv.text('Redline', 836, y, 20, t.dim, { font: 'bold', spacing: 0.3 });
-            cv.text(redline() + ' rpm  ·  ' + redlineSource(), 990, y, 20, t.text, { font: 'bold' });
+            cv.text(format("{0} rpm  ·  {1}", redline(), redlineSource()), 990, y, 20, t.text, { font: 'bold' });
             if (!lim && !manualRedline() && settings.get('learnRedline') !== false) {
                 const p = limiter.waiting();
-                cv.text(p ? '1 of 2 limiter hits seen (' + p + ' rpm): one more, held half a second, oil warm'
+                cv.text(p ? format("1 of 2 limiter hits seen ({0} rpm): one more, held half a second, oil warm", p)
                     : 'learns after two hits of the limiter, each held half a second, oil warm', 990, y + 20, 15, p ? t.text : t.dim);
             }
             G.button(cv, t, 1576 - 20 - 120, y - 28, 120, 36, 'Reset', () => { limiter.forget(); return render(); }, { key: 'resetRedline', confirm: true, color: t.warn });
             y += 42;
             cv.text('Reaction', 836, y, 20, t.dim, { font: 'bold', spacing: 0.3 });
-            cv.text(lead ? lead.ms + ' ms early  ·  ' + (lead.auto ? 'learned from ' + lead.shifts + ' shifts' : 'set by hand') : '--', 990, y, 20, t.text, { font: 'bold' });
+            cv.text(lead ? format("{0} ms early  ·  {1}", lead.ms, lead.auto ? format("learned from {0} shifts", lead.shifts) : 'set by hand') : '--', 990, y, 20, t.text, { font: 'bold' });
 
             G.button(cv, t, 1576 - 20 - 120, y - 28, 120, 36, 'Reset', () => { if (hud) hud.resetLead(); return render(); }, { key: 'resetLead', confirm: true, color: t.warn });
             // what Redline has found this car to be: its engine (hybrid once it has shown a high-voltage
@@ -1180,7 +1183,8 @@ async function runRedline(ctx) {
                     }
                     logs.per = Math.max(1, lay.length);
                     // (the times as the head unit keeps them: UTC on the cars seen so far, said so)
-                    const count = rows.length ? (logs.top + 1) + '-' + (logs.top + lay.length) + ' of ' + rows.length + ', newest first' + (LogView.isUtc() ? ', times UTC' : '') : '';
+                    const count = rows.length ? format(LogView.isUtc() ? '{0}-{1} of {2}, newest first, times UTC' : '{0}-{1} of {2}, newest first',
+                        logs.top + 1, logs.top + lay.length, rows.length) : '';
                     const cw = count ? r.textWidth(count, 18, {}) + 24 : 0;
                     r.text(fitText(r, head, 20, 1512 - cw, bold), 44, T + 98, 20, warn ? t.warn : t.text, bold);
                     if (count) r.text(count, 1556, T + 98, 18, t.dim, { align: 'right' });

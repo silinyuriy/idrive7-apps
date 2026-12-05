@@ -19,12 +19,13 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCALIZATION = ROOT / 'kit/localization'
 
 
-def catalog():
+def catalog(ui=None):
     full = LOCALIZATION / 'diagnostic-full.ru.json'
     imported = json.loads(full.read_text(encoding='utf-8')) if full.is_file() else {}
     texts = database_strings()
     values = {source: value for source, value in imported.items() if source in texts}
-    ui = json.loads((ROOT/'kit/runtime/locales/ru.json').read_text(encoding='utf-8'))
+    if ui is None:
+        ui = json.loads((ROOT/'kit/runtime/locales/ru.json').read_text(encoding='utf-8'))
     for source, value in ui.items():
         if source in values or len(source) > 20:
             values[source] = value

@@ -30,7 +30,7 @@ const path = require('path');
 const { ScaledCanvas, withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
 const { hex } = require('./kit/diag');
-const { t: translate, plural } = require('./kit/i18n');
+const { t: translate, plural, format } = require('./kit/i18n');
 const { FastKw } = require('./fastkw');
 const { speedBandOf } = require('./range');
 
@@ -904,7 +904,7 @@ module.exports = function live(ctx, sh) {
             // (room below the page: the rows spread down)
             const two = rows.length > 1, gap = 130 + Math.round(ex / 3), y0 = (two ? 214 : 262) + Math.round(ex / (two ? 6 : 2));
             rows.forEach((g, i) => G.bar(cv, t, x + 24, y0 + i * gap, w - 48, 92, g));
-            if (!hasV) cv.text('Cell voltages: ' + (settings.get('diagPage') ? 'no reading - see Diagnostics' : 'no reading'), x + 24, G.BOTTOM - G.MARGIN + ex, 18, t.dim);
+            if (!hasV) cv.text(format("Cell voltages: {0}", settings.get('diagPage') ? 'no reading - see Diagnostics' : 'no reading'), x + 24, G.BOTTOM - G.MARGIN + ex, 18, t.dim);
         } else cv.text(settings.get('diagPage') ? 'no reading - see Diagnostics' : 'no reading yet', x + w / 2, 300 + Math.round(ex / 2), 24, t.dim, { align: 'center' });
     }
 
@@ -954,7 +954,7 @@ module.exports = function live(ctx, sh) {
         G.panel(cv, t, 24, 44, 1552, 468, 'Battery unit (UDS)');
         const link = diag.p ? (diag.available ? 'link up' : 'link down') : 'no link (' + (diag.error || 'not started') + ')';
         const rr = readRate();
-        cv.text('UDS 22  ·  ' + link + '  ·  power read ' + (rr ? G.fmt(rr.hz, 1) + 'x/s, ' + G.fmt(rr.ms, 0) + ' ms each' : translate('n/a')) + (pMiss ? '  ·  power missed ' + pMiss : '') + (Object.keys(slowFail).length ? '  ·  missed ' + Object.keys(slowFail).map((k) => k + ' ' + slowFail[k]).join(' ') : '') + '  ·  power sign ' + cfg.powerSign + '  ·  baseline ' + G.fmt(baseline(), 2) + ' kW (' + (st.baseN || 0) + ' samples)', 48, 112, 22, t.text, { font: 'label' });
+        cv.text(format("UDS 22  ·  {0}  ·  power read {1}{2}{3}  ·  power sign {4}  ·  baseline {5} kW ({6} samples)", link, rr ? format("{0}x/s, {1} ms each", G.fmt(rr.hz, 1), G.fmt(rr.ms, 0)) : translate('n/a'), pMiss ? '  ·  ' + format("power missed {0}", pMiss) : '', Object.keys(slowFail).length ? '  ·  ' + format("missed {0}", Object.keys(slowFail).map(k => k + ' ' + slowFail[k]).join(' ')) : '', cfg.powerSign, G.fmt(baseline(), 2), st.baseN || 0), 48, 112, 22, t.text, { font: 'label' });
         const cols = [48, 200, 290, 380, 900, 1290];
         ['Value', 'ECU', 'DID', 'Reply', 'Decoded', 'Status'].forEach((h, i) => cv.text(h, cols[i], 156, 20, t.dim, { font: 'bold', spacing: 0.3 }));
         cv.fillRect(48, 168, 1504, 1, t.tick);
@@ -985,7 +985,7 @@ module.exports = function live(ctx, sh) {
         G.panel(cv, t, 24, 44, 1552, 468, 'Scan: ' + SCAN_UNITS[scan.unit].name + ' 0x' + hex(scan.unit));
         const pct = Math.round(scan.done / scan.total * 100);
         const ago = (ms) => (ms < 90000 ? 'just now' : ms < 5400000 ? Math.round(ms / 60000) + ' min ago' : Math.round(ms / 3600000) + ' h ago');
-        cv.text(scan.running ? 'Scanning  ' + pct + ' %  (' + scan.done + ' / ' + scan.total + ')  -  stay on this page, car in READY'
+        cv.text(scan.running ? format("Scanning  {0} %  ({1} / {2})  -  stay on this page, car in READY", pct, scan.done, scan.total)
             : scan.known ? scan.hits.length + ' ' + plural(scan.hits.length, 'identifiers known for this car', 'identifiers known for this car') + '  ·  Reset = new baseline'
             : scan.t ? 'Done ' + ago(Date.now() - scan.t) + '  ·  ' + scan.hits.length + ' answer' + (scan.noReply >= 25 && !scan.hits.length ? ' (unit not answering)' : '') + '  ·  Reset = new baseline'
             : diag.available ? 'starting...' : 'no diagnostic link yet', 1552, 80, 20, scan.running ? t.warn : t.dim, { font: 'bold', align: 'right' });
@@ -1015,7 +1015,7 @@ module.exports = function live(ctx, sh) {
             cv.text(all.slice(i, i + 170), 48, 388 + line * 24, 17, t.text, { font: 'label' });
             i += 170;
         }
-        cv.text('Take a photo when it says DONE. Settings > Scan unit picks the unit. Replies are saved in the app\'s data folder (scan_' + hex(scan.unit) + '.json).', 48, 498, 18, t.dim);
+        cv.text(format("Take a photo when it says DONE. Settings > Scan unit picks the unit. Replies are saved in the app's data folder (scan_{0}.json).", hex(scan.unit)), 48, 498, 18, t.dim);
     }
 
     /* ---------- home-screen widget ----------

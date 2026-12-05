@@ -11,6 +11,8 @@
  *
  * The bands are general guidance for a 12 V lead-acid or AGM battery, not BMW's own limits.
  */
+const { format } = require('./kit/i18n');
+const { wrapText } = require('./kit/text-layout');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const { trend } = require('./battery_log');
@@ -48,23 +50,23 @@ function tile(cv, t, x, y, w, h, title, key, v, sub) {
         cv.fillRect(Math.round(mx) - 2, by - 8, 5, 30, t.text);
         cv.circle(mx, by - 10, 6, t.text);
     }
-    cv.text(b ? sc.say[b[2]] : 'Not read yet', x + 22, y + h - 20, 17, b ? t.text : t.dim);
+    cv.text(b ? sc.say[b[2].toUpperCase()] : 'Not read yet', x + 22, y + h - 20, 17, b ? t.text : t.dim);
     if (sub) cv.text(sub, x + w - 22, y + 50, 14, t.dim, { align: 'right' });
 }
 
 function today(cv, t, s) {
     const live = s.live, c = s.cur || {}, last = s.entries[s.entries.length - 1];
     const p = G.panel(cv, t, 24, 44, 1552, 84, null);
-    const PH = { rest: 'Engine off: resting voltage ' + (isNum(c.rest) ? 'taken, waiting for the start' : 'being read'), crank: 'Starting: watching the dip',
+    const PH = { rest: (isNum(c.rest) ? 'Engine off: resting voltage taken, waiting for the start' : 'Engine off: resting voltage being read'), crank: 'Starting: watching the dip',
         run: 'Engine running: reading the charging voltage', done: 'This start is in the diary' };
     cv.text('Now', 48, 78, 15, t.dim, { font: 'bold', spacing: 0.3 });
     cv.text(PH[s.phase] || '', 48, 112, 24, t.text, { font: 'bold' });
-    if (isNum(live.soc)) cv.text('charge the car reports ' + Math.round(live.soc) + ' %', p.x + p.w - 250, 108, 17, t.dim, { align: 'right' });
+    if (isNum(live.soc)) cv.text(format("charge the car reports {0} %", Math.round(live.soc)), p.x + p.w - 250, 108, 17, t.dim, { align: 'right' });
     cv.text(isNum(live.v) ? V(live.v) + ' V' : (s.source ? '-- V' : 'looking for the voltage'), p.x + p.w - 24, 112, 34, isNum(live.v) ? t.text : t.dim, { align: 'right', font: 'num' });
 
     // this wake's values, else the last start's (dimmed by the sub line)
     const from = isNum(c.rest) || isNum(c.crank) || c.runs && c.runs.length ? null : last;
-    const sub = from ? 'last start ' + dd(from.at) : 'this start';
+    const sub = from ? format("last start {0}", dd(from.at)) : 'this start';
     const runNow = c.runs && c.runs.length ? c.runs.slice().sort((a, b) => a - b)[c.runs.length >> 1] : null;
     tile(cv, t, 24, 140, 510, 220, 'Resting (after standing)', 'rest', from ? from.rest : c.rest, sub);
     tile(cv, t, 545, 140, 510, 220, 'Lowest seen while starting', 'crank', from ? from.crank : c.crank, sub);
@@ -92,21 +94,22 @@ function verdict(entries) {
     const r = rest.length ? avg(last(rest)) : null, k = crank.length ? avg(last(crank)) : null;
     const tr = trend(entries.map((e) => e.rest)), per10 = tr ? tr.slope * 10 : 0;
     const lines = [];
-    if (isNum(r)) lines.push('Resting, the last 5 starts: ' + r.toFixed(2) + ' V on average.');
-    if (isNum(k)) lines.push('Lowest seen while starting: ' + k.toFixed(2) + ' V on average.');
-    if (tr) lines.push(Math.abs(per10) < 0.02 ? 'Resting voltage steady over the starts.' : 'Resting voltage ' + (per10 < 0 ? 'falls' : 'rises') + ' about ' + Math.abs(per10 * 1000).toFixed(0) + ' mV every 10 starts.');
+    if (isNum(r)) lines.push(format("Resting, the last 5 starts: {0} V on average.", r.toFixed(2)));
+    if (isNum(k)) lines.push(format("Lowest seen while starting: {0} V on average.", k.toFixed(2)));
+    if (tr) lines.push(Math.abs(per10) < 0.02 ? 'Resting voltage steady over the starts.' : (per10 < 0 ? format('Resting voltage falls about {0} mV every 10 starts.', Math.abs(per10 * 1000).toFixed(0))
+        : format('Resting voltage rises about {0} mV every 10 starts.', Math.abs(per10 * 1000).toFixed(0))));
     let word = 'Healthy', color = 'go';
     if ((isNum(r) && r < 12.2) || (isNum(k) && k < 9.6)) { word = 'Have it tested'; color = 'crit'; lines.push('Before winter or a long trip, have the battery tested.'); }
     else if ((isNum(r) && r < 12.5) || (isNum(k) && k < 10.0) || per10 < -0.05) { word = 'Watch it'; color = 'warn'; lines.push('Fine for now. Short trips and long standing drain it: a long drive or a charger helps.'); }
     else lines.push('Nothing to do. Cold weather lowers every number a little.');
     const soc = entries.map((e) => e.soc).filter(isNum);
-    if (soc.length) lines.push('Charge the car reported at the last start: ' + soc[soc.length - 1] + ' %.');
+    if (soc.length) lines.push(format("Charge the car reported at the last start: {0} %.", soc[soc.length - 1]));
     return { word, color, lines };
 }
 
 function history(cv, t, s) {
     const l = s.entries.slice(-60);
-    G.panel(cv, t, 24, 44, 1000, 468, 'The last starts (' + l.length + ')');
+    G.panel(cv, t, 24, 44, 1000, 468, format("The last starts ({0})", l.length));
     const n = Math.max(2, l.length), xf = (x) => { const e = l[Math.round(x)]; return e ? dd(e.at) : ''; };
     const step = Math.max(1, Math.ceil(n / 6));
     const draw = (y, h, key, label, lo, hi, color) => {
@@ -127,13 +130,21 @@ function history(cv, t, s) {
     G.panel(cv, t, 1040, 44, 536, 468, 'What it says');
     cv.roundRect(1060, 96, 496, 70, 12, withAlpha(c, 0.18));
     cv.text(v.word, 1308, 142, 28, c, { align: 'center', font: 'bold', spacing: 0.3 });
+    // Measure complete localized sentences before splitting them. Leave room for the footnote.
+    let size = 18;
+    let paragraphs = v.lines.map(line => wrapText(cv, line, size, 488));
+    const height = () => paragraphs.reduce((h, rows) => h + rows.length * (size + 5) + 6, 0);
+    while (size > 14 && height() > 265) {
+        size--;
+        paragraphs = v.lines.map(line => wrapText(cv, line, size, 488));
+    }
     let y = 204;
-    v.lines.forEach((line) => {
-        // wrap at about 44 characters
-        const words = line.split(' '); let row = '';
-        words.forEach((wd) => { if ((row + ' ' + wd).length > 50) { cv.text(row, 1064, y, 18, t.text); y += 26; row = wd; } else row = row ? row + ' ' + wd : wd; });
-        if (row) { cv.text(row, 1064, y, 18, t.text); y += 26; }
-        y += 10;
+    paragraphs.forEach(rows => {
+        rows.forEach(row => {
+            cv.text(row, 1064, y, size, t.text, {literal: true});
+            y += size + 5;
+        });
+        y += 6;
     });
     cv.text('General guidance for a 12 V battery,', 1064, 472, 14, t.dim);
     cv.text('not BMW\'s own limits.', 1064, 492, 14, t.dim);

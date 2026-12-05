@@ -19,6 +19,7 @@
  * is read at the end of the stop, not during it: braking pitches the body
  * forward, which the sensor would read as a downhill.
  */
+const { format } = require('./kit/i18n');
 const fs = require('fs');
 const path = require('path');
 const mgu = require('./kit/mgu');
@@ -274,11 +275,11 @@ mgu.run({
                 });
                 const n = ms.length, fade = n >= 3 ? (ms[n - 1] - Math.min.apply(null, ms.slice(0, n - 1))) / Math.min.apply(null, ms.slice(0, n - 1)) : 0;
                 const fc = fade > 0.08 ? t.crit : fade > 0.04 ? t.warn : GO;
-                cv.text(n < 3 ? 'need 3 stops' : fade > 0.08 ? 'Fading  +' + (fade * 100).toFixed(0) + '%' : fade > 0.04 ? 'Warm  +' + (fade * 100).toFixed(0) + '%' : 'Consistent', 1186, 393 + df, 26, n < 3 ? t.dim : fc, { font: 'bold', spacing: 0.3 });
+                cv.text(n < 3 ? 'need 3 stops' : fade > 0.08 ? format("Fading  +{0}%", (fade * 100).toFixed(0)) : fade > 0.04 ? format("Warm  +{0}%", (fade * 100).toFixed(0)) : 'Consistent', 1186, 393 + df, 26, n < 3 ? t.dim : fc, { font: 'bold', spacing: 0.3 });
             } else cv.text('no stops yet', 1186, 242, 24, t.dim);
             tests().forEach((x, i) => {
                 const b = bests()[x.key];
-                cv.text('Best ' + x.label, 1186, 444 + df + i * 34, 22, t.dim, { font: 'bold' });
+                cv.text(format("Best {0}", x.label), 1186, 444 + df + i * 34, 22, t.dim, { font: 'bold' });
                 cv.text(b ? D(b.m).toFixed(1) + ' ' + dU() : '--', 1552, 444 + df + i * 34, 24, b ? t.accent2 : t.dim, { align: 'right', font: 'num' });
             });
         }

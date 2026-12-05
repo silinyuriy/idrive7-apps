@@ -25,7 +25,9 @@
         "kit/tools/localize.py",
         "kit/tools/locale-revisions.json",
         "kit/tools/oapgen",
-        "oap-sdk"
+        "oap-sdk",
+        "kit/tools/build_diagnostic_ru.py",
+        "kit/tools/build_diagnostic_zh.py"
       ]
     }
   },

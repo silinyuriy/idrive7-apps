@@ -23,6 +23,9 @@ jobs:
         run: |
           python3 kit/tools/test_ru_quality.py --preview
           node kit/tools/test_ru_quality.js
+          node kit/tools/test_ru_app_states.js
+          python3 kit/tools/test_ru_store_subset.py
+          python3 kit/tools/test_ru_all_apps.py --published-translations --require-clean
           node kit/tools/test_zh.js dist/service/source/javascript/kit
           node kit/tools/test_diagnostic_ru.js dist/dtc_scanner/source/javascript
           python3 kit/tools/test_zh.py

@@ -55,9 +55,9 @@ const { DidReader } = require('./kit/dids');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const { VoltReader } = require('./battery_read');
 const TwinDme = require('./kit/twin_dme');
-const { fitText } = require('./kit/text-layout');
+const { fitText, wrapText } = require('./kit/text-layout');
 const { cardSheet } = require('./kit/sheet');
-const { t: translate, getLanguage, plural } = require('./kit/i18n');
+const { t: translate, getLanguage, plural, format } = require('./kit/i18n');
 const fonts = require('./kit/fonts');
 const More = require('./more');
 const Extras = require('./extras');
@@ -429,7 +429,7 @@ mgu.run({
                         if (settings.get('demo') === 'on') { scanMessage = 'CBS read stopped (demo enabled)'; return; }
                         const entry = { address: source.address, source: source.name, did, records: [], raw: '', state: 'reading', at: null };
                         cbsReads.set(readKey(source.address, did), entry);
-                        scanMessage = 'Reading ' + source.name + ' 22 ' + hex(did, 4); changed();
+                        scanMessage = format('Reading {0} 22 {1}', source.name, hex(did, 4)); changed();
                         try {
                             const data = [did >> 8, did & 255];
                             const r = await d.physical(source.address, 0x22, data, 5000, replyTo(0x22, data));
@@ -452,9 +452,9 @@ mgu.run({
                     }
                 }
                 const failed = Array.from(cbsReads.values()).filter((r) => r.state === 'error').length;
-                scanMessage = 'CBS read complete' + (failed ? ' - ' + failed + ' read(s) failed; see below' : '');
+                scanMessage = failed ? format('CBS read complete - {0} read(s) failed; see below', failed) : 'CBS read complete';
             } catch (e) {
-                scanMessage = 'CBS read failed: ' + (e.message || e);
+                scanMessage = format('CBS read failed: {0}', e.message || e);
                 cbsReads.forEach((r) => { r.state = 'error'; r.error = scanMessage; });
                 log.warn(scanMessage);
             } finally {
@@ -498,21 +498,23 @@ mgu.run({
                 const id = ok.includes(cur.id) ? cur.id : null;
                 if (id === null) {
                     reset = null;
-                    return showMsg('Select ' + ok.map((x) => RESETTABLE[x]).join(' or ') + ' with "Next item", then "Reset service"');
+                    return showMsg(format('Select {0} with "Next item", then "Reset service"',
+                        ok.map((x) => getLanguage() === 'ru' ? translate(RESETTABLE[x]) : RESETTABLE[x]).join(getLanguage() === 'ru' ? ' или ' : ' or ')));
                 }
                 const name = (cur && cur.id === id && cur.name) || RESETTABLE[id];
                 reset = { item: { id, name }, at: Date.now(), busy: false };
-                showMsg('Reset ' + name + '?  Press ' + (ctx.display.sheet ? '"Confirm reset"' : '"Reset service" again') + ' to confirm (5 s)');
+                showMsg(ctx.display.sheet ? format('Reset {0}?  Press "Confirm reset" to confirm (5 s)', name)
+                    : format('Reset {0}?  Press "Reset service" again to confirm (5 s)', name));
             } catch (e) {
                 reset = null;
                 log.warn('reset list: ' + e);
-                showMsg('Reset not available: ' + (e.message || e));
+                showMsg(format("Reset not available: {0}", e.message || e));
             }
         }
         async function doReset() {
             const it = reset.item;
             reset.busy = true;
-            showMsg('Resetting ' + it.name + '...');
+            showMsg(format("Resetting {0}...", it.name));
             try {
                 const d = await link();
                 const before = (await readCbs(d).catch(() => ({})))[it.id];
@@ -522,11 +524,19 @@ mgu.run({
                 log.info('reset ' + it.name + ': ' + (r ? r.map((x) => hex(x)).join(' ') : 'no reply'));
                 if (!r || r[0] !== 0x6E) throw new Error(nrc(r));
                 const after = (await readCbs(d).catch(() => ({})))[it.id];
-                showMsg(it.name + ' reset' + (after ? ': ' + after.avail + ' %' + (before ? ', service ' + before.count + ' -> ' + after.count : '') : '')
-                    + ' - the list updates within a minute');
+                let message;
+                if (before && after) {
+                    message = format('{0} reset: {1} %, service {2} -> {3} - the list updates within a minute',
+                        it.name, after.avail, before.count, after.count);
+                } else if (after) {
+                    message = format('{0} reset: {1} % - the list updates within a minute', it.name, after.avail);
+                } else {
+                    message = format('{0} reset - the list updates within a minute', it.name);
+                }
+                showMsg(message);
             } catch (e) {
                 log.warn('reset ' + it.name + ': ' + e);
-                showMsg(it.name + ' NOT reset: ' + (e.message || e));
+                showMsg(format("{0} NOT reset: {1}", it.name, e.message || e));
             } finally {
                 reset = null;
                 scanAt = null;
@@ -575,7 +585,7 @@ mgu.run({
                 note: () => msg || (cardPage ? '* Candidate decoding; see Diagnostics for all ECU records and raw bytes.'
                     : (hint && hint.text) || ''),
                 actions: () => [{
-                    label: 'CBS details ' + (cardPage + 1) + '/4',
+                    label: format("CBS details {0}/4", cardPage + 1),
                     run: () => { cardPage = (cardPage + 1) % 4; changed(); return null; },
                 }, {
                     label: scanBusy ? 'Reading...' : 'Read CBS',
@@ -743,7 +753,7 @@ mgu.run({
             G.panel(cv, t, 544, 44, 500, 468, 'Regeneration');
             const state = !G.isNum(v.dpfTemp) ? '--' : hot ? 'Likely running' : 'Not running';
             cv.text(state, 568, 150, 34, hot ? t.warn : state === '--' ? t.dim : t.text, { font: 'bold', spacing: 0.3 });
-            cv.text(hot ? 'Hotter than ' + REGEN_TEMP + ' °C before the filter: keep driving' : 'From the temperature before the filter', 568, 186, 20, t.dim);
+            cv.text(hot ? format("Hotter than {0} °C before the filter: keep driving", REGEN_TEMP) : 'From the temperature before the filter', 568, 186, 20, t.dim);
             [['Regenerations', num(v.regens, 0)], ['Average every', km(v.avgKm)]]
                 .forEach((r, i) => row(568, 452, 136 + (i + 1.5) * step, r[0], r[1]));
             G.panel(cv, t, 1064, 44, 512, 468, 'Since the last one');
@@ -757,7 +767,7 @@ mgu.run({
         function drawDiag(cv, t) {
             const p = G.panel(cv, t, 24, 44, 1552, 468, 'Diagnostics - read-only CBS');
             const lines = [
-                'KombiInterface_2: ' + (kombi ? (kombi.error ? 'error ' + kombi.error : kombi.available ? 'available' : 'not available yet') : 'connecting...'),
+                'KombiInterface_2: ' + (kombi ? (kombi.error ? translate('error') + ' ' + translate(kombi.error) : translate(kombi.available ? 'available' : 'not available yet')) : 'connecting...'),
                 settings.get('demo') === 'on' ? 'DEMO: diagnostic requests disabled' : scanMessage,
                 'Last scan: ' + (scanAt === null ? '--' : new Date(scanAt).toISOString()),
                 'UDS candidate decoding: not certified for this car. Native HMI date/distance take precedence.',
@@ -790,24 +800,23 @@ mgu.run({
                 if (did === 0x1003) lines.push('1003: raw only; layout not verified');
                 lines.push('Reply raw: ' + (read.raw || '--'));
             }));
-            lines.push('cbsDataSBA: ' + (rawSba || 'nothing received'));
-            lines.push('cbsDataServiceList: ' + (rawList || 'nothing received'));
+            lines.push('cbsDataSBA: ' + (rawSba || translate('nothing received')));
+            lines.push('cbsDataServiceList: ' + (rawList || translate('nothing received')));
             const wrapped = [];
-            lines.forEach((line) => {
-                for (let i = 0; i < line.length; i += 116) wrapped.push(line.slice(i, i + 116));
-            });
-            const per = Math.max(1, Math.floor((p.y + p.h - 72 - 96) / 26));
+            lines.forEach(line => wrapped.push(...wrapText(cv, line, 18, 1500)));
+            const firstLineY = 126, lineHeight = 26;
+            const per = Math.max(1, 1 + Math.floor((p.y + p.h - 72 - firstLineY) / lineHeight));
             const count = Math.max(1, Math.ceil(wrapped.length / per));
             diagPageCount = count;
             diagPage = Math.max(0, Math.min(diagPage, count - 1));
-            let y = 96;
+            let y = firstLineY;
             wrapped.slice(diagPage * per, (diagPage + 1) * per).forEach((line) => {
-                cv.text(fit(cv, line, 18, 1500), 48, y, 18, t.text); y += 26;
+                cv.text(line, 48, y, 18, t.text, { literal: true }); y += lineHeight;
             });
             const by = p.y + p.h - 54;
             const controls = [
                 { x: 48, label: 'Previous', run: () => { diagPage = Math.max(0, diagPage - 1); changed(); } },
-                { x: 350, label: 'Next (' + (diagPage + 1) + '/' + count + ')', run: () => { diagPage = (diagPage + 1) % count; changed(); } },
+                { x: 350, label: format("Next ({0}/{1})", diagPage + 1, count), run: () => { diagPage = (diagPage + 1) % count; changed(); } },
                 { x: 652, label: scanBusy ? 'Reading...' : 'Read CBS', run: () => { refreshCbs(); } },
             ];
             controls.forEach((button, i) => {

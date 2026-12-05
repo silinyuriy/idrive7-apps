@@ -13,7 +13,7 @@ The RHMI layout (application.xml + uiDescription.json) is GENERATED from the
 "screens" + "settings" in app.json, using only widget templates that BMW's own
 apps use on this firmware (see reference/rhmi-widget-cells.md).
 """
-import gzip, json, os, re, shutil, sys, tarfile, tempfile, uuid
+import gzip, hashlib, json, os, re, shutil, sys, tarfile, tempfile, uuid
 from xml.sax.saxutils import escape
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pack_data  # noqa: E402
@@ -600,7 +600,15 @@ def build(app_id, language='en', preview_only=False):
                          'or use --preview-only for an offline preview (no installable package).')
     adir = os.path.join(APPS, app_id)
     spec = json.load(open(os.path.join(adir, 'app.json'), encoding='utf-8'))
-    spec = localize_spec(spec, language)
+    # Keep the published scanner reproducible while its new diagnostics undergo review.
+    frozen = (os.path.join(KIT, 'localization', 'fault-scanner-2.15.8')
+              if language == 'ru' and spec.get('id') == 'dtc_scanner' and spec['version'] == '2.15.8' else None)
+    if frozen:
+        with open(os.path.join(frozen, 'locales', 'ru.json'), encoding='utf-8') as file:
+            words = json.load(file)
+    else:
+        words = load_locale(language)
+    spec = localize_spec(spec, language, words, localize_widget=not frozen)
     spec.setdefault('id', app_id)
     ver = spec['version']
     stage = os.path.join(DIST, app_id)
@@ -617,10 +625,10 @@ def build(app_id, language='en', preview_only=False):
     for what, loses in missing.items():
         print('  this unit has no %s - built without it: %s' % (what, loses))
     xml, uidesc, strings, state_ids = build_ui(spec, language)
-    unicode_resources(uidesc, strings, language)
+    unicode_resources(uidesc, strings, language, words=words)
     xml8, uidesc8, strings8, state_ids8 = build_ui(spec, language, 'ID8')
     # its own slot names: the iDrive 7 description numbers more cells (the drop-downs' rows)
-    unicode_resources(uidesc8, strings8, language, 'SID_CN_STATIC8_')
+    unicode_resources(uidesc8, strings8, language, 'SID_CN_STATIC8_', words)
     assert state_ids8 == state_ids, 'iDrive 8 description must keep the iDrive 7 state ids'
     strings.update(strings8)
     if len(strings) > 1024:
@@ -677,7 +685,7 @@ def build(app_id, language='en', preview_only=False):
         with tempfile.TemporaryDirectory(prefix='mgu-diagnostic-') as temporary:
             data = os.path.join(temporary, language + '.json')
             with open(data, 'w', encoding='utf-8', newline='\n') as file:
-                json.dump(catalog(), file, ensure_ascii=False, separators=(',', ':'))
+                json.dump(catalog(ui=words) if frozen else catalog(), file, ensure_ascii=False, separators=(',', ':'))
             pack_data.pack(temporary, os.path.join(src, 'javascript', 'diagnostic_i18n.pack'))
     kr = os.path.join(KIT, 'runtime')
     for f in os.listdir(kr):
@@ -686,6 +694,8 @@ def build(app_id, language='en', preview_only=False):
             shutil.copytree(p, os.path.join(src, 'javascript', 'kit', f))
         else:
             shutil.copy(p, os.path.join(src, 'javascript', 'kit', f))
+    if frozen:
+        shutil.copytree(frozen, os.path.join(src, 'javascript', 'kit'), dirs_exist_ok=True)
     if missing:
         # what fit_to_unit took out: the app logs it at each start (kit/runtime/mgu.js)
         json.dump(missing, open(os.path.join(src, 'javascript', 'kit', 'missing-interfaces.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
@@ -748,7 +758,21 @@ def build(app_id, language='en', preview_only=False):
     rt_spec = {k: spec.get(k) for k in ('id', 'title', 'version', 'screens', 'settings', 'config', 'startWidget')}
     rt_spec['stateIds'] = state_ids
     json.dump(rt_spec, open(os.path.join(src, 'javascript', 'kit', 'app-spec.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
-    locale = {'language': language, 'strings': load_locale(language)}
+    locale = {'language': language, 'strings': words}
+    if language == 'ru' and not frozen:
+        # The version intentionally matches upstream. A separate content marker
+        # distinguishes new translations from cached packages of that version.
+        h = hashlib.sha256()
+        for filename in sorted([os.path.join(KIT,'runtime','i18n.js'),
+                                os.path.join(KIT,'runtime','locales','ru.json'),
+                                os.path.join(KIT,'runtime','sheet.js')] +
+                               [os.path.join(adir,f) for f in os.listdir(adir) if f.endswith(('.js','.json'))]):
+            with open(filename,'rb') as data:
+                h.update(data.read())
+        if app_id == 'dtc_scanner':
+            with open(os.path.join(src,'javascript','diagnostic_i18n.pack'),'rb') as data:
+                h.update(data.read())
+        locale['revision'] = h.hexdigest()[:10]
     if credit(language):
         locale['credit'] = credit(language)['corner']
     json.dump(locale, open(os.path.join(src, 'javascript', 'kit', 'locale.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)

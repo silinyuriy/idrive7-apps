@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fork release gate: Russian catalogs, app metadata and SDK-free builds."""
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -119,7 +120,17 @@ def main():
             locale = load(src / 'javascript/kit/locale.json')
             require(all(x['version'] == spec['version'] for x in (pkg,lock,runtime)),key + ': staged version mismatch')
             require(pkg['name'] == lock['name'] == runtime['id'] == key,key + ': staged identity mismatch')
-            require(locale['language'] == 'ru' and locale['strings'] == words,key + ': wrong staged language')
+            require(locale['language'] == 'ru', key + ': wrong staged language')
+            if key == 'dtc_scanner' and spec['version'] == '2.15.8':
+                # Hash of the complete SDK-free 2.15.8 preview built from main at 4bb65d5.
+                stage = src.parent
+                digest = hashlib.sha256()
+                for file in sorted(p for p in stage.rglob('*') if p.is_file()):
+                    digest.update(file.relative_to(stage).as_posix().encode() + b'\0' + hashlib.sha256(file.read_bytes()).digest())
+                require(digest.hexdigest() == 'd055a067c13aa94057ce5fee672569b2eed5b84589633a4e279034a709cee7b9',
+                        'Published Fault Scanner 2.15.8 changed')
+            else:
+                require(locale['strings'] == words and len(locale.get('revision', '')) == 10, key + ': wrong staged catalog')
             require((src/'javascript/app.js').is_file(),key + ': missing app entry')
         print('PASS: all %d Russian SDK-free preview builds; not installable archives' % len(apps))
 

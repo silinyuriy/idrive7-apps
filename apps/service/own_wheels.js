@@ -14,6 +14,7 @@
  *
  * The bolt torque is the car's own (the owner's manual or the wheel bolt cap): the app never names a figure.
  */
+const { format } = require('./kit/i18n');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 
@@ -72,7 +73,7 @@ function draw(cv, t, s) {
     if (on) {
         cv.roundRect(48, 100, 12, 92, 6, on.color);
         cv.text(on.name + ' wheels', 78, 136, 40, t.text, { font: 'bold', spacing: 0.3 });
-        cv.text('on since ' + day(last.at) + (isNum(last.km) ? ', at ' + km(last.km) + ' km' : ''), 78, 172, 19, t.dim);
+        cv.text(format("on since {0}", day(last.at)) + (isNum(last.km) ? format(", at {0} km", km(last.km)) : ''), 78, 172, 19, t.dim);
         G.readout(cv, t, 520, 96, { label: 'Driven on them', text: isNum(odo) && isNum(last.km) ? km(odo - last.km) : '--', unit: 'km', size: 46, labelSize: 14, color: on.color });
     } else {
         cv.text('No swap marked yet', 48, 140, 34, t.text, { font: 'bold' });
@@ -91,7 +92,7 @@ function draw(cv, t, s) {
         cv.roundRect(bx, by, bw, 12, 6, t.track);
         cv.roundRect(bx + bw * CHECK_FROM / CHECK_TO, by - 2, bw * (1 - CHECK_FROM / CHECK_TO), 16, 6, withAlpha(t.crit, 0.25));
         if (f > 0) cv.roundRect(bx, by, Math.max(12, bw * f), 12, 6, c);
-        cv.text(isNum(rem.km) ? km(rem.km) + ' of 100 km since the swap' : 'waiting for the odometer', bx + bw, by - 8, 15, t.dim, { align: 'right' });
+        cv.text(isNum(rem.km) ? format("{0} of 100 km since the swap", km(rem.km)) : 'waiting for the odometer', bx + bw, by - 8, 15, t.dim, { align: 'right' });
     } else {
         cv.roundRect(44, ry, 700, rh, 12, withAlpha(GO, 0.1));
         cv.text(last ? 'Bolts and pressures: nothing due' : 'After a swap, a reminder shows here', 64, ry + 40, 21, last ? GO : t.dim, { font: 'bold' });

@@ -11,6 +11,7 @@
  *   draw(cv, t, view, s)   s = { l: [{ it, every, done, s }], sel, armed, note, odo, store, wearOf(it, done), act }
  *   s.act = { pick(i), done() }: the on-screen controls where the kit runs the screen (cv.own)
  */
+const { format } = require('./kit/i18n');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const { ITEMS } = require('./own_items');
@@ -81,7 +82,7 @@ function overview(cv, t, s) {
         const w = s.wearOf(x.it, x.done);
         if (w.applies && w.enough && x.s.state !== 'unknown') {
             const wc = w.extra >= 20 ? t.warn : w.extra >= 5 ? t.accent : GO;
-            G.pill(cv, t, cx + cw - 128, cy + 44, 110, 22, w.extra >= 1 ? 'Wear +' + Math.round(w.extra) + '%' : 'Wear normal', { color: wc, size: 11, spacing: 0.3, filled: 0.15 });
+            G.pill(cv, t, cx + cw - 128, cy + 44, 110, 22, w.extra >= 1 ? format("Wear +{0}%", Math.round(w.extra)) : 'Wear normal', { color: wc, size: 11, spacing: 0.3, filled: 0.15 });
         }
     });
 }
@@ -90,7 +91,7 @@ function history(cv, t, s) {
     const l = s.l, all = [];
     ITEMS.forEach((it) => { const r = record(s.store, it.key); if (r) r.history.forEach((h) => all.push({ it, h })); });
     all.sort((a, b) => b.h.at - a.h.at);
-    G.panel(cv, t, 24, 44, 640, 468, 'Every service marked (' + all.length + ')');
+    G.panel(cv, t, 24, 44, 640, 468, format("Every service marked ({0})", all.length));
     G.table(cv, t, 48, 92, 592, [{ label: 'Date', w: 170 }, { label: 'Item', w: 260 }, { label: 'Odometer', w: 162, align: 'right' }],
         all.slice(0, 9).map((x) => [day(x.h.at), { text: x.it.name, color: x.it === (l[s.sel] && l[s.sel].it) ? 'accent' : null }, G.isNum(x.h.km) ? km(x.h.km) + ' km' : '']),
         { rowH: 40, size: 20, empty: 'Nothing marked yet: Mark done' });
@@ -104,7 +105,7 @@ function history(cv, t, s) {
     if (G.isNum(x.s.left) && x.done) gaps.push({ v: it.unit === 'km' ? x.every - x.s.left : x.s.frac * x.every, at: s.now, now: true });
     const unit = it.unit === 'km' ? 'km' : 'months';
     if (gaps.length < 2) {
-        cv.text('Two or more services of ' + it.name.toLowerCase() + ' give a chart here:', 704, 140, 21, t.dim);
+        cv.text(format("Two or more services of {0} give a chart here:", it.name.toLowerCase()), 704, 140, 21, t.dim);
         cv.text('how far you drove between them, against your interval.', 704, 172, 21, t.dim);
         cv.text(cv.own ? 'Choose another item on Overview.' : 'Next item chooses another item.', 704, 220, 18, t.dim);
         return;
@@ -123,7 +124,7 @@ function history(cv, t, s) {
         cv.text(g.now ? 'so far' : day(g.at).slice(3), gx + w / 2, by + bh + 22, 15, t.dim, { align: 'center' });
     });
     cv.fillRect(bx, Math.round(Y(x.every)), bw, 2, t.crit);
-    cv.text('your interval ' + (it.unit === 'km' ? km(x.every) : x.every) + ' ' + unit, bx + bw, Y(x.every) - 8, 16, t.crit, { align: 'right', font: 'bold' });
+    cv.text(format("your interval {0} {1}", it.unit === 'km' ? km(x.every) : x.every, unit), bx + bw, Y(x.every) - 8, 16, t.crit, { align: 'right', font: 'bold' });
     cv.text('Green: done in time. Yellow: later than the interval. The last bar: since the last service.', 704, 496, 16, t.dim);
 }
 
@@ -138,22 +139,22 @@ function driving(cv, t, s) {
         if (on) cv.roundRect(36, yy - 8, 576, 56, 8, withAlpha(t.accent, 0.16));
         if (cv.own && s.act) cv.target(36, yy - 8, 576, 56, () => s.act.pick(l.indexOf(y)), 'own-wear-' + y.it.key, 8);
         cv.text(y.it.name, 52, yy + 14, 20, on ? t.text : t.dim, { font: 'bold' });
-        cv.text(e.enough ? km(e.km) + ' km recorded' : 'not enough driving yet', 596, yy + 14, 15, t.dim, { align: 'right' });
+        cv.text(e.enough ? format("{0} km recorded", km(e.km)) : 'not enough driving yet', 596, yy + 14, 15, t.dim, { align: 'right' });
         cv.roundRect(52, yy + 26, 540, 10, 5, t.track);
         if (e.enough) cv.roundRect(52, yy + 26, Math.max(8, 540 * e.extra / Wear.CAP), 10, 5, e.extra >= 20 ? t.warn : e.extra >= 5 ? t.accent : GO);
         if (e.enough) cv.text('+' + Math.round(e.extra) + ' %', 52 + Math.max(8, 540 * e.extra / Wear.CAP) + 8, yy + 36, 15, t.text, { font: 'bold' });
     });
-    cv.text('Bar: extra wear, up to +' + Wear.CAP + ' %. ' + (cv.own ? 'Tap one to see why.' : 'Next item picks one.'), 48, 496, 16, t.dim);
+    cv.text(format("Bar: extra wear, up to +{0} %. {1}", Wear.CAP, cv.own ? 'Tap one to see why.' : 'Next item picks one.'), 48, 496, 16, t.dim);
 
-    const p = G.panel(cv, t, 640, 44, 936, 468, x ? x.it.name + ': since ' + (x.done ? day(x.done.at) : 'recording began') : 'How it was driven');
+    const p = G.panel(cv, t, 640, 44, 936, 468, x ? format("{0}: since {1}", x.it.name, x.done ? day(x.done.at) : 'recording began') : 'How it was driven');
     if (!x) return;
     if (!w.applies) {
-        cv.text(x.it.name + ' wears with time and km, not with how you drive:', 664, 130, 21, t.text);
+        cv.text(format("{0} wears with time and km, not with how you drive:", x.it.name), 664, 130, 21, t.text);
         cv.text('the plain interval is the whole story for it.', 664, 162, 21, t.dim);
         return;
     }
     if (!w.enough) {
-        cv.text('Not enough driving recorded since the last service yet (' + Math.round(w.km) + ' of ' + Wear.MIN_KM + ' km).', 664, 130, 21, t.text);
+        cv.text(format("Not enough driving recorded since the last service yet ({0} of {1} km).", Math.round(w.km), Wear.MIN_KM), 664, 130, 21, t.text);
         cv.text('Service counts every drive in the background, also with this screen closed.', 664, 162, 20, t.dim);
         return;
     }

@@ -6,9 +6,13 @@ try {
     fs.copyFileSync(path.join(root, 'i18n.js'), path.join(tmp, 'i18n.js'));
     const words = JSON.parse(fs.readFileSync(path.join(root, 'locales/ru.json'), 'utf8'));
     fs.writeFileSync(path.join(tmp, 'locale.json'), JSON.stringify({language:'ru',strings:words}));
-    const {t, plural} = require(path.join(tmp, 'i18n.js'));
+    const {t, plural, format} = require(path.join(tmp, 'i18n.js'));
     const expected = {
-        'Stop all':'Остановить все',
+        'Stop all':'Остановить всё',
+        'Could not read drive-04.log: EIO':'Не удалось прочитать drive-04.log: EIO',
+        'No log yet in /data/redline':'Журнал пока отсутствует в /data/redline',
+        '32 % of drives with oil under 80 °C':'Доля поездок с температурой масла ниже 80 °C: 32 %',
+        '1.8 hard stops per 100 km':'Резких торможений на 100 км: 1.8',
         "Stops every app's work on the car":'Останавливает работу всех приложений',
         'Press again to stop every app':'Нажмите повторно для остановки всех приложений',
         'On (from draggy2): press to resume':'Приостановлено (draggy2): нажмите для возобновления',
@@ -31,7 +35,7 @@ try {
     "Cold starts": "Холодные пуски",
     "Drives": "Поездки",
     "HUD looks": "Стиль HUD",
-    "Shift times": "Время смены",
+    "Shift times": "Время переключений",
     "Pull": "Разгон",
     "Kickdown": "Кикдаун",
     "Cold vs hot": "Холод / прогрев",
@@ -44,7 +48,86 @@ try {
     "Outside 16°C": "Снаружи 16 °C",
     "km/h": "км/ч"
 });
+    Object.assign(expected, {
+    "Settings history": "История настроек",
+    "QR log": "Журнал QR",
+    "The app's log as codes to photograph": "Журнал приложения в виде QR-кодов",
+    "1 changes kept": "1 изменение сохранено",
+    "2 changes kept": "2 изменения сохранены",
+    "11 changes kept": "11 изменений сохранено",
+    "Cyl 1": "Цил. 1",
+    "Cyl 4": "Цил. 4",
+    "on target (idle)": "Без оценки (хол. ход)",
+    "Bus": "Шина",
+    "Plausibility": "Проверка",
+    "The gearbox oil is still cold. Keep it gentle: no full throttle, no high revs.": "Ещё не прогрето: масло АКПП. Избегайте высокой нагрузки и оборотов.",
+    "range left, 63 l in the tank": "Запас хода, в баке 63 л",
+    "Version 2.1.13": "Версия 2.1.13",
+    "Unknown Settings operation xyz": "Unknown Settings operation xyz",
+    "bar": "бар",
+    "0 km/h": "0 км/ч"
+});
+    Object.assign(expected, {
+    "Upper: Violet, 80%": "Верх: Фиолетовый, 80%",
+    "2x wait": "Ожиданий: 2",
+    "7 in the last minute": "7 за последнюю минуту",
+    "2 odd, 3 late": "Расхождений: 2, задержек: 3",
+    "On gear 4: 25.0 rpm per km/h": "Передача 4: 25.0 об/мин на км/ч",
+    "Peak 869  ·  Limiter 0x": "Пик 869 · Отсечка 0×",
+    "every 10 000 km": "Каждые 10 000 км",
+    "Wear +15%": "Износ +15%",
+    "green line: average while moving, 38 km/h": "Зелёная линия: средняя в движении 38 км/ч",
+    "0.60 h": "0.60 ч"
+});
+    Object.assign(expected, {
+    "Braking": "Торможение",
+    "Read CBS": "Считать CBS",
+    "Confirm reset": "Подтвердить сброс",
+    "CBS details 3/4": "Данные CBS 3/4",
+    "Next (2/5)": "Далее (2/5)",
+    "Hotter than 600 °C before the filter: keep driving": "Перед фильтром выше 600 °C: продолжайте движение",
+    "Last 40 trips": "Последние поездки (40)",
+    "no fuel figure for 0.25 h (not counted)": "Нет данных о расходе 0.25 ч (не учтено)",
+    "E85 at the pump: 85 % ethanol, pump fuel: 10 %, tank 68 l (Settings)": "Этанол в E85: 85 %, в топливе: 10 %, бак: 68 л (настройки)",
+    "To fill up (35 l)": "Для заправки (35 л)",
+    "Ends at 30 % ethanol": "Итоговое содержание этанола: 30 %",
+    "sets \"in it now\" to 30 %": "Установит текущую долю этанола: 30 %",
+    "ID F190 as a number, record by record": "ID F190: число по каждой записи",
+    "Fading  +12%": "Снижение эффективности +12%",
+    "Avg -120 rpm vs shift point": "Среднее отклонение: -120 об/мин",
+    "Peak 6500 RPM  ·  99 km/h": "Пик 6500 об/мин · 99 км/ч",
+    "12 writes a second, 30.0 frames a second": "12 записей/с, 30.0 кадр/с"
+});
+    Object.assign(expected, {
+    "In the game, BACK returns here and saves": "В игре кнопка «Назад» возвращает в меню и сохраняет прогресс",
+    "Back to G-force": "Назад к перегрузкам",
+    "No swap marked yet": "Замена колёс ещё не отмечена",
+    "Safe mode: Try normal start again": "Безопасный режим: повторить обычный запуск",
+    "No changes in the last 30 s": "За последние 30 с изменений нет",
+    "Nothing unusual: this driving is easy on it.": "Отклонений нет: щадящий режим эксплуатации."
+});
+    Object.assign(expected, {
+        'this drive': 'за поездку',
+        'High pressure fuel': 'Давление в топливной рампе',
+        'Intake air above outside': 'Впуск − наружный воздух',
+        'heat soak  ·  min 20  max 21': 'Нагрев на впуске  ·  мин. 20  макс. 21',
+        'Cyl 3': 'Цил. 3',
+        'range left, 63 l in the tank': 'Запас хода, в баке 63 л'
+    });
     Object.keys(expected).forEach(s=>assert.strictEqual(t(s),expected[s],s));
+    assert.strictEqual(format('Saving: {0} s more', 17), 'Сохранение: ещё 17 с');
+    assert.strictEqual(format('Headlight units: {0}', 'FLM_0x10'), 'Блоки фар: FLM_0x10');
+    assert.strictEqual(format('Cell voltages: {0}', 'no reading'), 'Напряжение ячеек: нет показаний');
+    assert.strictEqual(format('{0}: {1} l/100 km less than {2}', 'A', '1.2', 'B'), 'A: на 1.2 л/100 км меньше, чем B');
+    for (const pulls of [2, 3, 4, 5]) {
+        const hint = format('Lever start: flash the high beam {0} times quickly while parked to start it. Hold the stalk on to stop it.', pulls);
+        assert.strictEqual(hint, 'Для запуска на стоянке быстро мигните дальним светом. Число вспышек: ' + pulls + '. Для остановки удерживайте рычаг дальнего света.');
+    }
+    assert.strictEqual(t('50.0 rpm per km/h is on no gear for 3 s: a slipping clutch or converter, or a wrong rpm or speed'),
+        'Отношение оборотов к скорости (50.0 об/мин на км/ч) уже 3 с вне диапазона известных передач. Возможны проскальзывание сцепления или гидротрансформатора либо ошибка показаний оборотов или скорости.');
+    assert.strictEqual(t('Jumped from -10.0 to 4.5 C in 1.0 s'), 'Температура изменилась с -10.0 до 4.5 °C за 1.0 с.');
+    assert.strictEqual(t('11 cells'), '11 ячеек');
+    assert.strictEqual(t('21 cells'), '21 ячейка');
     assert.strictEqual(plural(1,'cells','cells'),'ячейка');
     assert.strictEqual(plural(2,'cells','cells'),'ячейки');
     assert.strictEqual(plural(11,'cells','cells'),'ячеек');

@@ -10,6 +10,7 @@
  *
  *   drawSequencer(cv, t, s)   drawStealth(cv, t, s)   carView(cv, t, x, y, w, h, lit, o)
  */
+const { format } = require('./kit/i18n');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const { LIGHTS, BEATS } = require('./presets');
@@ -61,14 +62,14 @@ function carView(cv, t, x, y, w, h, lit, o) {
  */
 function drawSequencer(cv, t, s) {
     const p = s.preset;
-    G.panel(cv, t, 24, 44, 1112, 468, 'Sequence: ' + p.name + ', ' + p.beatMs + ' ms a beat');
+    G.panel(cv, t, 24, 44, 1112, 468, format("Sequence: {0}, {1} ms a beat", p.name, p.beatMs));
     s.presets.forEach((q, i) => {
         const x = 44 + i * 178, on = i === s.slot;
         cv.roundRect(x, 102, 168, 32, 8, on ? withAlpha(t.accent, 0.35) : withAlpha('#ffffff', 0.06));
         cv.text((i + 1) + ' ' + q.name, x + 84, 124, 16, on ? t.text : t.dim, { align: 'center', font: 'bold' });
         if (cv.target && cv.own) cv.target(x, 102, 168, 32, () => s.pick(i), 'seq-slot' + i, 8);
     });
-    const gx = 220, gy = 146, cw = 52, rh = 27;
+    const gx = 306, gy = 146, cw = 50, rh = 27;
     LIGHTS.forEach((l, r) => {
         const y = gy + r * rh;
         cv.text(l[1], gx - 12, y + 19, 15, t.dim, { align: 'right' });
@@ -87,7 +88,7 @@ function drawSequencer(cv, t, s) {
     G.panel(cv, t, 1152, 44, 424, 468, s.playing ? 'Playing on the car' : 'Preview');
     carView(cv, t, 1160, 100, 408, 290, s.lit, {});
     cv.text('Only for use on private property.', 1172, 404, 16, t.warn, { font: 'bold' });
-    G.button(cv, t, 1172, 414, 186, 50, s.playing ? 'Stop' : 'Play', s.playing ? s.stop : s.play,
+    G.button(cv, t, 1172, 414, 186, 50, s.playing ? 'Stop' : 'Play sequence', s.playing ? s.stop : s.play,
         { primary: true, color: s.playing ? t.crit : null, confirm: !s.playing, busy: !s.playing && !!s.blocked, key: 'seq-play' });
     G.button(cv, t, 1370, 414, 186, 50, p.beatMs + ' ms', s.beatLen, { key: 'seq-beat' });
     const line = !s.playing && s.blocked ? s.blocked : s.note && /Sequence/.test(s.note) ? s.note : 'Parked only, 30 s at most a press.';
@@ -103,11 +104,11 @@ function drawStealth(cv, t, s) {
     carView(cv, t, 40, 112, 528, 390, new Set(s.on ? ['brake'] : ['parkL', 'parkR', 'brake']), { front: !s.on ? undefined : false });
     G.panel(cv, t, 600, 44, 976, 468, 'Stealth: headlights dark while parked');
     cv.text(s.why ? 'Not possible on this car' : 'Possible on this car', 624, 124, 26, s.why ? t.crit : GO, { font: 'bold' });
-    cv.text(s.why || 'Headlight units: ' + s.headName, 624, 154, 18, t.dim);
+    cv.text(s.why || format("Headlight units: {0}", s.headName), 624, 154, 18, t.dim);
     [
         ['What goes dark', 'The front headlights: low beam, daytime lights and side lights inside them.'],
         ['What stays on', 'Tail lights: the body controller\'s functions can only switch a lamp on, not off.'],
-        ['When it ends', 'Stop, after ' + s.minutes + ' min, or at once when the car moves or is locked and left.'],
+        ['When it ends', format("Stop, after {0} min, or at once when the car moves or is locked and left.", s.minutes)],
         ['Afterwards', 'The channels are written back as they were and the headlights are the car\'s again.'],
     ].forEach((r, i) => {
         const y = 200 + i * 52;
@@ -117,8 +118,8 @@ function drawStealth(cv, t, s) {
     cv.text('Only for use on private property, parked. Driving without headlights is illegal and dangerous.', 624, 412, 17, t.warn, { font: 'bold' });
     if (s.on) {
         const left = Math.max(0, Math.round(s.leftMs / 1000));
-        cv.text('Back in ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), 624, 458, 24, t.warn, { font: 'num' });
-    } else if (s.blocked) cv.text('Not now: ' + s.blocked, 624, 458, 17, t.crit);
+        cv.text(format("Back in {0}:{1}", Math.floor(left / 60), String(left % 60).padStart(2, '0')), 624, 458, 24, t.warn, { font: 'num' });
+    } else if (s.blocked) cv.text(format("Not now: {0}", s.blocked), 624, 458, 17, t.crit);
     else if (s.note && /Stealth/.test(s.note)) cv.text(s.note, 624, 458, 17, s.noteType === 'warn' ? t.warn : t.dim);
     G.button(cv, t, 1176, 432, 186, 56, s.minutes + ' min', s.cycleMinutes, { key: 'stealth-min', busy: s.on });
     G.button(cv, t, 1376, 432, 180, 56, s.on ? 'Stop' : 'Start', s.on ? s.stop : s.start,

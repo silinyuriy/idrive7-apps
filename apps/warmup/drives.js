@@ -16,6 +16,7 @@
  *   draw(cv, t, s)   s = { view, list (trips, newest first), sel, compareWith, marks, markSel, kind, armed, now, T, tU,
  *                          csv, own, onView(i) }
  */
+const { format } = require('./kit/i18n');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const D = require('./diff');
@@ -44,7 +45,7 @@ function trip(r, trace) {
 function viewRow(cv, t, s) {
     if (s.own && G.segment(cv, t, 24, 52, 760, 42, VIEWS.map((v, i) => ({ label: v, on: i === s.view, key: 'dview' + i, run: () => s.onView(i) })))) return;
     cv.text(VIEWS[s.view], 32, 82, 20, t.text, { font: 'bold', spacing: 0.3 });
-    cv.text('Drives view: ' + VIEWS.map((v, i) => (i === s.view ? '[' + v + ']' : v)).join('  '), 300, 82, 17, t.dim);
+    cv.text(format("Drives view: {0}", VIEWS.map((v, i) => i === s.view ? '[' + format(v) + ']' : format(v)).join('  ')), 300, 82, 17, t.dim);
 }
 
 /** A tile: a small panel with a label, a big number and a line under it. */
@@ -105,7 +106,7 @@ function drive(cv, t, s) {
         return;
     }
     // on the full-screen layout beside the views (the page's buttons at the right), else at the right
-    cv.text((d.live ? 'Now: ' : '') + day(d.start) + '  ' + hm(d.start) + ' to ' + (d.live ? 'now' : hm(d.end)), s.own ? 812 : 1576, 82, 20,
+    cv.text(format("{0}{1}  {2} to {3}", d.live ? 'Now: ' : '', day(d.start), hm(d.start), d.live ? 'now' : hm(d.end)), s.own ? 812 : 1576, 82, 20,
         d.live ? GO : t.text, { align: s.own ? 'left' : 'right', font: 'bold' });
     const tw = 250, gap = 10.4, moving = isNum(d.moving) && d.secs ? Math.round(100 * d.moving / d.secs) : null;
     [
@@ -118,7 +119,7 @@ function drive(cv, t, s) {
     ].forEach((x, i) => tile(cv, t, 24 + i * (tw + gap), Y0, tw, 100, x[0], x[1], x[2], x[3], { d: x[4], color: x[5] }));
     const sp = G.panel(cv, t, 24, Y0 + 110, 880, 298, 'Speed over the drive');
     speedChart(cv, t, 40, Y0 + 176, 848, 222, d);
-    if (isNum(d.vAvg)) cv.text('green line: average while moving, ' + Math.round(d.vAvg) + ' km/h', sp.x + sp.w - 24, Y0 + 140, 14, GO, { align: 'right' });
+    if (isNum(d.vAvg)) cv.text(format("green line: average while moving, {0} km/h", Math.round(d.vAvg)), sp.x + sp.w - 24, Y0 + 140, 14, GO, { align: 'right' });
     G.panel(cv, t, 920, Y0 + 110, 656, 298, 'Most g, and temperatures');
     const g = gShape(cv, t, 1030, Y0 + 268, 74, d);
     cv.text('Accel ' + g.f.toFixed(2) + ' g', 1030, Y0 + 182, 13, t.dim, { align: 'center', font: 'bold' });
@@ -127,7 +128,7 @@ function drive(cv, t, s) {
     range(cv, t, s, 1140, Y0 + 200, 412, 'Oil', d.oilMin, d.oilMax, t.oil || t.accent, 125);
     range(cv, t, s, 1140, Y0 + 260, 412, 'Coolant', d.coolMin, d.coolMax, t.cold || t.accent, 118);
     range(cv, t, s, 1140, Y0 + 320, 412, 'Gearbox oil', d.gbMin, d.gbMax, '#b98cff', GEAR_HOT);
-    cv.text(isNum(d.warm) ? 'Oil warm after ' + Math.round(d.warm / 60) + ' min (a cold start)' : 'lowest and highest of this drive', 1140, Y0 + 380, 15, t.dim);
+    cv.text(isNum(d.warm) ? format("Oil warm after {0} min (a cold start)", Math.round(d.warm / 60)) : 'lowest and highest of this drive', 1140, Y0 + 380, 15, t.dim);
 }
 
 /* List: the table and km of each as bars. */
@@ -196,12 +197,12 @@ function compare(cv, t, s) {
     const p = G.panel(cv, t, 24, Y0, 1552, 408, null);
     if (!d) { cv.text(l.length < 2 ? 'Needs two drives: after the next one they are compared here side by side.' : 'Choose a drive with Previous / Next.', 48, Y0 + 60, 21, t.dim); return; }
     if (!refList.length) {
-        cv.text('Needs two drives: ' + (l.length < 2 ? 'after the next one they are compared here side by side.' : 'there is none before this one. Choose a newer one with Previous / Next.'), 48, Y0 + 60, 21, t.dim);
+        cv.text(format("Needs two drives: {0}", l.length < 2 ? 'after the next one they are compared here side by side.' : 'there is none before this one. Choose a newer one with Previous / Next.'), 48, Y0 + 60, 21, t.dim);
         return;
     }
     const ref = avg ? average(refList) : null;
-    cv.text('This drive (' + day(d.start) + ' ' + hm(d.start) + ') against ' + (avg ? 'the average of the ' + (refList.length > 1 ? refList.length + ' drives' : 'drive') + ' before it'
-        : 'the one before (' + day(refList[0].start) + ' ' + hm(refList[0].start) + ')'), 48, Y0 + 34, 19, t.text, { font: 'bold' });
+    cv.text(format("This drive ({0} {1}) against {2}", day(d.start), hm(d.start), avg ? (refList.length > 1 ? format("the average of the {0} drives before it", refList.length) : 'the average of the drive before it')
+        : format("the one before ({0} {1})", day(refList[0].start), hm(refList[0].start))), 48, Y0 + 34, 19, t.text, { font: 'bold' });
     cv.text('green: calmer or cooler, red: harder on the car. Settings > Compare with', p.x + p.w - 24, Y0 + 34, 15, t.dim, { align: 'right' });
     CMP.forEach((m, i) => {
         const y = Y0 + 54 + i * 49, a = m[2](d), b = ref ? ref[m[0]] : m[2](refList[0]);
@@ -242,16 +243,16 @@ function beforeAfter(cv, t, s) {
     }
     const sd = D.sides(s.list.filter((d) => !d.live && d.summed), marks, k, s.kind || 'all'), rs = D.rows(sd.before, sd.after), hl = D.headline(rs, mk.label);
     const head = G.panel(cv, t, 24, Y0, 1552, 84, null);
-    const kmTxt = isNum(mk.odo) ? ', at ' + String(Math.round(mk.odo)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' km' : '';
-    cv.text('Before and after: ' + mk.label + ', marked ' + day(mk.at) + ' ' + hm(mk.at) + kmTxt, 48, Y0 + 30, 20, t.text, { font: 'bold' });
-    cv.text((s.armed ? 'Press Mark a change again to mark it now  |  ' : '') + 'Mark ' + (k + 1) + ' of ' + marks.length + ': Previous / Next', head.x + head.w - 24, Y0 + 30, 15, s.armed ? t.warn : t.dim, { align: 'right' });
+    const kmTxt = isNum(mk.odo) ? format(", at {0} km", String(Math.round(mk.odo)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')) : '';
+    cv.text(format("Before and after: {0}, marked {1} {2}{3}", mk.label, day(mk.at), hm(mk.at), kmTxt), 48, Y0 + 30, 20, t.text, { font: 'bold' });
+    cv.text((s.armed ? format('Press Mark a change again to mark it now') + '  |  ' : '') + format("Mark {0} of {1}: Previous / Next", k + 1, marks.length), head.x + head.w - 24, Y0 + 30, 15, s.armed ? t.warn : t.dim, { align: 'right' });
     const col = (st) => (st === 'better' ? GO : st === 'worse' ? BAD : st === 'changed' ? t.accent : t.dim);
     if (!sd.after.length || !sd.before.length) {
-        cv.text(!sd.before.length ? 'No ' + KIND_WORDS[sd.kind] + ' before this mark to compare with.'
-            : 'No ' + KIND_WORDS[sd.kind] + ' after this mark yet: drive a few times and the change shows here.', 48, Y0 + 62, 18, t.warn);
+        cv.text(!sd.before.length ? format("No {0} before this mark to compare with.", KIND_WORDS[sd.kind])
+            : format("No {0} after this mark yet: drive a few times and the change shows here.", KIND_WORDS[sd.kind]), 48, Y0 + 62, 18, t.warn);
     } else if (!hl.length) {
         const moved = rs.filter((r) => r.state === 'changed').map((r) => r.name.toLowerCase());
-        cv.text(moved.length ? 'Nothing better or worse beyond the normal variation. Changed: ' + moved.join(', ') + ' (traffic and driving, see below).'
+        cv.text(moved.length ? format("Nothing better or worse beyond the normal variation. Changed: {0} (traffic and driving, see below).", moved.map(name => format(name)).join(', '))
             : 'Nothing changed beyond the normal variation of your drives.', 48, Y0 + 62, 18, t.text);
     } else {
         hl.forEach((h, i) => { const x = 48 + i * 512; cv.circle(x + 7, Y0 + 56, 7, col(h.state)); cv.text(h.text, x + 22, Y0 + 62, 17, t.text, { font: 'bold' }); });
@@ -264,7 +265,7 @@ function beforeAfter(cv, t, s) {
     const few = Math.min(sd.before.length, sd.after.length) < 3;
     [['What', 48, 'left'], ['Before', 470, 'right'], ['After', 570, 'right'], ['Change, % of before (grey: normal variation)', cx, 'center']]
         .forEach((h) => cv.text(h[0], h[1], Y0 + 118, 13, t.dim, { align: h[2], font: 'bold', spacing: 0.3 }));
-    cv.text(sd.before.length + ' before, ' + sd.after.length + ' after (' + KIND_WORDS[sd.kind] + ')' + (few ? ': few, clearer with more' : ''), 1552, Y0 + 118, 13, few ? t.warn : t.dim, { align: 'right' });
+    cv.text(format("{0} before, {1} after ({2})", sd.before.length, sd.after.length, KIND_WORDS[sd.kind]) + (few ? format(': few, clearer with more') : ''), 1552, Y0 + 118, 13, few ? t.warn : t.dim, { align: 'right' });
     for (let p = -scale; p <= scale + 1e-9; p += scale / 2) {
         cv.fillRect(Math.round(X(p)), y0 - 8, 1, rs.length * rowH, withAlpha(t.tick, p === 0 ? 0.8 : 0.25));
         cv.text((p > 0 ? '+' : '') + p + ' %', X(p), y0 + rs.length * rowH + 8, 13, t.dim, { align: 'center' });

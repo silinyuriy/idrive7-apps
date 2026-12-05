@@ -1,5 +1,5 @@
 # English<TAB>Русский. Только отображаемый текст; поля протокола и значения настроек не изменяются.
-M Vitals	M Vitals
+M Vitals	Параметры M
 Redline	Тахометр
 Virtual Dyno	Диностенд
 Brake Test	Тест тормозов
@@ -36,10 +36,10 @@ Chassis	Шасси
 Thermals	Температуры
 Fuel & ignition	Топливо и зажигание
 Colour theme	Цветовая тема
-M Red	M Red
-M Tricolour	M Tricolour
-Ice White	Ice White
-Night Amber	Night Amber
+M Red	Красный M
+M Tricolour	Три цвета M
+Ice White	Холодный белый
+Night Amber	Янтарный ночной
 Demo data	Демоданные
 Auto	Авто
 Always	Всегда
@@ -72,7 +72,7 @@ miles	мили
 1/4 mile	1/4 мили
 1/8 mile	1/8 мили
 Renderer	Рендерер
-GPU 60 fps (default)	GPU 60 fps (по умолчанию)
+GPU 60 fps (default)	GPU 60 кадр/с (по умолчанию)
 Software	Программный
 Screen layout	Компоновка экрана
 Full screen	Полный экран
@@ -94,8 +94,8 @@ Tyre card	Карточка шин
 Tyre temperatures	Температура шин
 xDrive card	Карточка xDrive
 Intake air temperature	Температура впускного воздуха
-High pressure fuel	Топливо высокого давления
-Low pressure fuel	Топливо низкого давления
+High pressure fuel	Давление в топливной рампе
+Low pressure fuel	Давление топлива (низ.)
 Ignition timing	Опережение зажигания
 Misfire counter	Счётчик пропусков
 Cold rev limit	Лимит оборотов на холодную
@@ -170,10 +170,10 @@ Hurt me plenty	Сделай мне больно
 Ultra-Violence	Ультранасилие
 Nightmare!	Кошмар!
 Episode (new game)	Эпизод (новая игра)
-1: Outpost Outbreak	1: Outpost Outbreak
-2: Military Labs	2: Military Labs
-3: Event Horizon	3: Event Horizon
-4: Double Impact	4: Double Impact
+1: Outpost Outbreak	1: Вспышка на аванпосте
+2: Military Labs	2: Военные лаборатории
+3: Event Horizon	3: Горизонт событий
+4: Double Impact	4: Двойной удар
 Render resolution	Разрешение рендеринга
 Full: 1920 x 504, every screen pixel	Полное: 1920 × 504, каждый пиксель
 Medium: 1440 x 378	Среднее: 1440 × 378
@@ -230,12 +230,12 @@ CHARGING  (engine / DC-DC running)	ЗАРЯДКА (двигатель / DC-DC р
 KWH PER DAY, 14 DAYS	кВт·ч В ДЕНЬ, 14 ДНЕЙ
 Engine oil	Масло двигателя
 Engine speed	Обороты двигателя
-Gearbox oil	Масло КПП
+Gearbox oil	Масло АКПП
 Gearbox (EGS)	КПП (EGS)
 Ambient	Окружающий воздух
-Intake air (IAT)	Впускной воздух (IAT)
-Intake air above outside	Впуск выше наружной
-Ignition timing (before TDC)	Опережение (до ВМТ)
+Intake air (IAT)	Температура воздуха на впуске (IAT)
+Intake air above outside	Впуск − наружный воздух
+Ignition timing (before TDC)	Опережение зажигания (до ВМТ)
 Misfires	Пропуски зажигания
 Tyres	Шины
 Power	Мощность
@@ -256,10 +256,10 @@ Sand	Песок
 DERATED / OFF	ОГРАНИЧЕНО / ВЫКЛ.
 Power (torque x rpm)	Мощность (момент × обороты)
 last 5 min	за 5 мин
-this drive	эта поездка
+this drive	за поездку
 engine temperatures	температуры двигателя
-heat soak	тепловой нагрев
-needs IAT + outside temperature	нужны IAT и наружная температура
+heat soak	Нагрев на впуске
+needs IAT + outside temperature	Нужны температура впуска и наружная
 not available on this car	недоступно на этом автомобиле
 no data	нет данных
 no data from the car	нет данных от автомобиля
@@ -300,7 +300,7 @@ LAST SHIFT	ПОСЛЕДНЕЕ ПЕРЕКЛЮЧЕНИЕ
 SHIFT AT	ПЕРЕКЛЮЧЕНИЕ ПРИ
 SHIFT	ПЕРЕКЛЮЧАЙ
 EARLY	РАНО
-LATE	ПОЗДНО
+LATE	ЗАДЕРЖКА
 SPOT ON	ТОЧНО
 LIMITER	ОТСЕЧКА
 COLD	ХОЛОДНО
@@ -597,7 +597,7 @@ items	пунктов
 Loading...	Загрузка…
 Doom stopped	Doom остановлен
 Doom stopped:	Doom остановлен:
-In the game, BACK returns here and saves	В игре BACK возвращает сюда и сохраняет
+In the game, BACK returns here and saves	В игре кнопка «Назад» возвращает в меню и сохраняет прогресс
 Saved game:	Сохранённая игра:
 Game:	Игра:
 health	здоровье
@@ -748,7 +748,7 @@ RAM: Microphone 2. Wire break in line	RAM: микрофон 2: обрыв про
 RAM, K-CAN4: Fault in line	RAM, K-CAN4: неисправность линии
 HU-H: Fault in secure ethernet communication occurred	HU-H: возникла ошибка защищённой связи Ethernet
 Bluetooth aerial: Disconnected line	Антенна Bluetooth: линия отключена
-WLAN aerial: Disconnected line	Антенна WLAN: линия отключена
+WLAN aerial: Disconnected line	Антенна WLAN: обрыв линии
 HU-H: Theft-proofing initialisation was not started	HU-H: инициализация защиты от кражи не запущена
 FAULTS	Ошибки
 CHARGES	ЗАРЯДКИ
@@ -863,7 +863,7 @@ Shift table	Таблица переключений
 Upshifts	Переключения вверх
 Downshifts	Переключения вниз
 Skip downshifts	Пропуск передач вниз
-GPU 60 fps	GPU 60 fps
+GPU 60 fps	GPU 60 кадр/с
 Boost target vs actual	Целевой и фактический наддув
 Air charge req. vs actual	Запрошенный и фактический заряд воздуха
 Power gauge up to	Шкала мощности до
@@ -907,18 +907,18 @@ missed	пропущено
 power missed	мощность пропущена
 power read	чтение мощности
 power sign	знак мощности
-Air charge: requested vs actual	Заряд: запрос и факт
-Boost: target vs actual	Наддув: цель и факт
+Air charge: requested vs actual	Наполнение: запрос / факт
+Boost: target vs actual	Наддув: цель / факт
 REQUESTED	ЗАПРОШЕНО
 TARGET	ЦЕЛЬ
 FES boost	Наддув FES
 FES g [lat, long]	Перегрузка FES [боковая, продольная]
 gear programme	программа переключений
 gear selection	выбор передачи
-gearbox oil	масло КПП
+gearbox oil	масло АКПП
 lateral acceleration	боковое ускорение
 longitudinal acceleration	продольное ускорение
-on target	на цели
+on target	В пределах цели
 over target	выше цели
 under target	ниже цели
 target only: the actual value does not answer	только цель: фактическое значение не отвечает
@@ -1004,7 +1004,7 @@ Additional measured data	Дополнительные измерения
 Age	Давность данных
 All available diagnostic records	Все доступные диагностические записи
 Cell indices do not reveal RPM/torque limits.	Индексы ячеек не раскрывают пределы оборотов/момента.
-Clutch fill adaptation / A - E	Адаптация заполнения муфт / A–E
+Clutch fill adaptation / A - E	Адаптация наполнения / A–E
 Clutches	Муфты
 Cold / warm	Холодная / прогретая
 Cold KF	Холодная KF
@@ -1144,7 +1144,7 @@ Armed · actuates the real valve	Активировано · управлени�
 Off · nothing is sent to the car (safe)	Выкл. · ничего не отправляется (безопасно)
 BM3 · engine map, burbles, ASD	BM3 · прошивка, хлопки, ASD
 MHD · engine map, Max Cooling	MHD · прошивка, максимальное охлаждение
-Active Sound Design · the last setting the DME accepted	Active Sound Design · последняя настройка, принятая DME
+Active Sound Design · the last setting the DME accepted	Синтез звука двигателя · последняя настройка, принятая блоком DME
 Active map · read from the DME	Активная прошивка · считана из DME
 BM3 · exhaust flap	BM3 · заслонка выпуска
 Bosch MG1 · electric flap	Bosch MG1 · электрическая заслонка
@@ -1250,7 +1250,7 @@ refused (security access) · switch drive readiness off: engine off, not READY (
 not allowed even in the extended diagnostic session	не разрешено даже в расширенной диагностической сессии
 overdue	просрочено
 # Live Data: страницы, макеты, поездки и настройки.
-Live Data	Живые данные
+Live Data	Текущие параметры
 Gauges	Приборы
 Gauge	Прибор
 New screen	Новый экран
@@ -1434,8 +1434,8 @@ Fuel mass flow	Массовый расход топлива
 Ethanol in the fuel	Этанол в топливе
 Fuel quality (adapted)	Качество топлива (адаптированное)
 Boost and air	Наддув и воздух
-Charge pressure (absolute)	Давление наддува (абсолютное)
-Boost target (absolute)	Целевой наддув (абсолютный)
+Charge pressure (absolute)	Абсолютное давление наддува
+Boost target (absolute)	Заданное абсолютное давление наддува
 Boost control deviation	Отклонение управления наддувом
 Intake manifold pressure	Давление во впускном коллекторе
 Ambient pressure	Атмосферное давление
@@ -1446,7 +1446,7 @@ Wastegate actuator duty cycle	Скважность привода перепус
 Ignition and knock	Зажигание и детонация
 Ignition angle	Угол зажигания
 Knock detected	Обнаружена детонация
-Knock control retard (mean)	Коррекция детонации (средняя)
+Knock control retard (mean)	Среднее запаздывание зажигания при детонации
 Knock control adaptation	Адаптация детонации
 VANOS and Valvetronic	VANOS и Valvetronic
 Intake camshaft (VANOS)	Впускной распредвал (VANOS)
@@ -1699,7 +1699,7 @@ Plug-in hybrid	Подключаемый гибрид
 None (12 V only)	Нет (только 12 В)
 48 V system	Система 48 В
 48 V battery	Батарея 48 В
-DC/DC converter	Преобразователь DC/DC
+DC/DC converter	Преобразователь постоянного напряжения
 12 V details	Подробно о 12 В
 12 V SIDE	СТОРОНА 12 В
 48 V SIDE	СТОРОНА 48 В
@@ -2152,7 +2152,7 @@ Before / After compares	Сравнение до и после
 All drives	Все поездки
 Drives of a similar length	Поездки схожей длины
 Drives of a similar average speed	Поездки со схожей средней скоростью
-Stop all	Остановить все
+Stop all	Остановить всё
 Stops every app's work on the car	Останавливает работу всех приложений
 Press again to stop every app	Нажмите повторно для остановки всех приложений
 STOPPED BY STOP ALL	РАБОТА ПРИЛОЖЕНИЙ ПРИОСТАНОВЛЕНА
@@ -2213,7 +2213,7 @@ oil warm	Масло прогрето
 E5	E5
 E10	E10
 E15	E15
-bar	bar
+bar	бар
 psi	psi
 kPa	kPa
 km/h	км/ч
@@ -2262,14 +2262,14 @@ KF2	KF2
 70 °C (158 °F)	70 °C (158 °F)
 80 °C (176 °F)	80 °C (176 °F)
 90 °C (194 °F)	90 °C (194 °F)
-l/100 km	l/100 km
-mpg (UK)	mpg (UK)
-mpg (US)	mpg (US)
-km/l	km/l
+l/100 km	л/100 км
+mpg (UK)	Миль/галлон (брит.)
+mpg (US)	Миль/галлон (США)
+km/l	км/л
 Cold starts	Холодные пуски
 Drives	Поездки
 HUD looks	Стиль HUD
-Shift times	Время смены
+Shift times	Время переключений
 Pull	Разгон
 Kickdown	Кикдаун
 Cold vs hot	Холод / прогрев
@@ -2288,3 +2288,1361 @@ HUD: place	HUD: положение
 Advanced	Дополнительно
 Screen	Экран
 IAT	IAT
+Settings history	История настроек
+QR log	Журнал QR
+The app's log as codes to photograph	Журнал приложения в виде QR-кодов
+Only my changes	Только мои изменения
+Press again to go back	Нажмите ещё раз для возврата
+Go back to before this	Вернуть предыдущие настройки
+No changes yet. Every change to a setting is kept here, with what it was before.	Изменений пока нет. Здесь сохраняются прежние значения настроек.
+Nothing to change: the settings are already like that.	Изменения не нужны: настройки уже имеют эти значения.
+Press again within 5 s to reset. Your settings now are kept in Settings history.	Нажмите повторно в течение 5 с. Текущие настройки сохранены в истории.
+Bus	Шина
+Plausibility	Проверка
+Cylinder	Цилиндр
+Requested	Запрос
+Target	Цель
+on target (idle)	Без оценки (хол. ход)
+Fuel mix	Топливная смесь
+Est.	Расч.
+Pump fuel	Топливо АЗС
+the tank is full	Бак заполнен
+E85 is often 70 - 85 % (less in winter): check the station's label.	В E85 часто 70–85 % этанола (зимой меньше): проверьте маркировку на АЗС.
+Put the E85 in first, it mixes as you fill the rest.	Сначала залейте E85, затем остальное топливо для смешивания.
+Derated / off	Ограничено / выкл.
+Any colour on the ambient light, animations, and a look for each driving mode	Настройка цветов подсветки, анимаций и оформления для каждого режима движения
+Whole car	Весь салон
+Colouring	Цвет
+Brightness	Яркость
+Any colour needs the body module, which did not answer.	Для произвольного цвета требуется блок кузова, который не ответил.
+BMW's own colours meanwhile:	Пока доступны штатные цвета BMW:
+Colours: on the Colour tab	Цвета: на вкладке «Цвет»
+BMW's original colour	Штатный цвет BMW
+The Colour tab's colour	Цвет с вкладки «Цвет»
+Nothing chosen: the Colour tab's colour. Tap Original colour again to undo it.	Ничего не выбрано: цвет с вкладки «Цвет». Нажмите «Штатный цвет» повторно для отмены.
+Empty	Пусто
+Tap to save the look on now	Нажмите для сохранения текущего оформления
+Only for use on private property.	Только для использования на частной территории.
+Police: flashes a burst · flash · order (tap to change)	Серия вспышек · длительность · порядок (нажмите для изменения)
+Lights	Свет
+Flash length (tap to change)	Длительность вспышки (нажмите для изменения)
+Pattern	Схема
+Flashes a second	Вспышек в секунду
+Every lamp output flashes for 15 s, run by the body controller	Все выходы освещения мигают 15 с под управлением блока кузова
+Flashing headlights on public roads is illegal and dangerous	Мигание фар на дорогах общего пользования незаконно и опасно
+to other drivers.	для других водителей.
+Ambient animation paused while this tab is open.	Анимация подсветки приостановлена, пока открыта вкладка.
+Ambient light updates paused while this tab is open.	Изменения подсветки приостановлены, пока открыта вкладка.
+They carry on when you leave the Strobe tab.	Работа возобновится после выхода из вкладки стробоскопа.
+100-0 and 200-0 braking distance, peak decel and brake-fade tracking	Тормозной путь 100–0 и 200–0, пиковое замедление и снижение эффективности тормозов
+New best	Новый рекорд
+Decel g	Замедление, g
+Consistent	Стабильно
+When	Дата и время
+Peak decel	Пиковое замедление
+Results as QR	Результаты в QR
+For a phone camera, as plain text	Для камеры телефона, обычный текст
+Live engine, thermal, intake / fuel / ignition, tyre and chassis gauges	Показатели двигателя, температур, впуска, топлива, зажигания, шин и шасси в реальном времени
+Doom (Freedoom: Phase 1) on the iDrive. Main menu with all settings; the game drawn in full resolution across the whole screen, on the controller; BACK returns to the menu and saves	Doom (Freedoom: Phase 1) на iDrive. Настройки в главном меню; игра на весь экран, управление контроллером; BACK возвращает в меню и сохраняет игру
+Standing 0-100 and 1/4 mile, rolling 100-200, valid runs, slope, air and shifts per run, best times	Разгон 0–100 и 1/4 мили с места, 100–200 с хода, контроль заездов, уклона, воздуха и переключений, лучшие результаты
+Slope	Уклон
+Valid run	Зачётный заезд
+Invalid run	Незачётный заезд
+Read and clear fault memory of every control unit, what each unit kept about a fault, how fast units answer, plus active Check Control messages and values that do not fit together or arrive late	Чтение и очистка памяти неисправностей блоков, данные об ошибках и скорости ответа, сообщения Check Control и проверка согласованности показаний
+Health report as QR	Отчёт о состоянии в QR
+Faults, battery, engine and service, for a phone camera	Ошибки, АКБ, двигатель и ТО — для камеры телефона
+Health report	Отчёт о состоянии
+Faults as QR	Ошибки в QR
+The last scan, for a phone camera	Последнее сканирование — для камеры телефона
+Developer report as QR	Отчёт разработчику в QR
+Units, engine values and faults, for developers	Блоки, параметры двигателя и ошибки — для разработчика
+Developer report	Отчёт разработчику
+All units	Все блоки
+scanning	сканирование
+Fault details: the next fault.  Next page: back	Подробности: следующая ошибка. Следующая страница: назад
+Reading...	Чтение...
+in BMW's tables, not in this app.	в таблицах BMW, а не в этом приложении.
+Average	Среднее
+slowest	самый медленный
+Last	Последний
+Power and torque curves from a full-throttle pull, saved and compared	Графики мощности и момента при разгоне с полной нагрузкой, сохранение и сравнение
+ECU torque	Момент по ЭБУ
+Peak power	Пиковая мощность
+Peak torque	Пиковый момент
+Speed range	Диапазон скорости
+Setup	Настройка
+Virtual dyno	Виртуальный стенд
+Real electric range (plug-in hybrids and fully electric cars such as the iX3), live battery power, cells and climate power, HV battery health (SOH) and energy, last charge, charge log, the 12 V battery (charge, voltage, what it does, regen, history) and a home-screen widget; on a 48 V mild hybrid its 48 V battery and DC/DC converter	Реальный запас хода на электротяге, мощность и состояние высоковольтной батареи, ячейки, климат, журнал зарядок и АКБ 12 В; для мягких гибридов — батарея 48 В и преобразователь DC/DC
+Charging	Зарядка
+Last charge	Последняя зарядка
+kWh	кВт·ч
+In the battery now	В батарее сейчас
+Date	Дата
+Added	Добавлено
+From - to	От — до
+kWh per day, 14 days	кВт·ч в день, 14 дней
+Value	Значение
+Decoded	Расшифровано
+Status	Статус
+Read	Чтение
+Range at this rate	Запас хода при этом расходе
+learning	обучение
+Friction circle with grip envelope, peak g per direction and session records, and the last minute of driving saved when it matters, with replay	Круг перегрузок, предел сцепления, пиковые значения по направлениям, записи сессий и последней минуты движения с воспроизведением
+Top	Максимум
+SAVING	СОХРАНЕНИЕ
+Recording is off until you switch it on	Запись выключена до её включения
+Recordings as QR	Записи в QR
+The saved list, for a phone camera	Сохранённый список — для камеры телефона
+Recordings	Записи
+Engine Config for BMW MGU ID7. Exhaust Flap: OEM, OPEN and CLOSE over the car's own diagnostic link, or following the driving mode (Sport open, Eco Pro closed); held against the DME's timeout, Close handed back above a set engine speed. With BM3 or MHD picked in Settings: engine map switching, burbles, ASD and Max Cooling. Experimental: xDrive off until the ignition cycle (DSC LMV_FUNKTION), behind its own setting	Настройки двигателя BMW MGU ID7: управление заслонкой выпуска по диагностическому каналу или режиму движения, функции BM3/MHD и экспериментальные настройки xDrive
+Read-only live values from the car and its control units, a trip computer with fuel cost, and gauge screens of your own, one of them as the home-screen widget	Просмотр параметров автомобиля и блоков без записи, бортовой компьютер с расходами на топливо, пользовательские экраны и виджет
+Not set	Не задано
+totals	Итого
+knob: choose a gauge  ·  press: its value and the layout  ·  push up / down: page	Контроллер: выбор прибора · нажатие: значение и вид · вверх / вниз: страница
+Full-screen rev tach with shift lights, gear, shift scoring and cold-engine rev guard; shift times, pull per gear and kickdowns; HUD by @biscotit	Полноэкранный тахометр, индикаторы переключения, передача, оценка переключения и ограничение оборотов холодного двигателя; разгон по передачам и кикдаун; HUD от @biscotit
+Oil cold  ·  go easy	Масло холодное · без высокой нагрузки
+Shift at	Переключение при
+Last shift	Последнее переключение
+upshift	повышение передачи
+Shows	Показывает
+Move	Перемещение
+RPM per km/h	Об/мин на км/ч
+Reaction	Реакция
+set by hand	задано вручную
+Car	Автомобиль
+Tyre sensors	Датчики шин
+No tyre sensors	Нет датчиков шин
+Logs	Журналы
+What Redline and the HUD did lately	Последние события тахометра и HUD
+BMW's own HUD shows instead. Pick Same as Sport or Its own to bring it back	Отображается штатный HUD BMW. Выберите «Как в Sport» или «Свой HUD» для возврата.
+Service requirements from the instrument cluster: oil, brakes, brake fluid, vehicle check, inspection - distance, date, details; brake fluid and vehicle check reset; your own intervals, wheels, the 12 V battery, refuels, parts and milestones	Сроки ТО по приборной панели: масло, тормоза, тормозная жидкость, проверка и осмотр; собственные интервалы, колёса, АКБ 12 В, заправки и детали
+Your own	Свои интервалы
+UDS / unverified	UDS / без проверки
+From the temperature before the filter	По температуре перед фильтром
+Oil and coolant warm-up calculator (time to ready), ready for harder driving, safe rev limit, turbo cool-down, a cold start counter, and each drive summed up, compared and before / after a change	Расчёт прогрева масла и ОЖ, готовность к нагрузке, ограничение оборотов, охлаждение турбины, холодные пуски, итоги и сравнение поездок
+Counted from the next engine start	Считается со следующего запуска
+revved cold	Высокие обороты на холодную
+cold start	холодный пуск
+Cool-down left	До охлаждения
+estimate from rpm and power	Расчёт по оборотам и мощности
+Safe rev limit	Предел оборотов при прогреве
+Transmission Config, experimental ZF 8HP monitor: live data, clutch fill adaptations, shift maps and temperature history	Настройка АКПП — экспериментальный монитор ZF 8HP: показатели, адаптации наполнения фрикционов, карты переключений и история температур
+Map summary	Сводка карты
+not identified	не идентифицировано
+Gearbox warming up	АКПП прогревается
+Gearbox hot - ease off	АКПП перегрета — снизьте нагрузку
+Recorded before Warm-Up 1.12: temperatures only	Записано до версии 1.12: только температуры
+Recorded from the next engine start	Запись со следующего запуска двигателя
+changes kept|changes kept	изменение сохранено|изменения сохранены|изменений сохранено
+Cooled - OK to switch off	Охлаждено — можно выключить двигатель
+Violet	Фиолетовый
+White	Белый
+In the car	В автомобиле
+Upper	Верх
+Lower	Низ
+Dash and door lines	Полосы панели и дверей
+Footwells, door pockets and handles	Зоны ног, карманы и ручки дверей
+Looking for the car's lights...	Поиск подсветки автомобиля...
+Animations	Анимации
+Driving modes	Режимы движения
+Favourites	Избранное
+Look again	Повторить поиск
+Animation	Анимация
+Solid	Постоянный
+No animation, a steady colour	Без анимации, постоянный цвет
+Breathing	Дыхание
+Slowly brighter and dimmer	Плавное увеличение и уменьшение яркости
+Rainbow	Радуга
+Every colour in turn	Все цвета поочерёдно
+Smooth fade	Плавный переход
+Upper colour to lower colour and back	От верхнего цвета к нижнему и обратно
+Colour wave	Цветовая волна
+Colour rolling from side to side	Волна цвета из стороны в сторону
+Original colour	Штатный цвет
+The car's lights did not answer	Подсветка автомобиля не ответила
+Choose colour	Выбрать цвет
+How fast each unit answers us	Скорость ответа каждого блока
+Bar: the average answer time. White tick: the slowest. "wait": the unit said it needs longer (NRC 78).	Полоса — среднее время ответа. Белая метка — самый медленный ответ. «Ожидание»: блоку нужно больше времени (NRC 78).
+Our requests a second	Запросов приложения в секунду
+What this shows	Что здесь показано
+Only how this app's own requests are answered:	Только время ответа на запросы этого приложения:
+from the moment one goes out until the unit	от отправки запроса до ответа
+replies. The real load on the car's buses is	блока. Фактическая нагрузка шин автомобиля
+not visible to apps, so it is not shown here.	приложениям недоступна и здесь не показана.
+Nothing here sends anything by itself.	Эта страница сама ничего не отправляет.
+Two values disagree or one went quiet: look at the card for what and why.	Показания расходятся или сигнал исчез: причина указана на карточке.
+Speed against rpm	Скорость и обороты
+Oil against coolant	Масло и ОЖ
+Odd	Расхождение
+G against speed change	Перегрузка и изменение скорости
+Sent	Передано
+sent	передано
+Signals on time	Сигналы вовремя
+forward	вперёд
+Quiet for	Нет сигнала в течение
+a full bar: quiet 5 times longer than usual (at least 2 s)	Полная шкала: нет сигнала в 5 раз дольше обычного (не менее 2 с)
+Climate on (A/C)	Климат включён (A/C)
+Last minute	Последняя минута
+Replay	Повтор
+How it works	Как это работает
+The last 60 seconds, kept in memory	Последние 60 секунд в памяти
+braking  /  accelerating	Торможение / разгон
+Off until you switch it on in Settings. Then nothing is written to a file until one of the things on the right happens.	Выключено до включения в настройках. Затем файл сохраняется только при одном из событий справа.
+A recording is saved when	Запись сохраняется, когда
+You brake hard	Вы резко тормозите
+the whole stretch, while Sport is on	Весь участок движения в режиме Sport
+not in Sport now	Сейчас не в Sport
+You press the button	Вы нажимаете кнопку
+Save last 60 s: any time, for anything	Сохранить последние 60 с в любое время
+Saved: the 60 s before, and 15 s after	Сохраняются 60 с до и 15 с после события
+Save last 60 s	Сохранить последние 60 с
+Settings > Save the last minute. Until then nothing is read or saved.	Настройки → Сохранить последнюю минуту. До включения данные не считываются и не сохраняются.
+Hard stop	Резкое торможение
+Saved by hand	Сохранено вручную
+Replay tab: the chosen one in slow motion	На вкладке «Повтор» — выбранная запись в замедлении
+You braked harder than the hard stop setting for 0.2 s, above 30 km/h.	Торможение сильнее заданного порога в течение 0,2 с на скорости выше 30 км/ч.
+Hardest braking	Максимальное замедление
+Most G	Максимальная перегрузка
+Most g	Максимальная перегрузка
+Most power	Максимальная мощность
+Length	Длительность
+Saved for this	Причина сохранения
+sideways	поперёк
+0 s: the moment it was saved for. Left of it: the 60 s before	0 с — момент события. Слева — предшествующие 60 с
+At this moment	В этот момент
+To start	К началу
+0 s: the moment it was saved for (red). The white line is where the replay is.	0 с — момент события (красным). Белая линия — положение воспроизведения.
+Accelerating	Разгон
+Sideways	Поперечная перегрузка
+dots: the last second	Точки — последняя секунда
+How the recordings work	Как работают записи
+60 seconds always kept in memory, overwritten as you drive	Последние 60 секунд сохраняются в памяти и обновляются при движении
++15 s after	+15 с после
+something happens	Происходит событие
+the 75 s become one file	75 секунд записываются в один файл
+It is off until you switch it on.	Выключено до включения.
+Settings > Save the last minute. Then it records all the time: speed, rpm, g, torque and temperatures, ten times a second. Only the last minute is kept, in memory.	Настройки → Сохранить последнюю минуту. Записываются скорость, обороты, перегрузка, момент и температуры 10 раз в секунду. В памяти — последняя минута.
+It saves only when it matters.	Файл сохраняется только при событии.
+A hard stop, a Sport stretch, full power (each on or off in Settings; full power starts off) or the Save last 60 s button.	Резкое торможение, участок в Sport, полная мощность (каждое событие включается отдельно; полная мощность по умолчанию выключена) или кнопка сохранения 60 с.
+You look at it here or on your phone.	Просмотр здесь или на телефоне.
+Recordings shows each one as charts, Replay plays it back in slow motion. Settings > Recordings as QR gives the list to a phone camera.	«Записи» показывает графики, «Повтор» — замедленное воспроизведение. Настройки → Записи в QR для камеры телефона.
+It only reads what the car sends anyway. Nothing is asked of or written to any control unit. Kept: 30 recordings, the oldest go first.	Используются только данные, которые автомобиль уже передаёт. Нет запросов или записи в блоки. Хранятся 30 записей, старые удаляются первыми.
+Torque curve (full load)	Кривая момента (полная нагрузка)
+Nothing yet: full-throttle pulls, a few from low rpm, fill it in	Нет данных: график заполняется после разгонов с полной нагрузкой, в том числе с низких оборотов.
+Shift points	Точки переключения
+Reset all	Сбросить всё
+learns after two hits of the limiter, each held half a second, oil warm	Обучение после двух срабатываний ограничителя по 0,5 с на прогретом масле
+Petrol car	Бензиновый двигатель
+Show on HUD is off (Settings)	Вывод на HUD выключен (Настройки)
+Minimal	Минимум
+VFD glow	Свечение VFD
+Vector arcade	Векторная графика
+Arc (F80 M3/M4)	Дуга (F80 M3/M4)
+Ramp (G80 M3/M4)	Шкала (G80 M3/M4)
+Look	Стиль
+Readouts	Показатели
+Alerts	Предупреждения
+Place	Положение
+Colours, gear font, labels and how the rpm reads	Цвета, шрифт передачи, подписи и отображение оборотов
+Labels	Подписи
+Clearer	Чётче
+RPM as	Вид оборотов
+Exact	Точно
+Steady	Стабильно
+Thousands	Тысячи
+How long each gear change takes	Длительность переключения передач
+best (fastest 10 %)	Лучшие 10 %
+RPM drop at each change	Падение оборотов при переключении
+Took	Заняло
+Counted: upshifts under load (over 150 Nm or 0.08 g). Times from the car's signals: a guide.	Учитываются повышения передачи под нагрузкой (свыше 150 Н·м или 0,08 g). Время по сигналам автомобиля ориентировочное.
+How hard the car pulls in each gear	Интенсивность разгона на каждой передаче
+Higher line: the car pushes you harder. A gear's line ends where the gearbox shifted up.	Выше линия — интенсивнее разгон. Линия заканчивается при повышении передачи.
+Strongest pull	Максимальная тяга
+rpm/kmh	об/мин на км/ч
+rpm/kmh: the gear's ratio as the car	об/мин на км/ч: фактическое передаточное
+drives it (bigger = shorter gear)	отношение (больше — короче передача)
+How fast it kicks down when you floor it	Скорость понижения при кикдауне
+full: average   faded: best (fastest 10 %)	Яркая — среднее; бледная — лучшие 10 %
+kick	кикдаун
+revs start rising	рост оборотов
+Gears	Передачи
+Revs up	Рост оборотов
+New gear	Новая передача
+Revs up: kick (torque jump) to the revs rising. New gear: kick to the lower gear engaged.	Рост оборотов: от скачка момента до роста оборотов. Новая передача: от кикдауна до включения пониженной.
+Upshift time against the gearbox oil temperature	Время повышения передачи и температура масла АКПП
+cool	прохладно
+warm	прогрето
+hot	горячо
+Each dot is an upshift under load; the line in each band is its average. Colder oil: thicker, slower shifts.	Точка — повышение передачи под нагрузкой, линия — среднее в диапазоне. Холодное масло гуще, переключения медленнее.
+Per temperature band	По температурным диапазонам
+gearbox oil now	Температура масла АКПП
+Race (зелёный-красный-синий)	Гоночный (зелёный-красный-синий)
+Intervals	Интервалы
+Garage	Гараж
+Mark done	Отметить выполненным
+Soon	Скоро
+Fine	В норме
+Due	Пора
+Overview	Обзор
+On the car now	Сейчас на автомобиле
+Winter wheels	Зимние колёса
+Driven on them	Пробег на них
+Check the wheel bolts and pressures now	Проверьте колёсные болты и давление
+Tighten them to the torque in your owner's manual, and set the	Затяните болты моментом из руководства и установите
+pressures for these tyres. The note goes after 100 km.	нужное давление в шинах. Напоминание исчезнет через 100 км.
+Next swap	Следующая смена
+Summer	Летние
+Winter (on)	Зимние (установлены)
+Tap the set that is on the car now, then tap it again to confirm.	Выберите установленный комплект, затем нажмите повторно для подтверждения.
+Kilometres and tread	Пробег и протектор
+this season	За сезон
+in all	Всего
+Tread depth	Глубина протектора
+Red line: change below it (summer 3 mm, winter 4 mm, usual advice; the legal minimum is lower). Depth: Settings.	Красная линия — рекомендуемый порог замены (лето 3 мм, зима 4 мм; нормативный минимум может быть ниже). Глубина: настройки.
+Engine running: reading the charging voltage	Двигатель работает: считывается напряжение зарядки
+Resting (after standing)	Покой (после стоянки)
+Weak	Слабая
+this start	Этот запуск
+Lowest seen while starting	Минимум при запуске
+This wake, last 10 minutes	Последние 10 минут после пробуждения
+Engine start	Запуск двигателя
+Tank now	Сейчас в баке
+in the tank	в баке
+Refuel seen	Обнаружена заправка
+Saved as refuel (station and octane: Settings)	Сохранено как заправка (АЗС и октановое число в настройках)
+Save refuel	Сохранить заправку
+Not a refuel	Не заправка
+Consumption per tank	Расход за бак
+Per station	По АЗС
+Litres put in against the km since the refuel before: right when you fill up the same way each time.	Залитые литры и пробег с прошлой заправки. Точно при одинаковом способе заправки.
+Parts	Детали
+Milestones	Отметки пробега
+How your own pages work	Как работают пользовательские страницы
+Your own intervals, next to BMW's.	Собственные интервалы наряду со штатными BMW.
+Set them in Settings (engine oil every 7 000 km, brake fluid every 24 months; 0 is off). Once one is marked done it is also on the Service page, named "(own)".	Задайте в настройках (масло каждые 7000 км, тормозная жидкость каждые 24 месяца; 0 — выкл.). После отметки выполнения интервал появляется на странице ТО как «свой».
+Mark what was done.	Отмечайте выполненные работы.
+Tap the card, then Mark done and Confirm done. Saved with today's date and odometer.	Нажмите карточку, затем отметьте выполнение и подтвердите. Сохраняются дата и пробег.
+How hard the driving was.	Интенсивность эксплуатации.
+Every drive is counted in the background: short cold trips, stop and go, hot oil, hard braking, high load. Driving shows the extra wear: an estimate, not BMW data.	Учитываются короткие холодные поездки, остановки, горячее масло, резкие торможения и высокая нагрузка. Дополнительный износ — оценка приложения, не данные BMW.
+Wheels and the 12 V battery.	Колёса и АКБ 12 В.
+Mark the set that goes on, for km per set and the bolts reminder. With the Battery page open the 12 V voltage is read: resting, starting and charging.	Отмечайте установленный комплект для пробега и напоминания о болтах. На странице АКБ считывается напряжение в покое, при запуске и зарядке.
+The garage.	Гараж.
+A refuel is seen by itself (the tank level rising while parked) and saved with one tap. Parts and care from Settings, and every 10 000 km, keep their dates.	Заправка определяется по росту уровня топлива на стоянке и сохраняется нажатием. Детали, уход и отметки каждых 10 000 км сохраняются с датами.
+Read only: the odometer, tank, speed and engine signals the car sends anyway, and the 12 V voltage by UDS while the Battery page shows. Nothing is written to the car.	Только чтение: пробег, топливо, скорость и сигналы двигателя, а на странице АКБ — напряжение 12 В по UDS. Запись в автомобиль не производится.
+Check	Проверить
+Engine starts	Запуски двигателя
+With cold oil	На холодном масле
+Cold and revved	Холодный, высокие обороты
+past the safe rev limit	Выше безопасного предела оборотов
+Latest starts	Последние запуски
+List	Список
+odometer; short drives: speed added up	Одометр; короткие поездки: расчёт по скорости
+while moving	При движении
+Hard brakes	Резкие торможения
+Speed over the drive	Скорость за поездку
+Most g, and temperatures	Пиковые перегрузки и температуры
+°C Oil	Масло, °C
+Rev limit	Предел оборотов
+Lower lights	Нижняя подсветка
+m	м
+h	ч
+mm	мм
+mV	мВ
+mA	мА
+x1000 RPM	×1000 об/мин
+L	Л
+B	B
+E	E
+Chip 1	Чип 1
+Chip 2	Чип 2
+Longitudinal  BRK	Продольная · торможение
+Winter	Зимние
+Braking	Торможение
+Light show	Световое шоу
+itself (BDC_G11 and BDC_G05).	(BDC_G11 и BDC_G05).
+All stops (flat road)	Все торможения (ровная дорога)
+The tank now	Состав топлива в баке
+Status, in words	Описание статуса
+Snapshot records	Стоп-кадры
+Extended data	Расширенные данные
+Counters and mileage live here on	Счётчики и пробег хранятся здесь
+most units; which byte is which is	в большинстве блоков; назначение байтов
+Reply	Ответ
+Nothing to show	Нет данных для отображения
+Read CBS	Считать CBS
+Confirm reset	Подтвердить сброс
+Regeneration	Регенерация
+Since the last one	После последней регенерации
+Diagnostics - read-only CBS	Диагностика CBS (только чтение)
+Press again to mark	Нажмите ещё раз для отметки
+UDS candidate decoding: not certified for this car. Native HMI date/distance take precedence.	Предварительная расшифровка UDS не подтверждена для этого автомобиля. Приоритет имеют штатные дата и пробег BMW.
+No CBS records	Нет записей CBS
+1003: raw only; layout not verified	1003: исходные данные; структура не проверена
+DEMO: diagnostic requests disabled	ДЕМО: диагностические запросы отключены
+Back to G-force	Назад к перегрузкам
+Press again to remove this screen	Нажмите ещё раз, чтобы удалить экран
+Remove this screen	Удалить экран
+Press Mark before, then do one thing in the car	Поставьте отметку и выполните действие
+LEARNING THE NOISE	ОЦЕНКА ФОНОВЫХ КОЛЕБАНИЙ
+Before and now	До и после
+Changed since the app started	Изменения с запуска приложения
+Nothing has changed yet. Do it now: open a door, press a button.	Изменений пока нет. Откройте дверь или нажмите кнопку.
+Waiting for the car to send something.	Ожидание данных автомобиля.
+Moving right now	Текущие изменения
+the last 8 s, newest on top; a row lights up as it changes	Последние 8 с, новые сверху; изменившиеся строки подсвечиваются
+All quiet. Do something in the car.	Изменений нет. Выполните действие в автомобиле.
+Busiest, last 30 s	Наиболее активные за 30 с
+No changes in the last 30 s	За последние 30 с изменений нет
+Changes a second	Изменений в секунду
+Your labels	Ваши подписи
+Next window picks another	Следующее окно — выбрать другую запись
+Playback	Воспроизведение
+This window could not be read.	Не удалось прочитать запись.
+A saved window plays here, change by change.	Здесь последовательно воспроизводятся изменения из записи.
+Saved here	Момент сохранения
+PLAYING	ВОСПРОИЗВЕДЕНИЕ
+Changes	Изменения
+How the Signal Hunter tab works	Как работает поиск сигналов
+It only reads. Nothing is sent to the car, no control unit is asked anything, nothing is set.	Только чтение: команды и запросы блокам управления не отправляются, настройки не изменяются.
+No shifts measured yet: pull through the gears.	Переключения ещё не измерены: выполните разгон с переключением передач.
+Lowest g	Мин. перегрузка
+None yet	Пока нет
+dashed line: the trend	Пунктир — тенденция
+What it says	Оценка состояния
+General guidance for a 12 V battery,	Общие рекомендации для АКБ 12 В,
+not BMW's own limits.	не нормативы BMW.
+No swap marked yet	Замена колёс ещё не отмечена
+Mark the set that is on now: it starts counting from today's odometer.	Отметьте установленный комплект: отсчёт начнётся с текущего пробега.
+After 50 to 100 km: check the wheel bolts	Через 50–100 км проверьте затяжку колёсных болтов
+waiting for the odometer	Ожидание данных одометра
+Bolts and pressures: nothing due	Проверка болтов и давления пока не требуется
+After a swap, a reminder shows here	После замены здесь появится напоминание
+After each swap you are reminded to check the wheel bolts	После каждой замены напоминаем проверить затяжку болтов
+and the pressures between 50 and 100 km.	и давление в шинах через 50–100 км.
+Next item picks the set, Done now twice marks it on the car today.	«Следующий пункт» — выбор комплекта, два нажатия «Выполнено» — отметка об установке сегодня.
+not measured	Не измерено
+No interval set: choose them in Settings	Интервалы не заданы. Укажите их в настройках
+needs the odometer	Нужны данные одометра
+not marked yet	Пока не отмечено
+Overdue	Просрочено
+Wear normal	Износ в норме
+Item	Позиция
+Between services	Между обслуживаниями
+Choose another item on Overview.	Выберите другую позицию на экране обзора.
+Next item chooses another item.	«Следующий пункт» — выбор другой позиции.
+Green: done in time. Yellow: later than the interval. The last bar: since the last service.	Зелёный — вовремя, жёлтый — позже срока. Последний столбец — после последнего ТО.
+Extra wear since each service	Дополнительный износ после ТО
+No item with a driving factor is followed: Settings	Учёт износа по стилю вождения не включён. См. настройки.
+not enough driving yet	Пока недостаточно данных о поездках
+Tap one to see why.	Нажмите для просмотра причин.
+Next item picks one.	«Следующий пункт» — выбор позиции.
+How it was driven	Характер поездок
+Service counts every drive in the background, also with this screen closed.	Приложение учитывает поездки в фоне, даже при закрытом экране.
+Driven, recorded	Учтённый пробег
+Extra wear	Дополнительный износ
+Nothing unusual: this driving is easy on it.	Отклонений нет: щадящий режим эксплуатации.
+White tick: what counts as normal. An estimate from common maintenance guidance, not BMW data.	Белая отметка — обычный износ. Оценка по общим рекомендациям, не данные BMW.
+Press Next item again: it was not a refuel	Нажмите «Следующий пункт» ещё раз, чтобы отклонить заправку
+Reset service saves it. Next item twice: it was not a refuel.	«Сброс ТО» — сохранить; два нажатия «Следующий пункт» — это не заправка.
+white line: average	Белая линия — среднее значение
+Parts and mods on the odometer	Детали и доработки по пробегу
+Latest	Последние
+Part	Деталь
+Since	С
+Note a part or care	Отметить замену детали или уход
+chosen in Settings > Noted in Garage	Выбрано в настройках журнала гаража
+done today	Выполнено сегодня
+Press Reset service again to note it	Нажмите «Сброс ТО» ещё раз для записи
+Reset service twice: note it	Дважды нажмите «Сброс ТО» для записи
+Next milestone	Следующая отметка пробега
+Milestones are noted as the odometer passes them.	Отметки сохраняются при достижении соответствующего пробега.
+Passed	Достигнуто
+Milestone	Отметка пробега
+Since the one before	После предыдущей
+None yet: noted as the odometer passes them	Пока нет: записи появятся при достижении пробега
+Confirm done	Подтвердить выполнение
+Safe mode: Try normal start again	Безопасный режим: повторить обычный запуск
+Try normal start again	Повторить обычный запуск
+Starting normally ...	Обычный запуск…
+Press again: reset all settings	Нажмите ещё раз для сброса всех настроек
+Reset settings to defaults	Восстановить настройки по умолчанию
+Log as QR	Журнал в QR-коде
+Safe mode	Безопасный режим
+SAFE MODE	БЕЗОПАСНЫЙ РЕЖИМ
+THE ERROR	ОШИБКА
+none was caught (it stopped or hung)	Ошибка не зарегистрирована (приложение остановилось или зависло)
+Nothing runs in the background now, and your saved settings are untouched until you choose.	Фоновые процессы остановлены. Сохранённые настройки не меняются без вашего выбора.
+WHAT YOU CAN DO	ДОСТУПНЫЕ ДЕЙСТВИЯ
+Nothing is sent to the car.  Tap here to resume	Команды автомобилю не отправляются. Нажмите для возобновления
+Large	Крупный
+Small	Мелкий
+Size:	Размер:
+Refresh	Обновить
+Page	Страница
+Small: more text per code, hold the phone steady.	Мелкий: больше текста в коде; держите телефон неподвижно.
+Large: easiest to scan, more pages.	Крупный: легче сканировать, больше страниц.
+Too hard to scan? Try Size: Large.	Не удаётся сканировать? Выберите крупный размер.
+Headlights dark	Фары выключены
+Tap a cell to switch that light in that beat. Saved by itself.	Коснитесь ячейки, чтобы переключить свет на этом шаге. Изменения сохраняются автоматически.
+Playing on the car	Воспроизведение на автомобиле
+Preview	Предпросмотр
+Stealth on	Фары погашены
+Stealth preview	Предпросмотр режима затемнения
+Stealth: headlights dark while parked	Отключение фар на стоянке
+Not possible on this car	На этом автомобиле недоступно
+Possible on this car	Доступно на этом автомобиле
+Only for use on private property, parked. Driving without headlights is illegal and dangerous.	Только на стоянке на частной территории. Ездить без фар опасно и запрещено.
+What goes dark	Что погаснет
+The front headlights: low beam, daytime lights and side lights inside them.	В передних фарах погаснут ближний свет, дневные ходовые и габаритные огни.
+What stays on	Что останется включённым
+Tail lights: the body controller's functions can only switch a lamp on, not off.	Задние фонари останутся включёнными. Блок управления кузовом поддерживает только их включение.
+When it ends	Когда свет восстановится
+Afterwards	После завершения
+The channels are written back as they were and the headlights are the car's again.	Прежние настройки каналов восстановятся. Автомобиль вернётся к штатному управлению светом.
+Waiting	Ожидание данных
+All in agreement	Показания согласуются
+from speed	по скорости
+When a check disagreed: the last 30 minutes	Расхождения за последние 30 минут
+Nothing found yet: every pair has agreed so far.	Расхождений в сравниваемых показаниях пока нет.
+How the Plausibility tab works	Как работает проверка достоверности
+Read only: it uses what the car sends the head unit anyway and asks nothing of any control unit. Settings > Plausibility checks turns it off.	Используются данные, уже поступающие на головное устройство. Запросы к блокам не отправляются. Отключить проверку можно в настройках.
+Engine running	Двигатель работает
+Engine on	Двигатель работает
+Demo	Деморежим
+In battery	Энергия в батарее
+A value n/a or wrong? Adjust config.battery in apps/edrive/app.json and rebuild. Regen shown while accelerating: powerSign 1.	При неверных или отсутствующих показаниях проверьте config.battery в apps/edrive/app.json и пересоберите приложение. Если при разгоне показана рекуперация, задайте powerSign равным 1.
+All that answer (identifier: bytes)	Полученные ответы (идентификатор и байты)
+Earlier	Ранее
+Voltage	Напряжение
+Voltage & current	Напряжение и ток
+Voltage, last 2 min	Напряжение за последние 2 мин
+Voltage  (V)	Напряжение (В)
+Current  (a, + = into the battery)	Ток (А), плюс означает заряд
+State of charge  (%, from the DME)	Уровень заряда (%, по данным DME)
+State of charge, last 5	Уровень заряда за последние 5 измерений
+Time spent per charge band	Время в каждом диапазоне заряда
+Sport is on now	Режим Sport включён
+The chosen recording	Выбранная запись
+The chosen one is shown here: why it was saved, its top speed and g, as charts.	Здесь появятся причина записи, максимальная скорость и графики перегрузок.
+The values at the cursor show here while it plays.	При воспроизведении здесь показаны значения в точке курсора.
+Map –	Карта —
+Enter the PIN on the touchscreen	Введите PIN-код на сенсорном экране
+Ignition on	Зажигание включено
+Engine running or READY	Двигатель работает или активен режим READY
+Selector in P or D	Селектор в положении P или D
+Read only · wheel slip compared between the wheels, above 5 km/h	Только чтение · сравнение пробуксовки колёс при скорости выше 5 км/ч
+changes a second, last minute	Изменений в секунду за последнюю минуту
+Keep	Сохранить
+KNOCK	ДЕТОНАЦИЯ
+KRPM	ТЫС. ОБ/МИН
+MPH	МИЛЬ/Ч
+THROTTLE	ГАЗ
+LIMIT	ПРЕДЕЛ
+HV CHARGE	ЗАРЯД ВВБ
+HV TEMP	ТЕМП. ВВБ
+HV VOLTS	НАПР. ВВБ
+BOOST	НАДДУВ
+TYRES	ШИНЫ
+tap it, Mark done	Коснитесь пункта и отметьте выполнение
+pick it, Reset service	Выберите пункт и сбросьте интервал ТО
+how far you drove between them, against your interval.	Сравните пробег между обслуживаниями с заданным интервалом.
+so far	на сегодня
+the plain interval is the whole story for it.	Для этой операции действует обычный интервал ТО.
+Counts as about	Расчётный пробег
+looking for the voltage	Ожидание данных о напряжении
+km a day	км/сут
+Each drive shows up here with its numbers, its speed over time and its temperatures.	Здесь появятся показатели поездок, графики скорости и температуры.
+Accel	Разгон
+Brake	Торможение
+lowest and highest of this drive	минимум и максимум за поездку
+Km per drive	Пробег за поездку, км
+CSV: drives.csv in the app's data folder	Файл drives.csv находится в папке данных приложения
+A CSV of each drive: Settings	Запись поездок в CSV включается в настройках
+Previous / Next choose a drive	Выбор поездки кнопками «Назад» и «Далее»
+Press Mark a change again to mark it now	Для подтверждения ещё раз нажмите «Отметить изменение»
+Nothing marked yet	Отметок пока нет
+Sequence: {0}, {1} ms a beat	Последовательность «{0}», шаг {1} мс
+Headlight units: {0}	Блоки фар: {0}
+Stop, after {0} min, or at once when the car moves or is locked and left.	При остановке режима, через {0} мин, при начале движения или когда автомобиль заперт и водитель ушёл.
+Back in {0}:{1}	До включения фар {0}:{1}
+Not now: {0}	Сейчас недоступно: {0:text}
+Best {0}	Лучший результат: {0:text}
+{0} value moved	Изменившихся значений: {0}
+{0} values moved	Изменившихся значений: {0}
+since Mark before at {0} ({1})	С момента отметки в {0} ({1:text})
+{0} values on {1} interfaces	Значений: {0}, интерфейсов: {1}
+, {0} noisy hidden	, скрыто шумовых сигналов: {0}
+{0} in the last minute{1}	{0} за последнюю минуту{1:text}
+, noise counted too	, включая шум
+Found so far ({0})	Найдено ({0})
+the label Label it uses now: {0}	Текущая метка: {0:text}
+Saved windows ({0})	Сохранённые интервалы ({0})
+Saving: {0} s more	Сохранение: ещё {0} с
+Window from {0}	Интервал с {0}
+Previous / Next: one change. Play: at {0}x (Settings > Signal Hunter: play speed). White line: where the playback is; red: the moment you saved.	«Назад» и «Далее»: одно изменение. Скорость повтора: {0}× (настройки поиска сигналов). Белая линия — позиция повтора, красная — момент сохранения.
+Knob: ±{0}  ·  press: keep  ·  this trip, and trips that had no price, follow it; the others keep theirs	Поворот: ±{0}. Нажмите для сохранения. Цена применяется к этой поездке и к поездкам без цены.
+Saving now: {0}	Идёт запись: {0:text}
+Saved recordings ({0})	Сохранённые записи ({0})
+This one could not be saved: {0}	Не удалось сохранить запись: {0:text}
+Replay: {0}, {1}	Повтор: {0:text}, {1}
+Play, Speed and Back to start: in the menu. Now at {0}.	Управление воспроизведением — в меню. Текущая скорость: {0:text}.
+It only reads what the car sends anyway. Nothing is asked of or written to any control unit. Kept: {0} recordings, the oldest go first.	Используются штатные сообщения автомобиля. Запросов и записи в блоки управления нет. Число записей: {0}. Первыми удаляются самые старые.
+Found ({0}, newest first)	Расхождения ({0}, сначала новые)
+Not given ({0})	Данные не предоставлены ({0:text})
+Last shifts ({0})	Последние переключения ({0})
+Counted: upshifts under load (over {0} Nm or 0.08 g). Times from the car's signals: a guide.	Учитываются повышения передачи под нагрузкой (свыше {0} Н·м или 0,08 g). Время рассчитано по сигналам автомобиля и носит ориентировочный характер.
+Every service marked ({0})	Выполненные работы ({0})
+Two or more services of {0} give a chart here:	График появится после двух отметок по пункту «{0:text}».
+your interval {0} {1}	Ваш интервал: {0} {1:text}
+{0} km recorded	Записано {0} км
+Bar: extra wear, up to +{0} %. {1}	Полоса показывает дополнительный износ до +{0} %. {1:text}
+{0}: since {1}	{0:text} · с {1:text}
+recording began	начала записи
+{0} wears with time and km, not with how you drive:	«{0:text}»: износ зависит от срока и пробега.
+Not enough driving recorded since the last service yet ({0} of {1} km).	После обслуживания записано только {0} из необходимых {1} км.
+The last starts ({0})	Последние пуски ({0})
+Every {0} km	Каждые {0} км
+{0} km around {1}	{0} км примерно к {1}
+{0} km next	Следующая отметка: {0} км
+Cell voltages: {0}	Напряжение ячеек: {0:text}
+Take a photo when it says DONE. Settings > Scan unit picks the unit. Replies are saved in the app's data folder (scan_{0}.json).	После завершения сделайте снимок. Блок выбирается в настройках сканирования. Файл ответов в папке данных: scan_{0}.json.
+Scanning  {0} %  ({1} / {2})  -  stay on this page, car in READY	Сканирование: {0} % ({1} из {2}). Оставьте страницу открытой и автомобиль в режиме READY.
+Drives view: {0}	Поездки: {0}
+Needs two drives: {0}	Для сравнения нужны две поездки. {0:text}
+after the next one they are compared here side by side.	После следующей поездки здесь появится сравнение.
+there is none before this one. Choose a newer one with Previous / Next.	Это самая ранняя поездка. Выберите более позднюю кнопками «Назад» и «Далее».
+Nothing better or worse beyond the normal variation. Changed: {0} (traffic and driving, see below).	Все показатели в пределах обычного разброса. Изменились: {0} (влияние дорожных условий и стиля вождения, см. ниже).
+Colour for {0}	Цвет для режима «{0:text}»
+{0} will look	Оформление режима «{0:text}»
+Changing {0}'s look	Настройка оформления режима «{0:text}»
+It shows whenever {0} is on.	Отображается в режиме «{0:text}».
+Animation for {0}	Анимация для режима «{0:text}»
+{0} writes a second, {1} frames a second	Частота записи: {0}/с, частота кадров: {1}/с
+Fading  +{0}%	Снижение эффективности +{0}%
+Warm  +{0}%	Нагрев +{0}%
+E85 at the pump: {0} % ethanol, pump fuel: {1} %, tank {2} l (Settings)	Этанол в E85: {0} %, в бензине: {1} %. Бак: {2} л (настройки).
+To fill up	До полного бака
+To fill up ({0} l)	До полного бака ({0} л)
+Ends at {0} % ethanol	Итоговая доля этанола: {0} %
+sets "in it now" to {0} %	Установить текущую долю этанола: {0} %
+{0} found so far: History (Plausibility again)	Найдено: {0}. Для истории ещё раз нажмите «Проверка».
+ID {0} as a number, record by record	ID {0}: числовое значение в каждой записи
+{0}x wait	Ожиданий: {0}
+{0} in the last minute	{0} за последнюю минуту
+{0} rpm  ·  {1} g	{0} об/мин · {1} g
+hard stop saves here ({0} g)	Порог записи торможения ({0} g)
+rpm (up to {0})	Обороты (до {0} об/мин)
+{0} rpm  ·  {1} {2}	{0} об/мин · {1} {2}
+no fuel figure for {0} h (not counted)	Нет данных о расходе за {0} ч (время исключено из расчёта)
+{0} kickdowns, {1} held the gear	Кикдауны: {0}, без смены передачи: {1}
+. Timed from the jump in engine torque: an estimate	. Время оценено по скачку крутящего момента.
+{0}x held	Без смены: {0}
+Newest: {0}, {1} at {2} km/h	Последний: {0:text}, {1:text} при {2} км/ч
+Last kickdowns ({0})	Последние кикдауны ({0})
+Cold  ·  limit {0}	Двигатель не прогрет · предел {0}
+Spot on  ({0} graded)	Точные переключения (оценено: {0})
+Avg {0} rpm vs shift point	Среднее отклонение: {0} об/мин
+Peak {0} RPM  ·  {1} {2}	Пик {0} об/мин · {1} {2:text}
+Redline's HUD is off in {0}	HUD Redline выключен в режиме «{0:text}»
+Shift points need full-throttle pulls up to the redline ({0})	Для расчёта точек переключения нужны разгоны с полностью нажатой педалью газа до {0} об/мин
+{0} rpm  ·  {1}	{0} об/мин · {1:text}
+1 of 2 limiter hits seen ({0} rpm): one more, held half a second, oil warm	Отсечка зарегистрирована один раз ({0} об/мин). Для расчёта требуется ещё одно срабатывание длительностью 0,5 с при прогретом масле.
+{0} ms early  ·  {1}	Опережение: {0} мс · {1:text}
+learned from {0} shifts	по переключениям ({0})
+Wear +{0}%	Износ +{0}%
+charge the car reports {0} %	Заряд по данным автомобиля: {0} %
+on since {0}	Установлены с {0}
+, at {0} km	, пробег {0} км
+{0} of 100 km since the swap	После замены пройдено {0} из 100 км
+{0} refuels saved	Заправок: {0}
+, the last {0}	, последняя — {0:text}
+{0}: {1} l/100 km less than {2}	{0}: на {1} л/100 км меньше, чем {2}
+CBS details {0}/4	Данные CBS {0}/4
+Hotter than {0} °C before the filter: keep driving	Перед фильтром выше {0} °C: продолжайте движение
+Next ({0}/{1})	Далее ({0}/{1})
+green line: average while moving, {0} km/h	Зелёная линия: средняя скорость в движении, {0} км/ч
+Oil warm after {0} min (a cold start)	Масло прогрелось за {0} мин после холодного пуска
+{0}{1}  {2} to {3}	{0:text}{1}  {2} — {3:text}
+Now:	Сейчас:
+This drive ({0} {1}) against {2}	Поездка {0} в {1}. Сравнение: {2:text}
+the average of the {0} drives before it	среднее за предыдущие поездки ({0})
+the average of the drive before it	среднее за предыдущую поездку
+the one before ({0} {1})	предыдущая поездка ({0}, {1})
+Before and after: {0}, marked {1} {2}{3}	До и после: {0:text}. Отметка {1} в {2}{3}
+Mark {0} of {1}: Previous / Next	Отметка {0} из {1}: «Назад» / «Далее»
+No {0} before this mark to compare with.	До отметки нет данных для сравнения. Фильтр: {0:text}.
+No {0} after this mark yet: drive a few times and the change shows here.	После отметки пока нет данных. Фильтр: {0:text}. Сравнение появится после нескольких поездок.
+{0} before, {1} after ({2})	До: {0}, после: {1} ({2:text})
+: few, clearer with more	: мало данных для сравнения
+Ready in about {0} min	До прогрева около {0} мин
+{0} of target	{0} от нормы
+UDS 22  ·  {0}  ·  power read {1}{2}{3}  ·  power sign {4}  ·  baseline {5} kW ({6} samples)	UDS 22 · {0:text} · опрос мощности: {1}{2}{3} · знак мощности: {4} · базовая мощность: {5} кВт (измерений: {6})
+{0}x/s, {1} ms each	{0}/с, по {1} мс
+power missed {0}	пропуски опроса мощности: {0}
+missed {0}	пропуски: {0}
+Engine on  ·  {0}	Двигатель работает · {0:text}
+charging +{0} % per {1}	заряд +{0} % на {1:text}
+battery helps -{0} % per {1}	расход заряда −{0} % на {1:text}
+10 mi	10 миль
+UDS 22 ReadDataByIdentifier / OBD 01  ·  {0}	UDS 22 ReadDataByIdentifier / OBD 01 · {0:text}
+Experimental · {0}{1} · {2}	Экспериментальный режим · {0}{1} · {2:text}
+xDrive on restores it, or an ignition cycle	Для возврата включите xDrive либо выключите и снова включите зажигание
+via VIP {0}	через VIP {0}
+transfer case {0}	раздаточная коробка {0}
+Read only · wheel slip compared between the wheels, above 5 km/h · front axle torque with the xDrive tab's setting	Только чтение · сравнение пробуксовки колёс при скорости выше 5 км/ч. Показ момента на передней оси включается на вкладке xDrive.
+Saved as {0} (station and octane: Settings)	Запись: {0}. АЗС и октановое число выбираются в настройках.
+{0} octane	ОЧ {0}
+refuel	заправка
+The last {0} changes, newest first. Going back is kept here too, so it can be undone.	Последние изменения ({0}), сначала новые. Возврат настроек тоже сохраняется: его можно отменить.
+{0} changes kept	Сохранено изменений: {0}
+TYRE	ШИНА
+Sport stretch	Участок в режиме Sport
+Full power	Полная мощность
+Mode not sent	Режим не передан
+Welcome	Приветствие
+Left right	Слева направо
+Pulse	Импульс
+Rear only	Только сзади
+Wave	Волна
+Hazard style	Аварийная сигнализация
+profile	профиль
+manual	вручную
+Quick flasher pulls that start the strobe	Число коротких вспышек дальним светом для запуска стробоскопа
+Battery Control at every start (plug-in hybrid)	Поддерживать заряд при каждом запуске (подзаряжаемый гибрид)
+Lever start: quick flashes	Запуск рычагом дальнего света
+{0} flashes	Число вспышек: {0}
+Lever start: flash the high beam {0} times quickly while parked to start it. Hold the stalk on to stop it.	Для запуска на стоянке быстро мигните дальним светом. Число вспышек: {0}. Для остановки удерживайте рычаг дальнего света.
+Sequencer	Последовательности
+Stealth	Затемнение фар
+Looking for the headlights' lamp control...	Поиск блока управления фарами…
+Switched on in the settings	Включено в настройках
+Someone in the car	В салоне есть человек
+Lever start: Off	Запуск рычагом выключен
+Lever start: On	Запуск рычагом включён
+Start strobe	Запустить стробоскоп
+Start show	Запустить световое шоу
+Cornering left	Подсветка поворота слева
+Cornering right	Подсветка поворота справа
+Front fog	Передние противотуманные фары
+Indicator left	Левый указатель поворота
+Indicator right	Правый указатель поворота
+Parking left	Левый габаритный огонь
+Parking right	Правый габаритный огонь
+Reverse	Фонари заднего хода
+Rear fog	Задний противотуманный фонарь
+Effect	Эффект
+no lamp control found yet	Блок управления светом пока не найден
+no headlight unit answered (Stealth needs LED headlights with their own unit)	Блоки фар не ответили. Для режима затемнения нужны светодиодные фары с собственным блоком управления.
+Start	Запустить
+set by hand (the car sent none), of {0} l	Указано вручную: автомобиль не передал данные. Ёмкость бака {0} л.
+from the car, of {0} l	По данным автомобиля. Ёмкость бака {0} л.
+the mix you last filled	Состав смеси при последней заправке
+Filled in	Заправлено
+mOhm	мОм
+Front axle against rear	Сравнение передней и задней осей
+The transfer case reports the mode once read	Режим появится после считывания данных раздаточной коробки
+(open a door, switch the A/C, press a button): what it changed shows here.	Например, откройте дверь, включите кондиционер или нажмите кнопку. Здесь появятся изменения.
+Hunter	Поиск сигналов
+Label it	Добавить метку
+Mark before	Отметить исходное состояние
+Save window	Сохранить интервал
+Before	До
+Times	Число изменений
+Trace	График
+calculated	расчётное значение
+scale?	масштаб не проверен
+Play sequence	Запустить
+Ethanol in it now	Доля этанола в баке
+Before change	До изменения
+It compares values that have to agree.	Сопоставляются взаимосвязанные показания
+Speed and rpm must sit on one of your gears; oil and coolant must stay close once warm; the forward g the car sends must match how fast the speed changes; the outside temperature cannot jump.	Скорость и обороты сопоставляются с передачей, температуры масла и ОЖ — после прогрева. Продольное ускорение сверяется с изменением скорости. Наружная температура не должна меняться скачками.
+It watches each signal's rhythm.	Проверяется периодичность каждого сигнала
+rpm, speed and g arrive many times a second while driving. One that goes quiet for five times its usual gap is LATE.	При движении обороты, скорость и ускорение обновляются несколько раз в секунду. Если пауза достигает пяти обычных интервалов, появляется отметка «Задержка».
+It cannot say which one is wrong.	Расхождение само по себе не указывает на неисправный датчик
+ODD means two values disagree: one of the sensors, a wiring fault, a slipping clutch, a steep hill. Use it as a pointer for a closer look next to the faults, not as a verdict.	Причиной расхождения могут быть датчик, проводка, пробуксовка сцепления или крутой уклон. Сверьте показания с кодами неисправностей.
+It learns your car first.	Сначала приложение изучает автомобиль
+The gears are learned from steady driving (kept between drives); oil and coolant are compared after 10 min with the coolant at 80 C; nothing while parked. It checks while the Fault Scanner is on screen.	Передачи определяются при равномерном движении и сохраняются между поездками. Масло и ОЖ сравниваются после 10 мин при температуре ОЖ 80 °C. Проверка работает в движении, пока открыт сканер.
+48 V battery: scan required; absence is inconclusive	АКБ 48 В: требуется опрос. Отсутствие ответа не исключает наличие батареи
+48 V converter: scan required	Преобразователь 48 В: требуется опрос
+Nothing labelled yet.	Сохранённых меток пока нет.
+None yet.	Пока пусто.
+On What changed, pick the row that moved when you did something, choose its label in Settings (Signal Hunter: label), press Label it. It is kept here and written to the app's log, so Settings > QR log carries your list too.	На экране изменений выберите сигнал, который отреагировал на ваше действие. Выберите метку в настройках поиска сигналов и нажмите «Добавить метку». Список также попадёт в журнал приложения и будет доступен через QR-код в настройках.
+Press Save window right after something happens: it keeps {0} s before and {1} s after (Settings: window length).	Сразу после события нажмите «Сохранить интервал». В запись войдут {0} с до события и {1} с после. Длительность задаётся в настройках.
+It listens to what the car already sends the head unit.	Используются сигналы, которые автомобиль уже передаёт головному устройству
+The {0} status fields the apps here read, on {1} interfaces, split into single values. Not raw CAN: the head unit never shows apps that.	Число полей состояния — {0}, интерфейсов — {1}. Поля разбиты на отдельные значения. Головное устройство не предоставляет приложениям сырые данные шины CAN.
+Mark before, do one thing, read what changed.	Поставьте отметку, выполните действие и проверьте изменения
+Open a door, switch the A/C, press a button: What changed lists every value that moved since, before and now.	Откройте дверь, включите кондиционер или нажмите кнопку. Для каждого изменившегося сигнала появятся прежнее и текущее значения.
+Noise is learned and hidden.	Часто меняющиеся сигналы можно скрыть
+Values that change 3 times in the first 10 quiet seconds, and counters, checksums and clocks by name, are left out (Settings > Signal Hunter: show noisy values).	Скрываются значения, изменившиеся 3 раза за первые 10 с покоя, а также распознанные по имени счётчики, контрольные суммы и часы. Их можно показать в настройках поиска сигналов.
+Label what you found, save a window to replay it.	Назовите найденный сигнал и сохраните запись для просмотра
+Label it keeps a name for a value (and writes it to the log for the QR log). Save window keeps the moment, {0} s before and {1} s after, to step through on Playback.	«Добавить метку» сохраняет название сигнала в журнале, доступном по QR-коду. «Сохранить интервал» записывает {0} с до события и {1} с после для пошагового просмотра.
+rpm per km/h	об/мин на км/ч
+PERFECT SHIFT	ТОЧНОЕ ПЕРЕКЛЮЧЕНИЕ
+HUD: cluster-render not running · install Cluster renderer from the MGU Store	HUD: служба cluster-render не запущена. Установите Cluster renderer из MGU Store
+HUD: off after display errors	HUD отключён после ошибок отображения
+HUD: giving way to BMW's directions	HUD уступает место навигации BMW
+HUD: waits for the car to be switched on	HUD ждёт включения автомобиля
+HUD: hidden in Comfort / Eco Pro	HUD скрыт в режимах Comfort и Eco Pro
+HUD: on	HUD включён
+HUD: giving way to BMW	HUD уступает место штатной индикации BMW
+No cluster-render log here (not installed, or an older Cluster renderer)	Журнал cluster-render не найден. Компонент не установлен или устарел
+cluster-render started	Служба cluster-render запущена
+Pull through the gears under load: one line per gear appears	При разгоне под нагрузкой для каждой передачи появится своя линия
+No kickdown seen yet.	Кикдаун ещё ни разу не зарегистрирован.
+Floor it from part throttle above 15 km/h:	При скорости выше 15 км/ч нажмите педаль газа до упора.
+the time from the kick to the lower gear shows here,	Здесь появится время до включения пониженной передачи
+per driving mode, and when the gearbox kept the gear.	по режимам движения и случаи, когда передача сохранилась.
+Every kickdown so far kept its gear.	Во всех записанных случаях кикдауна передача сохранилась.
+under 40 °C	ниже 40 °C
+40 to 70 °C	от 40 до 70 °C
+70 to 90 °C	от 70 до 90 °C
+over 90 °C	выше 90 °C
+No shift with a gearbox oil temperature yet	Пока нет переключений с известной температурой масла АКПП
+Needs shifts in more than one band to compare.	Для сравнения нужны переключения в разных температурных диапазонах.
+The car has not sent a gearbox oil temperature.	Автомобиль ещё не передал температуру масла АКПП.
+HUD on	HUD включён
+shift timing: not saved	Время переключения не сохранено
+CRUISE	РАВНОМЕРНО
+Pill	Капсула
+Off: not shown on the HUD	Выкл. — не показывать на HUD
+Your tyres now	Текущее состояние шин
+A sample	Пример
+Same as Sport	Как в Sport
+Its own	Собственная настройка
+Don't show	Скрыть
+Stop	Остановить
+Play on HUD	Воспроизвести на HUD
+The HUD needs cluster-render: install Cluster renderer from the MGU Store	Для HUD нужен cluster-render. Установите Cluster renderer из MGU Store
+Playing on the HUD...	Воспроизведение на HUD…
+Stop the car to play it on the HUD	Для воспроизведения на HUD остановите автомобиль
+Colours	Цвета
+Race	Гонки
+One colour	Один цвет
+Gear mode	Режим коробки
+Power bar	Шкала мощности
+Knock	Детонация
+Cold limit	Предел на холодном двигателе
+Burst	Вспышка
+When braking	При торможении
+Knock warning	Предупреждение о детонации
+Launch time	Время старта
+Shake	Дрожание
+ARROWS TO	СТРЕЛКИ ПЕРЕДАЧ
+Every gear	Все передачи
+Best gear	Оптимальная передача
+When low	При низком давлении
+UNIT	ЕДИНИЦА
+Smaller	Меньше
+Bigger	Больше
+The shift lights and their colours (the screen uses them too); tap a part to show or hide it	Индикаторы переключения и их цвета общие с экраном. Нажмите на элемент, чтобы показать или скрыть его
+Up to four show, in this order; a cold or hot one keeps its place. Units: Settings	На экране до четырёх значений в указанном порядке. При холодном или горячем состоянии место сохраняется. Единицы — в настройках
+After an upshift, on knock, after a standing start; Shake: on the limiter. And the downshift arrows	Эффекты после повышения передачи, при детонации и старте с места. На ограничителе — дрожание. Здесь же настраиваются стрелки понижения
+Where the directions go, when they have no turn; it moves with them. Shown big here	Занимает место навигации, когда впереди нет поворота, и перемещается вместе с ней. Здесь показано крупнее
+Where the HUD of this setup sits on the glass	Расположение HUD на стекле для этой конфигурации
+Press Reset learned again to forget it all	Для удаления всех изученных значений ещё раз нажмите «Сбросить обучение»
+Learning off: values kept	Обучение отключено. Изученные значения сохранены
+Directions	Навигация
+HUD: off in the settings	HUD отключён в настройках
+Best stops	Лучшие торможения
+Latest runs	Последние заезды
+Point the phone camera at the code:	Наведите камеру телефона на код.
+it reads as plain text, no app needed.	Код содержит обычный текст и читается без отдельного приложения.
+Several pages: one photo each.	Сфотографируйте каждую страницу отдельно.
+Delete	Удалить
+Press again to switch xDrive back on	Нажмите ещё раз, чтобы включить xDrive
+xDrive is back · the transfer case reports it on	xDrive включён. Раздаточная коробка подтвердила состояние
+Electric flap (MG1 / V8)	Электрическая заслонка (MG1 / V8)
+Parked only, 30 s at most a press.	Только на стоянке, до 30 с за одно нажатие.
+Footwell driver front	Зона ног водителя
+Footwell driver rear	Зона ног заднего пассажира за водителем
+Footwell passenger front	Зона ног переднего пассажира
+Footwell passenger rear	Зона ног заднего пассажира за передним пассажиром
+Dash line driver	Световая линия панели со стороны водителя
+Dash decor driver	Декор панели со стороны водителя
+Dash line centre	Световая линия в центре панели
+Dash decor centre	Декор в центре панели
+Dash line passenger	Световая линия панели со стороны пассажира
+Dash decor passenger	Декор панели со стороны пассажира
+B-pillar driver	Средняя стойка со стороны водителя
+B-pillar passenger	Средняя стойка со стороны пассажира
+Driver seat back	Спинка сиденья водителя
+Passenger seat back	Спинка сиденья пассажира
+Centre stack tray	Лоток под центральной панелью
+Console tray	Лоток консоли
+Gear selector left	Слева от селектора передач
+Gear selector right	Справа от селектора передач
+Sunroof front left	Передняя секция люка слева
+Sunroof front left rear	Передняя секция люка слева, задний участок
+Sunroof front right	Передняя секция люка справа
+Sunroof front right rear	Передняя секция люка справа, задний участок
+Sunroof rear left	Задняя секция люка слева
+Sunroof rear left rear	Задняя секция люка слева, задний участок
+Sunroof rear right	Задняя секция люка справа
+Sunroof rear right rear	Задняя секция люка справа, задний участок
+Light blade left	Левая световая планка
+Light blade right	Правая световая планка
+Cupholder front	Передний подстаканник
+Cupholder rear	Задний подстаканник
+Passenger	Пассажир
+Console backlit decor	Декор консоли с подсветкой
+FLE headlights	Фары FLE
+Strobe stopped	Стробоскоп остановлен
+Strobe starting...	Запуск стробоскопа…
+Light show starting...	Запуск светового шоу…
+Light show on	Световое шоу включено
+Light show stopped	Световое шоу остановлено
+Light show done	Световое шоу завершено
+Learn stopped	Обучение остановлено
+The car standing still (sequence)	Автомобиль неподвижен (световая последовательность)
+Welcome sweep	Приветственная подсветка
+Sequence not started:	Световая последовательность не запущена:
+Sequence starting...	Запуск световой последовательности…
+Sequence: the body controller refused the diagnostic session	Блок кузовной электроники отклонил диагностический сеанс световой последовательности
+Sequence on	Световая последовательность включена
+Sequence stopped	Световая последовательность остановлена
+Sequence done	Световая последовательность завершена
+no answer from the body module	Нет ответа от блока кузовной электроники
+IterioDev's Comfort tool is no longer running	Приложение Comfort от IterioDev завершило работу
+Red	Красный
+Orange	Оранжевый
+Amber	Янтарный
+Yellow	Жёлтый
+Green	Зелёный
+Cyan	Бирюзовый
+Blue	Синий
+Pink	Розовый
+Stopped by Stop all	Остановлено командой «Остановить всё»
+Another ambient app	Другое приложение подсветки
+Original colour (as set in BMW's menu)	Исходный цвет из меню BMW
+Save favourite	Сохранить в избранное
+L R Both	Л · П · Обе
+L Both R	Л · Обе · П
+Learn high beam	Обучение дальнему свету
+engine off, car awake:	Двигатель выключен, электроника активна:
+about half charged or more	заряд около половины или выше
+low - drive or charge soon	низкий заряд — нужна поездка или подзарядка
+charge the battery	зарядите аккумулятор
+Voltage range	Диапазон напряжения
+check the settings	проверьте настройки
+Waiting for oil and coolant	Ожидание данных о температуре масла и ОЖ
+Waiting for forward g	Ожидание продольного ускорения
+Compared above 20 km/h	Сравнение при скорости выше 20 км/ч
+Waiting for the outside temperature	Ожидание наружной температуры
+Checked while driving	Проверяется во время движения
+rpm, speed and g arrive on time	Данные об оборотах, скорости и ускорении поступают вовремя
+forward g	продольное ускорение
+sheet closed before the end: open it again to read the rest	Окно закрыто до окончания чтения. Откройте его снова, чтобы прочитать остаток
+No scan yet: scan first, then open this again.	Сканирование ещё не выполнялось. Сначала запустите его, затем откройте это окно снова.
+Demo data: nothing was read from a car.	Демонстрационные данные. Чтение из автомобиля не выполнялось.
+engine identifiers	Идентификаторы двигателя
+no scan yet	Сканирование ещё не выполнялось
+No data yet	Пока нет данных
+Every pair of values that has to agree does.	Все проверенные пары значений согласуются.
+Failing at this moment	Неисправность присутствует сейчас
+the last test of it failed	Последняя проверка выявила неисправность
+Failed this drive	Неисправность в этой поездке
+since the ignition was switched on	С момента включения зажигания
+failed, not yet confirmed	Проверка выявила неисправность, подтверждение ещё не получено
+Confirmed	Подтверждена
+stored as a fault	Записана в память неисправностей
+Not tested since cleared	После очистки не проверялась
+the unit has not checked it yet	Блок ещё не выполнил проверку
+Failed since cleared	Выявлена после очистки
+at least once since the memory was cleared	Хотя бы один раз после очистки памяти
+Not tested this drive	В этой поездке не проверялась
+not checked yet since the ignition was on	После включения зажигания проверка ещё не выполнялась
+Warning lamp asked for	Запрошена контрольная лампа
+the unit asks for a warning light	Блок запрашивает включение контрольной лампы
+snapshot list	список стоп-кадров
+snapshot	стоп-кадр
+extended data	расширенные данные
+Other unit type:	Другой вариант блока:
+Fault Scanner: no scan yet	Сканер ошибок: сканирование ещё не выполнялось
+Faults: no scan yet	Ошибки: сканирование ещё не выполнялось
+not sent yet	данные ещё не получены
+Service: not sent yet	Обслуживание: данные ещё не получены
+A car report to share: open the	Чтобы подготовить отчёт об автомобиле,
+Fault Scanner page for a minute first,	откройте сканер ошибок примерно на минуту
+so the car has sent its values.	и дождитесь получения данных.
+Busy with a scan: open it again when the scan is done	Выполняется сканирование. Откройте снова после его завершения
+bytes	байт
+No text for this code in the database	В базе нет описания этого кода
+No answer to the snapshot list	Нет ответа на запрос списка стоп-кадров
+No snapshot list	Список стоп-кадров отсутствует
+No snapshot stored for this fault	Для этой неисправности стоп-кадры не сохранены
+No answers timed yet.	Время ответа ещё не измерялось.
+Each scan, fault detail or name lookup is timed:	Измеряется длительность сканирования, чтения ошибки и поиска названия.
+scan once and come back here.	Выполните сканирование и вернитесь сюда.
+No faults to show	Нет ошибок для отображения
+(not valid)	(недействительно)
+Coolant temperature	Температура охлаждающей жидкости
+Engine oil temperature	Температура моторного масла
+Torque (actual)	Фактический крутящий момент
+Reference torque	Опорный крутящий момент
+Calibration ID	Идентификатор калибровки
+Calibration verification number	Контрольный номер калибровки
+Engine unit name	Название блока двигателя
+below minimum	ниже минимума
+at minimum	на минимуме
+above full	выше максимума
+Tyre pressure target	Нормативное давление в шинах
+Wheel speed	Частота вращения колеса
+Environment	Внешние условия
+Rough running	Неравномерность работы
+Injector correction	Коррекция подачи форсунки
+Battery current (negative = charging)	Ток батареи (минус означает зарядку)
+Highest cell temperature	Максимальная температура ячейки
+State of charge (SOC)	Степень заряда (SOC)
+SOC estimate quality	Достоверность оценки SOC
+State of health (SOH)	Состояние батареи (SOH)
+Capacity SOH (separate estimate)	SOH по ёмкости (отдельная оценка)
+48 V / 12 V converter	Преобразователь 48 В / 12 В
+Energy flow (converter mode)	Поток энергии (режим преобразователя)
+Passive standby	Пассивное ожидание
+Active standby	Активное ожидание
+Invalid	Недействительно
+12 V side voltage	Напряжение на стороне 12 В
+48 V side voltage	Напряжение на стороне 48 В
+12 V current	Ток на стороне 12 В
+48 V current	Ток на стороне 48 В
+12 V power	Мощность на стороне 12 В
+48 V power	Мощность на стороне 48 В
+Next window	Следующее окно
+Saving...	Сохранение…
+Pause	Пауза
+this unit has no such value	В этом блоке нет такого значения
+not available now	Сейчас недоступно
+Not identified	Не идентифицирован
+48 V converter: PCU48_2	Преобразователь 48 В: PCU48_2
+Unsupported layout	Неподдерживаемый формат
+engine unit	блок управления двигателем
+under 1 km	менее 1 км
+set the fuel price	укажите цену топлива
+not in this version	нет в этой версии
+Scan units first	Сначала выполните поиск блоков
+not in this unit type	нет в этой версии блока
+not supported	не поддерживается
+not in this unit	нет в этом блоке
+stopped answering (ignition on?)	ответы прекратились. Зажигание включено?
+knob: choose  ·  press: open	Контроллер: поворот — выбор, нажатие — открыть
+knob: scroll  ·  push up / down: page	Поворот — прокрутка, вверх или вниз — смена страницы
+Nothing to show (Settings: Unit pages show)	Нет данных для показа. Проверьте настройку отображения страниц блоков
+No battery or converter values are available	Нет доступных показаний батареи или преобразователя
+Nothing has come from the car yet	Автомобиль ещё не передал данные
+Make a screen in the app	Создайте экран в приложении
+No Gauges	Нет приборов
+Make a screen in the app first	Сначала создайте экран в приложении
+Dyno runs	Заезды на измерение мощности
+Clear	Очистить
+corner	угол
+centre	центр
+You braked harder than the hard stop setting for 0.2 s,	Замедление превышало заданный порог резкого торможения в течение 0,2 с,
+The engine gave 85 % of the most power it has shown, for a second.	В течение секунды двигатель выдавал 85 % максимальной зарегистрированной мощности.
+Sport mode was on: the whole stretch, from 60 s before it.	Включён режим Sport. Запись начинается за 60 с до его включения.
+You pressed Save last 60 s.	Вы нажали «Сохранить последние 60 с».
+Recording is off	Запись отключена
+Nothing is written to a file until one of the things on the right happens.	Файл создаётся, когда происходит одно из событий, перечисленных справа.
+learns your car's power first	сначала определяется максимальная мощность автомобиля
+Sport mode	Режим Sport
+Nothing saved yet.	Сохранённых записей пока нет.
+Recording is off until you switch it on:	Для включения записи выберите
+Settings > Save the last minute.	«Сохранить последнюю минуту» в настройках.
+Until then nothing is read or saved.	До включения данные не считываются и не сохраняются.
+Just drive: when you brake hard,	Запись появится здесь после резкого торможения,
+drive in Sport (or at full power,	езды в Sport или на полной мощности, если включено,
+when that is on) or press Save last 60 s,	либо после нажатия «Сохранить последние 60 с».
+the recording shows up here.	Запись появится на этой странице.
+Could not read the file:	Не удалось прочитать файл:
+Reading the file	Чтение файла
+0 s: when Sport was chosen	0 с — момент включения Sport
+Nothing to replay yet.	Пока нет записей для просмотра.
+Saved recordings play here: slowed down to 0.25x,	Здесь можно просматривать записи на скорости 0,25×,
+at real speed or four times faster.	в реальном времени или с ускорением в четыре раза.
+0 s: when Sport was chosen. The white line is where the replay is.	0 с — момент включения Sport. Белая линия показывает текущее место в записи.
+Next recording	Следующая запись
+Recordings:	Записи:
+The files: the app's data folder, recordings/	Файлы находятся в папке recordings/ в каталоге данных приложения
+Accelerating:	Разгон:
+Braking:	Торможение:
+The CSV files stay in the car.	Файлы CSV сохраняются в автомобиле.
+The speed line appears after the first minute	График скорости появится после первой минуты
+stronger than 0.5 g	выше 0,5 g
+Hottest oil	Максимальная температура масла
+After a service, a new part, new tyres or a changed setting, press Mark a change twice.	После обслуживания, замены детали или шин либо изменения настройки дважды нажмите «Отметить изменение».
+Pick what it was in Settings > Change to mark. Then drive: this view shows what changed.	Выберите тип изменения в настройках и совершите поездку. Здесь появится сравнение.
+Each value gets a bar: right of 0 more than before, left less. Green is better, red is worse,	Полоса справа от нуля означает рост, слева — снижение. Зелёный цвет означает улучшение, красный — ухудшение.
+grey is within the normal variation of your drives. Speed, time and power only show as changed:	Серый цвет означает обычный разброс между поездками. Для скорости, времени и мощности показана только разница:
+they follow the traffic and the right foot more than the part that changed.	на них сильнее влияют условия движения и работа педалью газа.
+better	лучше
+worse	хуже
+changed	изменилось
+Nothing changed beyond the normal variation of your drives.	Все изменения в пределах обычного разброса между поездками.
+not recorded on both sides	нет данных до или после изменения
+within normal variation	в пределах обычного разброса
+Time per 10 km	Время на 10 км
+Hard brakes per 100 km	Резкие торможения на 100 км
+Peak g, any way	Пиковое ускорение в любом направлении
+Hottest coolant	Максимальная температура ОЖ
+Oil warm-up from cold	Прогрев масла после холодного пуска
+Care	Уход
+Waiting for the odometer from the car	Ожидание показаний одометра
+Your own interval (kept by this app, not BMW's)	Ваш интервал обслуживания хранится в приложении
+no odometer	нет показания одометра
+not marked	отметки нет
+Press Confirm done to mark it done today.	Нажмите «Подтвердить выполнение», чтобы отметить обслуживание сегодняшней датой.
+Mark done notes it done today, with the odometer. The car's own items are not touched.	При нажатии «Отметить выполненным» сохраняются дата и пробег. Штатные записи BMW остаются прежними.
+wheels on the car today	колёса, установленные сегодня
+octane	октановое число
+No refuel waiting: it shows by itself after filling up while parked	Заправок для подтверждения нет. После заправки на стоянке запись появится автоматически
+Dropped: not a refuel	Запись удалена: заправки не было
+Tap the card, then Mark done and Confirm done.	Нажмите на карточку, затем «Отметить выполненным» и «Подтвердить выполнение».
+On Intervals: Next item picks it, Reset service twice marks it done (the car's items are not reset).	На вкладке интервалов выберите запись кнопкой «Следующий пункт». Дважды нажмите «Сбросить обслуживание», чтобы отметить выполнение. Штатные записи автомобиля сохраняются.
+Saved with today's date and odometer.	Сохранено с сегодняшней датой и текущим пробегом.
+Press again to note:	Нажмите ещё раз, чтобы отметить:
+Nothing to mark here: this page only reads	На этой странице доступен только просмотр
+Next:	Далее:
+Mark what was done with Mark done	Чтобы сохранить выполненную работу, нажмите «Отметить выполненным»
+Nothing marked yet: Mark done	Записей пока нет. Нажмите «Отметить выполненным»
+Short trips	Короткие поездки
+Many short trips: the oil and plugs never get properly warm.	При частых коротких поездках масло и свечи не успевают прогреться.
+Cold engine	Холодный двигатель
+Oil that stays cold gathers water and fuel and ages faster.	В непрогретом масле накапливаются вода и топливо, и оно быстрее стареет.
+Stop and go	Частые остановки
+Crawling traffic: many starts, stops and shifts for few km.	В пробках на каждый километр приходится больше троганий, остановок и переключений.
+Hot oil	Горячее масло
+Hard braking	Резкие торможения
+Hard stops take more off the pads each time.	При каждом резком торможении износ колодок больше.
+High load	Высокая нагрузка
+Lots of high power heats and loads the oil and plugs.	Частая работа на высокой мощности повышает температуру и нагрузку на масло и свечи.
+Low after standing: charge it or have it tested	Низкое напряжение в покое. Зарядите или проверьте АКБ
+A little low after standing	После стоянки напряжение немного ниже нормы
+Holds its charge well while parked	На стоянке аккумулятор хорошо держит заряд
+Dips deep while starting: a weak battery or a cold one	Сильная просадка при пуске: АКБ ослабла или остыла
+Dips quite far while starting	Заметная просадка напряжения при пуске
+Starts the engine without a deep dip	Двигатель запускается без сильной просадки напряжения
+Not charging: have the alternator checked	Зарядки нет. Проверьте генератор
+BMW lets the battery rest while cruising: normal	При ровной езде BMW делает паузы в зарядке. Это нормально
+Charging voltage high: have it checked	Высокое зарядное напряжение. Проверьте систему зарядки
+Engine off: resting voltage	Двигатель выключен: напряжение покоя
+taken, waiting for the start	показание получено, ожидается пуск
+being read	идёт чтение
+Starting: watching the dip	Пуск двигателя: измеряется просадка напряжения
+This start is in the diary	Этот пуск записан в журнал
+No readings yet	Показаний пока нет
+A few starts with this page open give a first picture, ten a good one.	Для первой оценки оставьте страницу открытой при нескольких пусках. Для более точной оценки нужно десять пусков.
+Resting, the last 5 starts:	Напряжение покоя за последние 5 пусков:
+Lowest seen while starting:	Минимум при пуске:
+Resting voltage steady over the starts.	Напряжение покоя между пусками стабильно.
+Resting voltage	Напряжение покоя
+Before winter or a long trip, have the battery tested.	Перед зимой или дальней поездкой проверьте аккумулятор.
+Fine for now. Short trips and long standing drain it: a long drive or a charger helps.	Пока всё в порядке. Короткие поездки и длительные стоянки снижают заряд. Поможет долгая поездка или зарядное устройство.
+Nothing to do. Cold weather lowers every number a little.	Действий не требуется. На холоде показания немного снижаются.
+Charge the car reported at the last start:	Заряд по данным автомобиля при последнем пуске:
+The first starts show up here	Здесь появятся первые записанные пуски
+Resting, after standing	После стоянки, до пуска
+All-season	Всесезонные
+No refuel waiting.	Заправок для подтверждения нет.
+After filling up while parked it shows here	После заправки на стоянке здесь автоматически
+by itself; one tap saves it.	появится запись. Нажмите, чтобы её сохранить.
+Two refuels are needed for the first number.	Для первого расчёта нужны две заправки.
+Each tank: litres put in against the km since the refuel before.	Расход рассчитывается по объёму заправки и пробегу после предыдущей заправки.
+Nothing noted yet.	Записей пока нет.
+Pick the part or care in Settings > Noted in Garage, then Note it (twice) on this page.	Выберите деталь или работу в настройках журнала гаража, затем дважды нажмите «Записать».
+Note it	Записать
+Brake pads front	Передние тормозные колодки
+Brake pads rear	Задние тормозные колодки
+this month	в этом месяце
+Front brake pads	Передние тормозные колодки
+Rear brake pads	Задние тормозные колодки
+Particulate filter (OPF/DPF)	Сажевый фильтр (OPF/DPF)
+Spark / glow plugs	Свечи зажигания / накаливания
+NOx additive	Реагент для снижения выбросов NOx
+Visual inspection / vehicle check	Визуальный осмотр / проверка автомобиля
+Delivery inspection	Предпродажная проверка
+Running-in check	Проверка после обкатки
+Water filter	Водяной фильтр
+Statutory vehicle inspection (HU)	Обязательный техосмотр (HU)
+Emissions inspection (AU)	Проверка токсичности выхлопа (AU)
+Clutch	Сцепление
+Pedestrian-protection bonnet struts	Стойки активного капота для защиты пешеходов
+First-aid kit	Аптечка
+Tyre repair kit	Комплект для ремонта шин
+Catalytic converter	Каталитический нейтрализатор
+Shock absorbers	Амортизаторы
+Substitute value	Подставное значение
+OK (modular)	Норма (модульная запись)
+Substitute value (modular)	Подставное значение (модульная запись)
+Manipulated data	Изменённые данные
+Exhaust emissions test	Проверка выбросов
+TASU not available	TASU недоступен
+Reading CBS (read-only)...	Чтение CBS без записи…
+CBS read stopped (demo enabled)	Чтение CBS остановлено: включён деморежим
+No reply / timeout	Нет ответа за отведённое время
+Unexpected UDS reply	Неожиданный ответ UDS
+CBS read complete	Чтение CBS завершено
+Stopped by Stop all: nothing is sent to the car until it ends	Действует команда «Остановить всё». Отправка данных в автомобиль приостановлена
+Reset is off - turn on "Service reset" in Settings	Сброс отключён. Включите «Сброс обслуживания» в настройках
+No reset in demo mode	Сброс недоступен в деморежиме
+CBS read in progress - wait before resetting	Идёт чтение CBS. Перед сбросом дождитесь окончания
+Reset is limited to native brake fluid and vehicle check items	Сброс доступен только для штатных пунктов замены тормозной жидкости и проверки автомобиля
+Asking the instrument cluster what can be reset...	Запрос доступных для сброса пунктов у комбинации приборов…
+The instrument cluster allows no reset right now	Сейчас комбинация приборов не разрешает сброс
+"Reset service" again	Снова нажмите «Сбросить обслуживание»
+to confirm (5 s)	для подтверждения в течение 5 с
+Reset not available:	Сброс недоступен:
+NOT reset:	Сброс не выполнен:
+UDS candidate fields - validate for this car	Предварительная расшифровка UDS. Требуется проверка на этом автомобиле
+UDS only - not a native service requirement	Данные только из UDS, без штатного требования обслуживания
+Service counter*	Счётчик обслуживания*
+Availability*	Доступность*
+Source	Источник
+Not read / unavailable	Не прочитано / недоступно
+Distance interval*	Интервал по пробегу*
+Time interval*	Интервал по времени*
+Remaining*	Остаток*
+Record status*	Состояние записи*
+UDS due date*	Срок по UDS*
+CBS identifier	Идентификатор CBS
+Due by	Срок
+Time left	Осталось времени
+Distance left	Осталось по пробегу
+* Candidate decoding; see Diagnostics for all ECU records and raw bytes.	* Предварительная расшифровка. Все записи блоков и исходные байты доступны на вкладке диагностики.
+the engine unit has none of these values	блок управления двигателем не передаёт эти значения
+UDS candidate:	Предварительная расшифровка UDS:
+Engine unit:	Блок двигателя:
+From the engine unit	Из блока управления двигателем
+app start (until it can draw)	запуск приложения до первого вывода на экран
+changes kept	изменения сохранены
+while starting	во время запуска
+in its background work	при работе в фоне
+drawing its first screen	при выводе первого экрана
+soon after starting	вскоре после запуска
+You	Вы
+The app	Приложение
+Went back	Выполнен возврат
+Reset to defaults	Сброс до исходных настроек
+Safe mode reset	Сброс в безопасном режиме
+WHERE IT FAILED	ЭТАП СБОЯ
+not known	неизвестно
+A SETTING IT NAMES	НАСТРОЙКА В СООБЩЕНИИ
+Take a photo of every page and add	Сфотографируйте каждую страницу и приложите
+the photos to your issue on GitHub.	снимки к сообщению об ошибке на GitHub.
+The newest lines are on page 1.	Последние строки находятся на странице 1.
+Driver front door line	Световая линия передней двери со стороны водителя
+Driver front door decor	Декор передней двери со стороны водителя
+Driver front door handle	Ручка передней двери со стороны водителя
+Driver front door pocket	Карман передней двери со стороны водителя
+Driver rear door line	Световая линия задней двери со стороны водителя
+Driver rear door decor	Декор задней двери со стороны водителя
+Driver rear door pocket	Карман задней двери со стороны водителя
+Passenger front door line	Световая линия передней двери со стороны пассажира
+Passenger front door decor	Декор передней двери со стороны пассажира
+Passenger front door handle	Ручка передней двери со стороны пассажира
+Passenger front door pocket	Карман передней двери со стороны пассажира
+Passenger rear door line	Световая линия задней двери со стороны пассажира
+Passenger rear door decor	Декор задней двери со стороны пассажира
+Passenger rear door pocket	Карман задней двери со стороны пассажира
+Driver rear door handle	Ручка задней двери со стороны водителя
+Passenger rear door handle	Ручка задней двери со стороны пассажира
+Console line driver front	Световая линия передней части консоли со стороны водителя
+Console line driver rear	Световая линия задней части консоли со стороны водителя
+Console line passenger front	Световая линия передней части консоли со стороны пассажира
+Console line passenger rear	Световая линия задней части консоли со стороны пассажира
+Console decor driver front	Декор передней части консоли со стороны водителя
+Console decor driver rear	Декор задней части консоли со стороны водителя
+Console decor passenger front	Декор передней части консоли со стороны пассажира
+Console decor passenger rear	Декор задней части консоли со стороны пассажира
+Driver front door line 2	Световая линия 2 передней двери со стороны водителя
+Driver rear door line 2	Световая линия 2 задней двери со стороны водителя
+Passenger front door line 2	Световая линия 2 передней двери со стороны пассажира
+Passenger rear door line 2	Световая линия 2 задней двери со стороны пассажира
+held {0}	передача {0} сохранена
+{0} drops a gear in {1} ms on average, {2} in {3} ms.	Среднее время понижения передачи: {0:text} — {1} мс, {2:text} — {3} мс.
+{0}: {1} ms from the kick to the lower gear.	{0:text}: от кикдауна до включения пониженной передачи — {1} мс.
+in gear {0}: {1} ms	передача {0} включена за {1} мс
+{0}: upshifts take {1} % longer than warm.	{0:text}: разница во времени повышения передачи относительно прогретой коробки составляет {1} %.
+{0} on: the first {1} that have a value show	Включено показателей: {0}. Видны первые {1}, для которых есть данные
+{0}; on the HUD only while a tyre is low	{0:text}. На HUD отображается только при низком давлении
+Engine off: resting voltage taken, waiting for the start	Двигатель выключен. Напряжение покоя измерено, ожидается пуск
+Engine off: resting voltage being read	Двигатель выключен. Идёт измерение напряжения покоя
+last start {0}	прошлый пуск {0}
+Resting, the last 5 starts: {0} V on average.	Среднее напряжение покоя за последние 5 пусков — {0} В.
+Lowest seen while starting: {0} V on average.	Среднее минимальное напряжение при пуске — {0} В.
+Resting voltage falls about {0} mV every 10 starts.	За каждые 10 пусков напряжение покоя снижается примерно на {0} мВ.
+Resting voltage rises about {0} mV every 10 starts.	За каждые 10 пусков напряжение покоя возрастает примерно на {0} мВ.
+Charge the car reported at the last start: {0} %.	Заряд при последнем пуске по данным автомобиля — {0} %.
+Settings reset to defaults ({0} changed; the old ones are in Settings history). Now Try normal start again.	Восстановлены исходные настройки. Изменено: {0}. Прежние значения доступны в истории. Повторите обычный запуск.
+{0} failed to start {1} times in a row, so it started with the basics only.	{0:text}: сбоев запуска подряд — {1}. Включён базовый режим.
+CBS read complete - {0} read(s) failed; see below	Чтение CBS завершено. Не удалось прочитать записей: {0}. Подробности ниже
+Reset not available: {0}	Сброс недоступен: {0:text}
+Resetting {0}...	Сброс пункта «{0:text}»…
+{0} NOT reset: {1}	Сброс пункта «{0:text}» не выполнен: {1:text}
+Reset {0}?  Press "Confirm reset" to confirm (5 s)	Сбросить «{0:text}»? В течение 5 с нажмите «Подтвердить сброс»
+Reset {0}?  Press "Reset service" again to confirm (5 s)	Сбросить «{0:text}»? В течение 5 с ещё раз нажмите «Сбросить обслуживание»
+Select {0} with "Next item", then "Reset service"	Выберите пункт «{0:text}» кнопкой «Следующий пункт», затем нажмите «Сбросить обслуживание»
+The alternator charges the battery	Генератор заряжает аккумулятор
+Service reset	Сброс обслуживания
+Reading {0} 22 {1}	Чтение {0}, запрос 22 {1}
+CBS read failed: {0}	Ошибка чтения CBS: {0}
+{0} reset: {1} %, service {2} -> {3} - the list updates within a minute	Сброс «{0:text}» выполнен: {1} %. Счётчик ТО: {2} → {3}. Список обновится в течение минуты
+{0} reset: {1} % - the list updates within a minute	Сброс «{0:text}» выполнен: {1} %. Список обновится в течение минуты
+{0} reset - the list updates within a minute	Сброс «{0:text}» выполнен. Список обновится в течение минуты
+You braked harder than the hard stop setting for 0.2 s, above {0} {1}.	На скорости выше {0} {1:text} замедление превышало порог резкого торможения в течение 0,2 с.
+harder than {0} g for 0.2 s, above {1} {2}	Свыше {0} g в течение 0,2 с при скорости выше {1} {2:text}
+{0} of {1}: Next recording (menu) picks another. Replay plays it back.	Запись {0} из {1}. Выбор в меню, просмотр на вкладке повтора.
+{0}, {1}	{0:text}, {1}
+Could not read the file: {0}	Не удалось прочитать файл: {0}
+0 s: when Sport was chosen. Calm stretches kept once a second, the busy moments in full ({0} of {1} rows)	0 с — включение Sport. При спокойной езде сохранён один отсчёт в секунду, при активной — все. Строк: {0} из {1}
+Recordings: {0} (demo data)	Записей: {0} (демоданные)
+Recordings: {0}	Записей: {0}
+{0}  {1}, {2} s	{0}  {1:text}, {2} с
+top {0} {1}	макс. скорость {0} {1:text}
+peak {0} g	пиковая перегрузка {0} g
+Records (demo data)	Рекорды (демоданные)
+Accelerating: {0}	Разгон: {0}
+Braking: {0}	Торможение: {0}
+Left: {0}	Влево: {0}
+Right: {0}	Вправо: {0}
+Combined: {0}	Суммарная перегрузка: {0}
+Top speed: {0} {1}, {2}	Максимальная скорость: {0} {1:text}, {2}
+This session ({0} min)	Текущий сеанс ({0} мин)
+Accelerating {0} g, braking {1} g, left {2} g, right {3} g	Разгон {0} g, торможение {1} g, влево {2} g, вправо {3} g
+Combined {0} g, over 0.5 g for {1} s	Суммарная перегрузка {0} g, время выше 0,5 g — {1} с
+Could not read {0}: not a file	Не удалось прочитать {0}: это не обычный файл
+Could not read {0}: {1}	Не удалось прочитать {0}: {1}
+No log yet in {0}	Журнал пока отсутствует в {0}
+Apps may not read {0}	У приложений нет прав на чтение {0}
+Nothing important in the last {0} KB	В последних {0} КБ журнала нет важных событий
+{0} % of drives under {1} km	Доля поездок короче {1} км: {0} %
+{0} % of drives with oil under {1} °C	Доля поездок с температурой масла ниже {1} °C: {0} %
+{0} % of moving time under 20 km/h	Доля времени в движении со скоростью ниже 20 км/ч: {0} %
+{0} min per 100 km above {1} °C	При температуре масла выше {1} °C: {0} мин на 100 км
+Oil above {0} °C breaks down faster.	При температуре выше {0} °C масло быстрее теряет свойства.
+{0} hard stops per 100 km	Резких торможений на 100 км: {0}
+{0} % of moving time above 60 % power	Доля времени в движении при мощности выше 60 %: {0} %
+{0}-{1} of {2}, newest first	{0}–{1} из {2}, сначала новые
+{0}-{1} of {2}, newest first, times UTC	{0}–{1} из {2}, сначала новые, время по UTC
+Scan {0} (demo data)	Сканирование {0} (демоданные)
+Scan {0}	Сканирование {0}
+{0} faults in {1} units, {2} units answered	Ошибок: {0}. Блоков с ошибками: {1}. Ответило блоков: {2}
+{0} (0x{1})	{0:text} (0x{1})
+INFO	ИНФО
+NEW	НОВАЯ
+Gone since the scan of {0}	Исчезли после сканирования {0}
+Health report {0} (demo data)	Отчёт о состоянии автомобиля за {0} (демоданные)
+Health report {0}	Отчёт о состоянии автомобиля за {0}
+Faults: {0} stored, {1} active, in {2} of {3} units (scan {4})	Сохранённых ошибок: {0}, активных: {1}. Блоков с записями: {2} из {3}. Сканирование: {4}
+{0}, {1} new and {2} gone since {3}	{0}. С момента сканирования {3} появилось ошибок: {1}, исчезло: {2}
+Check Control: {0}	Предупреждения Check Control: {0}
+Check Control: none	Предупреждений Check Control нет
+message {0}	сообщение {0}
+12 V battery: not sent yet	Аккумулятор 12 В: данные ещё не получены
+12 V battery: {0} % charged	Заряд аккумулятора 12 В: {0} %
+{0} C	{0} °C
+Engine: oil {0}, coolant {1}	Двигатель: температура масла {0}, температура ОЖ {1}
+Service:	Обслуживание:
+Could not read it: {0}	Ошибка чтения: {0}
+Reading from {0}...	Чтение из блока {0:text}…
+The unit does not give snapshots ({0})	Блок не выдаёт стоп-кадры ({0:text})
+A photo of every page, then	Сфотографируйте каждую страницу, затем используйте
+({0} more lines not shown)	(Не показано строк: {0})
