@@ -23,6 +23,7 @@ const path = require('path');
 const zlib = require('zlib');
 const qr = require('./qr');
 const { pill, TOP } = require('./sheet');
+const { format, getLanguage } = require('./i18n');
 
 const SIZES = {
     // (on the car's 1920 x 720 screen: about 6, 5 and 3 screen pixels a module; version 23 is left out, a common
@@ -122,7 +123,7 @@ function pages(text, size, head) {
 
 /**
  * Text cut into codes a phone camera reads as they are: the header line "<head> <page>/<pages>", then whole lines in
- * their order (page 1 has the first ones). A line too long for a code is cut to fit; past MAX_PAGES the rest is
+ * their order (page 1 has the first ones). Long lines in Russian reports continue on the next code; past MAX_PAGES the rest is
  * left out and the last line says how many. -> [Buffer]
  */
 function plainPages(text, size, head) {
@@ -130,7 +131,29 @@ function plainPages(text, size, head) {
     const top = (n, of) => String(head || 'text').replace(/\s+/g, ' ').trim() + ' ' + n + '/' + of + '\n';
     const room = cap - Buffer.byteLength(top(MAX_PAGES, MAX_PAGES));
     const fit = (l) => { let s = l; while (Buffer.byteLength(s) > room) s = s.slice(0, -1); return s; };
-    const lines = String(text || '').split('\n').map(fit);
+    const lines = [];
+    for (const line of String(text || '').split('\n')) {
+        if (getLanguage() !== 'ru' || Buffer.byteLength(line) <= room) {
+            lines.push(fit(line));
+            continue;
+        }
+        // Keep long Cyrillic descriptions intact across codes. A code point can take several bytes.
+        let row = '', bytes = 0;
+        for (const ch of line) {
+            const n = Buffer.byteLength(ch);
+            if (bytes + n > room && row) {
+                const space = row.lastIndexOf(' ');
+                const end = space >= 0 ? space + 1 : row.length;
+                lines.push(row.slice(0, end));
+                row = row.slice(end);
+                bytes = Buffer.byteLength(row);
+                if (bytes + n > room) { lines.push(row); row = ''; bytes = 0; }
+            }
+            row += ch;
+            bytes += n;
+        }
+        lines.push(row);
+    }
     const list = [];
     let cur = [], used = 0;
     lines.forEach((l) => {
@@ -141,9 +164,17 @@ function plainPages(text, size, head) {
     if (cur.length) list.push(cur);
     const keep = list.slice(0, MAX_PAGES);
     if (!keep.length) keep.push(['(nothing to show)']);
-    // more than MAX_PAGES: the last page's last line says how much was left out (it is no longer than the line it replaces)
-    const left = list.slice(MAX_PAGES).reduce((n, ls) => n + ls.length, 0);
-    if (left) { const last = keep[keep.length - 1]; last[last.length - 1] = fit('(' + (left + 1) + ' more lines not shown)'); }
+    // The omission notice itself must fit when the preceding page is almost full.
+    let omitted = list.slice(MAX_PAGES).reduce((n, ls) => n + ls.length, 0);
+    if (omitted) {
+        const last = keep[keep.length - 1];
+        let notice;
+        do {
+            last.pop();
+            notice = format('({0} more lines not shown)', ++omitted);
+        } while (last.length && Buffer.byteLength(last.join('\n') + '\n' + notice) > room);
+        last.push(fit(notice));
+    }
     return keep.map((ls, i) => Buffer.from(top(i + 1, keep.length) + ls.join('\n'), 'utf8'));
 }
 

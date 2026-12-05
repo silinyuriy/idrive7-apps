@@ -50,6 +50,10 @@ const pattern = new RegExp('(^|[^A-Za-z0-9_./])(' + phrases.map(escape).join('|'
 // Explicit Russian templates keep telemetry and identifiers intact.
 function ruDynamic(s) {
     let m;
+    if ((m = /^(.+) \(0x([0-9A-Fa-f]{2})\?\)$/.exec(s)) && Object.prototype.hasOwnProperty.call(dict, m[1])) {
+        return format('{0} (0x{1})', m[1], m[2] + '?');
+    }
+    if ((m = /^([+-]?\d[\d .,\u00a0]*) km$/.exec(s))) return m[1] + ' км';
     // Redline log reader and Service wear estimates also run without the display kit.
     if ((m = /^Could not read (.+): not a file$/.exec(s))) return format('Could not read {0}: not a file', m[1]);
     if ((m = /^Could not read (.+): ([^:]+)$/.exec(s))) return format('Could not read {0}: {1}', m[1], m[2]);

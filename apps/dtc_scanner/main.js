@@ -120,6 +120,13 @@ function describe(addr, rawCode) {
     const n = DB.get('tables/ambiguous.json', code);
     return n > 0 ? n + ' possible texts (depends on unit type)' : null;
 }
+// Use the same description, provenance and missing-translation marker on screen and in QR reports.
+function localizedDescription(addr, code) {
+    const source = describe(addr, code);
+    if (!source) return '';
+    if (source.startsWith(OTHER)) return translateUI(OTHER) + diagnosticText(source.slice(OTHER.length), true);
+    return diagnosticText(source, true);
+}
 // a unit the database identified is named by what it is (same on every model); else the address table.
 // ECU gives some names to more than one address (0x43 and 0x44 are both "FLM headlight"), so for an
 // unidentified unit such a name is only a guess and says so (#234).
@@ -474,43 +481,56 @@ mgu.run({
          * faults (code, status, text where known). No VIN: the scan doesn't hold one.
          */
         function faultText() {
-            if (!scan) return 'Fault Scanner: no scan yet';
+            if (!scan) return format('Fault Scanner: no scan yet');
             const p = (n) => String(n).padStart(2, '0'), d = new Date(scan.at);
             const date = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
             const all = faults(), units = scan.ecus.filter((e) => e.dtcs.length).sort((a, b) => a.addr - b.addr);
-            const out = ['Scan ' + date + (scan.demo ? ' (demo data)' : ''),     // (the code's header names the app and version)
-                all.length + ' faults in ' + units.length + ' units, ' + scan.ecus.length + ' units answered'];
+            const out = [format(scan.demo ? 'Scan {0} (demo data)' : 'Scan {0}', date),
+                format('{0} faults in {1} units, {2} units answered', all.length, units.length, scan.ecus.length)];
             units.forEach((e) => {
-                out.push('', ecuName(e.addr) + ' (0x' + hex(e.addr) + ')');
+                out.push('', format('{0} (0x{1})', ecuName(e.addr), hex(e.addr)));
                 e.dtcs.forEach((f) => {
-                    const desc = describe(e.addr, f.code);
-                    out.push(f.code + ' ' + statusInfo(f.status).label + (f.mem === 'info' ? ' INFO' : '') + (isNew(Object.assign({ addr: e.addr }, f)) ? ' NEW' : '') + (desc ? ' ' + desc : ''));
+                    const parts = [f.code, format(statusInfo(f.status).label)];
+                    if (f.mem === 'info') parts.push(format('INFO'));
+                    if (isNew(Object.assign({addr:e.addr}, f))) parts.push(format('NEW'));
+                    const desc = localizedDescription(e.addr, f.code);
+                    if (desc) parts.push(desc);
+                    out.push(parts.join(' '));
                 });
             });
             const c = diff();
             if (c && c.gone.length) {
-                out.push('', 'Gone since the scan of ' + when(c.at));
-                c.gone.forEach((g) => out.push(ecuName(g.addr) + ' (0x' + hex(g.addr) + '): ' + g.code + (g.mem === 'info' ? ' INFO' : '')));
+                out.push('', format('Gone since the scan of {0}', when(c.at)));
+                c.gone.forEach((g) => out.push(format('{0} (0x{1})', ecuName(g.addr), hex(g.addr)) + ': ' + g.code
+                    + (g.mem === 'info' ? ' ' + format('INFO') : '')));
             }
             return out.join('\n');
         }
         /** The health report's head: everything but the fault list, which follows it (faultText). */
         function healthText() {
             const demo = !!(scan && scan.demo), p = (n) => String(n).padStart(2, '0'), d = new Date();
-            const out = ['Health report ' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + (demo ? ' (demo data)' : '')];
+            const date = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+            const out = [format(demo ? 'Health report {0} (demo data)' : 'Health report {0}', date)];
             const f = faults(), fm = f.filter((x) => x.mem === 'fault'), active = fm.filter((x) => x.status & 1).length, c = diff();
-            out.push(!scan ? 'Faults: no scan yet' : 'Faults: ' + fm.length + ' stored, ' + active + ' active, in ' + scan.ecus.filter((e) => e.dtcs.length).length + ' of '
-                + scan.ecus.length + ' units (scan ' + when(scan.at) + ')' + (c ? ', ' + c.fresh.size + ' new and ' + c.gone.length + ' gone since ' + when(c.at) : ''));
-            const ccl = ccList();
-            out.push('Check Control: ' + (ccl.length ? ccl.map((m) => m.name || 'message ' + m.id).join(', ') : 'none'));
-            const h = demo ? { soc12: 84, oil: 96, coolant: 91, service: [{ name: 'Engine oil', colour: 3, way: '12 300 km', date: '09/2027' }, { name: 'Brake fluid', colour: 2, way: '', date: '03/2027' }] } : health;
-            out.push('12 V battery: ' + (h.soc12 === null ? 'not sent yet' : h.soc12 + ' % charged'));
-            out.push('Engine: oil ' + (h.oil === null ? '--' : Math.round(h.oil) + ' C') + ', coolant ' + (h.coolant === null ? '--' : Math.round(h.coolant) + ' C'));
-            if (!h.service) out.push('Service: not sent yet');
+            if (!scan) out.push(format('Faults: no scan yet'));
             else {
-                out.push('Service:');
+                const summary = format('Faults: {0} stored, {1} active, in {2} of {3} units (scan {4})',
+                    fm.length, active, scan.ecus.filter(e => e.dtcs.length).length, scan.ecus.length, when(scan.at));
+                out.push(c ? format('{0}, {1} new and {2} gone since {3}', summary, c.fresh.size, c.gone.length, when(c.at)) : summary);
+            }
+            const ccl = ccList();
+            out.push(ccl.length ? format('Check Control: {0}', ccl.map(m => m.name ? diagnosticText(m.name, true) : format('message {0}', m.id)).join(', '))
+                : format('Check Control: none'));
+            const h = demo ? { soc12: 84, oil: 96, coolant: 91, service: [{ name: 'Engine oil', colour: 3, way: '12 300 km', date: '09/2027' }, { name: 'Brake fluid', colour: 2, way: '', date: '03/2027' }] } : health;
+            out.push(h.soc12 === null ? format('12 V battery: not sent yet') : format('12 V battery: {0} % charged', h.soc12));
+            const temperature = v => v === null ? '--' : format('{0} C', Math.round(v));
+            out.push(format('Engine: oil {0}, coolant {1}', temperature(h.oil), temperature(h.coolant)));
+            if (!h.service) out.push(format('Service: not sent yet'));
+            else {
+                out.push(format('Service:'));
                 const st = ['', 'due now', 'due soon', 'OK', 'due soon'];
-                h.service.forEach((i) => out.push('  ' + i.name + ': ' + (st[i.colour] || '-') + [i.way, i.date].filter(Boolean).map((x) => ', ' + x).join('')));
+                h.service.forEach((i) => out.push('  ' + format(i.name) + ': ' + format(st[i.colour] || '-')
+                    + [i.way, i.date].filter(Boolean).map(x => ', ' + format(x)).join('')));
             }
             return out.join('\n') + '\n\n' + faultText();
         }
@@ -682,11 +702,8 @@ mgu.run({
                 cv.text(d.code, 246, y + 28, 32, t.text, { font: 'bold', spacing: 0.3 });
                 cv.text(fit(cv, ecuName(d.addr), 26, 680 - 420 - 16), 420, y + 27, 26, t.text);
                 // the fault's text when known (cut to fit)
-                const desc = describe(d.addr, d.code);
-                const other = desc && desc.startsWith(OTHER);   // the marker is UI text, the rest is the fault's
-                const txt = desc ? (d.mem === 'info' ? translateUI('Info: ') : '') + (other ? translateUI(OTHER) : '')
-                    + diagnosticText(other ? desc.slice(OTHER.length) : desc, true) : d.mem === 'info' ? translateUI('Info memory') : '';
-                // Resolve diagnosis before layout; never reapply UI word substitution.
+                const desc = localizedDescription(d.addr, d.code);
+                const txt = desc ? (d.mem === 'info' ? translateUI('Info: ') : '') + desc : d.mem === 'info' ? translateUI('Info memory') : '';
                 const diagnosticOptions = { literal: true };
                 if (txt) cv.text(fit(cv, txt, 22, 1552 - 680, diagnosticOptions), 680, y + 27, 22, t.dim, diagnosticOptions);
                 if (i < rows.length - 1) cv.fillRect(48, y + 40, 1504, 1, withAlpha(t.tick, 0.25));
@@ -754,7 +771,7 @@ mgu.run({
                     + c.snapshots.length + ' read, extended ' + (c.extended ? c.extended.data.length + ' bytes' : 'none'));
             } catch (e) {
                 log.warn('fault context: ' + e);
-                if (detail && dkey(detail) === k) detail.error = 'Could not read it: ' + (e.message || e);
+                if (detail && dkey(detail) === k) detail.error = format('Could not read it: {0}', e.message || e);
             }
             busy = false;
             if (detail && dkey(detail) === k) detail.reading = false;
@@ -778,8 +795,7 @@ mgu.run({
             cv.text(s.label, 133, 87, 20, col, { align: 'center', font: 'bold', spacing: 0.3 });
             cv.text(d.code, 240, 92, 38, t.text, { font: 'bold', spacing: 0.3 });
             cv.text(fit(cv, ecuName(d.addr) + '  (0x' + hex(d.addr) + ')', 24, 560), 420, 90, 24, t.text);
-            const desc = describe(d.addr, d.code);
-            const txt = desc ? (desc.startsWith(OTHER) ? translateUI(OTHER) + diagnosticText(desc.slice(OTHER.length), true) : diagnosticText(desc, true)) : translateUI('No text for this code in the database');
+            const txt = localizedDescription(d.addr, d.code) || translateUI('No text for this code in the database');
             const diagnosticOptions = { literal: true };
             const { size, lines } = layoutDescription(cv, txt);
             lines.forEach((line, i) => cv.text(line, 48, 100 + size + i * (size + 2), size, t.dim, diagnosticOptions));
@@ -800,12 +816,12 @@ mgu.run({
 
             // snapshot records: what was measured when the fault was stored
             const sp = G.panel(cv, t, 540, 176, 560, 336, 'Snapshot records');
-            const busyText = d.reading ? 'Reading from ' + ecuName(d.addr) + '...' : d.error || '';
+            const busyText = d.reading ? format('Reading from {0}...', ecuName(d.addr)) : d.error || '';
             if (!c) {
                 cv.text(busyText || 'Not read yet', 564, 262, 20, d.error ? t.crit : t.dim);
             } else {
                 const ids = c.ids, nrc = c.refused.snapshots;
-                const head = ids === null ? (nrc !== undefined ? 'The unit does not give snapshots (' + (NRC[nrc] || 'NRC ' + hex(nrc)) + ')' : c.silent.length ? 'No answer to the snapshot list' : 'No snapshot list')
+                const head = ids === null ? (nrc !== undefined ? format('The unit does not give snapshots ({0})', NRC[nrc] || 'NRC ' + hex(nrc)) : c.silent.length ? 'No answer to the snapshot list' : 'No snapshot list')
                     : !ids.length ? 'No snapshot stored for this fault' : ids.length + ' record' + (ids.length > 1 ? 's' : '') + (ids.length > CTX.MAX_RECORDS ? ' (the first ' + CTX.MAX_RECORDS + ' read)' : '');
                 cv.text(head, 564, 248, 19, t.text, { font: 'bold' });
                 const ch = CTX.chartable(c.snapshots), rowsEnd = ch ? 384 : 500;
