@@ -31,7 +31,7 @@ try {
     "Cold starts": "Холодные пуски",
     "Drives": "Поездки",
     "HUD looks": "Стиль HUD",
-    "Shift times": "Время смены",
+    "Shift times": "Время переключений",
     "Pull": "Разгон",
     "Kickdown": "Кикдаун",
     "Cold vs hot": "Холод / прогрев",
@@ -102,6 +102,14 @@ try {
     "No changes in the last 30 s": "За последние 30 с изменений нет",
     "Nothing unusual: this driving is easy on it.": "Отклонений нет: щадящий режим эксплуатации."
 });
+    Object.assign(expected, {
+        'this drive': 'за поездку',
+        'High pressure fuel': 'Давление в топливной рампе',
+        'Intake air above outside': 'Впуск − наружный воздух',
+        'heat soak  ·  min 20  max 21': 'Нагрев на впуске  ·  мин. 20  макс. 21',
+        'Cyl 3': 'Цил. 3',
+        'range left, 63 l in the tank': 'Запас хода, в баке 63 л'
+    });
     Object.keys(expected).forEach(s=>assert.strictEqual(t(s),expected[s],s));
     assert.strictEqual(format('Saving: {0} s more', 17), 'Сохранение: ещё 17 с');
     assert.strictEqual(format('Headlight units: {0}', 'FLM_0x10'), 'Блоки фар: FLM_0x10');

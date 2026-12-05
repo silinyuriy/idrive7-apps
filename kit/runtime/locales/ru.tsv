@@ -94,7 +94,7 @@ Tyre card	Карточка шин
 Tyre temperatures	Температура шин
 xDrive card	Карточка xDrive
 Intake air temperature	Температура впускного воздуха
-High pressure fuel	Давление топлива (выс.)
+High pressure fuel	Давление в топливной рампе
 Low pressure fuel	Давление топлива (низ.)
 Ignition timing	Опережение зажигания
 Misfire counter	Счётчик пропусков
@@ -234,7 +234,7 @@ Gearbox oil	Масло АКПП
 Gearbox (EGS)	КПП (EGS)
 Ambient	Окружающий воздух
 Intake air (IAT)	Температура воздуха на впуске (IAT)
-Intake air above outside	Впуск: выше наружной
+Intake air above outside	Впуск − наружный воздух
 Ignition timing (before TDC)	Опережение зажигания (до ВМТ)
 Misfires	Пропуски зажигания
 Tyres	Шины
@@ -256,9 +256,9 @@ Sand	Песок
 DERATED / OFF	ОГРАНИЧЕНО / ВЫКЛ.
 Power (torque x rpm)	Мощность (момент × обороты)
 last 5 min	за 5 мин
-this drive	эта поездка
+this drive	за поездку
 engine temperatures	температуры двигателя
-heat soak	Тепловой нагрев
+heat soak	Нагрев на впуске
 needs IAT + outside temperature	Нужны температура впуска и наружная
 not available on this car	недоступно на этом автомобиле
 no data	нет данных
@@ -2269,7 +2269,7 @@ km/l	км/л
 Cold starts	Холодные пуски
 Drives	Поездки
 HUD looks	Стиль HUD
-Shift times	Время смены
+Shift times	Время переключений
 Pull	Разгон
 Kickdown	Кикдаун
 Cold vs hot	Холод / прогрев

@@ -16,6 +16,21 @@ assert.strictEqual(diagnosticText('2 possible texts (depends on unit type)'), '2
 assert.strictEqual(diagnosticText('5 possible texts (depends on unit type)'), '5 возможных описаний (зависит от типа блока)');
 assert.strictEqual(diagnosticText('11 possible texts (depends on unit type)'), '11 возможных описаний (зависит от типа блока)');
 assert.strictEqual(diagnosticText('21 possible texts (depends on unit type)'), '21 возможное описание (зависит от типа блока)');
+// Observed on the iDrive display. The scan is identified by its ECU table as well as its DTC.
+const faultDB = require(path.join(stage, 'kit/pack')).open(path.join(stage, 'dtc_db'));
+const photographed = [
+    ['atm', '03178A', 'TCB: ограничена функциональность сети мобильной связи'],
+    ['kombsp18', 'E114D0', 'Отсутствует сообщение (статус M Drive 2, 0x42E), получатель KOMBI, отправитель DME/DDE / CCU'],
+    ['kombsp18', 'E11579', 'Отсутствует сообщение (статус систем M, 0x384), получатель KOMBI, отправитель DSC'],
+    ['kombsp18', '026004', 'Комбинация приборов: кодирование: внутренняя проверка SWT не пройдена'],
+    ['kombsp18', '026003', 'Комбинация приборов: кодирование: не выполнено условие внешней проверки SWT'],
+    ['zgw_sp18', '801C16', 'Бортовая сеть: ошибка перехода в режим сна при отсутствии пользователя в автомобиле'],
+    ['zgw_sp18', '801C17', 'Бортовая сеть: нет перехода в режим сна при парковке (бортовая сеть исправна)']
+];
+for (const [variant, code, expected] of photographed) {
+    const original = faultDB.get('tables/variant/' + variant + '.json', code);
+    assert.strictEqual(diagnosticText(original, true), expected, variant + ':' + code);
+}
 for (const [source, expected] of Object.entries({
     "TCB: Restricted functionality of mobile phone network": "TCB: ограничена функциональность сети мобильной связи",
     "Message absent (M Drive status 2, 0x42E), receiver KOMBI, transmitter DME/DDE/CCU": "Отсутствует сообщение (статус M Drive 2, 0x42E), получатель KOMBI, отправитель DME/DDE/CCU",
