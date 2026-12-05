@@ -18,4 +18,10 @@ assert report['field_types']['events.viewContent[].eventsInView[].intersection.t
 assert report['maneuver_distance_units'] == ['METER'] and report['unreadable_records'] == 1
 assert report['availability'] == {'phone': ['available', 'waiting']}
 assert report['query_errors'] == ['GuidanceEventList.queryContent']
+extra = summarize([
+    't nav: guidance guidingProvider = 1', 't nav: guidance guidingProvider = true',
+    't nav: events = {"viewContent":[{"eventsInView":[{"branch":{"formattedDistance":{"unit":3}}},'
+    '{"alongMainRoad":{"formattedDistance":{"unit":"FEET"}}},{"laneChange":{"formattedDistance":{"unit":false}}}]}]}'])
+assert extra['observed_states'] == {'guidance.guidingProvider': ['CAR_PLAY']}
+assert extra['maneuver_distance_units'] == ['FEET', 'MILE_US']
 print('PASS schema-only navigation export')

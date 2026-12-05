@@ -17,9 +17,13 @@ METRICS = {'timeToDestination', 'distanceToDestination', 'remainingTime', 'trave
 # A closed vocabulary prevents custom field names, street text and identifiers
 # from entering a report. Unknown containers do not establish route semantics.
 KNOWN = METRICS | {'viewContent', 'eventsInView', 'maneuver', 'intersection', 'roundabout',
-                   'roadBranch', 'description', 'elements', 'text', 'direction', 'formattedDistance',
+                   'branch', 'roadBranch', 'destinationManeuver', 'vehicleTransportation', 'laneChange', 'alongMainRoad',
+                   'branchType', 'changeSide', 'mainRoadDirection', 'driveDirection', 'exitNumber', 'exitAngle',
+                   'description', 'elements', 'text', 'direction', 'formattedDistance',
                    'distance', 'unit', 'rows', 'lanes', 'directionToFollow', 'directionsToFollow'}
-UNITS = {'METER', 'KILOMETER', 'MILE', 'YARD', 'FOOT', 'NONE'}
+DISTANCE_ENUM = ('NONE', 'KM', 'MILE_UK', 'MILE_US', 'METER', 'YARD', 'FEET')
+UNITS = set(DISTANCE_ENUM) | {'KILOMETER', 'MILE', 'FOOT'}
+PROVIDERS = ('NONE', 'CAR_PLAY', 'ANDROID_AUTO', 'CAR_LIFE', 'OTHER')
 LINE = re.compile(r'^\S+ nav: (.*)$')
 VALUE = re.compile(r'^(?:(events)|([a-z]+) ([A-Za-z]+)) = (.+)$')
 TYPES = {type(None): 'null', bool: 'boolean', int: 'number', float: 'number', str: 'string',
@@ -41,8 +45,11 @@ def summarize(lines):
         elif isinstance(value, dict):
             for name in KNOWN.intersection(value):
                 child = value[name]
-                if key.endswith('.formattedDistance') and name == 'unit' and isinstance(child, str) and child in UNITS:
-                    units.add(child)
+                if key.endswith('.formattedDistance') and name == 'unit':
+                    if type(child) is int and 0 <= child < len(DISTANCE_ENUM):
+                        units.add(DISTANCE_ENUM[child])
+                    elif isinstance(child, str) and child in UNITS:
+                        units.add(child)
                 walk(child, key + '.' + name, depth + 1)
 
     for line in lines:
@@ -78,8 +85,11 @@ def summarize(lines):
         walk(value, key, 0)
         if field in ('projectedGuidanceActive', 'projectedGuidanceMetadataAvailable') and type(value) is bool:
             values[key].add(value)
-        if field == 'guidingProvider' and isinstance(value, str) and value in {'CAR_PLAY', 'ANDROID_AUTO', 'BMW', 'NONE'}:
-            values[key].add(value)
+        if field == 'guidingProvider':
+            if type(value) is int and 0 <= value < len(PROVIDERS):
+                values[key].add(PROVIDERS[value])
+            elif isinstance(value, str) and (value in PROVIDERS or value == 'BMW'):
+                values[key].add(value)
 
     return {'field_types': {k: sorted(v) for k, v in sorted(observed.items())},
             'availability': {k: sorted(v) for k, v in sorted(availability.items())},
