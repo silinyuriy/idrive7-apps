@@ -75,6 +75,25 @@ try {
     "green line: average while moving, 38 km/h": "Зелёная линия: средняя в движении 38 км/ч",
     "0.60 h": "0.60 ч"
 });
+    Object.assign(expected, {
+    "Braking": "Торможение",
+    "Read CBS": "Считать CBS",
+    "Confirm reset": "Подтвердить сброс",
+    "CBS details 3/4": "Данные CBS 3/4",
+    "Next (2/5)": "Далее (2/5)",
+    "Hotter than 600 °C before the filter: keep driving": "Перед фильтром выше 600 °C: продолжайте движение",
+    "Last 40 trips": "Последние поездки (40)",
+    "no fuel figure for 0.25 h (not counted)": "Нет данных о расходе 0.25 ч (не учтено)",
+    "E85 at the pump: 85 % ethanol, pump fuel: 10 %, tank 68 l (Settings)": "Этанол в E85: 85 %, в топливе: 10 %, бак: 68 л (настройки)",
+    "To fill up (35 l)": "Для заправки (35 л)",
+    "Ends at 30 % ethanol": "Итоговое содержание этанола: 30 %",
+    "sets \"in it now\" to 30 %": "Установит текущую долю этанола: 30 %",
+    "ID F190 as a number, record by record": "ID F190: число по каждой записи",
+    "Fading  +12%": "Снижение эффективности +12%",
+    "Avg -120 rpm vs shift point": "Среднее отклонение: -120 об/мин",
+    "Peak 6500 RPM  ·  99 km/h": "Пик 6500 об/мин · 99 км/ч",
+    "12 writes a second, 30.0 frames a second": "12 записей/с, 30.0 кадр/с"
+});
     Object.keys(expected).forEach(s=>assert.strictEqual(t(s),expected[s],s));
     assert.strictEqual(plural(1,'cells','cells'),'ячейка');
     assert.strictEqual(plural(2,'cells','cells'),'ячейки');
