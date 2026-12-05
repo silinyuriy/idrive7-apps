@@ -61,6 +61,10 @@ assert.strictEqual(diagnosticText('Tyre Pressure Monitor: Front left wheel elect
     'Контроль давления в шинах: нет приёма данных от электроники переднего левого колеса');
 assert.strictEqual(diagnosticText("Rear door lock of driver's door: short circuit to ground"),
     'Замок задней двери со стороны водителя: короткое замыкание на массу');
+assert.strictEqual(diagnosticText('newFault_CTEGRClrDsSRCOpn: -'),
+    'newFault_CTEGRClrDsSRCOpn: в исходной базе описание отсутствует');
+assert.strictEqual(diagnosticText('newDFC_HegnSelfDiagTimeoutS6B1: self diagnostic error detection according to sensor response timeout of NOx sensor 6, bank 2'),
+    'newDFC_HegnSelfDiagTimeoutS6B1: самодиагностика датчика NOx 6, ряд 2: ошибка по превышению времени ожидания ответа датчика (в идентификаторе стоит S6B1, ряд требует уточнения)');
 const db = require(path.join(stage, 'kit/pack')).open(path.join(stage, 'diagnostic_i18n'));
 const translations = db.json('ru.json');
 assert(Object.keys(translations).length >= 86);

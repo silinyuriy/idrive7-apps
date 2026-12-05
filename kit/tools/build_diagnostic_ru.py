@@ -137,10 +137,14 @@ def subject_condition(source, subjects, conditions):
     return ''.join(parts) + sep + condition
 
 
+def has_russian_text(target):
+    return bool(re.search(r'[А-Яа-яЁё]', target))
+
+
 def build_catalog(texts):
     full = LOCALIZATION / 'diagnostic-full.ru.json'
     imported = json.loads(full.read_text(encoding='utf-8'))
-    values = {source: value for source, value in imported.items() if source in texts}
+    values = {source: value for source, value in imported.items() if source in texts and has_russian_text(value)}
     origins = dict.fromkeys(values, 'context_match')
     for source, value in values.items():
         corrected = network.correct_endpoints(source, value)
@@ -171,7 +175,8 @@ def build_catalog(texts):
         if source not in values and len(source) > 20 and '{' not in source and '|' not in source:
             values[source] = value
             origins[source] = 'ui_match'
-    for name, status in [('overrides', 'existing_override'), ('reviewed', 'source_reviewed')]:
+    for name, status in [('overrides', 'existing_override'), ('reviewed', 'source_reviewed'),
+                         ('conflicts', 'source_conflict')]:
         entries = json.loads((LOCALIZATION / f'diagnostic-{name}.ru.json').read_text(encoding='utf-8'))
         values.update(entries)
         origins.update(dict.fromkeys(entries, status))
@@ -230,6 +235,11 @@ def main():
     untranslated = sorted(texts - values.keys())
     number = re.compile(r'(?<![A-Za-z0-9_])\d+(?:\.\d+)*(?![A-Za-z0-9_])')
     for source in texts - set(untranslated):
+        identifier = re.match(r'(?:newDFC|xDFC|DFC|newFault)_[A-Za-z0-9_]+(?=:)', source)
+        if identifier and identifier[0] not in values[source]:
+            raise ValueError('Internal diagnostic identifier changed: ' + source)
+        if not has_russian_text(values[source]):
+            raise ValueError('Mapped diagnostic has no Russian text: ' + source)
         if re.search(r'<unk>|\u2047|\ufffd', values[source]):
             raise ValueError('Invalid translation placeholder: ' + source)
         check_polarity(source, values[source])
@@ -251,7 +261,7 @@ def main():
         'database_unique': len(texts),
         'mapped': len(texts) - len(untranslated),
         'by_review_status': counts,
-        'russian_descriptions': sum(bool(re.search(r'[А-Яа-яЁё]', values[s])) for s in texts if s in values),
+        'russian_descriptions': sum(has_russian_text(values[s]) for s in texts if s in values),
         'missing': len(untranslated),
         'catalog_keys': len(values),
         'review_pending': len(texts) - counts.get('source_reviewed', 0),
