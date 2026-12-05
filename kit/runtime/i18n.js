@@ -54,6 +54,22 @@ function ruDynamic(s) {
     if ((m = /^STOPPED BY STOP ALL  \(from ([A-Za-z0-9_.-]+)\)$/.exec(s))) return 'РАБОТА ПРИЛОЖЕНИЙ ПРИОСТАНОВЛЕНА (' + m[1] + ')';
     if ((m = /^(Oil ready in|ready in|Ready in about) ~?(\d+) min$/i.exec(s))) return (/^oil/i.test(m[1]) ? 'Масло прогреется через ~' : 'До прогрева ~') + m[2] + ' мин';
     if ((m = /^(\d+(?:[.,]\d+)?)\s*% of target$/i.exec(s))) return m[1] + ' % от нормы';
+    // Whole-sentence templates from Warm-Up's Ready page; never alter its verdict logic.
+    if ((m = /^The ((?:engine oil|coolant|gearbox oil)(?: and (?:engine oil|coolant|gearbox oil))*) (?:is|are) (still cold\. Keep it gentle: no full throttle, no high revs\.|too hot\. Drive gently until it comes down\.)$/i.exec(s))) {
+        const labels = {'engine oil':'масло двигателя',coolant:'ОЖ','gearbox oil':'масло АКПП'};
+        const names = m[1].toLowerCase().split(' and ').map(k => labels[k]).join(', ');
+        return /^still cold/i.test(m[2]) ? 'Ещё не прогрето: ' + names + '. Избегайте высокой нагрузки и оборотов.' : 'Перегрев: ' + names + '. Двигайтесь плавно до снижения температуры.';
+    }
+    if ((m = /^warming up: ready at (-?\d+)\s*(°?[CF])$/i.exec(s))) return 'Прогрев до ' + m[1] + ' ' + m[2];
+    if ((m = /^(range left|fill up soon|under 150 km left), (\d+) l in the tank$/i.exec(s))) {
+        const labels = {'range left':'Запас хода','fill up soon':'Скоро заправка','under 150 km left':'Осталось менее 150 км'};
+        return labels[m[1].toLowerCase()] + ', в баке ' + m[2] + ' л';
+    }
+    if ((m = /^(at target, lowest:|a little low:|low:) (front left|front right|rear left|rear right)$/i.exec(s))) {
+        const labels = {'at target, lowest:':'В норме, минимум:','a little low:':'Немного ниже нормы:','low:':'Ниже нормы:'};
+        return labels[m[1].toLowerCase()] + ' ' + dict[m[2].toLowerCase()];
+    }
+    if ((m = /^Outside (-?\d+)\s*(°?[CF])(?:: (a cold day, warming takes longer|a hot day, watch the temperatures))?$/i.exec(s))) return 'Снаружи ' + m[1] + ' ' + m[2] + (m[3] ? (/^a cold/i.test(m[3]) ? ': прогрев дольше' : ': следите за температурой') : '');
     return null;
 }
 function t(value) {

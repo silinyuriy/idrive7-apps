@@ -27,6 +27,23 @@ try {
         'config.battery':'config.battery',
         'D1C604':'D1C604'
     };
+    Object.assign(expected, {
+    "Cold starts": "Холодные пуски",
+    "Drives": "Поездки",
+    "HUD looks": "Стиль HUD",
+    "Shift times": "Время смены",
+    "Pull": "Разгон",
+    "Kickdown": "Кикдаун",
+    "Cold vs hot": "Холод / прогрев",
+    "Learning (experimental)": "Обучение (эксп.)",
+    "The engine oil and coolant and gearbox oil are still cold. Keep it gentle: no full throttle, no high revs.": "Ещё не прогрето: масло двигателя, ОЖ, масло АКПП. Избегайте высокой нагрузки и оборотов.",
+    "The coolant is too hot. Drive gently until it comes down.": "Перегрев: ОЖ. Двигайтесь плавно до снижения температуры.",
+    "warming up: ready at 80°C": "Прогрев до 80 °C",
+    "range left, 64 l in the tank": "Запас хода, в баке 64 л",
+    "at target, lowest: front left": "В норме, минимум: передняя левая",
+    "Outside 16°C": "Снаружи 16 °C",
+    "km/h": "км/ч"
+});
     Object.keys(expected).forEach(s=>assert.strictEqual(t(s),expected[s],s));
     assert.strictEqual(plural(1,'cells','cells'),'ячейка');
     assert.strictEqual(plural(2,'cells','cells'),'ячейки');
