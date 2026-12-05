@@ -90,14 +90,75 @@ function ruDynamic(s) {
         const u = {bar:'бар',psi:'psi',kpa:'кПа','%':'%'};
         return (m[3] ? (m[3]==='over target'?'Выше цели: ':'Ниже цели: ') : /^on target/i.test(s) ? 'В пределах цели · ' : '') + m[1] + ' ' + u[m[2].toLowerCase()];
     }
+    if ((m = /^(Upper|Lower): ([A-Za-z][A-Za-z ]*?)(?:, (\d+)%)?$/i.exec(s))) {
+        const color=dict[m[2]] || folded[m[2].toLowerCase()];
+        if(color) return (/^upper/i.test(m[1])?'Верх: ':'Низ: ')+color+(m[3]? ', '+m[3]+'%':'');
+    }
+    if ((m = /^(\d+)x wait$/.exec(s))) return 'Ожиданий: '+m[1];
+    if ((m = /^(\d+) in the last minute$/.exec(s))) return m[1]+' за последнюю минуту';
+    if ((m = /^(\d+) odd, (\d+) late$/.exec(s))) return 'Расхождений: '+m[1]+', задержек: '+m[2];
+    if ((m = /^(\d+) found so far: History \(Plausibility again\)$/.exec(s))) return 'Найдено: '+m[1]+'. История — повторное нажатие «Проверка»';
+    if ((m = /^On gear (\d+): ([+-]?\d+(?:[.,]\d+)?) rpm per km\/h$/i.exec(s))) return 'Передача '+m[1]+': '+m[2]+' об/мин на км/ч';
+    if ((m = /^Oil (-?\d+(?:[.,]\d+)?) C is (\d+(?:[.,]\d+)?) C below the coolant after (\d+) min with the coolant warm$/i.exec(s))) return 'Масло '+m[1]+' °C, на '+m[2]+' °C холоднее ОЖ спустя '+m[3]+' мин при прогретой ОЖ';
+    if ((m = /^Sent ([+-]?\d+(?:[.,]\d+)?) g, from the speed ([+-]?\d+(?:[.,]\d+)?) g$/i.exec(s))) return 'Передано: '+m[1]+' g, по скорости: '+m[2]+' g';
+    if ((m = /^([+-]?\d+(?:[.,]\d+)?) C, no sudden jumps$/i.exec(s))) return m[1]+' °C, без резких скачков';
+    if ((m = /^forward g quiet (\d+(?:[.,]\d+)?) s \(usually every (\d+) ms\)$/i.exec(s))) return 'Нет сигнала продольной перегрузки '+m[1]+' с (обычно каждые '+m[2]+' мс)';
+    if ((m = /^hard stop saves here \((\d+(?:[.,]\d+)?) g\)$/i.exec(s))) return 'Запись резкого торможения от '+m[1]+' g';
+    if ((m = /^rpm \(up to (\d+)\)$/i.exec(s))) return 'Обороты (до '+m[1]+')';
+    if ((m = /^harder than (\d+(?:[.,]\d+)?) g for (\d+(?:[.,]\d+)?) s, above (\d+) km\/h$/i.exec(s))) return 'Более '+m[1]+' g в течение '+m[2]+' с, выше '+m[3]+' км/ч';
+    if ((m = /^now ([+-]?\d+(?:[.,]\d+)?) (g|kW)$/i.exec(s))) return 'Сейчас '+m[1]+' '+(m[2].toLowerCase()==='kw'?'кВт':'g');
+    if ((m = /^(\d+(?:[.,]\d+)?) % of (\d+(?:[.,]\d+)?) kW, for a second$/i.exec(s))) return m[1]+' % от '+m[2]+' кВт в течение секунды';
+    if ((m = /^(Replay: )?(Hard stop|Saved by hand), (\d{1,2}\.\d{1,2}\.\s+\d{1,2}:\d{2})$/i.exec(s))) return (m[1]?'Повтор: ':'')+(dict[m[2]]||folded[m[2].toLowerCase()])+', '+m[3];
+    if ((m = /^(\d+(?:[.,]\d+)?)x$/i.exec(s))) return m[1]+'×';
+    if ((m = /^(\d+(?:[.,]\d+)?) ([A-Z]{3}) a litre$/.exec(s))) return m[1]+' '+m[2]+'/л';
+    if ((m = /^Peak (--|\d+)\s*·\s*Limiter (\d+)x$/i.exec(s))) return 'Пик '+m[1]+' · Отсечка '+m[2]+'×';
+    if ((m = /^Spot on\s*\((\d+) graded\)$/i.exec(s))) return 'Точно (оценено: '+m[1]+')';
+    if ((m = /^(\d+) x1000 rpm$/i.exec(s))) return m[1]+' ×1000 об/мин';
+    if ((m = /^(\d+) rpm\s*·\s*profile$/i.exec(s))) return m[1]+' об/мин · профиль';
+    if ((m = /^([\d ]+) rpm, (\d+)x$/i.exec(s))) return m[1]+' об/мин, '+m[2]+'×';
+    if ((m = /^(\d+)k(?: rpm)?$/i.exec(s))) return m[1]+' тыс.'+(/rpm/i.test(s)?' об/мин':'');
+    if ((m = /^([A-Za-z ]+) drops a gear in (\d+) ms on average, ([A-Za-z ]+) in (\d+) ms\.$/.exec(s))) return m[1]+': понижение в среднем '+m[2]+' мс, '+m[3]+': '+m[4]+' мс.';
+    if ((m = /^(\d+) kickdowns, (\d+) held the gear$/i.exec(s))) return 'Кикдауны: '+m[1]+', без смены передачи: '+m[2];
+    if ((m = /^(\d+)x held$/i.exec(s))) return 'Без смены: '+m[1];
+    if ((m = /^Newest: ([A-Za-z ]+), (\d+) > (\d+) at (\d+) km\/h$/.exec(s))) return 'Последний: '+m[1]+', '+m[2]+' > '+m[3]+' при '+m[4]+' км/ч';
+    if ((m = /^in gear (\d+): (\d+) ms$/i.exec(s))) return 'Передача '+m[1]+': '+m[2]+' мс';
+    if ((m = /^Last kickdowns \((\d+)\)$/i.exec(s))) return 'Последние кикдауны ('+m[1]+')';
+    if ((m = /^held (\d+)$/i.exec(s))) return 'Удержана '+m[1];
+    if ((m = /^under (\d+) °C: upshifts take (\d+) % longer than warm\.$/i.exec(s))) return 'Ниже '+m[1]+' °C: повышение передачи дольше на '+m[2]+' %, чем после прогрева.';
+    if ((m = /^under (\d+)\s*°C$/i.exec(s))) return 'Ниже '+m[1]+' °C';
+    if ((m = /^(\d+) to (\d+) °C$/i.exec(s))) return m[1]+'–'+m[2]+' °C';
+    if ((m = /^(\d+) ms up \((\d+)\)$/i.exec(s))) return m[1]+' мс ('+m[2]+')';
+    if ((m = /^(\d+) (Due|Soon|Fine)$/i.exec(s))) return m[1]+' '+(dict[m[2]]||folded[m[2].toLowerCase()]);
+    if ((m = /^every ([\d ]+) (km|months)$/i.exec(s))) return 'Каждые '+m[1]+' '+(m[2].toLowerCase()==='km'?'км':'мес.');
+    if ((m = /^Wear \+(\d+)%$/i.exec(s))) return 'Износ +'+m[1]+'%';
+    if ((m = /^on since (\d{1,2}\.\d{1,2}\.\d{4}), at ([\d ]+) km$/i.exec(s))) return 'С '+m[1]+', при '+m[2]+' км';
+    if ((m = /^(\d+) of (\d+) km since the swap$/i.exec(s))) return m[1]+' из '+m[2]+' км после смены';
+    if ((m = /^charge the car reports (\d+) %$/i.exec(s))) return 'Заряд по данным автомобиля: '+m[1]+' %';
+    if ((m = /^(\d+) l > (\d+) l, today, at ([\d ]+) km$/i.exec(s))) return m[1]+' л > '+m[2]+' л, сегодня, при '+m[3]+' км';
+    if ((m = /^(\d+) refuels saved, the last (\d+) days ago$/i.exec(s))) return 'Заправок: '+m[1]+', последняя '+m[2]+' дн. назад';
+    if ((m = /^white line: average ([\d.,]+) l\/100 km$/i.exec(s))) return 'Белая линия: среднее '+m[1]+' л/100 км';
+    if ((m = /^(.+): ([\d.,]+) l\/100 km less than (.+)$/i.exec(s))) {
+        const a=dict[m[1]]||m[1],b=dict[m[3]]||m[3];
+        return a+': на '+m[2]+' л/100 км меньше, чем '+b;
+    }
+    if ((m = /^since (\d{1,2}\.\d{1,2}\.\d{4})$/i.exec(s))) return 'С '+m[1];
+    if ((m = /^(\d{1,2}\.\d{1,2}\.\s+\d{1,2}:\d{2}) to (\d{1,2}:\d{2})$/i.exec(s))) return m[1]+' — '+m[2];
+    if ((m = /^(\d+) % of it moving$/i.exec(s))) return m[1]+' % времени в движении';
+    if ((m = /^stronger than ([\d.,]+) g$/i.exec(s))) return 'Сильнее '+m[1]+' g';
+    if ((m = /^green line: average while moving, (\d+) km\/h$/i.exec(s))) return 'Зелёная линия: средняя в движении '+m[1]+' км/ч';
+    if ((m = /^Sideways ([\d.,]+) g$/i.exec(s))) return 'Поперечная '+m[1]+' g';
+    if ((m = /^Oil warm after (\d+) min \(a cold start\)$/i.exec(s))) return 'Масло прогрелось через '+m[1]+' мин (холодный пуск)';
+    if ((m = /^Total recorded ([\d.,]+) h \/ (.+)$/i.exec(s))) return 'Всего записано '+m[1]+' ч / '+m[2];
+    if ((m = /^([+-]?[\d.,]+) (h|m|mV|mA)$/i.exec(s))) return m[1]+' '+({h:'ч',m:'м',mv:'мВ',ma:'мА'}[m[2].toLowerCase()]);
+    if ((m = /^Controller ([A-Fa-f0-9]{6})$/.exec(s))) return 'Блок '+m[1];
     return null;
 }
 // Refuse to manufacture mixed-language sentences. Explicit names/units remain
 // intact; an unknown phrase is kept as a whole and reported in host audits.
-const ruTerms = new Set(('BMW M MGU HUD QR CSV GPU CPU RAM USB PIN RPM rpm IAT OBD OBDII UDS CAN PT-CAN LIN DSC DME DDE EGS KOMBI ATM TCB SWT NRC ECU DID E85 E10 E5 E15 SOH SOC HV DC V A W kW kWh Nm Nm/rpm bar psi kPa mbar hPa km km/h mph mpg ms s l Ah C F AFR ACC ABS ASD xDrive eDrive iDrive CarPlay Android Auto ID7 ID8 Sport Comfort Eco Pro Hybrid Electric Redline Doom Freedoom Barlow ZF BMWs CCU MHD BM3 TDC SIM DEMO OK P R N D S GT3 M-Track VFD FL FR RL RR FFT Ethernet Wi-Fi Bluetooth USB-C API JSON NBT EVO MMI LPFP HPFP CBS BDC DTC VIN NEDC WLTP GPS UTC kg lb ft g').split(' '));
+const ruTerms = new Set(('BMW M MGU HUD QR CSV GPU CPU RAM USB PIN RPM rpm IAT OBD OBDII UDS CAN PT-CAN LIN DSC DME DDE EGS KOMBI ATM TCB SWT NRC ECU DID E85 E10 E5 E15 SOH SOC HV DC V A W kW kWh Nm Nm/rpm bar psi kPa mbar hPa km km/h mph mpg ms s l Ah C F AFR ACC ABS ASD xDrive eDrive iDrive CarPlay Android Auto ID7 ID8 Sport Comfort Eco Pro Hybrid Electric Redline Doom Freedoom Barlow ZF BMWs CCU MHD BM3 TDC SIM DEMO OK P R N D S GT3 M-Track VFD FL FR RL RR FFT Ethernet Wi-Fi Bluetooth USB-C API JSON NBT EVO MMI LPFP HPFP CBS BDC DTC VIN NEDC WLTP GPS UTC kg lb ft g GitHub Fieldistor hp PS lb-ft kgm SUV BEV SME IHKA eDRIVE SAE Cancel ATF KF1 KF2 GSZFBCE SM USS PDC GWS A/C 4WD WD AC E B L k h m mV mA x1000 Ubuntu Race Cluster functions EUR USD CAD GBP CHF PLN CZK SEK NOK DKK HUF UAH AUD NZD JPY CNY TRY RON BGN ZAR MXN BRL INR mpg km/l').split(' '));
 function ruUnexplained(s) {
     return (s.match(/[A-Za-z][A-Za-z0-9]*(?:[-/][A-Za-z0-9]+)*/g) || []).filter(w =>
-        !ruTerms.has(w) && !/^0x[0-9a-f]+$/i.test(w) && !/^[A-F0-9]{6,8}$/.test(w) &&
+        !ruTerms.has(w) && !/^(?:0?x)[0-9a-f]+$/i.test(w) && !/^[A-F0-9]{6,8}$/.test(w) &&
         !/^[A-Za-z]\d{1,3}$/.test(w));
 }
 // Host-only audit. No files are written in ordinary head-unit runs.
@@ -109,7 +170,7 @@ if (language === 'ru' && process.env.MGU_RU_AUDIT) {
     });
 }
 function ruObserve(source, output) {
-    if (ruAudit && /[A-Za-z]/.test(source) && ruUnexplained(output).length) {
+    if (ruAudit && /[A-Za-z]/.test(output) && ruUnexplained(output).length) {
         ruAudit.set(source, {source:source,output:output,remaining:ruUnexplained(output)});
     }
     return output;
@@ -121,7 +182,7 @@ function t(value) {
     if (s.trim() === 'rpm') return s; // preserve the physical unit; uppercase RPM headings may translate
     if (cache.has(s)) return cache.get(s);
     const key = s.trim();
-    if (localizedValues.has(key) && (language !== 'ru' || !Object.prototype.hasOwnProperty.call(dict,key))) return ruObserve(s,s);
+    if (localizedValues.has(key) && (language !== 'ru' || !Object.prototype.hasOwnProperty.call(dict,key))) return s;
     let out;
     if (Object.prototype.hasOwnProperty.call(dict, key)) {
         out = s.slice(0, s.indexOf(key)) + dict[key] + s.slice(s.indexOf(key) + key.length);
@@ -147,6 +208,6 @@ function t(value) {
     }
     if (cache.size >= 2048) cache.clear();
     cache.set(s, out);
-    return language === 'ru' ? ruObserve(s,out) : out;
+    return out;
 }
-module.exports = { t, plural, PLURAL_RULES, dict, getLanguage };
+module.exports = { t, plural, PLURAL_RULES, dict, getLanguage, auditDisplay: ruObserve };

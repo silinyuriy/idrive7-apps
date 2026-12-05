@@ -15,7 +15,16 @@ const frame=G.frame;
 G.frame=function(cv,t,tabs,sel,badges){frames++;if(Array.isArray(tabs)&&tabs.length>seenTabs.length)seenTabs=tabs.slice();return frame.apply(this,arguments);};
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const {headUnit}=require('./hu-stub');
-const {t}=require(path.join(kit,'i18n'));
+const {t,auditDisplay}=require(path.join(kit,'i18n'));
+// Audit only text actually drawn, not the temporary prefixes measured while wrapping.
+for(const C of [require(path.join(kit,'canvas')).Canvas, require(path.join(kit,'record')).Recorder]){
+    const draw=C.prototype.text;
+    C.prototype.text=function(str,x,y,size,color,opts){
+        auditDisplay(String(str),opts&&opts.literal?String(str):t(str));
+        return draw.apply(this,arguments);
+    };
+}
+function review(s){auditDisplay(String(s),t(s));}
 const hu=headUnit(stage,{dataDir:temp,fresh:true,sets:{demo:'on'},image:async()=>{},
     log:{info(){},debug(){},warn(){},error(...args){errors.push(args.map(String).join(' '));}}});
 (async()=>{
@@ -39,11 +48,11 @@ const hu=headUnit(stage,{dataDir:temp,fresh:true,sets:{demo:'on'},image:async()=
     if(hu.widgetFn) for(const instance of hu.WIDGETS){await hu.widgetFn(instance);widgets++;}
     for(const s of spec.settings||[]){
         for(const label of [s.group,s.label,...(s.options||[]).map(o=>o[1]),...Object.values(s.labels||{})])
-            if(typeof label==='string'){t(label);settings++;}
+            if(typeof label==='string'){review(label);settings++;}
     }
     for(const row of hu.settingsRows||[]){
-        if(typeof row.label==='string'){t(row.label);settings++;}
-        try { const v=typeof row.value==='function'?row.value():row.value;if(typeof v==='string')t(v); }
+        if(typeof row.label==='string'){review(row.label);settings++;}
+        try { const v=typeof row.value==='function'?row.value():row.value;if(typeof v==='string')review(v); }
         catch(e){errors.push('settings value: '+String(e));}
     }
     fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,pages,frames,settings,widgets,tabs:seenTabs,errors},null,2));

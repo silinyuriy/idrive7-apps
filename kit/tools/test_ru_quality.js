@@ -63,6 +63,18 @@ try {
     "bar": "бар",
     "0 km/h": "0 км/ч"
 });
+    Object.assign(expected, {
+    "Upper: Violet, 80%": "Верх: Фиолетовый, 80%",
+    "2x wait": "Ожиданий: 2",
+    "7 in the last minute": "7 за последнюю минуту",
+    "2 odd, 3 late": "Расхождений: 2, задержек: 3",
+    "On gear 4: 25.0 rpm per km/h": "Передача 4: 25.0 об/мин на км/ч",
+    "Peak 869  ·  Limiter 0x": "Пик 869 · Отсечка 0×",
+    "every 10 000 km": "Каждые 10 000 км",
+    "Wear +15%": "Износ +15%",
+    "green line: average while moving, 38 km/h": "Зелёная линия: средняя в движении 38 км/ч",
+    "0.60 h": "0.60 ч"
+});
     Object.keys(expected).forEach(s=>assert.strictEqual(t(s),expected[s],s));
     assert.strictEqual(plural(1,'cells','cells'),'ячейка');
     assert.strictEqual(plural(2,'cells','cells'),'ячейки');

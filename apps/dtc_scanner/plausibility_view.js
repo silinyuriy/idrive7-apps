@@ -11,6 +11,7 @@
  */
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
+const { t: translate, getLanguage } = require('./kit/i18n');
 const { IDS, NAMES } = require('./plausibility');
 
 const GO = '#2fd27a';
@@ -21,7 +22,7 @@ const stateColor = (t, st) => (st === 'OK' ? GO : st === 'ODD' ? t.warn : st ===
 
 /* Words cut into lines that fit w px (at most n lines, the last one ends with "..." when cut). */
 function wrap(cv, s, size, w, n) {
-    const words = String(s || '').split(' '), out = [];
+    const words = String(getLanguage() === 'ru' ? translate(s || '') : s || '').split(' '), out = [];
     let line = '';
     for (const word of words) {
         const next = line ? line + ' ' + word : word;

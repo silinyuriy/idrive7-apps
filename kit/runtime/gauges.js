@@ -1010,6 +1010,7 @@ function picked(cv, t, x, y, w, h, r, busy) {
 }
 /** s cut to w px at size (with an ellipsis). */
 function fit(cv, s, size, w, opt) {
+    if (getLanguage() === 'ru' && !(opt && opt.literal)) { s = localizeLabel(String(s)); opt = Object.assign({}, opt, {literal: true}); }
     if (cv.textWidth(s, size, opt) <= w) return s;
     let n = s.length;
     while (n > 1 && cv.textWidth(s.slice(0, n) + '…', size, opt) > w) n--;
