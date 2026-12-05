@@ -57,7 +57,7 @@ def main():
     common=candidates((ROOT/'kit/runtime').glob('*.js'))
     (REPORT/'common.source.json').write_text(json.dumps(common,ensure_ascii=False,indent=2),encoding='utf-8')
     (REPORT/'summary.json').write_text(json.dumps({'apps':total,'common_source_candidates':len(common)},ensure_ascii=False,indent=2),encoding='utf-8')
-    if args.require_clean and any(r['error'] or not r['coverage'].get('pages') or r['rendered_unresolved'] for r in total):
+    if args.require_clean and any(r['error'] or not r['coverage'].get('pages') or not r['coverage'].get('draws') or r['rendered_unresolved'] for r in total):
         raise SystemExit('Russian render audit still has unresolved candidates or incomplete previews; do not publish')
 
 if __name__=='__main__':

@@ -43,7 +43,7 @@ jobs:
         run: python3 kit/tools/test_ru_all_apps.py --require-clean
       - name: Audit full diagnostic database
         if: always()
-        run: python3 kit/tools/build_diagnostic_ru.py --report dist/ru-audit/diagnostics
+        run: python3 kit/tools/build_diagnostic_ru.py --report dist/ru-audit/diagnostics --require-complete
       - uses: actions/upload-artifact@v4
         if: always()
         with:

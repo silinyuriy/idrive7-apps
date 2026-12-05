@@ -9,7 +9,7 @@ const spec=JSON.parse(fs.readFileSync(path.join(kit,'app-spec.json'),'utf8'));
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'ru-preview-'));
 process.env.MGU_RENDERD_FILE=path.join(temp,'render.bin');
 const errors=[];
-let seenTabs=[],frames=0;
+let seenTabs=[],frames=0,draws=0;
 const G=require(path.join(kit,'gauges'));
 const frame=G.frame;
 G.frame=function(cv,t,tabs,sel,badges){frames++;if(Array.isArray(tabs)&&tabs.length>seenTabs.length)seenTabs=tabs.slice();return frame.apply(this,arguments);};
@@ -20,6 +20,7 @@ const {t,auditDisplay}=require(path.join(kit,'i18n'));
 for(const C of [require(path.join(kit,'canvas')).Canvas, require(path.join(kit,'record')).Recorder]){
     const draw=C.prototype.text;
     C.prototype.text=function(str,x,y,size,color,opts){
+        draws++;
         auditDisplay(String(str),opts&&opts.literal?String(str):t(str));
         return draw.apply(this,arguments);
     };
@@ -55,6 +56,6 @@ const hu=headUnit(stage,{dataDir:temp,fresh:true,sets:{demo:'on'},image:async()=
         try { const v=typeof row.value==='function'?row.value():row.value;if(typeof v==='string')review(v); }
         catch(e){errors.push('settings value: '+String(e));}
     }
-    fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,pages,frames,settings,widgets,tabs:seenTabs,errors},null,2));
+    fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,pages,frames,draws,settings,widgets,tabs:seenTabs,errors},null,2));
     process.exit(errors.length?2:0);
 })().catch(e=>{fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,error:String(e),errors},null,2));process.exit(1);});
