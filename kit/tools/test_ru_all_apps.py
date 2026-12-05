@@ -57,8 +57,16 @@ def main():
     common=candidates((ROOT/'kit/runtime').glob('*.js'))
     (REPORT/'common.source.json').write_text(json.dumps(common,ensure_ascii=False,indent=2),encoding='utf-8')
     (REPORT/'summary.json').write_text(json.dumps({'apps':total,'common_source_candidates':len(common)},ensure_ascii=False,indent=2),encoding='utf-8')
-    if args.require_clean and any(r['error'] or not r['coverage'].get('pages') or not r['coverage'].get('draws') or r['rendered_unresolved'] for r in total):
-        raise SystemExit('Russian render audit still has unresolved candidates or incomplete previews; do not publish')
+    incomplete = [r['app'] for r in total if r['error'] or not r['coverage'].get('pages') or not r['coverage'].get('draws')]
+    unresolved = sum(r['rendered_unresolved'] for r in total)
+    source_pending = sum(r['source_candidates'] for r in total) + len(common)
+    print(json.dumps({'incomplete_previews': incomplete, 'rendered_unresolved': unresolved,
+                      'source_review_pending': source_pending}, ensure_ascii=False), flush=True)
+    # A clean demo is not evidence that every source path is translated.
+    # Do not publish until candidates are translated or explicitly reviewed.
+    if args.require_clean and (incomplete or unresolved or source_pending):
+        raise SystemExit('Russian audit incomplete: %d previews, %d rendered strings, %d source candidates; do not publish'
+                         % (len(incomplete), unresolved, source_pending))
 
 if __name__=='__main__':
     main()
