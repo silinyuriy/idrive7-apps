@@ -233,7 +233,7 @@ Engine speed	Обороты двигателя
 Gearbox oil	Масло АКПП
 Gearbox (EGS)	КПП (EGS)
 Ambient	Окружающий воздух
-Intake air (IAT)	Температура впуска (IAT)
+Intake air (IAT)	Температура воздуха на впуске (IAT)
 Intake air above outside	Впуск: выше наружной
 Ignition timing (before TDC)	Опережение зажигания (до ВМТ)
 Misfires	Пропуски зажигания
@@ -748,7 +748,7 @@ RAM: Microphone 2. Wire break in line	RAM: микрофон 2: обрыв про
 RAM, K-CAN4: Fault in line	RAM, K-CAN4: неисправность линии
 HU-H: Fault in secure ethernet communication occurred	HU-H: возникла ошибка защищённой связи Ethernet
 Bluetooth aerial: Disconnected line	Антенна Bluetooth: линия отключена
-WLAN aerial: Disconnected line	Антенна WLAN: линия отключена
+WLAN aerial: Disconnected line	Антенна WLAN: обрыв линии
 HU-H: Theft-proofing initialisation was not started	HU-H: инициализация защиты от кражи не запущена
 FAULTS	Ошибки
 CHARGES	ЗАРЯДКИ
@@ -1250,7 +1250,7 @@ refused (security access) · switch drive readiness off: engine off, not READY (
 not allowed even in the extended diagnostic session	не разрешено даже в расширенной диагностической сессии
 overdue	просрочено
 # Live Data: страницы, макеты, поездки и настройки.
-Live Data	Живые данные
+Live Data	Текущие параметры
 Gauges	Приборы
 Gauge	Прибор
 New screen	Новый экран
@@ -1434,8 +1434,8 @@ Fuel mass flow	Массовый расход топлива
 Ethanol in the fuel	Этанол в топливе
 Fuel quality (adapted)	Качество топлива (адаптированное)
 Boost and air	Наддув и воздух
-Charge pressure (absolute)	Давление наддува (абсолютное)
-Boost target (absolute)	Целевой наддув (абсолютный)
+Charge pressure (absolute)	Абсолютное давление наддува
+Boost target (absolute)	Заданное абсолютное давление наддува
 Boost control deviation	Отклонение управления наддувом
 Intake manifold pressure	Давление во впускном коллекторе
 Ambient pressure	Атмосферное давление
@@ -1446,7 +1446,7 @@ Wastegate actuator duty cycle	Скважность привода перепус
 Ignition and knock	Зажигание и детонация
 Ignition angle	Угол зажигания
 Knock detected	Обнаружена детонация
-Knock control retard (mean)	Коррекция детонации (средняя)
+Knock control retard (mean)	Среднее запаздывание зажигания при детонации
 Knock control adaptation	Адаптация детонации
 VANOS and Valvetronic	VANOS и Valvetronic
 Intake camshaft (VANOS)	Впускной распредвал (VANOS)
@@ -3007,3 +3007,8 @@ Wave	Волна
 Hazard style	Аварийная сигнализация
 profile	профиль
 manual	вручную
+Quick flasher pulls that start the strobe	Число коротких вспышек дальним светом для запуска стробоскопа
+Battery Control at every start (plug-in hybrid)	Battery Control при каждом запуске (подзаряжаемый гибрид)
+Lever start: quick flashes	Запуск рычагом дальнего света
+{0} flashes	Число вспышек: {0}
+Lever start: flash the high beam {0} times quickly while parked to start it. Hold the stalk on to stop it.	Для запуска на стоянке быстро мигните дальним светом. Число вспышек: {0}. Для остановки удерживайте рычаг дальнего света.

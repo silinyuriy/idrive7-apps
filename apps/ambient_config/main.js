@@ -595,9 +595,9 @@ mgu.run({
             // how many quick pulls of the flasher lever start it (issue #304), and how Lever start works
             const pulls = pullsOf(settings.get('strobeLeverPulls'));
             cv.text('Lever start: quick flashes', 520, 346, 18, t.dim);
-            G.button(cv, t, 520, 356, 220, 42, pulls + ' flashes', () => { settings.set('strobeLeverPulls', String(pulls >= 5 ? 2 : pulls + 1)); return redraw(); },
+            G.button(cv, t, 520, 356, 220, 42, format("{0} flashes", pulls), () => { settings.set('strobeLeverPulls', String(pulls >= 5 ? 2 : pulls + 1)); return redraw(); },
                 { key: 'strobe-pulls', busy: !lever });
-            cv.text('Lever start: flash the high beam ' + pulls + ' times quickly while parked to start it. Hold the stalk on to stop it.', 44, 502, 16, t.dim);
+            cv.text(format("Lever start: flash the high beam {0} times quickly while parked to start it. Hold the stalk on to stop it.", pulls), 44, 502, 16, t.dim);
             const on = strobe && strobe.running === 'strobe';
             G.button(cv, t, 520, 428, 220, 48, on ? 'Stop' : 'Start strobe', () => {
                 if (on) strobe.stop(); else strobe.start(strobeOptions(settings, strobe)).catch((e) => log.warn('strobe: ' + e));

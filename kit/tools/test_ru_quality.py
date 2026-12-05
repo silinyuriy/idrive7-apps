@@ -67,6 +67,11 @@ def main():
         require(Counter(slots.findall(k)) == Counter(slots.findall(v)), 'Changed message parameters: ' + k)
         tsv[k] = v
     require(tsv == words, 'ru.tsv and ru.json differ; run sync_locales.py ru')
+    glossary = (ROOT / 'kit/localization/glossary.ru.tsv').read_text(encoding='utf-8')
+    for line in glossary.splitlines():
+        if line and not line.startswith('#'):
+            key, term = line.split('\t')
+            require(words.get(key) == term, 'Glossary mismatch: ' + key)
     conf = load(ROOT / 'mgu-repo.json')
     require(conf['apps']['build']['args'] == ['{id}', '--language', 'ru'], 'Store build no longer Russian')
     require(conf['apps']['build']['output'] == 'dist/{id}@{version}.tgz', 'Store output contract changed')

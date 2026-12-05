@@ -1,0 +1,13 @@
+# English display label	Russian display label
+Boost	Наддув
+KNOCK	ДЕТОНАЦИЯ
+Knock detected	Обнаружена детонация
+Knock control retard (mean)	Среднее запаздывание зажигания при детонации
+Intake air (IAT)	Температура воздуха на впуске (IAT)
+Charge pressure (absolute)	Абсолютное давление наддува
+Boost target (absolute)	Заданное абсолютное давление наддува
+Oil pressure	Давление масла
+Air mass flow	Массовый расход воздуха
+State of charge	Уровень заряда
+WLAN aerial: Disconnected line	Антенна WLAN: обрыв линии
+Live Data	Текущие параметры
