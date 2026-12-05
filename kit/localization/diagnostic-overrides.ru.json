@@ -8,5 +8,13 @@
   "Steering malfunction": "Неисправность рулевого управления",
   "Air conditioning restricted": "Кондиционер ограничен",
   "Transmission": "Коробка передач",
-  "Low washer fluid": "Низкий уровень омывающей жидкости"
+  "Low washer fluid": "Низкий уровень омывающей жидкости",
+  "TCB: Restricted functionality of mobile phone network": "TCB: ограничена функциональность сети мобильной связи",
+  "Message absent (M Drive status 2, 0x42E), receiver KOMBI, transmitter DME/DDE/CCU": "Отсутствует сообщение (статус M Drive 2, 0x42E), получатель KOMBI, отправитель DME/DDE/CCU",
+  "Message absent (M Drive status 2, 0x42E), receiver KOMBI, transmitter DME/DDE / CCU": "Отсутствует сообщение (статус M Drive 2, 0x42E), получатель KOMBI, отправитель DME/DDE / CCU",
+  "Message missing (M systems status, 0x384), KOMBI as receiver, DSC as transmitter": "Отсутствует сообщение (статус систем M, 0x384), получатель KOMBI, отправитель DSC",
+  "Instrument panel: Coding: Internal SWT check unsuccessful": "Комбинация приборов: кодирование: внутренняя проверка SWT не пройдена",
+  "Instrument panel: Coding: External SWT test condition not fulfilled": "Комбинация приборов: кодирование: не выполнено условие внешней проверки SWT",
+  "Vehicle electrical system: Sleep error while customer absent from vehicle": "Бортовая сеть: ошибка перехода в режим сна при отсутствии пользователя в автомобиле",
+  "Vehicle electrical system: No sleep in parking state (vehicle electrical system OK)": "Бортовая сеть: нет перехода в режим сна при парковке (бортовая сеть исправна)"
 }

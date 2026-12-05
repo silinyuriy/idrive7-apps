@@ -13,6 +13,13 @@ function diagnosticText(value) {
         return n + ' ' + plural(n, 'possible texts (depends on unit type)', 'possible texts (depends on unit type)');
     }
     if ((language === 'zh-CN' || language === 'ru') && !db) db = require('./kit/pack').open(path.join(__dirname, 'diagnostic_i18n'));
-    return !db ? source : db.get(language + '.json', source) || dict[source] || source;
+    if (!db) return source;
+    const exact = db.get(language + '.json', source);
+    if (exact) return exact;
+    // The database and renderer may use different whitespace or ASCII forms.
+    // Normalize only spelling/spacing, never diagnostic IDs or meanings.
+    const normalized = source.replace(/[äöüÄÖÜß]/g, c => ({ä:'ae',ö:'oe',ü:'ue',Ä:'Ae',Ö:'Oe',Ü:'Ue',ß:'ss'})[c])
+        .replace(/[\x00-\x1f\x7f]/g, '').trim();
+    return db.get(language + '.json', normalized) || dict[source] || source;
 }
 module.exports = { diagnosticText };

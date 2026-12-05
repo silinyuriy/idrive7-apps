@@ -13,7 +13,7 @@ The RHMI layout (application.xml + uiDescription.json) is GENERATED from the
 "screens" + "settings" in app.json, using only widget templates that BMW's own
 apps use on this firmware (see reference/rhmi-widget-cells.md).
 """
-import gzip, json, os, re, shutil, sys, tarfile, tempfile, uuid
+import gzip, hashlib, json, os, re, shutil, sys, tarfile, tempfile, uuid
 from xml.sax.saxutils import escape
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pack_data  # noqa: E402
@@ -749,6 +749,20 @@ def build(app_id, language='en', preview_only=False):
     rt_spec['stateIds'] = state_ids
     json.dump(rt_spec, open(os.path.join(src, 'javascript', 'kit', 'app-spec.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
     locale = {'language': language, 'strings': load_locale(language)}
+    if language == 'ru':
+        # The version intentionally matches upstream. A separate content marker
+        # distinguishes new translations from cached packages of that version.
+        h = hashlib.sha256()
+        for filename in sorted([os.path.join(KIT,'runtime','i18n.js'),
+                                os.path.join(KIT,'runtime','locales','ru.json'),
+                                os.path.join(KIT,'runtime','sheet.js')] +
+                               [os.path.join(adir,f) for f in os.listdir(adir) if f.endswith(('.js','.json'))]):
+            with open(filename,'rb') as data:
+                h.update(data.read())
+        if app_id == 'dtc_scanner':
+            with open(os.path.join(src,'javascript','diagnostic_i18n.pack'),'rb') as data:
+                h.update(data.read())
+        locale['revision'] = h.hexdigest()[:10]
     if credit(language):
         locale['credit'] = credit(language)['corner']
     json.dump(locale, open(os.path.join(src, 'javascript', 'kit', 'locale.json'), 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)

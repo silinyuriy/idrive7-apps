@@ -36,10 +36,10 @@ Chassis	Шасси
 Thermals	Температуры
 Fuel & ignition	Топливо и зажигание
 Colour theme	Цветовая тема
-M Red	M Red
-M Tricolour	M Tricolour
-Ice White	Ice White
-Night Amber	Night Amber
+M Red	Красный M
+M Tricolour	Три цвета M
+Ice White	Холодный белый
+Night Amber	Янтарный ночной
 Demo data	Демоданные
 Auto	Авто
 Always	Всегда
@@ -72,7 +72,7 @@ miles	мили
 1/4 mile	1/4 мили
 1/8 mile	1/8 мили
 Renderer	Рендерер
-GPU 60 fps (default)	GPU 60 fps (по умолчанию)
+GPU 60 fps (default)	GPU 60 кадр/с (по умолчанию)
 Software	Программный
 Screen layout	Компоновка экрана
 Full screen	Полный экран
@@ -94,8 +94,8 @@ Tyre card	Карточка шин
 Tyre temperatures	Температура шин
 xDrive card	Карточка xDrive
 Intake air temperature	Температура впускного воздуха
-High pressure fuel	Топливо высокого давления
-Low pressure fuel	Топливо низкого давления
+High pressure fuel	Давление топлива (выс.)
+Low pressure fuel	Давление топлива (низ.)
 Ignition timing	Опережение зажигания
 Misfire counter	Счётчик пропусков
 Cold rev limit	Лимит оборотов на холодную
@@ -230,12 +230,12 @@ CHARGING  (engine / DC-DC running)	ЗАРЯДКА (двигатель / DC-DC р
 KWH PER DAY, 14 DAYS	кВт·ч В ДЕНЬ, 14 ДНЕЙ
 Engine oil	Масло двигателя
 Engine speed	Обороты двигателя
-Gearbox oil	Масло КПП
+Gearbox oil	Масло АКПП
 Gearbox (EGS)	КПП (EGS)
 Ambient	Окружающий воздух
-Intake air (IAT)	Впускной воздух (IAT)
-Intake air above outside	Впуск выше наружной
-Ignition timing (before TDC)	Опережение (до ВМТ)
+Intake air (IAT)	Температура впуска (IAT)
+Intake air above outside	Впуск: выше наружной
+Ignition timing (before TDC)	Опережение зажигания (до ВМТ)
 Misfires	Пропуски зажигания
 Tyres	Шины
 Power	Мощность
@@ -258,8 +258,8 @@ Power (torque x rpm)	Мощность (момент × обороты)
 last 5 min	за 5 мин
 this drive	эта поездка
 engine temperatures	температуры двигателя
-heat soak	тепловой нагрев
-needs IAT + outside temperature	нужны IAT и наружная температура
+heat soak	Тепловой нагрев
+needs IAT + outside temperature	Нужны температура впуска и наружная
 not available on this car	недоступно на этом автомобиле
 no data	нет данных
 no data from the car	нет данных от автомобиля
@@ -863,7 +863,7 @@ Shift table	Таблица переключений
 Upshifts	Переключения вверх
 Downshifts	Переключения вниз
 Skip downshifts	Пропуск передач вниз
-GPU 60 fps	GPU 60 fps
+GPU 60 fps	GPU 60 кадр/с
 Boost target vs actual	Целевой и фактический наддув
 Air charge req. vs actual	Запрошенный и фактический заряд воздуха
 Power gauge up to	Шкала мощности до
@@ -907,18 +907,18 @@ missed	пропущено
 power missed	мощность пропущена
 power read	чтение мощности
 power sign	знак мощности
-Air charge: requested vs actual	Заряд: запрос и факт
-Boost: target vs actual	Наддув: цель и факт
+Air charge: requested vs actual	Наполнение: запрос / факт
+Boost: target vs actual	Наддув: цель / факт
 REQUESTED	ЗАПРОШЕНО
 TARGET	ЦЕЛЬ
 FES boost	Наддув FES
 FES g [lat, long]	Перегрузка FES [боковая, продольная]
 gear programme	программа переключений
 gear selection	выбор передачи
-gearbox oil	масло КПП
+gearbox oil	масло АКПП
 lateral acceleration	боковое ускорение
 longitudinal acceleration	продольное ускорение
-on target	на цели
+on target	В пределах цели
 over target	выше цели
 under target	ниже цели
 target only: the actual value does not answer	только цель: фактическое значение не отвечает
@@ -2213,7 +2213,7 @@ oil warm	Масло прогрето
 E5	E5
 E10	E10
 E15	E15
-bar	bar
+bar	бар
 psi	psi
 kPa	kPa
 km/h	км/ч
@@ -2288,3 +2288,150 @@ HUD: place	HUD: положение
 Advanced	Дополнительно
 Screen	Экран
 IAT	IAT
+Settings history	История настроек
+QR log	Журнал QR
+The app's log as codes to photograph	Журнал приложения в виде QR-кодов
+Only my changes	Только мои изменения
+Press again to go back	Нажмите ещё раз для возврата
+Go back to before this	Вернуть предыдущие настройки
+No changes yet. Every change to a setting is kept here, with what it was before.	Изменений пока нет. Здесь сохраняются прежние значения настроек.
+Nothing to change: the settings are already like that.	Изменения не нужны: настройки уже имеют эти значения.
+Press again within 5 s to reset. Your settings now are kept in Settings history.	Нажмите повторно в течение 5 с. Текущие настройки сохранены в истории.
+Bus	Шина
+Plausibility	Проверка
+Cylinder	Цилиндр
+Requested	Запрос
+Target	Цель
+on target (idle)	Без оценки (хол. ход)
+Fuel mix	Топливная смесь
+Est.	Расч.
+Pump fuel	Топливо АЗС
+the tank is full	Бак заполнен
+E85 is often 70 - 85 % (less in winter): check the station's label.	В E85 часто 70–85 % этанола (зимой меньше): проверьте маркировку на АЗС.
+Put the E85 in first, it mixes as you fill the rest.	Сначала залейте E85, затем остальное топливо для смешивания.
+Derated / off	Ограничено / выкл.
+Any colour on the ambient light, animations, and a look for each driving mode	Настройка цветов подсветки, анимаций и оформления для каждого режима движения
+Whole car	Весь салон
+Colouring	Цвет
+Brightness	Яркость
+Any colour needs the body module, which did not answer.	Для произвольного цвета требуется блок кузова, который не ответил.
+BMW's own colours meanwhile:	Пока доступны штатные цвета BMW:
+Colours: on the Colour tab	Цвета: на вкладке «Цвет»
+BMW's original colour	Штатный цвет BMW
+The Colour tab's colour	Цвет с вкладки «Цвет»
+Nothing chosen: the Colour tab's colour. Tap Original colour again to undo it.	Ничего не выбрано: цвет с вкладки «Цвет». Нажмите «Штатный цвет» повторно для отмены.
+Empty	Пусто
+Tap to save the look on now	Нажмите для сохранения текущего оформления
+Only for use on private property.	Только для использования на частной территории.
+Police: flashes a burst · flash · order (tap to change)	Серия вспышек · длительность · порядок (нажмите для изменения)
+Lights	Свет
+Flash length (tap to change)	Длительность вспышки (нажмите для изменения)
+Pattern	Схема
+Flashes a second	Вспышек в секунду
+Every lamp output flashes for 15 s, run by the body controller	Все выходы освещения мигают 15 с под управлением блока кузова
+Flashing headlights on public roads is illegal and dangerous	Мигание фар на дорогах общего пользования незаконно и опасно
+to other drivers.	для других водителей.
+Ambient animation paused while this tab is open.	Анимация подсветки приостановлена, пока открыта вкладка.
+Ambient light updates paused while this tab is open.	Изменения подсветки приостановлены, пока открыта вкладка.
+They carry on when you leave the Strobe tab.	Работа возобновится после выхода из вкладки стробоскопа.
+100-0 and 200-0 braking distance, peak decel and brake-fade tracking	Тормозной путь 100–0 и 200–0, пиковое замедление и снижение эффективности тормозов
+New best	Новый рекорд
+Decel g	Замедление, g
+Consistent	Стабильно
+When	Дата и время
+Peak decel	Пиковое замедление
+Results as QR	Результаты в QR
+For a phone camera, as plain text	Для камеры телефона, обычный текст
+Live engine, thermal, intake / fuel / ignition, tyre and chassis gauges	Показатели двигателя, температур, впуска, топлива, зажигания, шин и шасси в реальном времени
+Doom (Freedoom: Phase 1) on the iDrive. Main menu with all settings; the game drawn in full resolution across the whole screen, on the controller; BACK returns to the menu and saves	Doom (Freedoom: Phase 1) на iDrive. Настройки в главном меню; игра на весь экран, управление контроллером; BACK возвращает в меню и сохраняет игру
+Standing 0-100 and 1/4 mile, rolling 100-200, valid runs, slope, air and shifts per run, best times	Разгон 0–100 и 1/4 мили с места, 100–200 с хода, контроль заездов, уклона, воздуха и переключений, лучшие результаты
+Slope	Уклон
+Valid run	Зачётный заезд
+Invalid run	Незачётный заезд
+Read and clear fault memory of every control unit, what each unit kept about a fault, how fast units answer, plus active Check Control messages and values that do not fit together or arrive late	Чтение и очистка памяти неисправностей блоков, данные об ошибках и скорости ответа, сообщения Check Control и проверка согласованности показаний
+Health report as QR	Отчёт о состоянии в QR
+Faults, battery, engine and service, for a phone camera	Ошибки, АКБ, двигатель и ТО — для камеры телефона
+Health report	Отчёт о состоянии
+Faults as QR	Ошибки в QR
+The last scan, for a phone camera	Последнее сканирование — для камеры телефона
+Developer report as QR	Отчёт разработчику в QR
+Units, engine values and faults, for developers	Блоки, параметры двигателя и ошибки — для разработчика
+Developer report	Отчёт разработчику
+All units	Все блоки
+scanning	сканирование
+Fault details: the next fault.  Next page: back	Подробности: следующая ошибка. Следующая страница: назад
+Reading...	Чтение...
+in BMW's tables, not in this app.	в таблицах BMW, а не в этом приложении.
+Average	Среднее
+slowest	самый медленный
+Last	Последний
+Power and torque curves from a full-throttle pull, saved and compared	Графики мощности и момента при разгоне с полной нагрузкой, сохранение и сравнение
+ECU torque	Момент по ЭБУ
+Peak power	Пиковая мощность
+Peak torque	Пиковый момент
+Speed range	Диапазон скорости
+Setup	Настройка
+Virtual dyno	Виртуальный стенд
+Real electric range (plug-in hybrids and fully electric cars such as the iX3), live battery power, cells and climate power, HV battery health (SOH) and energy, last charge, charge log, the 12 V battery (charge, voltage, what it does, regen, history) and a home-screen widget; on a 48 V mild hybrid its 48 V battery and DC/DC converter	Реальный запас хода на электротяге, мощность и состояние высоковольтной батареи, ячейки, климат, журнал зарядок и АКБ 12 В; для мягких гибридов — батарея 48 В и преобразователь DC/DC
+Charging	Зарядка
+Last charge	Последняя зарядка
+kWh	кВт·ч
+In the battery now	В батарее сейчас
+Date	Дата
+Added	Добавлено
+From - to	От — до
+kWh per day, 14 days	кВт·ч в день, 14 дней
+Value	Значение
+Decoded	Расшифровано
+Status	Статус
+Read	Чтение
+Range at this rate	Запас хода при этом расходе
+learning	обучение
+Friction circle with grip envelope, peak g per direction and session records, and the last minute of driving saved when it matters, with replay	Круг перегрузок, предел сцепления, пиковые значения по направлениям, записи сессий и последней минуты движения с воспроизведением
+Top	Максимум
+SAVING	СОХРАНЕНИЕ
+Recording is off until you switch it on	Запись выключена до её включения
+Recordings as QR	Записи в QR
+The saved list, for a phone camera	Сохранённый список — для камеры телефона
+Recordings	Записи
+Engine Config for BMW MGU ID7. Exhaust Flap: OEM, OPEN and CLOSE over the car's own diagnostic link, or following the driving mode (Sport open, Eco Pro closed); held against the DME's timeout, Close handed back above a set engine speed. With BM3 or MHD picked in Settings: engine map switching, burbles, ASD and Max Cooling. Experimental: xDrive off until the ignition cycle (DSC LMV_FUNKTION), behind its own setting	Настройки двигателя BMW MGU ID7: управление заслонкой выпуска по диагностическому каналу или режиму движения, функции BM3/MHD и экспериментальные настройки xDrive
+Read-only live values from the car and its control units, a trip computer with fuel cost, and gauge screens of your own, one of them as the home-screen widget	Просмотр параметров автомобиля и блоков без записи, бортовой компьютер с расходами на топливо, пользовательские экраны и виджет
+Not set	Не задано
+totals	Итого
+knob: choose a gauge  ·  press: its value and the layout  ·  push up / down: page	Контроллер: выбор прибора · нажатие: значение и вид · вверх / вниз: страница
+Full-screen rev tach with shift lights, gear, shift scoring and cold-engine rev guard; shift times, pull per gear and kickdowns; HUD by @biscotit	Полноэкранный тахометр, индикаторы переключения, передача, оценка переключения и ограничение оборотов холодного двигателя; разгон по передачам и кикдаун; HUD от @biscotit
+Oil cold  ·  go easy	Масло холодное · без высокой нагрузки
+Shift at	Переключение при
+Last shift	Последнее переключение
+upshift	повышение передачи
+Shows	Показывает
+Move	Перемещение
+RPM per km/h	Об/мин на км/ч
+Reaction	Реакция
+set by hand	задано вручную
+Car	Автомобиль
+Tyre sensors	Датчики шин
+No tyre sensors	Нет датчиков шин
+Logs	Журналы
+What Redline and the HUD did lately	Последние события тахометра и HUD
+BMW's own HUD shows instead. Pick Same as Sport or Its own to bring it back	Отображается штатный HUD BMW. Выберите «Как в Sport» или «Свой HUD» для возврата.
+Service requirements from the instrument cluster: oil, brakes, brake fluid, vehicle check, inspection - distance, date, details; brake fluid and vehicle check reset; your own intervals, wheels, the 12 V battery, refuels, parts and milestones	Сроки ТО по приборной панели: масло, тормоза, тормозная жидкость, проверка и осмотр; собственные интервалы, колёса, АКБ 12 В, заправки и детали
+Your own	Свои интервалы
+UDS / unverified	UDS / без проверки
+From the temperature before the filter	По температуре перед фильтром
+Oil and coolant warm-up calculator (time to ready), ready for harder driving, safe rev limit, turbo cool-down, a cold start counter, and each drive summed up, compared and before / after a change	Расчёт прогрева масла и ОЖ, готовность к нагрузке, ограничение оборотов, охлаждение турбины, холодные пуски, итоги и сравнение поездок
+Counted from the next engine start	Считается со следующего запуска
+revved cold	Высокие обороты на холодную
+cold start	холодный пуск
+Cool-down left	До охлаждения
+estimate from rpm and power	Расчёт по оборотам и мощности
+Safe rev limit	Предел оборотов при прогреве
+Transmission Config, experimental ZF 8HP monitor: live data, clutch fill adaptations, shift maps and temperature history	Настройка АКПП — экспериментальный монитор ZF 8HP: показатели, адаптации наполнения фрикционов, карты переключений и история температур
+Map summary	Сводка карты
+not identified	не идентифицировано
+Gearbox warming up	АКПП прогревается
+Gearbox hot - ease off	АКПП перегрета — снизьте нагрузку
+Recorded before Warm-Up 1.12: temperatures only	Записано до версии 1.12: только температуры
+Recorded from the next engine start	Запись со следующего запуска двигателя
+changes kept|changes kept	изменение сохранено|изменения сохранены|изменений сохранено
+Cooled - OK to switch off	Охлаждено — можно выключить двигатель

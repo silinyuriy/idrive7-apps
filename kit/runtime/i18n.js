@@ -70,7 +70,49 @@ function ruDynamic(s) {
         return labels[m[1].toLowerCase()] + ' ' + dict[m[2].toLowerCase()];
     }
     if ((m = /^Outside (-?\d+)\s*(°?[CF])(?:: (a cold day, warming takes longer|a hot day, watch the temperatures))?$/i.exec(s))) return 'Снаружи ' + m[1] + ' ' + m[2] + (m[3] ? (/^a cold/i.test(m[3]) ? ': прогрев дольше' : ': следите за температурой') : '');
+    if ((m = /^(\d+) changes kept$/.exec(s))) return m[1] + ' ' + plural(+m[1], 'changes kept', 'changes kept');
+    if ((m = /^Cyl\s*(\d{1,2})$/i.exec(s))) return 'Цил. ' + m[1];
+    if ((m = /^(Faults|Plausibility|Signals|Engine|Gauges)\s+(\d+\/\d+)$/i.exec(s))) return (dict[m[1]] || folded[m[1].toLowerCase()] || m[1]) + '  ' + m[2];
+    if ((m = /^Version\s+(\d+\.\d+\.\d+(?:[-.][A-Za-z0-9.]+)?)$/i.exec(s))) return 'Версия ' + m[1];
+    if ((m = /^(\d+)\s+cells$/i.exec(s))) return m[1] + ' ячейки'; // map cells, not a physical battery label
+    if ((m = /^(\d+)\s+of\s+(\d+)$/i.exec(s))) return m[1] + ' из ' + m[2];
+    if ((m = /^([+-]?\d+(?:[.,]\d+)?)\s*(km\/h|km|l|bar|kWh|min|rpm|ms)$/i.exec(s))) {
+        const u = {'km/h':'км/ч',km:'км',l:'л',bar:'бар',kwh:'кВт·ч',min:'мин',rpm:'об/мин',ms:'мс'};
+        return m[1] + ' ' + u[m[2].toLowerCase()];
+    }
+    if ((m = /^Cold\s*·\s*limit\s+(\d+)$/i.exec(s))) return 'ХОЛОДНО · ЛИМИТ ' + m[1];
+    if ((m = /^Peak\s+(\d+(?:[.,]\d+)?)$/i.exec(s))) return 'Пик ' + m[1];
+    if ((m = /^(\d+)\s+min ago$/i.exec(s))) return m[1] + ' мин назад';
+    if ((m = /^The last (\d+) changes, newest first\. Going back is kept here too, so it can be undone\.$/.exec(s))) return 'Последние изменения (' + m[1] + '), новые сверху. Возврат также сохраняется и может быть отменён.';
+    if ((m = /^Back to how it was before that change \((\d+) settings?\)\. This is at the top now, so it can be undone\.$/.exec(s))) return 'Прежние настройки восстановлены (' + m[1] + '). Запись сверху, действие можно отменить.';
+    if ((m = /^Settings reset to defaults \((\d+) changed; the old ones are in Settings history\)\. Now Try normal start again\.$/.exec(s))) return 'Настройки сброшены (' + m[1] + ' изменено). Прежние значения в истории. Повторите обычный запуск.';
+    if ((m = /^(?:on target\s*·\s*)?([+-]?\d+(?:[.,]\d+)?)\s*(bar|psi|kPa|%)\s*(over target|under target)?$/i.exec(s))) {
+        const u = {bar:'бар',psi:'psi',kpa:'кПа','%':'%'};
+        return (m[3] ? (m[3]==='over target'?'Выше цели: ':'Ниже цели: ') : /^on target/i.test(s) ? 'В пределах цели · ' : '') + m[1] + ' ' + u[m[2].toLowerCase()];
+    }
     return null;
+}
+// Refuse to manufacture mixed-language sentences. Explicit names/units remain
+// intact; an unknown phrase is kept as a whole and reported in host audits.
+const ruTerms = new Set(('BMW M MGU HUD QR CSV GPU CPU RAM USB PIN RPM rpm IAT OBD OBDII UDS CAN PT-CAN LIN DSC DME DDE EGS KOMBI ATM TCB SWT NRC ECU DID E85 E10 E5 E15 SOH SOC HV DC V A W kW kWh Nm Nm/rpm bar psi kPa mbar hPa km km/h mph mpg ms s l Ah C F AFR ACC ABS ASD xDrive eDrive iDrive CarPlay Android Auto ID7 ID8 Sport Comfort Eco Pro Hybrid Electric Redline Doom Freedoom Barlow ZF BMWs CCU MHD BM3 TDC SIM DEMO OK P R N D S GT3 M-Track VFD FL FR RL RR FFT Ethernet Wi-Fi Bluetooth USB-C API JSON NBT EVO MMI LPFP HPFP CBS BDC DTC VIN NEDC WLTP GPS UTC kg lb ft g').split(' '));
+function ruUnexplained(s) {
+    return (s.match(/[A-Za-z][A-Za-z0-9]*(?:[-/][A-Za-z0-9]+)*/g) || []).filter(w =>
+        !ruTerms.has(w) && !/^0x[0-9a-f]+$/i.test(w) && !/^[A-F0-9]{6,8}$/.test(w) &&
+        !/^[A-Za-z]\d{1,3}$/.test(w));
+}
+// Host-only audit. No files are written in ordinary head-unit runs.
+let ruAudit = null;
+if (language === 'ru' && process.env.MGU_RU_AUDIT) {
+    ruAudit = new Map();
+    process.on('exit', () => {
+        require('fs').writeFileSync(process.env.MGU_RU_AUDIT, JSON.stringify(Array.from(ruAudit.values()), null, 2));
+    });
+}
+function ruObserve(source, output) {
+    if (ruAudit && /[A-Za-z]/.test(source) && ruUnexplained(output).length) {
+        ruAudit.set(source, {source:source,output:output,remaining:ruUnexplained(output)});
+    }
+    return output;
 }
 function t(value) {
     const s = String(value == null ? '' : value);
@@ -79,7 +121,7 @@ function t(value) {
     if (s.trim() === 'rpm') return s; // preserve the physical unit; uppercase RPM headings may translate
     if (cache.has(s)) return cache.get(s);
     const key = s.trim();
-    if (localizedValues.has(key)) return s;
+    if (localizedValues.has(key) && (language !== 'ru' || !Object.prototype.hasOwnProperty.call(dict,key))) return ruObserve(s,s);
     let out;
     if (Object.prototype.hasOwnProperty.call(dict, key)) {
         out = s.slice(0, s.indexOf(key)) + dict[key] + s.slice(s.indexOf(key) + key.length);
@@ -101,9 +143,10 @@ function t(value) {
                 .replace(/(\d) of (?=[~\d])/g, '$1 de ')
                 .replace(/(\d+) ?(s|m|min|h|days|días) (?:ago|atrás)\b/g, (_, n, u) => 'hace ' + n + ' ' + ({ m: 'min', days: 'días' }[u] || u)) : s;
         out = out.replace(pattern, (_, before, word) => before + (dict[word] || caseLike(word, folded[word.toLowerCase()])));
+        if (language === 'ru' && /[А-Яа-яЁё]/.test(out) && ruUnexplained(out).length && !/[А-Яа-яЁё]/.test(s)) out = s;
     }
     if (cache.size >= 2048) cache.clear();
     cache.set(s, out);
-    return out;
+    return language === 'ru' ? ruObserve(s,out) : out;
 }
 module.exports = { t, plural, PLURAL_RULES, dict, getLanguage };

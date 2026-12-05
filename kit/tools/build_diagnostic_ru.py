@@ -26,7 +26,7 @@ def catalog():
     values = {source: value for source, value in imported.items() if source in texts}
     ui = json.loads((ROOT/'kit/runtime/locales/ru.json').read_text(encoding='utf-8'))
     for source, value in ui.items():
-        if source in values or len(source) > 20:
+        if source not in values and len(source) > 20:
             values[source] = value
     overrides = LOCALIZATION / 'diagnostic-overrides.ru.json'
     if overrides.is_file():

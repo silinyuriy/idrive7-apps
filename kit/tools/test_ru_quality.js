@@ -44,6 +44,25 @@ try {
     "Outside 16°C": "Снаружи 16 °C",
     "km/h": "км/ч"
 });
+    Object.assign(expected, {
+    "Settings history": "История настроек",
+    "QR log": "Журнал QR",
+    "The app's log as codes to photograph": "Журнал приложения в виде QR-кодов",
+    "1 changes kept": "1 изменение сохранено",
+    "2 changes kept": "2 изменения сохранены",
+    "11 changes kept": "11 изменений сохранено",
+    "Cyl 1": "Цил. 1",
+    "Cyl 4": "Цил. 4",
+    "on target (idle)": "Без оценки (хол. ход)",
+    "Bus": "Шина",
+    "Plausibility": "Проверка",
+    "The gearbox oil is still cold. Keep it gentle: no full throttle, no high revs.": "Ещё не прогрето: масло АКПП. Избегайте высокой нагрузки и оборотов.",
+    "range left, 63 l in the tank": "Запас хода, в баке 63 л",
+    "Version 2.1.13": "Версия 2.1.13",
+    "Unknown Settings operation xyz": "Unknown Settings operation xyz",
+    "bar": "бар",
+    "0 km/h": "0 км/ч"
+});
     Object.keys(expected).forEach(s=>assert.strictEqual(t(s),expected[s],s));
     assert.strictEqual(plural(1,'cells','cells'),'ячейка');
     assert.strictEqual(plural(2,'cells','cells'),'ячейки');

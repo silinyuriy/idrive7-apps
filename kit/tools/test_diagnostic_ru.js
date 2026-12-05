@@ -16,6 +16,18 @@ assert.strictEqual(diagnosticText('2 possible texts (depends on unit type)'), '2
 assert.strictEqual(diagnosticText('5 possible texts (depends on unit type)'), '5 возможных описаний (зависит от типа блока)');
 assert.strictEqual(diagnosticText('11 possible texts (depends on unit type)'), '11 возможных описаний (зависит от типа блока)');
 assert.strictEqual(diagnosticText('21 possible texts (depends on unit type)'), '21 возможное описание (зависит от типа блока)');
+for (const [source, expected] of Object.entries({
+    "TCB: Restricted functionality of mobile phone network": "TCB: ограничена функциональность сети мобильной связи",
+    "Message absent (M Drive status 2, 0x42E), receiver KOMBI, transmitter DME/DDE/CCU": "Отсутствует сообщение (статус M Drive 2, 0x42E), получатель KOMBI, отправитель DME/DDE/CCU",
+    "Message absent (M Drive status 2, 0x42E), receiver KOMBI, transmitter DME/DDE / CCU": "Отсутствует сообщение (статус M Drive 2, 0x42E), получатель KOMBI, отправитель DME/DDE / CCU",
+    "Message missing (M systems status, 0x384), KOMBI as receiver, DSC as transmitter": "Отсутствует сообщение (статус систем M, 0x384), получатель KOMBI, отправитель DSC",
+    "Instrument panel: Coding: Internal SWT check unsuccessful": "Комбинация приборов: кодирование: внутренняя проверка SWT не пройдена",
+    "Instrument panel: Coding: External SWT test condition not fulfilled": "Комбинация приборов: кодирование: не выполнено условие внешней проверки SWT",
+    "Vehicle electrical system: Sleep error while customer absent from vehicle": "Бортовая сеть: ошибка перехода в режим сна при отсутствии пользователя в автомобиле",
+    "Vehicle electrical system: No sleep in parking state (vehicle electrical system OK)": "Бортовая сеть: нет перехода в режим сна при парковке (бортовая сеть исправна)"
+})) {
+    assert.strictEqual(diagnosticText(source), expected, source);
+}
 const db = require(path.join(stage, 'kit/pack')).open(path.join(stage, 'diagnostic_i18n'));
 const translations = db.json('ru.json');
 assert(Object.keys(translations).length >= 86);

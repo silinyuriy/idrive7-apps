@@ -89,7 +89,7 @@ async function main(){
    ['brake_test','Brake Test',['Brake test','History','Settings'],[demo]],
    ['car_vitals','M Vitals',['Engine','Thermals','Fuel & ignition','Chassis','Settings'],[demo]],
    ['draggy','Drag Timer',['Drag timer','Best times','Settings'],[demo,rollout]],
-   ['dtc_scanner','Fault Scanner',['Faults  1/2','Check Control','Control units','Settings'],[demo]],
+   ['dtc_scanner','Fault Scanner',['Faults  1/2','Check Control','Control units','Bus','Plausibility  1/3','Settings'],[demo]],
    ['dyno','Virtual Dyno',['Virtual dyno','Saved runs','Settings'],[demo]],
    ['edrive hybrid','eDrive',['Range','Energy','Battery','Charge log','Diagnostic','Settings'],[demo]],
    ['edrive 12 V','eDrive',['12 V battery','History','Diagnostic','Settings'],[demo]],
@@ -98,9 +98,10 @@ async function main(){
    ['live_adjustments MHD','Engine Config',['Exhaust Flap','Engine Map','Max Cooling','Settings'],[sim]],
    ['live_data','Live Data',['New screen','Trips','Signals 1/2','Engine 1/2','Units','Settings'],[demo,knob]],
    ['live_data gauges','Live Data',['Gauges 1/3','Trips','Signals','Engine','Units','Settings'],[demo]],
-   ['redline','Redline',['Tach','Shift log','Settings'],[demo]],
+   ['redline','Redline',['Tach','Shift log','Learned','HUD looks','Shift times','Pull','Kickdown','Cold vs hot','Settings'],[]],
    ['service','Service',['Service','Diagnostics','Settings'],[demo]],
-   ['warmup','Warm-Up',['Warm-up','Settings'],[demo]],
+   ['warmup','Warm-Up',['Warm-up','Ready?','Cold starts','Drives','Settings'],[demo]],
+   ['ambient_config','Ambient config',['Colour','Animations','Driving modes','Favourites','Settings'],[]],
    ['zf8hp','Transmission Config',['Live','Clutches','Shifts','Map','Thermal','Details','Reference','Settings'],[{text:'EXPERIMENTAL',color:'warn'},{text:'LIVE · UNVERIFIED',color:'warn'}]],
   ];
   const checkTabs=(name,title,tabs,badges)=>{
