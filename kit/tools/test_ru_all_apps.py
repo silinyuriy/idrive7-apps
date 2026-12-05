@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Collect per-app source candidates and actual Russian demo output. Fail closed on unresolved review."""
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+
+ROOT=Path(__file__).resolve().parents[2]
+REPORT=ROOT/'dist/ru-audit'
+WORDS=json.loads((ROOT/'kit/runtime/locales/ru.json').read_text())
+LITERAL=re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\x60(?:\\.|[^\x60\\])*\x60""")
+DISPLAY=re.compile(r'\b(?:cv|r|c|canvas)\.text\s*\(|\b(?:G\.frame|G\.panel|G\.pill|G\.readout|G\.stat)\s*\(|\b(?:label|title|targetLabel|description|sub)\s*:')
+TECH={'BMW','HUD','QR','CSV','GPU','MGU','IAT','UDS','OBD','DME','EGS','KOMBI','DSC','SWT','ECU','DID','NRC','ACC','DTC','E85','MHD','BM3','M','M Vitals','Doom','Freedoom','Sport','Comfort','Eco Pro','P','R','N','D','S','xDrive','eDrive','ID7','ID8','I','II','III','km/h','rpm','bar','psi','kPa','ms','kg','min','g','kWh'}
+def candidates(files):
+    result=[]
+    for p in files:
+        for i,line in enumerate(p.read_text(encoding='utf-8').splitlines(),1):
+            if line.lstrip().startswith(('//','*','/*')) or not DISPLAY.search(line):
+                continue
+            for m in LITERAL.finditer(line):
+                v=m.group()[1:-1].replace("\\'","'").replace('\\"','"').strip()
+                if len(v)<3 or len(v)>220 or v in WORDS or v in TECH or not re.search(r'[A-Za-z]{3}',v):
+                    continue
+                if not re.search(r'\s|[A-Z]',v) or not re.match(r'[A-Za-z]',v):
+                    continue
+                result.append({'file':str(p.relative_to(ROOT)),'line':i,'source':v})
+    return result
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument('--require-clean',action='store_true')
+    args=ap.parse_args()
+    REPORT.mkdir(parents=True,exist_ok=True)
+    total=[]
+    for p in sorted(ROOT.glob('apps/*/app.json')):
+        i=p.parent.name
+        target=REPORT/(i+'.json')
+        coverage=Path(str(target)+'.coverage.json')
+        error=None
+        try:
+            run=subprocess.run(['node','kit/tools/test_ru_render_audit.js',str(ROOT/'dist'/i),str(target)],cwd=ROOT,
+                stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=40)
+            (REPORT/(i+'.log')).write_text(run.stdout,encoding='utf-8')
+            if run.returncode: error='preview exit '+str(run.returncode)
+        except subprocess.TimeoutExpired:
+            error='preview timed out'
+        observed=json.loads(target.read_text()) if target.exists() else []
+        counts=json.loads(coverage.read_text()) if coverage.exists() else {}
+        source=candidates(p.parent.rglob('*.js'))
+        (REPORT/(i+'.source.json')).write_text(json.dumps(source,ensure_ascii=False,indent=2),encoding='utf-8')
+        row={'app':i,'rendered_unresolved':len(observed),'source_candidates':len(source),'coverage':counts,'error':error}
+        total.append(row)
+        print(json.dumps(row,ensure_ascii=False),flush=True)
+    common=candidates((ROOT/'kit/runtime').glob('*.js'))
+    (REPORT/'common.source.json').write_text(json.dumps(common,ensure_ascii=False,indent=2),encoding='utf-8')
+    (REPORT/'summary.json').write_text(json.dumps({'apps':total,'common_source_candidates':len(common)},ensure_ascii=False,indent=2),encoding='utf-8')
+    if args.require_clean and any(r['error'] or not r['coverage'].get('pages') or r['rendered_unresolved'] for r in total):
+        raise SystemExit('Russian render audit still has unresolved candidates or incomplete previews; do not publish')
+
+if __name__=='__main__':
+    main()

@@ -39,6 +39,8 @@ def labels(spec):
                 yield item[2]
     for setting in spec.get('settings', []):
         yield setting['label']
+        if setting.get('group'):
+            yield setting['group']
         for option in setting.get('options', []):
             yield option[1]
         yield from setting.get('labels', {}).values()
@@ -120,6 +122,7 @@ def main():
             require(all(x['version'] == spec['version'] for x in (pkg,lock,runtime)),key + ': staged version mismatch')
             require(pkg['name'] == lock['name'] == runtime['id'] == key,key + ': staged identity mismatch')
             require(locale['language'] == 'ru' and locale['strings'] == words,key + ': wrong staged language')
+            require(re.fullmatch(r'[a-f0-9]{10}', locale.get('revision','')),key + ': missing build provenance')
             require((src/'javascript/app.js').is_file(),key + ': missing app entry')
         print('PASS: all %d Russian SDK-free preview builds; not installable archives' % len(apps))
 
