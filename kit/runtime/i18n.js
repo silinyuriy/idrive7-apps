@@ -47,6 +47,15 @@ function caseLike(word, text) {
     return text;
 }
 const pattern = new RegExp('(^|[^A-Za-z0-9_./])(' + phrases.map(escape).join('|') + ')(?=$|[^A-Za-z0-9_./])', 'gi');
+// Explicit Russian templates keep telemetry and identifiers intact.
+function ruDynamic(s) {
+    let m;
+    if ((m = /^On \(from ([A-Za-z0-9_.-]+)\): press to resume$/.exec(s))) return 'Приостановлено (' + m[1] + '): нажмите для возобновления';
+    if ((m = /^STOPPED BY STOP ALL  \(from ([A-Za-z0-9_.-]+)\)$/.exec(s))) return 'РАБОТА ПРИЛОЖЕНИЙ ПРИОСТАНОВЛЕНА (' + m[1] + ')';
+    if ((m = /^(Oil ready in|ready in|Ready in about) ~?(\d+) min$/i.exec(s))) return (/^oil/i.test(m[1]) ? 'Масло прогреется через ~' : 'До прогрева ~') + m[2] + ' мин';
+    if ((m = /^(\d+(?:[.,]\d+)?)\s*% of target$/i.exec(s))) return m[1] + ' % от нормы';
+    return null;
+}
 function t(value) {
     const s = String(value == null ? '' : value);
     if (language === 'en') return s;
@@ -60,6 +69,8 @@ function t(value) {
         out = s.slice(0, s.indexOf(key)) + dict[key] + s.slice(s.indexOf(key) + key.length);
     } else if (Object.prototype.hasOwnProperty.call(folded, key.toLowerCase())) {
         out = s.slice(0, s.indexOf(key)) + caseLike(key, folded[key.toLowerCase()]) + s.slice(s.indexOf(key) + key.length);
+    } else if (language === 'ru' && ruDynamic(key) !== null) {
+        out = s.slice(0, s.indexOf(key)) + ruDynamic(key) + s.slice(s.indexOf(key) + key.length);
     } else {
         // Short words need context: "min 70" is a minimum, "12 min" is minutes.
         // Keep numeric battery capacity values/units while removing the English "of".

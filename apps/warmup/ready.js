@@ -17,6 +17,7 @@
  */
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
+const { t: translate, getLanguage } = require('./kit/i18n');
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 const GO = '#2fd27a';
@@ -80,7 +81,7 @@ const stateCol = (t, st) => (st === 'ok' ? GO : st === 'cold' ? t.cold || '#4aa8
 function wrap(cv, text, size, w) {
     const out = [];
     let line = '';
-    String(text).split(' ').forEach((word) => {
+    String(getLanguage() === 'ru' ? translate(text) : text).split(' ').forEach((word) => {
         const next = line ? line + ' ' + word : word;
         if (line && cv.textWidth(next, size) > w) { out.push(line); line = word; } else line = next;
     });
