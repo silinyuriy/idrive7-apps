@@ -151,6 +151,27 @@ function ruDynamic(s) {
     if ((m = /^Total recorded ([\d.,]+) h \/ (.+)$/i.exec(s))) return 'Всего записано '+m[1]+' ч / '+m[2];
     if ((m = /^([+-]?[\d.,]+) (h|m|mV|mA)$/i.exec(s))) return m[1]+' '+({h:'ч',m:'м',mv:'мВ',ma:'мА'}[m[2].toLowerCase()]);
     if ((m = /^Controller ([A-Fa-f0-9]{6})$/.exec(s))) return 'Блок '+m[1];
+    // Context-sensitive UI messages: preserve all telemetry, IDs and warning severity.
+    if ((m = /^CBS details (\d+\/\d+)$/.exec(s))) return 'Данные CBS '+m[1];
+    if ((m = /^Next \((\d+\/\d+)\)$/.exec(s))) return 'Далее ('+m[1]+')';
+    if ((m = /^Hotter than (\d+) °C before the filter: keep driving$/.exec(s))) return 'Перед фильтром выше '+m[1]+' °C: продолжайте движение';
+    if ((m = /^Last (\d+) trips$/.exec(s))) return 'Последние поездки ('+m[1]+')';
+    if ((m = /^no fuel figure for ([\d.,:]+) h \(not counted\)$/.exec(s))) return 'Нет данных о расходе '+m[1]+' ч (не учтено)';
+    if ((m = /^E85 at the pump: ([\d.,]+) % ethanol, pump fuel: ([\d.,]+) %, tank ([\d.,]+) l \(Settings\)$/.exec(s))) return 'Этанол в E85: '+m[1]+' %, в топливе: '+m[2]+' %, бак: '+m[3]+' л (настройки)';
+    if ((m = /^To fill up(?: \((\d+) l\))?$/.exec(s))) return 'Для заправки'+(m[1]?' ('+m[1]+' л)':'');
+    if ((m = /^Ends at ([\d.,]+) % ethanol$/.exec(s))) return 'Итоговое содержание этанола: '+m[1]+' %';
+    if ((m = /^sets "in it now" to (\d+) %$/.exec(s))) return 'Установит текущую долю этанола: '+m[1]+' %';
+    if ((m = /^ID ([A-Fa-f0-9]+) as a number, record by record$/.exec(s))) return 'ID '+m[1]+': число по каждой записи';
+    if ((m = /^(Fading|Warm)\s+\+(\d+)%$/.exec(s))) return (m[1]==='Fading'?'Снижение эффективности':'Прогрев')+' +'+m[2]+'%';
+    if ((m = /^Avg ([+-]?\d+) rpm vs shift point$/.exec(s))) return 'Среднее отклонение: '+m[1]+' об/мин';
+    if ((m = /^Peak (\d+) RPM\s*·\s*(\d+) (km\/h|mph)$/.exec(s))) return 'Пик '+m[1]+' об/мин · '+m[2]+' '+(m[3]==='mph'?'mph':'км/ч');
+    if ((m = /^(\d+(?:\.\d+)?) writes a second, (\d+(?:\.\d+)?) frames a second$/.exec(s))) return m[1]+' записей/с, '+m[2]+' кадр/с';
+    if ((m = /^(Colour|Animation) for (.+)$/.exec(s))) return (m[1]==='Colour'?'Цвет':'Анимация')+' — '+(dict[m[2]]||folded[m[2].toLowerCase()]||m[2]);
+    if ((m = /^(.+) will look$/.exec(s))) return 'Внешний вид — '+(dict[m[1]]||folded[m[1].toLowerCase()]||m[1]);
+    if ((m = /^Changing (.+)'s look$/.exec(s))) return 'Настройка оформления — '+(dict[m[1]]||folded[m[1].toLowerCase()]||m[1]);
+    if ((m = /^It shows whenever (.+) is on\.$/.exec(s))) return 'Отображается при включении режима '+(dict[m[1]]||folded[m[1].toLowerCase()]||m[1])+'.';
+    if ((m = /^Redline's HUD is off in (.+)$/.exec(s))) return 'HUD Redline выключен в режиме '+(dict[m[1]]||folded[m[1].toLowerCase()]||m[1]);
+    if ((m = /^Shift points need full-throttle pulls up to the redline \((\d+)\)$/.exec(s))) return 'Для расчёта точек переключения нужны разгоны до '+m[1]+' об/мин с полностью нажатой педалью газа';
     return null;
 }
 // Refuse to manufacture mixed-language sentences. Explicit names/units remain
