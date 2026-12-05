@@ -21,7 +21,10 @@ function capture(name, frame) {
     if (!frame) return false;
     let canvas = frame;
     if (frame instanceof recorder) {
-        canvas = new Canvas(frame.w, frame.h);
+        // display.canvas() exposes the additional visible area below the logical page.
+        // Query extra only after the app has chosen the extended layout.
+        const extra = frame.extraUsed ? Math.max(0, frame.extra) : 0;
+        canvas = new Canvas(frame.w, Math.ceil(frame.h + extra));
         const words = frame.words().slice();
         // play() intentionally skips GPU chrome. A scroll section exactly at the
         // main app placement is in app coordinates and belongs in the screenshot.

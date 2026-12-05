@@ -28,6 +28,7 @@ TYPES = {type(None): 'null', bool: 'boolean', int: 'number', float: 'number', st
 
 def summarize(lines):
     observed, values, units, errors = defaultdict(set), defaultdict(set), set(), set()
+    availability = defaultdict(set)
     unreadable = 0
 
     def walk(value, key, depth):
@@ -52,6 +53,14 @@ def summarize(lines):
         if not match:
             continue
         body = match[1]
+        origin, _, message = body.partition(' ')
+        if origin in FIELDS or origin == 'events':
+            states = {'available': 'available', 'not available': 'unavailable', 'connected': 'connected',
+                      'connected, available': 'available', 'connected, waiting for the provider': 'waiting'}
+            if message in states:
+                availability[origin].add(states[message])
+            if origin in FIELDS and message.startswith(('not here:', 'error:')):
+                errors.add(origin)
         if body.startswith('events error:'):
             errors.add('GuidanceEventList.queryContent')
         record = VALUE.fullmatch(body)
@@ -73,6 +82,7 @@ def summarize(lines):
             values[key].add(value)
 
     return {'field_types': {k: sorted(v) for k, v in sorted(observed.items())},
+            'availability': {k: sorted(v) for k, v in sorted(availability.items())},
             'observed_states': {k: sorted(v) for k, v in sorted(values.items())},
             'maneuver_distance_units': sorted(units), 'query_errors': sorted(errors),
             'unreadable_records': unreadable}
