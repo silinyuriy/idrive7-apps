@@ -364,7 +364,7 @@ mgu.run({
                 const parts = [format('{0}  {1}, {2} s', BB.when(e.at), BB.KIND[e.kind] || e.kind, Math.round(e.ms / 1000))];
                 if (G.isNum(e.vmax)) parts.push(format('top {0} {1}', Math.round(V(e.vmax)), mph() ? 'mph' : 'km/h'));
                 if (G.isNum(e.gMax)) parts.push(format('peak {0} g', e.gMax.toFixed(2)));
-                out.push(parts.join(', ') + '  ' + (e.file || format('demo')));
+                out.push(parts.join(', ') + '  ' + (e.file || format('Demo data')));
             });
             out.push('', format("The files: the app's data folder, recordings/"));
             return out.join('\n');
