@@ -102,6 +102,17 @@ function ruDynamic(s) {
     if ((m = /^(\d+) in the last minute$/.exec(s))) return m[1]+' за последнюю минуту';
     if ((m = /^(\d+) odd, (\d+) late$/.exec(s))) return 'Расхождений: '+m[1]+', задержек: '+m[2];
     if ((m = /^(\d+) found so far: History \(Plausibility again\)$/.exec(s))) return 'Найдено: '+m[1]+'. История — повторное нажатие «Проверка»';
+    if ((m = /^([\d.,]+) rpm per km\/h is on no gear for (\d+) s: a slipping clutch or converter, or a wrong rpm or speed$/.exec(s)))
+        return 'Отношение оборотов к скорости (' + m[1] + ' об/мин на км/ч) уже ' + m[2] + ' с вне диапазона известных передач. Возможны проскальзывание сцепления или гидротрансформатора либо ошибка показаний оборотов или скорости.';
+    if ((m = /^(\d+) gears learned; checked above 30 km\/h$/.exec(s))) return 'Распознано передач: ' + m[1] + '. Проверка при скорости выше 30 км/ч.';
+    if ((m = /^Learning the gears: (\d+) of at least 2 so far$/.exec(s))) return 'Распознано передач: ' + m[1] + '. Требуется не менее 2.';
+    if ((m = /^Sent ([+-]?[\d.,]+) g, the speed change says ([+-]?[\d.,]+) g, three times in a row \(a steep hill does this too\)$/.exec(s)))
+        return 'Датчик: ' + m[1] + ' g, по изменению скорости: ' + m[2] + ' g. Расхождение три раза подряд. Такое возможно и на крутом уклоне.';
+    if ((m = /^(Oil|Coolant) jumped (\d+) C in ([\d.,]+) s$/.exec(s))) return 'Температура ' + (m[1] === 'Oil' ? 'масла' : 'ОЖ') + ' изменилась на ' + m[2] + ' °C за ' + m[3] + ' с.';
+    if ((m = /^Jumped from (-?[\d.,]+) to (-?[\d.,]+) C in ([\d.,]+) s$/.exec(s))) return 'Температура изменилась с ' + m[1] + ' до ' + m[2] + ' °C за ' + m[3] + ' с.';
+    if ((m = /^Warming up: compared after 10 min with the coolant at 80 C or more \((\d+) so far\)$/.exec(s)))
+        return 'Сравнение начнётся после 10 мин при температуре ОЖ от 80 °C. Прошло ' + m[1] + ' мин.';
+    if ((m = /^Oil (-?\d+) C, coolant (-?\d+) C$/.exec(s))) return 'Масло ' + m[1] + ' °C, ОЖ ' + m[2] + ' °C';
     if ((m = /^On gear (\d+): ([+-]?\d+(?:[.,]\d+)?) rpm per km\/h$/i.exec(s))) return 'Передача '+m[1]+': '+m[2]+' об/мин на км/ч';
     if ((m = /^Oil (-?\d+(?:[.,]\d+)?) C is (\d+(?:[.,]\d+)?) C below the coolant after (\d+) min with the coolant warm$/i.exec(s))) return 'Масло '+m[1]+' °C, на '+m[2]+' °C холоднее ОЖ спустя '+m[3]+' мин при прогретой ОЖ';
     if ((m = /^Sent ([+-]?\d+(?:[.,]\d+)?) g, from the speed ([+-]?\d+(?:[.,]\d+)?) g$/i.exec(s))) return 'Передано: '+m[1]+' g, по скорости: '+m[2]+' g';

@@ -111,6 +111,9 @@ try {
         const hint = format('Lever start: flash the high beam {0} times quickly while parked to start it. Hold the stalk on to stop it.', pulls);
         assert.strictEqual(hint, 'Для запуска на стоянке быстро мигните дальним светом. Число вспышек: ' + pulls + '. Для остановки удерживайте рычаг дальнего света.');
     }
+    assert.strictEqual(t('50.0 rpm per km/h is on no gear for 3 s: a slipping clutch or converter, or a wrong rpm or speed'),
+        'Отношение оборотов к скорости (50.0 об/мин на км/ч) уже 3 с вне диапазона известных передач. Возможны проскальзывание сцепления или гидротрансформатора либо ошибка показаний оборотов или скорости.');
+    assert.strictEqual(t('Jumped from -10.0 to 4.5 C in 1.0 s'), 'Температура изменилась с -10.0 до 4.5 °C за 1.0 с.');
     assert.strictEqual(t('11 cells'), '11 ячеек');
     assert.strictEqual(t('21 cells'), '21 ячейка');
     assert.strictEqual(plural(1,'cells','cells'),'ячейка');
