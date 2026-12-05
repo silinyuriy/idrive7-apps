@@ -47,6 +47,8 @@ def main():
             error='preview timed out'
         observed=json.loads(target.read_text()) if target.exists() else []
         counts=json.loads(coverage.read_text()) if coverage.exists() else {}
+        for item in observed:
+            print('REVIEW '+i+' '+json.dumps(item,ensure_ascii=False),flush=True)
         source=candidates(p.parent.rglob('*.js'))
         (REPORT/(i+'.source.json')).write_text(json.dumps(source,ensure_ascii=False,indent=2),encoding='utf-8')
         row={'app':i,'rendered_unresolved':len(observed),'source_candidates':len(source),'coverage':counts,'error':error}

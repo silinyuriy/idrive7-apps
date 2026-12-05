@@ -22,7 +22,8 @@ async function main(){
  assert.strictEqual(t('rpm'),'rpm');assert.strictEqual(t('config.battery'),'config.battery');
  assert.strictEqual(i18n.setLanguage,undefined,'no runtime language switching');
  assert.strictEqual(locale.languages,undefined,'a fixed package must not advertise language choices');
- assert.deepStrictEqual(Object.keys(locale).sort(),credited?['credit','language','strings']:['language','strings']);
+ assert.deepStrictEqual(Object.keys(locale).sort(),['language','strings'].concat(credited?['credit']:[],russian?['revision']:[]).sort());
+ if(russian)assert(/^[a-f0-9]{10}$/.test(locale.revision),'Russian content revision');
  assert.strictEqual(CREDIT,credited?creditData.corner:'');
  assert.strictEqual(locale.credit,credited?creditData.corner:undefined);
  const tmp=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'mgu-language-')));

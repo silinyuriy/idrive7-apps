@@ -7,7 +7,12 @@ process.env.MGU_RU_AUDIT=report;
 const kit=path.join(stage,'source','javascript','kit');
 const spec=JSON.parse(fs.readFileSync(path.join(kit,'app-spec.json'),'utf8'));
 const temp=fs.mkdtempSync(path.join(os.tmpdir(),'ru-preview-'));
+process.env.MGU_RENDERD_FILE=path.join(temp,'render.bin');
 const errors=[];
+let seenTabs=[],frames=0;
+const G=require(path.join(kit,'gauges'));
+const frame=G.frame;
+G.frame=function(cv,t,tabs,sel,badges){frames++;if(Array.isArray(tabs)&&tabs.length>seenTabs.length)seenTabs=tabs.slice();return frame.apply(this,arguments);};
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const {headUnit}=require('./hu-stub');
 const {t}=require(path.join(kit,'i18n'));
@@ -19,8 +24,8 @@ const hu=headUnit(stage,{dataDir:temp,fresh:true,sets:{demo:'on'},image:async()=
     await delay(800);
     await hu.loopFn();
     const tabs=hu.display._tabList();
-    if (hu.display.onTab) for(let i=0;i<tabs.tabs.length;i++){
-        if(i===tabs.settings)continue;
+    const count=Math.max(seenTabs.length,tabs.tabs.length-(tabs.settings>=0?1:0));
+    if (hu.display.onTab) for(let i=0;i<count;i++){
         await hu.display.onTab(i);
         await delay(70);
         await hu.loopFn();
@@ -41,6 +46,6 @@ const hu=headUnit(stage,{dataDir:temp,fresh:true,sets:{demo:'on'},image:async()=
         try { const v=typeof row.value==='function'?row.value():row.value;if(typeof v==='string')t(v); }
         catch(e){errors.push('settings value: '+String(e));}
     }
-    fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,pages,settings,widgets,errors},null,2));
+    fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,pages,frames,settings,widgets,tabs:seenTabs,errors},null,2));
     process.exit(errors.length?2:0);
 })().catch(e=>{fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,error:String(e),errors},null,2));process.exit(1);});
