@@ -129,6 +129,8 @@ for i in IDS:
     if i == 'robertn_waze_cluster':
         # The UI and daemon must agree on the accepted safe geometry.
         change(d/'src/waze_cluster_control.js', "const SAFE = '504x368+286+72';", "const SAFE = '504x368+400+72';")
+        # The upstream test daemon must emulate the actual X400 patch result.
+        change(d/'tools/fakes.js', "this.safe = msg.panel === 'high' ? '504x368+286+72' : null;", "this.safe = msg.panel === 'high' ? '504x368+400+72' : null;")
         control_test = d/'tools/test_control.js'
         change(control_test, "assert.strictEqual(SAFE, '504x368+286+72');", """assert.strictEqual(SAFE, '504x368+400+72');
     patch.safe = '504x368+286+72';
