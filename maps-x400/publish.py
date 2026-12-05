@@ -1,106 +1,175 @@
 #!/usr/bin/env python3
-"""Publish verified artifacts to the same repository's separate Releases channel."""
+"""Stage tested Maps X400 artifacts as ordinary main-branch MGU Store entries."""
+import argparse
 import hashlib
 import json
-import os
 import re
+import shutil
 import subprocess
-import sys
+import tarfile
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-out=Path(sys.argv[1]).resolve()
-repo=os.environ['GITHUB_REPOSITORY']
-if repo!='silinyuriy/idrive7-apps':
-    raise SystemExit('Wrong destination')
-cat=json.loads((out/'catalog.json').read_text())
-sha=cat['upstreamCommit']
-assert re.fullmatch('[0-9a-f]{40}',sha)
-tag='maps-x400-'+sha[:12]+'-r'+str(int(cat['x400Revision']))
-ids={'cluster-render','waze-on-cluster','robertn_waze_cluster'}
-assert cat['schema']==2 and len(cat['components'])==3 and {c['id'] for c in cat['components']}==ids
+IDS = ('cluster-render', 'waze-on-cluster', 'robertn_waze_cluster')
+DEST = Path('maps-x400/packaged')
+MAX_FILE = 95 * 1024 * 1024
 
-def gh(*args,check=True):
-    return subprocess.run(['gh',*args,'--repo',repo],text=True,capture_output=True,check=check)
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
 
-def view(name):
-    r=gh('release','view',name,'--json','assets,tagName',check=False)
-    if r.returncode:
-        if 'release not found' in r.stderr.lower() or 'http 404' in r.stderr.lower():
-            return None
-        raise RuntimeError(r.stderr)
-    return json.loads(r.stdout)
+def read(p):
+    return json.loads(p.read_text(encoding='utf-8'))
 
-def download(name,file,d):
-    gh('release','download',name,'--pattern',file,'--dir',str(d))
-    return d/file
+def write(p, data):
+    p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
 def digest(p):
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
-with tempfile.TemporaryDirectory() as tmp:
-    tmp=Path(tmp)
-    old=view('catalog')
-    previous={}
-    if old:
-        prev=json.loads(download('catalog','catalog.json',tmp).read_text())
-        previous={c['id']:c for c in prev['components']}
-        assert set(previous)==ids, 'Existing catalog belongs to another collection'
-    files=[]
+def semver(v):
+    require(isinstance(v,str) and re.fullmatch(r'\d+\.\d+\.\d+',v), 'Invalid version')
+    return tuple(map(int,v.split('.')))
+
+def safe(name):
+    require(isinstance(name,str) and name and not name.startswith('/') and '\\' not in name
+            and all(x not in ('','.','..') for x in name.split('/')), 'Unsafe archive path: '+str(name))
+    return Path(*PurePosixPath(name).parts)
+
+def extract(archive, dest):
+    seen=set()
+    total=0
+    with tarfile.open(archive, 'r:gz') as tar:
+        for member in tar:
+            name=member.name
+            require(member.isfile() or member.isdir(), 'Unexpected archive member: '+name)
+            p=safe(name)
+            require(name not in seen, 'Duplicate archive member: '+name)
+            seen.add(name)
+            target=dest/p
+            if member.isdir():
+                target.mkdir(parents=True,exist_ok=True)
+                continue
+            total+=member.size
+            require(member.size<=MAX_FILE and total<200*1024*1024, 'Archive exceeds size limit')
+            target.parent.mkdir(parents=True,exist_ok=True)
+            with tar.extractfile(member) as f, target.open('xb') as out:
+                shutil.copyfileobj(f,out)
+            target.chmod(0o755 if member.mode & 0o111 else 0o644)
+
+def tool_manifest(folder,c):
+    file=folder/'component.json'
+    obj=read(file)
+    require(obj['id']==c['id'] and obj['version']==c['version'] and obj['kind']=='tool' and not obj.get('build'),
+            'Tool package identity mismatch')
+    for f in obj.get('files',[]):
+        rel='files/'+f['path']
+        p=folder/safe(rel)
+        require(p.is_file() and digest(p)==f['sha256'], 'Tool member hash mismatch: '+rel)
+        require(re.fullmatch(r'[0-7]{3,4}',f['mode']), 'Invalid tool member mode')
+        # Repo-tree Store reads from f.from (not the artifact's files/ layout).
+        f['from']=rel
+    for u in obj.get('units',[]):
+        require('/' not in u['name'], 'Invalid unit name')
+        rel='units/'+u['name']
+        require((folder/safe(rel)).is_file(),'Missing unit: '+rel)
+        u['from']=rel
+    for d in obj.get('dropins',[]):
+        rel='dropins/'+d['unit']+'.d/'+d['name']
+        require((folder/safe(rel)).is_file(),'Missing drop-in: '+rel)
+        d['from']=rel
+    # Retain all activation, recovery and boot-safety metadata from the artifact.
+    write(file,obj)
+
+def app_manifest(folder,c):
+    m=read(folder/'mgu-app.json')
+    require(m['id']==c['id'] and m['version']==c['version'] and m['schema']==1,'App package identity mismatch')
+    staged=folder/safe(m['tree'])
+    require(read(staged/'package.json')['name']==c['id'] and read(staged/'package.json')['version']==c['version'],'Staged app identity mismatch')
+    require((staged/'rhmiData/application.json').is_file(), 'Missing RHMI app')
+    for module in m['modules']:
+        require((folder/safe(module)).is_file(), 'Missing app module: '+module)
+    require(not any(p.name=='oap-sdk' for p in folder.rglob('*')), 'BMW SDK must not be published')
+    require(c.get('build')=='unit','Expected source app')
+
+def stage(out,repo,staged):
+    cat=read(out/'catalog.json')
+    require(cat['schema']==2 and len(cat['components'])==3 and {c['id'] for c in cat['components']}==set(IDS),'Wrong catalog')
+    require(cat['geometry']=='504x368+400+72','Wrong X400 calibration')
+    config=read(repo/'mgu-repo.json')
+    require(config['apps']['build']['args']==['{id}','--language','ru'],'Existing Russian build config changed')
+    prev_file=repo/DEST/'catalog.json'
+    prior={c['id']:c for c in read(prev_file)['components']} if prev_file.exists() else {}
+    if prior:
+        require(set(prior)==set(IDS),'Unexpected previous catalog')
+    require(not (repo/DEST).exists() or prev_file.exists(),'Unmanaged destination exists')
+    entries=[]
+    versions={c['id']:semver(c['version']) for c in cat['components']}
     for c in cat['components']:
-        a=c['artifact']; name=a['name']
-        assert name==c['id']+'@'+c['version']+'.tgz'
-        f=out/name
-        assert f.stat().st_size==a['size'] and digest(f)==a['sha256']
-        v=tuple(map(int,c['version'].split('.')))
-        prior=previous.get(c['id'])
-        if prior:
-            pv=tuple(map(int,prior['version'].split('.')))
-            assert v>=pv,'Version downgrade refused'
-            if v==pv:
-                assert a['sha256']==prior['artifact']['sha256'],'Same version has different bytes: review and increment X400 revision'
-                a['url']=prior['artifact']['url']
-            else:
-                files.append(f)
+        i=c['id']; a=c['artifact']
+        require(a['name']==i+'@'+c['version']+'.tgz','Wrong artifact name')
+        f=out/safe(a['name'])
+        require(f.stat().st_size==a['size'] and digest(f)==a['sha256'],'Artifact hash/size mismatch: '+i)
+        if i in prior:
+            pv=semver(prior[i]['version'])
+            require(versions[i]>=pv,'Downgrade refused: '+i)
+            if versions[i]==pv:
+                require(a['sha256']==prior[i]['artifact']['sha256'],'Same version has different bytes: '+i)
+        for dep,v in c.get('requires',{}).items():
+            if dep in versions:
+                require(versions[dep]>=semver(v),'Unsatisfied local dependency: '+dep)
+        folder=staged/i; folder.mkdir()
+        extract(f,folder)
+        if c['kind']=='tool':
+            require(i!='robertn_waze_cluster','Unexpected tool')
+            tool_manifest(folder,c)
         else:
-            files.append(f)
-        a.setdefault('url','https://github.com/'+repo+'/releases/download/'+tag+'/'+name)
-    # Do not overwrite any previously published package. An interrupted release
-    # can be resumed if every already uploaded asset matches.
+            require(i=='robertn_waze_cluster','Unexpected app')
+            app_manifest(folder,c)
+        entry={k:c[k] for k in ('id','kind','title','description','requires','uninstallable','mguHmi','mguProvides','texts') if k in c}
+        entry['path']=(DEST/i).as_posix()
+        if c['kind']=='app':
+            entry['build']='unit'
+            entry.setdefault('texts',{}).setdefault('ru',{})['title']='Карты на приборках X400'
+            entry['title']='Карты на приборках X400'
+        entries.append(entry)
+    # Keep all previous entries outside our own managed namespace.
+    old=config.get('components',[])
+    require(isinstance(old,list),'Unsupported components field')
+    require(all(e.get('id') not in IDS or e.get('path')==(DEST/e['id']).as_posix() for e in old),'Component ID conflict')
+    require(not set(IDS).intersection(t.get('id') for t in config.get('tools',[])), 'Tool ID conflict')
+    require(not any((repo/'apps'/i/'app.json').exists() for i in IDS),'App pattern ID conflict')
+    config['components']=[e for e in old if e.get('id') not in IDS]+entries
+    write(staged/'catalog.json',cat)
     source=out/'x400-source.tar.gz'
-    assert source.is_file()
-    if files:
-        files += [source,out/'upstream.json']
-        release=view(tag)
-        if not release:
-            gh('release','create',tag,*map(str,files),'--target',os.environ['GITHUB_SHA'],'--title','Maps on Cluster X400 '+sha[:12],
-               '--notes','Dedicated X400 build. GPL corresponding source included. Upstream: https://github.com/robertnisipeanu/idrive-apps')
-        else:
-            existing={a['name'] for a in release['assets']}
-            for f in files:
-                if f.name in existing:
-                    d=tmp/('asset-'+f.name); d.mkdir()
-                    assert digest(download(tag,f.name,d))==digest(f),'Existing release asset differs'
-                else:
-                    gh('release','upload',tag,str(f))
-    icon=out/'robertn_waze_cluster.png'
-    iconfile=None
-    for c in cat['components']:
-        if c.get('icon'):
-            assert c['icon']=='robertn_waze_cluster.png' and digest(icon)==c['iconSha256']
-            name='robertn_waze_cluster-'+c['iconSha256'][:16]+'.png'
-            iconfile=out/name
-            iconfile.write_bytes(icon.read_bytes())
-            c['icon']=name
-    file=out/'catalog.json'
-    file.write_text(json.dumps(cat,ensure_ascii=False,indent=2)+'\n')
-    if not old:
-        args=['release','create','catalog',str(file)]
-        if iconfile: args.append(str(iconfile))
-        gh(*args,'--target',os.environ['GITHUB_SHA'],'--title','MGU Maps on Cluster X400 catalog','--notes','Separate Releases source; the main branch still serves the Russian app collection.')
-    else:
-        existing={a['name'] for a in old['assets']}
-        if iconfile and iconfile.name not in existing:
-            gh('release','upload','catalog',str(iconfile))
-        gh('release','upload','catalog',str(file),'--clobber')
-    print('Published verified X400 catalog',tag)
+    require(source.is_file() and 0<source.stat().st_size<=MAX_FILE,'Missing or oversized corresponding source archive')
+    shutil.copyfile(source,staged/source.name)
+    shutil.copyfile(out/'upstream.json',staged/'upstream.json')
+    return config, bool(prior) and all(versions[i]==semver(prior[i]['version']) for i in IDS)
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('out',type=Path)
+    parser.add_argument('--check',action='store_true')
+    args=parser.parse_args()
+    repo=Path.cwd()
+    with tempfile.TemporaryDirectory() as tmp:
+        staged=Path(tmp)/'packaged'; staged.mkdir()
+        config,unchanged=stage(args.out.resolve(),repo,staged)
+        if args.check:
+            print('PASS: all three packages fit the mixed repo-tree schema, manifests and hashes validated')
+            return
+        if unchanged:
+            require(read(repo/'mgu-repo.json')==config,'Existing main catalog differs from validated entries')
+            print('No newer upstream releases; existing main packages retained')
+            return
+        dst=repo/DEST
+        if dst.exists():
+            shutil.rmtree(dst)
+        shutil.copytree(staged,dst)
+        write(repo/'mgu-repo.json',config)
+        subprocess.run(['git','add','-f','--',str(DEST),'mgu-repo.json'],check=True,cwd=repo)
+        print('Staged verified Maps X400 components for a single main-branch commit')
+
+if __name__=='__main__':
+    main()

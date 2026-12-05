@@ -5,12 +5,19 @@ on:
     paths:
       - 'maps-x400/**'
       - '.github/workflows/maps-x400.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'maps-x400/prepare.py'
+      - 'maps-x400/finalize.py'
+      - 'maps-x400/publish.py'
+      - '.github/workflows/maps-x400.yml'
   schedule:
     - cron: '27 2 * * *'
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish tested packages to the separate Releases channel
+        description: Publish tested packages to main
         type: boolean
         default: false
 permissions:
@@ -60,6 +67,8 @@ jobs:
           node release/release.js build cluster-render waze-on-cluster robertn_waze_cluster
       - name: Verify package hashes and archive GPL source
         run: python3 maps-x400/finalize.py "$RUNNER_TEMP/maps-upstream" "$RUNNER_TEMP/x400-out"
+      - name: Validate mixed main-branch Store layout
+        run: python3 maps-x400/publish.py "$RUNNER_TEMP/x400-out" --check
       - uses: actions/upload-artifact@v4
         with:
           name: maps-x400-tested
@@ -67,19 +76,29 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    if: github.repository == 'silinyuriy/idrive7-apps' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    if: github.repository == 'silinyuriy/idrive7-apps' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish))
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
       - uses: actions/download-artifact@v4
         with:
           name: maps-x400-tested
           path: x400-out
-      - name: Publish only tested immutable packages and update catalog
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 maps-x400/publish.py x400-out
+      - name: Publish tested packages and manifest in one main commit
+        run: |
+          set -euo pipefail
+          python3 maps-x400/publish.py x400-out
+          if git diff --cached --quiet; then
+            echo 'No new maps packages'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update tested Maps on Cluster X400 packages'
+          git push origin HEAD:main
