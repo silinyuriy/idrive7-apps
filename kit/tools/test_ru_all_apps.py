@@ -38,7 +38,7 @@ def format_candidates(file, source):
                 continue
             calls = re.compile(r'(?<![.\w])' + re.escape(parts[-1]) + r'\s*\(\s*(' + LITERAL.pattern + ')')
             for match in calls.finditer(source):
-                value = match.group(1)[1:-1].replace("\\'", "'").replace('\"', '"')
+                value = match.group(1)[1:-1].replace("\\'","'").replace('\\"','"')
                 if value not in WORDS:
                     result.append({'file': str(file.relative_to(ROOT)), 'line': source.count('\n', 0, match.start()) + 1, 'source': value})
     return result
