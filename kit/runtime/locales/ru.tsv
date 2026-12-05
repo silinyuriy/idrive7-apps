@@ -1088,7 +1088,7 @@ Rows: turbine-speed support-point index. Columns: torque support-point index; ph
 Settings: EGS variant, Try any (unverified) reads it anyway; values that don't fit show as errors	В настройках выберите вариант EGS; «Пробовать любой (непроверенный)» всё равно считает его, неподходящие значения показываются как ошибки
 Shift	Переключение
 Shift adaptation /	Адаптация переключений /
-Shifts	Переключения
+Shifts	Смены
 Snapshot saved in the app data folder	Снимок сохранён в папке данных приложения
 Start evaluations	Оценки запуска
 Stationary adaptation counter	Счётчик адаптаций на месте
