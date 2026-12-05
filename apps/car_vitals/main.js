@@ -1076,7 +1076,7 @@ mgu.run({
                 if (plus) G.button(cv, t, 666, y + 4, 64, 52, '+', plus, { key: key + '+' });
             };
             G.panel(cv, t, 24, G.TOP, 744, 468, 'The tank now');
-            row(G.TOP + 56, 'Fuel in the tank', Math.round(nowL), 'l', liveL !== null ? 'from the car, of ' + tank + ' l' : 'set by hand (the car sent none), of ' + tank + ' l',
+            row(G.TOP + 56, 'Fuel in the tank', Math.round(nowL), 'l', liveL !== null ? format("from the car, of {0} l", tank) : format("set by hand (the car sent none), of {0} l", tank),
                 liveL === null ? () => { handL = Math.max(0, nowL - 5); return render(); } : null,
                 liveL === null ? () => { handL = Math.min(tank, nowL + 5); return render(); } : null, 'mix-l');
             row(G.TOP + 156, 'Ethanol in it now', nowE, '%', 'the mix you last filled', step('mixNow', -5, 0, 100, 10), step('mixNow', 5, 0, 100, 10), 'mix-now');

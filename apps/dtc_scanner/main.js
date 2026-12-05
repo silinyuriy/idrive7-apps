@@ -38,7 +38,7 @@ const path = require('path');
 const mgu = require('./kit/mgu');
 const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
-const { fitText } = require('./kit/text-layout');
+const { fitText, wrapText } = require('./kit/text-layout');
 const { diagnosticText } = require('./diagnostic-text');
 const { t: translateUI, plural, format } = require('./kit/i18n');
 const { Diag, parseDtcReply, statusInfo, hex, NRC } = require('./kit/diag');
@@ -780,7 +780,13 @@ mgu.run({
             cv.text(fit(cv, ecuName(d.addr) + '  (0x' + hex(d.addr) + ')', 24, 560), 420, 90, 24, t.text);
             const desc = describe(d.addr, d.code);
             const txt = desc ? (desc.startsWith(OTHER) ? translateUI(OTHER) + diagnosticText(desc.slice(OTHER.length), true) : diagnosticText(desc, true)) : translateUI('No text for this code in the database');
-            cv.text(fit(cv, txt, 21, 1000, { literal: true }), 48, 140, 21, t.dim, { literal: true });
+            const diagnosticOptions = { literal: true };
+            let size = 21, lines = wrapText(cv, txt, size, 1504, diagnosticOptions);
+            while (size > 14 && lines.length * (size + 2) > 61) {
+                size--;
+                lines = wrapText(cv, txt, size, 1504, diagnosticOptions);
+            }
+            lines.forEach((line, i) => cv.text(line, 48, 100 + size + i * (size + 2), size, t.dim, diagnosticOptions));
             let bx = 1552;
             [{ label: 'Back', run: () => { detail = null; changed(); }, key: 'dback' },
                 { label: d.reading ? 'Reading...' : 'Read again', run: () => readDetail(d, true), key: 'dagain', busy: d.reading || (scan && scan.demo) }]

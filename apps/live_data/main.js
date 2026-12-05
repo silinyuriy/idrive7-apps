@@ -587,7 +587,7 @@ mgu.run({
             const s = v.n.toFixed(v.d == null ? 1 : v.d);
             return { text: (/^-0(\.0+)?$/.test(s) ? s.slice(1) : s) + (v.u ? ' ' + v.u : '') };
         }
-        const sigSource = (it) => (it.tc ? 'trip computer' : it.calc || it.flow ? 'calculated' : SIG.short(it.i) + '.' + it.f) + (it.q ? '  ·  scale?' : it.raw ? '  ·  raw' : '');
+        const sigSource = (it) => (it.tc ? 'trip computer' : it.calc || it.flow ? 'calculated' : SIG.short(it.i) + '.' + it.f) + (it.q ? '  ·  ' + translate('scale?') : it.raw ? '  ·  ' + translate('raw') : '');
         /** the Signals page's rows: group headings and the signals listed */
         function sigView() {
             const d = details(), c = SIGU.view;

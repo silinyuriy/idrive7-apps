@@ -10,4 +10,26 @@ function fitText(canvas, value, size, width, options) {
     while (chars.length > 4 && canvas.textWidth(chars.join('') + '...', size, measure) > width) chars.pop();
     return chars.join('').trim() + '...';
 }
-module.exports = { fitText };
+// Translate the full sentence before wrapping. Literal diagnostic payloads bypass i18n.
+function wrapText(canvas, value, size, width, options) {
+    const text = options && options.literal ? String(value) : t(String(value));
+    const measure = Object.assign({}, options, {literal: true});
+    const fits = s => canvas.textWidth(s, size, measure) <= width;
+    const lines = [];
+    for (const paragraph of text.split('\n')) {
+        let line = '';
+        for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+            const next = line ? line + ' ' + word : word;
+            if (fits(next)) { line = next; continue; }
+            if (line) lines.push(line);
+            line = '';
+            for (const ch of word) {
+                if (line && !fits(line + ch)) { lines.push(line); line = ''; }
+                line += ch;
+            }
+        }
+        lines.push(line);
+    }
+    return lines;
+}
+module.exports = { fitText, wrapText };

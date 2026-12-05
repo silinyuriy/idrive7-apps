@@ -52,6 +52,9 @@ function ruDynamic(s) {
     let m;
     if ((m = /^On \(from ([A-Za-z0-9_.-]+)\): press to resume$/.exec(s))) return 'Приостановлено (' + m[1] + '): нажмите для возобновления';
     if ((m = /^STOPPED BY STOP ALL  \(from ([A-Za-z0-9_.-]+)\)$/.exec(s))) return 'РАБОТА ПРИЛОЖЕНИЙ ПРИОСТАНОВЛЕНА (' + m[1] + ')';
+    if ((m = /^(\d+(?:[.,]\d+)?) fps$/.exec(s))) return m[1] + ' кадр/с';
+    if ((m = /^(\d+(?:[.,]\d+)?) mOhm$/.exec(s))) return m[1] + ' мОм';
+    if ((m = /^(\d+(?:[.,]\d+)?) ([A-Z]{3})\/kWh$/.exec(s))) return m[1] + ' ' + m[2] + '/кВт·ч';
     if ((m = /^(Oil ready in|ready in|Ready in about) ~?(\d+) min$/i.exec(s))) return (/^oil/i.test(m[1]) ? 'Масло прогреется через ~' : 'До прогрева ~') + m[2] + ' мин';
     if ((m = /^(\d+(?:[.,]\d+)?)\s*% of target$/i.exec(s))) return m[1] + ' % от нормы';
     // Whole-sentence templates from Warm-Up's Ready page; never alter its verdict logic.
@@ -72,7 +75,7 @@ function ruDynamic(s) {
     if ((m = /^Outside (-?\d+)\s*(°?[CF])(?:: (a cold day, warming takes longer|a hot day, watch the temperatures))?$/i.exec(s))) return 'Снаружи ' + m[1] + ' ' + m[2] + (m[3] ? (/^a cold/i.test(m[3]) ? ': прогрев дольше' : ': следите за температурой') : '');
     if ((m = /^(\d+) changes kept$/.exec(s))) return m[1] + ' ' + plural(+m[1], 'changes kept', 'changes kept');
     if ((m = /^Cyl\s*(\d{1,2})$/i.exec(s))) return 'Цил. ' + m[1];
-    if ((m = /^(Faults|Plausibility|Signals|Engine|Gauges)\s+(\d+\/\d+)$/i.exec(s))) return (dict[m[1]] || folded[m[1].toLowerCase()] || m[1]) + '  ' + m[2];
+    if ((m = /^(Faults|Plausibility|Signals|Engine|Gauges|Hunter)\s+(\d+\/\d+)$/i.exec(s))) return (dict[m[1]] || folded[m[1].toLowerCase()] || m[1]) + '  ' + m[2];
     if ((m = /^Version\s+(\d+\.\d+\.\d+(?:[-.][A-Za-z0-9.]+)?)$/i.exec(s))) return 'Версия ' + m[1];
     if ((m = /^(\d+)\s+cells$/i.exec(s))) return m[1] + ' ' + plural(Number(m[1]), 'cells', 'cells'); // map cells, not a physical battery label
     if ((m = /^(\d+)\s+of\s+(\d+)$/i.exec(s))) return m[1] + ' из ' + m[2];
@@ -199,9 +202,10 @@ if (language === 'ru' && process.env.MGU_RU_AUDIT) {
         require('fs').writeFileSync(process.env.MGU_RU_AUDIT, JSON.stringify(Array.from(ruAudit.values()), null, 2));
     });
 }
-function ruObserve(source, output) {
-    if (ruAudit && /[A-Za-z]/.test(output) && ruUnexplained(output).length) {
-        ruAudit.set(source, {source:source,output:output,remaining:ruUnexplained(output)});
+function ruObserve(source, output, prose) {
+    if (ruAudit && /[A-Za-z]/.test(output)) {
+        const remaining = ruUnexplained(prose === undefined ? output : prose);
+        if (remaining.length) ruAudit.set(source, {source:source,output:output,remaining:remaining});
     }
     return output;
 }

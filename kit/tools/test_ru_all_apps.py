@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -43,6 +44,18 @@ def candidates(files):
                 result.append({'file':str(p.relative_to(ROOT)),'line':i,'source':v})
     return result
 
+# Mutually exclusive powertrains and tuning menus use their normal settings
+# in isolated hu-stub processes. Each run also retains the default profile.
+PROFILES = {
+    'ambient_config': {'exterior': {'strobe': True, 'stealth': True}},
+    'car_vitals': {'blend': {'flexBlend': True}},
+    'edrive': {mode: {'hybrid': mode, 'diagPage': True} for mode in ('yes', 'bev', '48v', 'no')},
+    'live_adjustments': {tuner: {'tuner': tuner, 'xdrive': 'on'} for tuner in ('bm3', 'mhd')},
+    'live_data': {'developer': {'advanced': True, 'hunter': True, 'details': True}},
+    'service': {'diagnostics': {'diagPage': True}},
+}
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--require-clean',action='store_true')
@@ -51,29 +64,38 @@ def main():
     total=[]
     for p in sorted(ROOT.glob('apps/*/app.json')):
         i=p.parent.name
-        target=REPORT/(i+'.json')
-        coverage=Path(str(target)+'.coverage.json')
-        # A previous invocation must never satisfy coverage for this run.
-        target.unlink(missing_ok=True)
-        coverage.unlink(missing_ok=True)
-        error=None
-        try:
-            run=subprocess.run(['node','kit/tools/test_ru_render_audit.js',str(ROOT/'dist'/i),str(target)],cwd=ROOT,
-                stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=40)
-            (REPORT/(i+'.log')).write_text(run.stdout,encoding='utf-8')
-            if run.returncode: error='preview exit '+str(run.returncode)
-            elif not target.is_file() or not coverage.is_file(): error='preview report missing'
-        except subprocess.TimeoutExpired:
-            error='preview timed out'
-        observed=json.loads(target.read_text()) if target.exists() else []
-        counts=json.loads(coverage.read_text()) if coverage.exists() else {}
-        for item in observed:
-            print('REVIEW '+i+' '+json.dumps(item,ensure_ascii=False),flush=True)
+        runs = []
+        for profile, values in {'default': {}, **PROFILES.get(i, {})}.items():
+            tag = i if profile == 'default' else i + '.' + profile
+            target=REPORT/(tag+'.json')
+            coverage=Path(str(target)+'.coverage.json')
+            # A previous invocation must never satisfy coverage for this run.
+            target.unlink(missing_ok=True)
+            coverage.unlink(missing_ok=True)
+            screens = Path(str(target) + '.screens')
+            if screens.is_dir():
+                shutil.rmtree(screens)
+            error=None
+            try:
+                run=subprocess.run(['node','kit/tools/test_ru_render_audit.js',str(ROOT/'dist'/i),str(target),json.dumps(values)],cwd=ROOT,
+                    stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=40)
+                (REPORT/(tag+'.log')).write_text(run.stdout,encoding='utf-8')
+                if run.returncode: error='preview exit '+str(run.returncode)
+                elif not target.is_file() or not coverage.is_file(): error='preview report missing'
+            except subprocess.TimeoutExpired:
+                error='preview timed out'
+            observed=json.loads(target.read_text()) if target.exists() else []
+            counts=json.loads(coverage.read_text()) if coverage.exists() else {}
+            for item in observed:
+                print('REVIEW '+tag+' '+json.dumps(item,ensure_ascii=False),flush=True)
+            runs.append({'profile': profile, 'rendered_unresolved': len(observed), 'coverage': counts, 'error': error})
         source=candidates(p.parent.rglob('*.js'))
         for item in source:
             print('SOURCE '+i+' '+json.dumps(item,ensure_ascii=False),flush=True)
         (REPORT/(i+'.source.json')).write_text(json.dumps(source,ensure_ascii=False,indent=2),encoding='utf-8')
-        row={'app':i,'rendered_unresolved':len(observed),'source_candidates':len(source),'coverage':counts,'error':error}
+        row={'app': i, 'rendered_unresolved': sum(r['rendered_unresolved'] for r in runs),
+             'source_candidates': len(source), 'profiles': runs,
+             'coverage': runs[0]['coverage'], 'error': runs[0]['error']}
         total.append(row)
         print(json.dumps(row,ensure_ascii=False),flush=True)
     common=candidates((ROOT/'kit/runtime').glob('*.js'))
@@ -88,7 +110,8 @@ def main():
         if r['app'] == 'doom':
             return bool(c.get('hmiTexts') and c.get('gameImages') and c['pages'] >= 2)
         return bool(c.get('draws'))
-    incomplete = [r['app'] for r in total if not covered(r)]
+    incomplete = [r['app'] + '/' + p['profile'] for r in total for p in r['profiles']
+                  if not covered(dict(p, app=r['app'])) or not p['coverage'].get('captured')]
     unresolved = sum(r['rendered_unresolved'] for r in total)
     source_pending = sum(r['source_candidates'] for r in total) + len(common)
     print(json.dumps({'incomplete_previews': incomplete, 'rendered_unresolved': unresolved,

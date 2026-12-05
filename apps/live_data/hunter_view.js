@@ -90,7 +90,7 @@ function changedPage(cv, t, s) {
     cv.text('changes a second, last minute', 1552, 142, 14, t.dim, { align: 'right' });
 
     const p = G.panel(cv, t, 24, 162, 1552, 350, H.markAt ? 'Before and now' : 'Changed since the app started');
-    const cols = [['Value', 48], ['Before', 690], ['Now', 900], ['Times', 1110], ['Trace', 1200], ['Last', 1552]];
+    const cols = [['Value', 48], ['Before change', 690], ['Now', 900], ['Times', 1110], ['Trace', 1200], ['Last', 1552]];
     cols.forEach((c) => cv.text(c[0], c[1], 226, 14, t.dim, { font: 'bold', spacing: 0.3, align: c[0] === 'Last' ? 'right' : 'left' }));
     if (!list.length) {
         cv.text(H.markAt ? 'Nothing has changed yet. Do it now: open a door, press a button.' : 'Waiting for the car to send something.', 48, 290, 22, t.dim);

@@ -69,7 +69,7 @@ function drawSequencer(cv, t, s) {
         cv.text((i + 1) + ' ' + q.name, x + 84, 124, 16, on ? t.text : t.dim, { align: 'center', font: 'bold' });
         if (cv.target && cv.own) cv.target(x, 102, 168, 32, () => s.pick(i), 'seq-slot' + i, 8);
     });
-    const gx = 220, gy = 146, cw = 52, rh = 27;
+    const gx = 306, gy = 146, cw = 50, rh = 27;
     LIGHTS.forEach((l, r) => {
         const y = gy + r * rh;
         cv.text(l[1], gx - 12, y + 19, 15, t.dim, { align: 'right' });
@@ -88,7 +88,7 @@ function drawSequencer(cv, t, s) {
     G.panel(cv, t, 1152, 44, 424, 468, s.playing ? 'Playing on the car' : 'Preview');
     carView(cv, t, 1160, 100, 408, 290, s.lit, {});
     cv.text('Only for use on private property.', 1172, 404, 16, t.warn, { font: 'bold' });
-    G.button(cv, t, 1172, 414, 186, 50, s.playing ? 'Stop' : 'Play', s.playing ? s.stop : s.play,
+    G.button(cv, t, 1172, 414, 186, 50, s.playing ? 'Stop' : 'Play sequence', s.playing ? s.stop : s.play,
         { primary: true, color: s.playing ? t.crit : null, confirm: !s.playing, busy: !s.playing && !!s.blocked, key: 'seq-play' });
     G.button(cv, t, 1370, 414, 186, 50, p.beatMs + ' ms', s.beatLen, { key: 'seq-beat' });
     const line = !s.playing && s.blocked ? s.blocked : s.note && /Sequence/.test(s.note) ? s.note : 'Parked only, 30 s at most a press.';

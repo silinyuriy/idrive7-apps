@@ -107,6 +107,10 @@ try {
     assert.strictEqual(format('Headlight units: {0}', 'FLM_0x10'), 'Блоки фар: FLM_0x10');
     assert.strictEqual(format('Cell voltages: {0}', 'no reading'), 'Напряжение ячеек: нет показаний');
     assert.strictEqual(format('{0}: {1} l/100 km less than {2}', 'A', '1.2', 'B'), 'A: на 1.2 л/100 км меньше, чем B');
+    for (const pulls of [2, 3, 4, 5]) {
+        const hint = format('Lever start: flash the high beam {0} times quickly while parked to start it. Hold the stalk on to stop it.', pulls);
+        assert.strictEqual(hint, 'Для запуска на стоянке быстро мигните дальним светом. Число вспышек: ' + pulls + '. Для остановки удерживайте рычаг дальнего света.');
+    }
     assert.strictEqual(t('11 cells'), '11 ячеек');
     assert.strictEqual(t('21 cells'), '21 ячейка');
     assert.strictEqual(plural(1,'cells','cells'),'ячейка');

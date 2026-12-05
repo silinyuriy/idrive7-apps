@@ -55,7 +55,7 @@ const { DidReader } = require('./kit/dids');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const { VoltReader } = require('./battery_read');
 const TwinDme = require('./kit/twin_dme');
-const { fitText } = require('./kit/text-layout');
+const { fitText, wrapText } = require('./kit/text-layout');
 const { cardSheet } = require('./kit/sheet');
 const { t: translate, getLanguage, plural, format } = require('./kit/i18n');
 const fonts = require('./kit/fonts');
@@ -757,7 +757,7 @@ mgu.run({
         function drawDiag(cv, t) {
             const p = G.panel(cv, t, 24, 44, 1552, 468, 'Diagnostics - read-only CBS');
             const lines = [
-                'KombiInterface_2: ' + (kombi ? (kombi.error ? 'error ' + kombi.error : kombi.available ? 'available' : 'not available yet') : 'connecting...'),
+                'KombiInterface_2: ' + (kombi ? (kombi.error ? translate('error') + ' ' + translate(kombi.error) : translate(kombi.available ? 'available' : 'not available yet')) : 'connecting...'),
                 settings.get('demo') === 'on' ? 'DEMO: diagnostic requests disabled' : scanMessage,
                 'Last scan: ' + (scanAt === null ? '--' : new Date(scanAt).toISOString()),
                 'UDS candidate decoding: not certified for this car. Native HMI date/distance take precedence.',
@@ -790,19 +790,18 @@ mgu.run({
                 if (did === 0x1003) lines.push('1003: raw only; layout not verified');
                 lines.push('Reply raw: ' + (read.raw || '--'));
             }));
-            lines.push('cbsDataSBA: ' + (rawSba || 'nothing received'));
-            lines.push('cbsDataServiceList: ' + (rawList || 'nothing received'));
+            lines.push('cbsDataSBA: ' + (rawSba || translate('nothing received')));
+            lines.push('cbsDataServiceList: ' + (rawList || translate('nothing received')));
             const wrapped = [];
-            lines.forEach((line) => {
-                for (let i = 0; i < line.length; i += 116) wrapped.push(line.slice(i, i + 116));
-            });
-            const per = Math.max(1, Math.floor((p.y + p.h - 72 - 96) / 26));
+            lines.forEach(line => wrapped.push(...wrapText(cv, line, 18, 1500)));
+            const firstLineY = 126, lineHeight = 26;
+            const per = Math.max(1, 1 + Math.floor((p.y + p.h - 72 - firstLineY) / lineHeight));
             const count = Math.max(1, Math.ceil(wrapped.length / per));
             diagPageCount = count;
             diagPage = Math.max(0, Math.min(diagPage, count - 1));
-            let y = 96;
+            let y = firstLineY;
             wrapped.slice(diagPage * per, (diagPage + 1) * per).forEach((line) => {
-                cv.text(fit(cv, line, 18, 1500), 48, y, 18, t.text); y += 26;
+                cv.text(line, 48, y, 18, t.text, { literal: true }); y += lineHeight;
             });
             const by = p.y + p.h - 54;
             const controls = [
