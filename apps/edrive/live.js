@@ -954,7 +954,7 @@ module.exports = function live(ctx, sh) {
         G.panel(cv, t, 24, 44, 1552, 468, 'Battery unit (UDS)');
         const link = diag.p ? (diag.available ? 'link up' : 'link down') : 'no link (' + (diag.error || 'not started') + ')';
         const rr = readRate();
-        cv.text('UDS 22  ·  ' + link + '  ·  power read ' + (rr ? G.fmt(rr.hz, 1) + 'x/s, ' + G.fmt(rr.ms, 0) + ' ms each' : translate('n/a')) + (pMiss ? '  ·  power missed ' + pMiss : '') + (Object.keys(slowFail).length ? '  ·  missed ' + Object.keys(slowFail).map((k) => k + ' ' + slowFail[k]).join(' ') : '') + '  ·  power sign ' + cfg.powerSign + '  ·  baseline ' + G.fmt(baseline(), 2) + ' kW (' + (st.baseN || 0) + ' samples)', 48, 112, 22, t.text, { font: 'label' });
+        cv.text(format("UDS 22  ·  {0}  ·  power read {1}{2}{3}  ·  power sign {4}  ·  baseline {5} kW ({6} samples)", link, rr ? format("{0}x/s, {1} ms each", G.fmt(rr.hz, 1), G.fmt(rr.ms, 0)) : translate('n/a'), pMiss ? '  ·  ' + format("power missed {0}", pMiss) : '', Object.keys(slowFail).length ? '  ·  ' + format("missed {0}", Object.keys(slowFail).map(k => k + ' ' + slowFail[k]).join(' ')) : '', cfg.powerSign, G.fmt(baseline(), 2), st.baseN || 0), 48, 112, 22, t.text, { font: 'label' });
         const cols = [48, 200, 290, 380, 900, 1290];
         ['Value', 'ECU', 'DID', 'Reply', 'Decoded', 'Status'].forEach((h, i) => cv.text(h, cols[i], 156, 20, t.dim, { font: 'bold', spacing: 0.3 }));
         cv.fillRect(48, 168, 1504, 1, t.tick);

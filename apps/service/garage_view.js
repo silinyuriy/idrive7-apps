@@ -41,8 +41,8 @@ function fuel(cv, t, s) {
         cv.text('Refuel seen', 64, 230, 15, GO, { font: 'bold', spacing: 0.3 });
         cv.text('+' + p.litres + ' l', 64, 284, 48, t.text, { font: 'num' });
         cv.text(p.before + ' l > ' + p.after + ' l, ' + ago(p.at, now) + (isNum(p.km) ? ', at ' + sp(p.km) + ' km' : ''), 220, 274, 17, t.dim);
-        cv.text('Saved as ' + [s.brand && s.brand !== 'none' ? brandName(s.spec, s.brand) : '', s.octane > 0 ? s.octane + ' octane' : ''].filter(Boolean).concat(['refuel']).join(' ')
-            + ' (station and octane: Settings)', 64, 318, 17, t.text, { font: 'bold' });
+        cv.text(format("Saved as {0} (station and octane: Settings)", [s.brand && s.brand !== 'none' ? brandName(s.spec, s.brand) : '',
+            s.octane > 0 ? format("{0} octane", s.octane) : '', format('refuel')].filter(Boolean).join(' ')), 64, 318, 17, t.text, { font: 'bold' });
         if (cv.own && s.act) {
             G.button(cv, t, 64, 334, 230, 44, 'Save refuel', s.act.save, { primary: true, key: 'gl-save' });
             G.button(cv, t, 310, 334, 230, 44, 'Not a refuel', s.act.drop, { confirm: true, key: 'gl-drop' });

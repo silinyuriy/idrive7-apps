@@ -12,6 +12,20 @@ WORDS=json.loads((ROOT/'kit/runtime/locales/ru.json').read_text())
 LITERAL=re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\x60(?:\\.|[^\x60\\])*\x60""")
 DISPLAY=re.compile(r'\b(?:cv|r|c|canvas)\.text\s*\(|\b(?:G\.frame|G\.panel|G\.pill|G\.readout|G\.stat)\s*\(|\b(?:label|title|targetLabel|description|sub)\s*:')
 TECH={'BMW','HUD','QR','CSV','GPU','MGU','IAT','UDS','OBD','DME','EGS','KOMBI','DSC','SWT','ECU','DID','NRC','ACC','DTC','E85','MHD','BM3','M','M Vitals','Doom','Freedoom','Sport','Comfort','Eco Pro','P','R','N','D','S','xDrive','eDrive','ID7','ID8','I','II','III','km/h','rpm','bar','psi','kPa','ms','kg','min','g','kWh'}
+# Exclude only the literal in a reviewed program expression. A second occurrence
+# of the same word drawn as text on the same line must still be audited.
+LOOKUP = re.compile(r"(?:\bsettings\.get|\bval)\(\s*$")
+LOG_LEVEL = re.compile(r"(?:\blv\s*!==\s*|\blv\.replace\(\s*)$")
+def internal_operand(line, literal):
+    before, after = line[:literal.start()], line[literal.end():].lstrip()
+    if LOOKUP.search(before) and after.startswith(')'):
+        return True
+    if LOG_LEVEL.search(before) and literal.group() in ("'INFO'", "'SDK_'"):
+        return True
+    if before.endswith("n[") and after.startswith(']') and literal.group() == "'NO DATA'":
+        return True
+    return before.rstrip().endswith('{ k:') and after.startswith(', label:')
+
 def candidates(files):
     result=[]
     for p in files:
@@ -19,6 +33,8 @@ def candidates(files):
             if line.lstrip().startswith(('//','*','/*')) or not DISPLAY.search(line):
                 continue
             for m in LITERAL.finditer(line):
+                if internal_operand(line, m):
+                    continue
                 v=m.group()[1:-1].replace("\\'","'").replace('\\"','"').strip()
                 if len(v)<3 or len(v)>220 or v in WORDS or v in TECH or not re.search(r'[A-Za-z]{3}',v):
                     continue
@@ -37,12 +53,16 @@ def main():
         i=p.parent.name
         target=REPORT/(i+'.json')
         coverage=Path(str(target)+'.coverage.json')
+        # A previous invocation must never satisfy coverage for this run.
+        target.unlink(missing_ok=True)
+        coverage.unlink(missing_ok=True)
         error=None
         try:
             run=subprocess.run(['node','kit/tools/test_ru_render_audit.js',str(ROOT/'dist'/i),str(target)],cwd=ROOT,
                 stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=40)
             (REPORT/(i+'.log')).write_text(run.stdout,encoding='utf-8')
             if run.returncode: error='preview exit '+str(run.returncode)
+            elif not target.is_file() or not coverage.is_file(): error='preview report missing'
         except subprocess.TimeoutExpired:
             error='preview timed out'
         observed=json.loads(target.read_text()) if target.exists() else []

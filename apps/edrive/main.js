@@ -57,7 +57,7 @@ const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
 const { Diag, hex } = require('./kit/diag');
 const { DidReader } = require('./kit/dids');
-const { t: translate, plural } = require('./kit/i18n');
+const { t: translate, plural, format } = require('./kit/i18n');
 const { RangeModel, curve, powerCheck, powerTrusted } = require('./range');
 const startLive = require('./live');
 const startBattery12 = require('./battery12');
@@ -1123,8 +1123,9 @@ mgu.run({
             } else if (d.engine) {
                 // engine running: what the battery does meanwhile (learned with the engine on), per 10 km / mi
                 const per10 = G.isNum(eu) ? (MI() ? eu / KM_MI : eu) * 10 : null, u10 = MI() ? '10 mi' : '10 km';
-                cv.text('Engine on  ·  ' + (!G.isNum(per10) ? 'learning' : per10 < -0.05 ? 'charging +' + G.fmt(-per10, 1) + ' % per ' + u10
-                    : 'battery helps -' + G.fmt(per10, 1) + ' % per ' + u10), 48, 250, 22, t.warn, { font: 'bold' });
+                cv.text(format("Engine on  ·  {0}", !G.isNum(per10) ? 'learning' : per10 < -0.05
+                    ? format("charging +{0} % per {1}", G.fmt(-per10, 1), u10)
+                    : format("battery helps -{0} % per {1}", G.fmt(per10, 1), u10)), 48, 250, 22, t.warn, { font: 'bold' });
             } else if (!has) cv.text(diagHint('no charge reading yet'), 48, 250, 24, t.dim);
             else if (d.stale) cv.text('charge read ' + ago(d.socAge), 48, 250, 24, t.warn);
             // the range on a bar (full charge at the end)
@@ -1327,7 +1328,7 @@ mgu.run({
         function renderDiag(cv, t, d) {
             G.panel(cv, t, 24, 44, 1552, 468, 'Battery diagnostics');
             const link = diag.p ? (diag.available ? 'link up' : 'link down') : 'no link (' + (diag.error || 'not started') + ')';
-            cv.text('UDS 22 ReadDataByIdentifier / OBD 01  ·  ' + link + '  ·  ' + translate('ambient') + ' ' + (G.isNum(live.ambient) ? G.fmt(live.ambient, 1) + ' °C' : translate('n/a'))
+            cv.text(format('UDS 22 ReadDataByIdentifier / OBD 01  ·  {0}', link) + '  ·  ' + translate('ambient') + ' ' + (G.isNum(live.ambient) ? G.fmt(live.ambient, 1) + ' °C' : translate('n/a'))
                 + '  ·  ' + translate('speed') + ' ' + (G.isNum(live.speed) ? G.fmt(G.hold('speed', live.speed), 0) + ' km/h' : translate('n/a'))
                 + '  ·  ' + translate('climate') + ' ' + (live.climate === null ? translate('n/a') : translate(live.climate ? 'on' : 'off')) + (live.ac ? ' (A/C)' : ''), 48, 121, 24, t.text, { font: 'label' });
             const cols = [48, 160, 260, 380, 820, 1000, 1290];

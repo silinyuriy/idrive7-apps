@@ -13,6 +13,7 @@
 const { withAlpha } = require('./canvas');
 const { list, pill } = require('./sheet');
 const G = require('./gauges');
+const { format } = require('./i18n');
 
 const W = 1600, TOP = 46, BOTTOM = 512, CONFIRM_MS = 5000;
 const RED = '#e5332a';
@@ -140,7 +141,7 @@ function historySheet(settings) {
             r.clear(t.bg);
             const rows = this.rows();
             this.focus = Math.min(this.focus, rows.length - 1);
-            r.text(note || (rows.length > 1 ? 'The last ' + (rows.length - 1) + ' changes, newest first. Going back is kept here too, so it can be undone.'
+            r.text(note || (rows.length > 1 ? format('The last {0} changes, newest first. Going back is kept here too, so it can be undone.', rows.length - 1)
                 : 'No changes yet. Every change to a setting is kept here, with what it was before.'), 44, TOP + 38, 22, note ? t.warn : t.dim);
             const targets = [];
             const bw = 150, bx = W - 40 - bw, by = TOP + 8;
@@ -199,7 +200,7 @@ function kitRows(o) {
             return null;
         },
     };
-    const historyRow = { label: 'Settings history', value: () => o.saved().history().length + ' changes kept', open: () => historySheet(o.saved()) };
+    const historyRow = { label: 'Settings history', value: () => format('{0} changes kept', o.saved().history().length), open: () => historySheet(o.saved()) };
     return { first: () => [stopRow], rows: () => [historyRow] };
 }
 

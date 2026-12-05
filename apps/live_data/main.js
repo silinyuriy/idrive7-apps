@@ -70,7 +70,7 @@ const TRIPS = require('./trips');
 const DEMO = require('./demo');
 const PICK = require('./picker');
 const PAGES = require('./pages');
-const { t: translate, plural } = require('./kit/i18n');
+const { t: translate, plural, format: formatMessage } = require('./kit/i18n');
 const Sim = require('./kit/sim');
 const TwinDme = require('./kit/twin_dme');
 const HunterTab = require('./hunter_tab');
@@ -1533,7 +1533,7 @@ mgu.run({
                     notes.push(src.length ? 'fuel from the ' + src.map((x) => (x === 'signal' ? 'car signal' : x)).join(' and ') : 'no fuel figure yet');
                 }
                 cv.text(fit(cv, notes.join('  ·  '), 19, 1500), 48, 232, 19, t.dim);
-                if (tr.noFuelMs > 60000) cv.text(format("no fuel figure for {0} h (not counted)", dur(tr.noFuelMs)), 1552, 88, 20, t.warn, { align: 'right' });
+                if (tr.noFuelMs > 60000) cv.text(formatMessage("no fuel figure for {0} h (not counted)", dur(tr.noFuelMs)), 1552, 88, 20, t.warn, { align: 'right' });
             }
             G.panel(cv, t, 24, 260, 1552, 252, 'Last ' + TRIPS.KEEP + ' trips');
             const cols = [{ label: 'Started', w: 240 }, { label: 'Time', w: 130, align: 'right' }, { label: 'Distance', w: 190, align: 'right' },

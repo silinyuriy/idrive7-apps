@@ -19,7 +19,7 @@
 
 const IMG = require('./muffler_img');
 const { Canvas } = require('./kit/canvas');
-const { t: translate } = require('./kit/i18n');
+const { t: translate, format } = require('./kit/i18n');
 
 const W = 1600, H = 520;
 
@@ -258,10 +258,10 @@ function drawXDrive(cv, G, t, x, act, bottom) {
         cv.circle(x0 + 7, ry - 6, 7, dot);
         cv.text(c.label, x0 + 22, ry, 17, c.ok === false ? t.text : t.dim, { font: 'label' });
     });
-    const dsc = (x.index ? (x.unit || 'DSC') + ' ' + x.index + (x.tested ? ' · tested variant' : ' · untested variant') : 'DSC variant unknown')
-        + (x.path === 'vip' ? ' · via VIP ' + x.vipIndex : '');
-    const lmv = x.lmvIndex ? ' · transfer case ' + (x.lmvName ? x.lmvName + ' (' + x.lmvIndex + ')' : x.lmvIndex) : '';
-    cv.text('Experimental · ' + dsc + lmv + (x.onAvailable ? ' · xDrive on restores it, or an ignition cycle' : ' · xDrive returns when the ignition is switched off'), W / 2, ry + 40, 16,
+    const dsc = (x.index ? (x.unit || 'DSC') + ' ' + x.index + ' · ' + format(x.tested ? 'tested variant' : 'untested variant') : format('DSC variant unknown'))
+        + (x.path === 'vip' ? ' · ' + format('via VIP {0}', x.vipIndex) : '');
+    const lmv = x.lmvIndex ? ' · ' + format('transfer case {0}', x.lmvName ? x.lmvName + ' (' + x.lmvIndex + ')' : x.lmvIndex) : '';
+    cv.text(format("Experimental · {0}{1} · {2}", dsc, lmv, x.onAvailable ? 'xDrive on restores it, or an ignition cycle' : 'xDrive returns when the ignition is switched off'), W / 2, ry + 40, 16,
         x.index && !x.tested ? (t.warn || '#d29922') : t.dim, { align: 'center', font: 'label' });
     // front-axle torque from the transfer case (LMV): 0 Nm while driving = xDrive is off
     const nm = (v) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + ' Nm';
