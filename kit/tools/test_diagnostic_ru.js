@@ -43,6 +43,30 @@ for (const [source, expected] of Object.entries({
 })) {
     assert.strictEqual(diagnosticText(source), expected, source);
 }
+assert.strictEqual(diagnosticText("DME 2: Oxygen sensor behind catalytic converter 2: Short circuit to B+"),
+    "DME 2: Датчик кислорода после катализатора 2: короткое замыкание на B+");
+assert.strictEqual(diagnosticText("DME 2: Oxygen sensor behind catalytic converter 2: Short circuit to ground"),
+    "DME 2: Датчик кислорода после катализатора 2: короткое замыкание на массу");
+assert.strictEqual(diagnosticText("DME: Oxygen sensor (bank 1, after catalyst) - exhaust-gas composition points to oxygen-sensor fault (bank 1, before catalyst) (mixture excessively rich)"),
+    "DME: Датчик кислорода (ряд 1, после катализатора): состав выхлопа указывает на неисправность датчика кислорода перед катализатором ряда 1 (слишком богатая смесь)");
+assert.strictEqual(diagnosticText("DME: Oxygen sensor (bank 1, downstream of catalytic converter) - exhaust-gas composition points to oxygen sensor failure (bank 1, upstream of catalytic converter) (mixture excessively lean)"),
+    "DME: Датчик кислорода (ряд 1, после катализатора): состав выхлопа указывает на неисправность датчика кислорода перед катализатором ряда 1 (слишком бедная смесь)");
+assert.strictEqual(diagnosticText("Cylinder 5 injector, minimum quantity adaptation: filtered actuation period correction below permissible value"),
+    "Форсунка цилиндра 5, адаптация минимальной подачи: отфильтрованная поправка длительности управления ниже допустимого значения");
+assert.strictEqual(diagnosticText("Cylinder 5 injector, minimum quantity adaptation: filtered actuation period correction exceeds permissible value"),
+    "Форсунка цилиндра 5, адаптация минимальной подачи: отфильтрованная поправка длительности управления выше допустимого значения");
+assert.strictEqual(diagnosticText("Cylinder 2 injector activation: ground short on high-voltage side"),
+    "Управление форсункой цилиндра 2: короткое замыкание на массу со стороны высокого напряжения");
+assert.strictEqual(diagnosticText("Cylinder 2 injector activation: short to B+ on low-voltage side"),
+    "Управление форсункой цилиндра 2: короткое замыкание на B+ со стороны низкого напряжения");
+assert.strictEqual(diagnosticText("Brake fluid level sensor, supply voltage above limit"),
+    "Датчик уровня тормозной жидкости: напряжение питания выше предела");
+assert.strictEqual(diagnosticText("Brake fluid level sensor, supply voltage below limit"),
+    "Датчик уровня тормозной жидкости: напряжение питания ниже предела");
+assert.strictEqual(diagnosticText("Message (coolant temperature implausible), EGS receives, DME-DDE transmits"),
+    "Сообщение о температуре охлаждающей жидкости содержит недостоверное значение, получатель EGS, отправитель DME-DDE");
+assert.strictEqual(diagnosticText("Message (coolant temperature) faulty, ARS receiver, DME-DDE transmitter"),
+    "Ошибка сообщения о температуре охлаждающей жидкости, получатель ARS, отправитель DME-DDE");
 const unknown = 'Uncatalogued ACC circuit 0xABCDEF';
 assert.strictEqual(diagnosticText(unknown, true), 'Перевод не проверен: ' + unknown);
 assert.strictEqual(diagnosticText('Fuel filler flap sensor: Short to ground', true),
