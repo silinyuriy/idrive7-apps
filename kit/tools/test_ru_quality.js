@@ -6,7 +6,7 @@ try {
     fs.copyFileSync(path.join(root, 'i18n.js'), path.join(tmp, 'i18n.js'));
     const words = JSON.parse(fs.readFileSync(path.join(root, 'locales/ru.json'), 'utf8'));
     fs.writeFileSync(path.join(tmp, 'locale.json'), JSON.stringify({language:'ru',strings:words}));
-    const {t, plural} = require(path.join(tmp, 'i18n.js'));
+    const {t, plural, format} = require(path.join(tmp, 'i18n.js'));
     const expected = {
         'Stop all':'Остановить все',
         "Stops every app's work on the car":'Останавливает работу всех приложений',
@@ -103,6 +103,12 @@ try {
     "Nothing unusual: this driving is easy on it.": "Отклонений нет: щадящий режим эксплуатации."
 });
     Object.keys(expected).forEach(s=>assert.strictEqual(t(s),expected[s],s));
+    assert.strictEqual(format('Saving: {0} s more', 17), 'Сохранение: ещё 17 с');
+    assert.strictEqual(format('Headlight units: {0}', 'FLM_0x10'), 'Блоки фар: FLM_0x10');
+    assert.strictEqual(format('Cell voltages: {0}', 'no reading'), 'Напряжение ячеек: нет показаний');
+    assert.strictEqual(format('{0}: {1} l/100 km less than {2}', 'A', '1.2', 'B'), 'A: на 1.2 л/100 км меньше, чем B');
+    assert.strictEqual(t('11 cells'), '11 ячеек');
+    assert.strictEqual(t('21 cells'), '21 ячейка');
     assert.strictEqual(plural(1,'cells','cells'),'ячейка');
     assert.strictEqual(plural(2,'cells','cells'),'ячейки');
     assert.strictEqual(plural(11,'cells','cells'),'ячеек');

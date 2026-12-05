@@ -34,7 +34,7 @@ const Presets = require('./presets');
 const { drawSequencer, drawStealth } = require('./seqview');
 const { Lever, beamOf } = require('./lever');
 const Parked = require('./kit/parked');
-const { t: translate } = require('./kit/i18n');
+const { t: translate, format } = require('./kit/i18n');
 const { legendMark } = require('./cabin');
 const { drawCarView, MAX_PITCH, MAX_ROLL } = require('./carview');
 const { sample } = require('./lin');
@@ -350,7 +350,7 @@ mgu.run({
 
         function drawColour(cv, t) {
             const l = look(), c = partColour(l), sel = nearest(c.rgb);
-            G.panel(cv, t, 24, 44, 736, 468, editing ? 'Colour for ' + MODE_NAMES[editing] : 'Colour');
+            G.panel(cv, t, 24, 44, 736, 468, editing ? format("Colour for {0}", MODE_NAMES[editing]) : 'Colour');
             cv.arc(RING.cx, RING.cy, RING.r, RING.R, 0, 360, '#ff0000', { ramp: ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ff0000'], rampFrom: 0, rampTo: 360 });
             const h = S.hueOf(c.rgb), a = (90 - h) * Math.PI / 180, rm = (RING.R + RING.r) / 2;
             const kx = RING.cx + Math.cos(a) * rm, ky = RING.cy - Math.sin(a) * rm;
@@ -375,7 +375,7 @@ mgu.run({
             G.button(cv, t, 580, 464, 64, 44, '-', () => setBright(c.bright - 10), { key: 'b-' });
             G.button(cv, t, 666, 464, 64, 44, '+', () => setBright(c.bright + 10), { key: 'b+' });
 
-            G.panel(cv, t, 776, 44, 800, 468, editing ? MODE_NAMES[editing] + ' will look' : 'In the car');
+            G.panel(cv, t, 776, 44, 800, 468, editing ? format("{0} will look", MODE_NAMES[editing]) : 'In the car');
             if (lights.state === 'none' && !editing) return drawBmwColours(cv, t);
             drawCarView(cv, t, CAR_BOX[0], shown(), pictureOf(carNow, l), Object.assign({ rhd: rhd() }, carView));
             const x = 1150;
@@ -397,8 +397,8 @@ mgu.run({
         }
         // changing a driving mode's look: which mode, and Done back to the Driving modes tab
         function editBar(cv, t, x) {
-            cv.text('Changing ' + MODE_NAMES[editing] + '\'s look', x, 222, 22, t.text, { font: 'bold' });
-            cv.text('It shows whenever ' + MODE_NAMES[editing] + ' is on.', x, 250, 18, t.dim);
+            cv.text(format("Changing {0}'s look", MODE_NAMES[editing]), x, 222, 22, t.text, { font: 'bold' });
+            cv.text(format("It shows whenever {0} is on.", MODE_NAMES[editing]), x, 250, 18, t.dim);
             G.button(cv, t, x, 280, 268, 48, 'Done', done, { primary: true, key: 'done' });
         }
 
@@ -418,7 +418,7 @@ mgu.run({
 
         function drawAnimations(cv, t) {
             const l = look();
-            G.panel(cv, t, 24, 44, 640, 468, editing ? 'Animation for ' + MODE_NAMES[editing] : 'Animation');
+            G.panel(cv, t, 24, 44, 640, 468, editing ? format("Animation for {0}", MODE_NAMES[editing]) : 'Animation');
             const kinds = [['solid', 'No animation, a steady colour'], ['breathing', 'Slowly brighter and dimmer'], ['rainbow', 'Every colour in turn'],
                 ['fade', 'Upper colour to lower colour and back'], ['wave', 'Colour rolling from side to side']];
             kinds.forEach(([k, d], i) => {
@@ -430,7 +430,7 @@ mgu.run({
             G.segment(cv, t, 120, 440, 436, 48, [[1, 'Slow'], [2, 'Normal'], [3, 'Fast']]
                 .map(([v, n]) => ({ label: n, run: () => { setLook({ speed: v }); return redraw(); }, on: (l.speed || 2) === v, key: 'sp-' + v })));
 
-            G.panel(cv, t, 678, 44, 898, 468, editing ? MODE_NAMES[editing] + ' will look' : 'In the car');
+            G.panel(cv, t, 678, 44, 898, 468, editing ? format("{0} will look", MODE_NAMES[editing]) : 'In the car');
             // the picture shows the animation picked even before the car has answered
             const preview = (x) => (lights.scene ? lights.at(x) : control.on() ? S.lightAt(l, x, Date.now() - T0) : null);
             drawCarView(cv, t, CAR_BOX[1], shown(), pictureOf(preview, l), Object.assign({ rhd: rhd() }, carView));
@@ -449,7 +449,7 @@ mgu.run({
                 n = short || n;
                 G.button(cv, t, bx, by, bw, bh, n, () => { settings.set(k, settings.get(k) !== true); return redraw(); }, { primary: settings.get(k) === true, key: 'tog-' + k });
             });
-            if (!others.comfort && lights.state === 'ours' && S.moves(lights.scene)) cv.text(lights.rate.toFixed(0) + ' writes a second, ' + lights.fps.toFixed(1) + ' frames a second', x, 390, 18, t.dim);
+            if (!others.comfort && lights.state === 'ours' && S.moves(lights.scene)) cv.text(format("{0} writes a second, {1} frames a second", lights.rate.toFixed(0), lights.fps.toFixed(1)), x, 390, 18, t.dim);
         }
 
         function drawModes(cv, t) {

@@ -2782,3 +2782,197 @@ Page	Страница
 Small: more text per code, hold the phone steady.	Мелкий: больше текста в коде; держите телефон неподвижно.
 Large: easiest to scan, more pages.	Крупный: легче сканировать, больше страниц.
 Too hard to scan? Try Size: Large.	Не удаётся сканировать? Выберите крупный размер.
+Headlights dark	Фары выключены
+Tap a cell to switch that light in that beat. Saved by itself.	Коснитесь ячейки, чтобы переключить свет на этом шаге. Изменения сохраняются автоматически.
+Playing on the car	Воспроизведение на автомобиле
+Preview	Предпросмотр
+Stealth on	Фары погашены
+Stealth preview	Предпросмотр режима затемнения
+Stealth: headlights dark while parked	Отключение фар на стоянке
+Not possible on this car	На этом автомобиле недоступно
+Possible on this car	Доступно на этом автомобиле
+Only for use on private property, parked. Driving without headlights is illegal and dangerous.	Только на стоянке на частной территории. Ездить без фар опасно и запрещено.
+What goes dark	Что погаснет
+The front headlights: low beam, daytime lights and side lights inside them.	В передних фарах погаснут ближний свет, дневные ходовые и габаритные огни.
+What stays on	Что останется включённым
+Tail lights: the body controller's functions can only switch a lamp on, not off.	Задние фонари останутся включёнными. Блок управления кузовом поддерживает только их включение.
+When it ends	Когда свет восстановится
+Afterwards	После завершения
+The channels are written back as they were and the headlights are the car's again.	Прежние настройки каналов восстановятся. Автомобиль вернётся к штатному управлению светом.
+Waiting	Ожидание данных
+All in agreement	Показания согласуются
+from speed	по скорости
+When a check disagreed: the last 30 minutes	Расхождения за последние 30 минут
+Nothing found yet: every pair has agreed so far.	Расхождений в сравниваемых показаниях пока нет.
+How the Plausibility tab works	Как работает проверка достоверности
+Read only: it uses what the car sends the head unit anyway and asks nothing of any control unit. Settings > Plausibility checks turns it off.	Используются данные, уже поступающие на головное устройство. Запросы к блокам не отправляются. Отключить проверку можно в настройках.
+Engine running	Двигатель работает
+Engine on	Двигатель работает
+Demo	Деморежим
+In battery	Энергия в батарее
+A value n/a or wrong? Adjust config.battery in apps/edrive/app.json and rebuild. Regen shown while accelerating: powerSign 1.	При неверных или отсутствующих показаниях проверьте config.battery в apps/edrive/app.json и пересоберите приложение. Если при разгоне показана рекуперация, задайте powerSign равным 1.
+All that answer (identifier: bytes)	Полученные ответы (идентификатор и байты)
+Earlier	Ранее
+Voltage	Напряжение
+Voltage & current	Напряжение и ток
+Voltage, last 2 min	Напряжение за последние 2 мин
+Voltage  (V)	Напряжение (В)
+Current  (a, + = into the battery)	Ток (А), плюс означает заряд
+State of charge  (%, from the DME)	Уровень заряда (%, по данным DME)
+State of charge, last 5	Уровень заряда за последние 5 измерений
+Time spent per charge band	Время в каждом диапазоне заряда
+Sport is on now	Режим Sport включён
+The chosen recording	Выбранная запись
+The chosen one is shown here: why it was saved, its top speed and g, as charts.	Здесь появятся причина записи, максимальная скорость и графики перегрузок.
+The values at the cursor show here while it plays.	При воспроизведении здесь показаны значения в точке курсора.
+Map –	Карта —
+Enter the PIN on the touchscreen	Введите PIN-код на сенсорном экране
+Ignition on	Зажигание включено
+Engine running or READY	Двигатель работает или активен режим READY
+Selector in P or D	Селектор в положении P или D
+Read only · wheel slip compared between the wheels, above 5 km/h	Только чтение · сравнение пробуксовки колёс при скорости выше 5 км/ч
+changes a second, last minute	Изменений в секунду за последнюю минуту
+Keep	Сохранить
+KNOCK	ДЕТОНАЦИЯ
+KRPM	ТЫС. ОБ/МИН
+MPH	МИЛЬ/Ч
+THROTTLE	ГАЗ
+LIMIT	ПРЕДЕЛ
+HV CHARGE	ЗАРЯД ВВБ
+HV TEMP	ТЕМП. ВВБ
+HV VOLTS	НАПР. ВВБ
+BOOST	НАДДУВ
+TYRES	ШИНЫ
+tap it, Mark done	Коснитесь пункта и отметьте выполнение
+pick it, Reset service	Выберите пункт и сбросьте интервал ТО
+how far you drove between them, against your interval.	Сравните пробег между обслуживаниями с заданным интервалом.
+so far	на сегодня
+the plain interval is the whole story for it.	Для этой операции действует обычный интервал ТО.
+Counts as about	Расчётный пробег
+looking for the voltage	Ожидание данных о напряжении
+km a day	км/сут
+Each drive shows up here with its numbers, its speed over time and its temperatures.	Здесь появятся показатели поездок, графики скорости и температуры.
+Accel	Разгон
+Brake	Торможение
+lowest and highest of this drive	минимум и максимум за поездку
+Km per drive	Пробег за поездку, км
+CSV: drives.csv in the app's data folder	Файл drives.csv находится в папке данных приложения
+A CSV of each drive: Settings	Запись поездок в CSV включается в настройках
+Previous / Next choose a drive	Выбор поездки кнопками «Назад» и «Далее»
+Press Mark a change again to mark it now	Для подтверждения ещё раз нажмите «Отметить изменение»
+Nothing marked yet	Отметок пока нет
+Sequence: {0}, {1} ms a beat	Последовательность «{0}», шаг {1} мс
+Headlight units: {0}	Блоки фар: {0}
+Stop, after {0} min, or at once when the car moves or is locked and left.	При остановке режима, через {0} мин, при начале движения или когда автомобиль заперт и водитель ушёл.
+Back in {0}:{1}	До включения фар {0}:{1}
+Not now: {0}	Сейчас недоступно: {0:text}
+Best {0}	Лучший результат: {0:text}
+{0} value moved	Изменившихся значений: {0}
+{0} values moved	Изменившихся значений: {0}
+since Mark before at {0} ({1})	С момента отметки в {0} ({1:text})
+{0} values on {1} interfaces	Значений: {0}, интерфейсов: {1}
+, {0} noisy hidden	, скрыто шумовых сигналов: {0}
+{0} in the last minute{1}	{0} за последнюю минуту{1:text}
+, noise counted too	, включая шум
+Found so far ({0})	Найдено ({0})
+the label Label it uses now: {0}	Текущая метка: {0:text}
+Saved windows ({0})	Сохранённые интервалы ({0})
+Saving: {0} s more	Сохранение: ещё {0} с
+Window from {0}	Интервал с {0}
+Previous / Next: one change. Play: at {0}x (Settings > Signal Hunter: play speed). White line: where the playback is; red: the moment you saved.	«Назад» и «Далее»: одно изменение. Скорость повтора: {0}× (настройки поиска сигналов). Белая линия — позиция повтора, красная — момент сохранения.
+Knob: ±{0}  ·  press: keep  ·  this trip, and trips that had no price, follow it; the others keep theirs	Поворот: ±{0}. Нажмите для сохранения. Цена применяется к этой поездке и к поездкам без цены.
+Saving now: {0}	Идёт запись: {0:text}
+Saved recordings ({0})	Сохранённые записи ({0})
+This one could not be saved: {0}	Не удалось сохранить запись: {0:text}
+Replay: {0}, {1}	Повтор: {0:text}, {1}
+Play, Speed and Back to start: in the menu. Now at {0}.	Управление воспроизведением — в меню. Текущая скорость: {0:text}.
+It only reads what the car sends anyway. Nothing is asked of or written to any control unit. Kept: {0} recordings, the oldest go first.	Используются штатные сообщения автомобиля. Запросов и записи в блоки управления нет. Число записей: {0}. Первыми удаляются самые старые.
+Found ({0}, newest first)	Расхождения ({0}, сначала новые)
+Not given ({0})	Данные не предоставлены ({0:text})
+Last shifts ({0})	Последние переключения ({0})
+Counted: upshifts under load (over {0} Nm or 0.08 g). Times from the car's signals: a guide.	Учитываются повышения передачи под нагрузкой (свыше {0} Н·м или 0,08 g). Время рассчитано по сигналам автомобиля и носит ориентировочный характер.
+Every service marked ({0})	Выполненные работы ({0})
+Two or more services of {0} give a chart here:	График появится после двух отметок по пункту «{0:text}».
+your interval {0} {1}	Ваш интервал: {0} {1:text}
+{0} km recorded	Записано {0} км
+Bar: extra wear, up to +{0} %. {1}	Полоса показывает дополнительный износ до +{0} %. {1:text}
+{0}: since {1}	{0:text} · с {1:text}
+recording began	начала записи
+{0} wears with time and km, not with how you drive:	«{0:text}»: износ зависит от срока и пробега.
+Not enough driving recorded since the last service yet ({0} of {1} km).	После обслуживания записано только {0} из необходимых {1} км.
+The last starts ({0})	Последние пуски ({0})
+Every {0} km	Каждые {0} км
+{0} km around {1}	{0} км примерно к {1}
+{0} km next	Следующая отметка: {0} км
+Cell voltages: {0}	Напряжение ячеек: {0:text}
+Take a photo when it says DONE. Settings > Scan unit picks the unit. Replies are saved in the app's data folder (scan_{0}.json).	После завершения сделайте снимок. Блок выбирается в настройках сканирования. Файл ответов в папке данных: scan_{0}.json.
+Scanning  {0} %  ({1} / {2})  -  stay on this page, car in READY	Сканирование: {0} % ({1} из {2}). Оставьте страницу открытой и автомобиль в режиме READY.
+Drives view: {0}	Поездки: {0}
+Needs two drives: {0}	Для сравнения нужны две поездки. {0:text}
+after the next one they are compared here side by side.	После следующей поездки здесь появится сравнение.
+there is none before this one. Choose a newer one with Previous / Next.	Это самая ранняя поездка. Выберите более позднюю кнопками «Назад» и «Далее».
+Nothing better or worse beyond the normal variation. Changed: {0} (traffic and driving, see below).	Все показатели в пределах обычного разброса. Изменились: {0} (влияние дорожных условий и стиля вождения, см. ниже).
+Colour for {0}	Цвет для режима «{0:text}»
+{0} will look	Оформление режима «{0:text}»
+Changing {0}'s look	Настройка оформления режима «{0:text}»
+It shows whenever {0} is on.	Отображается в режиме «{0:text}».
+Animation for {0}	Анимация для режима «{0:text}»
+{0} writes a second, {1} frames a second	Частота записи: {0}/с, частота кадров: {1}/с
+Fading  +{0}%	Снижение эффективности +{0}%
+Warm  +{0}%	Нагрев +{0}%
+E85 at the pump: {0} % ethanol, pump fuel: {1} %, tank {2} l (Settings)	Этанол в E85: {0} %, в бензине: {1} %. Бак: {2} л (настройки).
+To fill up	До полного бака
+To fill up ({0} l)	До полного бака ({0} л)
+Ends at {0} % ethanol	Итоговая доля этанола: {0} %
+sets "in it now" to {0} %	Установить текущую долю этанола: {0} %
+{0} found so far: History (Plausibility again)	Найдено: {0}. Для истории ещё раз нажмите «Проверка».
+ID {0} as a number, record by record	ID {0}: числовое значение в каждой записи
+{0}x wait	Ожиданий: {0}
+{0} in the last minute	{0} за последнюю минуту
+{0} rpm  ·  {1} g	{0} об/мин · {1} g
+hard stop saves here ({0} g)	Порог записи торможения ({0} g)
+rpm (up to {0})	Обороты (до {0} об/мин)
+{0} rpm  ·  {1} {2}	{0} об/мин · {1} {2}
+no fuel figure for {0} h (not counted)	Нет данных о расходе за {0} ч (время исключено из расчёта)
+{0} kickdowns, {1} held the gear	Кикдауны: {0}, без смены передачи: {1}
+. Timed from the jump in engine torque: an estimate	. Время оценено по скачку крутящего момента.
+{0}x held	Без смены: {0}
+Newest: {0}, {1} at {2} km/h	Последний: {0:text}, {1:text} при {2} км/ч
+Last kickdowns ({0})	Последние кикдауны ({0})
+Cold  ·  limit {0}	Двигатель не прогрет · предел {0}
+Spot on  ({0} graded)	Точные переключения (оценено: {0})
+Avg {0} rpm vs shift point	Среднее отклонение: {0} об/мин
+Peak {0} RPM  ·  {1} {2}	Пик {0} об/мин · {1} {2:text}
+Redline's HUD is off in {0}	HUD Redline выключен в режиме «{0:text}»
+Shift points need full-throttle pulls up to the redline ({0})	Для расчёта точек переключения нужны разгоны с полностью нажатой педалью газа до {0} об/мин
+{0} rpm  ·  {1}	{0} об/мин · {1:text}
+1 of 2 limiter hits seen ({0} rpm): one more, held half a second, oil warm	Отсечка зарегистрирована один раз ({0} об/мин). Для расчёта требуется ещё одно срабатывание длительностью 0,5 с при прогретом масле.
+{0} ms early  ·  {1}	Опережение: {0} мс · {1:text}
+learned from {0} shifts	по переключениям ({0})
+Wear +{0}%	Износ +{0}%
+charge the car reports {0} %	Заряд по данным автомобиля: {0} %
+on since {0}	Установлены с {0}
+, at {0} km	, пробег {0} км
+{0} of 100 km since the swap	После замены пройдено {0} из 100 км
+{0} refuels saved	Заправок: {0}
+, the last {0}	, последняя — {0:text}
+{0}: {1} l/100 km less than {2}	{0}: на {1} л/100 км меньше, чем {2}
+CBS details {0}/4	Данные CBS {0}/4
+Hotter than {0} °C before the filter: keep driving	Перед фильтром выше {0} °C: продолжайте движение
+Next ({0}/{1})	Далее ({0}/{1})
+green line: average while moving, {0} km/h	Зелёная линия: средняя скорость в движении, {0} км/ч
+Oil warm after {0} min (a cold start)	Масло прогрелось за {0} мин после холодного пуска
+{0}{1}  {2} to {3}	{0:text}{1}  {2} — {3:text}
+Now:	Сейчас:
+This drive ({0} {1}) against {2}	Поездка {0} в {1}. Сравнение: {2:text}
+the average of the {0} drives before it	среднее за предыдущие поездки ({0})
+the average of the drive before it	среднее за предыдущую поездку
+the one before ({0} {1})	предыдущая поездка ({0}, {1})
+Before and after: {0}, marked {1} {2}{3}	До и после: {0:text}. Отметка {1} в {2}{3}
+Mark {0} of {1}: Previous / Next	Отметка {0} из {1}: «Назад» / «Далее»
+No {0} before this mark to compare with.	До отметки нет данных для сравнения. Фильтр: {0:text}.
+No {0} after this mark yet: drive a few times and the change shows here.	После отметки пока нет данных. Фильтр: {0:text}. Сравнение появится после нескольких поездок.
+{0} before, {1} after ({2})	До: {0}, после: {1} ({2:text})
+: few, clearer with more	: мало данных для сравнения
+Ready in about {0} min	До прогрева около {0} мин
+{0} of target	{0} от нормы

@@ -17,7 +17,7 @@
  */
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
-const { t: translate, getLanguage } = require('./kit/i18n');
+const { t: translate, getLanguage, format } = require('./kit/i18n');
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 const GO = '#2fd27a';
@@ -132,7 +132,7 @@ function draw(cv, t, s) {
     let y = 172;
     wrap(cv, vd.why, 18, 392).forEach((l) => { cv.text(l, 48, y, 18, t.text); y += 24; });
     if (isNum(s.eta) && vd.state === 'cold') {
-        cv.text('Ready in about ' + Math.max(1, Math.round(s.eta)) + ' min', 48, y + 8, 16, t.text, { font: 'bold', spacing: 0.3 });
+        cv.text(format("Ready in about {0} min", Math.max(1, Math.round(s.eta))), 48, y + 8, 16, t.text, { font: 'bold', spacing: 0.3 });
         y += 30;
     }
     if (vd.notes.length) {
@@ -153,7 +153,7 @@ function draw(cv, t, s) {
         G.pill(cv, t, x + cw - 120, yy + 14, 104, 28, word, { color: sc, size: 15, spacing: 0.3 });
         const val = c.temp ? s.T(c.value) : c.value, unit = c.temp ? s.tU() : c.unit;
         const vw = cv.text(isNum(val) ? String(Math.round(val)) : '--', x + 20, yy + 104, 52, isNum(val) ? t.text : t.dim, { font: 'num' }) || 60;
-        cv.text(unit + (c.key === 'tyres' && isNum(val) ? ' of target' : ''), x + 28 + vw, yy + 104, 20, t.dim);
+        cv.text(c.key === 'tyres' && isNum(val) ? format('{0} of target', unit) : unit, x + 28 + vw, yy + 104, 20, t.dim);
         cv.text(c.text + (c.temp && c.state === 'cold' ? ': ready at ' + Math.round(s.T(c.warm)) + s.tU() : ''), x + 20, yy + 134, 16, c.state === 'none' ? t.dim : t.text);
         const scale = c.temp ? { scale: [0, 150], zones: c.zones, edges: [c.warm, c.zones[3].from] } : c;
         band(cv, t, x + 20, yy + 166, cw - 40, 14, scale, c.value, c.temp ? s.T : (v) => v);

@@ -11,7 +11,7 @@
  */
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
-const { t: translate, getLanguage } = require('./kit/i18n');
+const { t: translate, getLanguage, format } = require('./kit/i18n');
 const { IDS, NAMES } = require('./plausibility');
 
 const GO = '#2fd27a';
@@ -68,7 +68,7 @@ function checksPage(cv, t, s, o) {
         48, 82, 26, bad ? (n.LATE ? t.crit : t.warn) : n['NO DATA'] === IDS.length ? t.dim : GO, { font: 'bold', spacing: 0.3 });
     cv.text(bad ? 'Two values disagree or one went quiet: look at the card for what and why.'
         : 'Every pair of values that has to agree does.' + (n['NO DATA'] ? ' ' + n['NO DATA'] + ' not checked yet.' : ''), 380, 80, 19, t.dim);
-    cv.text(s.events.length + ' found so far: History (Plausibility again)', 1552, 80, 17, t.dim, { align: 'right' });
+    cv.text(format("{0} found so far: History (Plausibility again)", s.events.length), 1552, 80, 17, t.dim, { align: 'right' });
 
     const row1 = 108, row2 = 314, h = 198, w3 = 512, w2 = 772;
     const ten = { x0: -10, x1: 0, xStep: 2, xFmt: (v) => (v === 0 ? 'now' : v === -10 ? '10 min ago' : Math.round(-v) + '') };
@@ -127,7 +127,7 @@ function historyPage(cv, t, s, o) {
         ev.filter((e) => e.id === id && now - e.t <= span).forEach((e) => cv.roundRect(X(e.t) - 4, y - 9, 8, 20, 3, stateColor(t, e.state)));
     });
     [30, 20, 10, 0].forEach((m) => cv.text(m ? m + ' min ago' : 'now', X(now - m * 60000), 262, 14, t.dim, { align: m ? 'center' : 'right' }));
-    G.panel(cv, t, 24, 280, 1552, 232, 'Found (' + ev.length + ', newest first)');
+    G.panel(cv, t, 24, 280, 1552, 232, format("Found ({0}, newest first)", ev.length));
     const rows = ev.slice().reverse().slice(0, 4);
     if (!rows.length) cv.text('Nothing found yet: every pair has agreed so far.', 48, 372, 20, t.dim);
     rows.forEach((e, i) => {

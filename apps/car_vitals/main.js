@@ -21,7 +21,7 @@ const mgu = require('./kit/mgu');
 const { Program } = require('./program');
 const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
-const { t: translate } = require('./kit/i18n');
+const { t: translate, format } = require('./kit/i18n');
 const Demo = require('./demo');
 const Engine = require('./kit/engine');
 const { GearGuess, selectionOf } = require('./kit/car');
@@ -1073,9 +1073,9 @@ mgu.run({
                 liveL === null ? () => { handL = Math.min(tank, nowL + 5); return render(); } : null, 'mix-l');
             row(G.TOP + 156, 'Ethanol in it now', nowE, '%', 'the mix you last filled', step('mixNow', -5, 0, 100, 10), step('mixNow', 5, 0, 100, 10), 'mix-now');
             row(G.TOP + 256, 'Target', target, '%', 'E30 = 30 %', step('mixTarget', -5, 0, 100, 30), step('mixTarget', 5, 0, 100, 30), 'mix-target');
-            cv.text('E85 at the pump: ' + e85 + ' % ethanol, pump fuel: ' + pump + ' %, tank ' + tank + ' l (Settings)', 44, G.TOP + 392, 18, t.dim);
+            cv.text(format("E85 at the pump: {0} % ethanol, pump fuel: {1} %, tank {2} l (Settings)", e85, pump, tank), 44, G.TOP + 392, 18, t.dim);
             cv.text('E85 is often 70 - 85 % (less in winter): check the station\'s label.', 44, G.TOP + 420, 18, t.dim);
-            G.panel(cv, t, 784, G.TOP, 792, 468, 'To fill up' + (r.fill > 0 ? ' (' + Math.round(r.fill) + ' l)' : ''));
+            G.panel(cv, t, 784, G.TOP, 792, 468, r.fill > 0 ? format("To fill up ({0} l)", Math.round(r.fill)) : 'To fill up');
             if (r.fill <= 0) cv.text(r.why || 'the tank is full', 808, G.TOP + 120, 28, t.dim, { font: 'bold' });
             else {
                 cv.text('E85', 808, G.TOP + 110, 26, t.dim, { font: 'bold', spacing: 0.3 });
@@ -1084,13 +1084,13 @@ mgu.run({
                 cv.text('Pump fuel', 1180, G.TOP + 110, 26, t.dim, { font: 'bold', spacing: 0.3 });
                 const w2 = cv.text(String(r.pumpL.toFixed(1)), 1180, G.TOP + 196, 84, t.text, { font: 'num' });
                 cv.text('l', 1190 + w2, G.TOP + 196, 32, t.dim);
-                cv.text('Ends at ' + r.result + ' % ethanol', 808, G.TOP + 262, 28, r.ok ? t.text : t.warn, { font: 'bold' });
+                cv.text(format("Ends at {0} % ethanol", r.result), 808, G.TOP + 262, 28, r.ok ? t.text : t.warn, { font: 'bold' });
                 if (!r.ok) cv.text(r.why, 808, G.TOP + 296, 20, t.warn);
                 cv.text('Put the E85 in first, it mixes as you fill the rest.', 808, G.TOP + 340, 18, t.dim);
             }
             G.button(cv, t, 808, G.TOP + 380, 340, 60, 'Filled in', () => { settings.set('mixNow', Math.round(r.result)); handL = null; return render(); },
                 { primary: true, key: 'mix-filled', busy: r.fill <= 0 });
-            cv.text('sets "in it now" to ' + Math.round(r.result) + ' %', 1164, G.TOP + 418, 18, t.dim);
+            cv.text(format("sets \"in it now\" to {0} %", Math.round(r.result)), 1164, G.TOP + 418, 18, t.dim);
         }
 
         function drawChassis(cv, t, d) {

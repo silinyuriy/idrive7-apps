@@ -11,6 +11,7 @@
  *   s.act = { save, drop, part }: the on-screen buttons where the kit runs the screen (cv.own);
  *   elsewhere the bar's buttons do the same (main.js). Taken from Garage Log; its parking timer is left out.
  */
+const { format } = require('./kit/i18n');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const { consumption, byBrand, milestoneRate, STEP_KM, DAY } = require('./garage');
@@ -48,7 +49,7 @@ function fuel(cv, t, s) {
         } else cv.text(s.armed === 'drop' ? 'Press Next item again: it was not a refuel' : 'Reset service saves it. Next item twice: it was not a refuel.', 64, 356, 16, s.armed === 'drop' ? t.warn : t.dim);
     } else lines(cv, t, ['No refuel waiting.', 'After filling up while parked it shows here', 'by itself; one tap saves it.'], 48, 240, 30);
     const last = g.fuel[g.fuel.length - 1];
-    cv.text(g.fuel.length + ' refuels saved' + (last ? ', the last ' + ago(last.at, now) : ''), 48, 494, 16, t.dim);
+    cv.text(format("{0} refuels saved", g.fuel.length) + (last ? format(", the last {0}", ago(last.at, now)) : ''), 48, 494, 16, t.dim);
 
     const rows = consumption(g.fuel), shown = rows.filter((r) => isNum(r.perHundred)).slice(-12), brands = byBrand(rows);
     G.panel(cv, t, 600, 44, 976, 468, 'Consumption per tank');
@@ -73,7 +74,7 @@ function fuel(cv, t, s) {
         cv.roundRect(1240, y + 24, w, 14, 4, BRAND_COL[b.brand] || BRAND_COL.other);
         cv.text(b.avg.toFixed(1) + ' (' + b.n + ')', 1248 + w, y + 36, 14, t.text);
     });
-    if (brands.length > 1) cv.text(brandName(s.spec, brands[0].brand) + ': ' + (brands[brands.length - 1].avg - brands[0].avg).toFixed(1) + ' l/100 km less than ' + brandName(s.spec, brands[brands.length - 1].brand), 1240, 148 + Math.min(6, brands.length) * 52, 15, GO);
+    if (brands.length > 1) cv.text(format("{0}: {1} l/100 km less than {2}", brandName(s.spec, brands[0].brand), (brands[brands.length - 1].avg - brands[0].avg).toFixed(1), brandName(s.spec, brands[brands.length - 1].brand)), 1240, 148 + Math.min(6, brands.length) * 52, 15, GO);
     cv.text('Litres put in against the km since the refuel before: right when you fill up the same way each time.', 624, 494, 15, t.dim);
 }
 
@@ -114,10 +115,10 @@ function parts(cv, t, s) {
 /* ---------- Milestones ---------- */
 function milestones(cv, t, s) {
     const g = s.g, odo = s.live.odo, ms = g.milestones.slice().sort((a, b) => a.km - b.km), r = milestoneRate(ms, odo, s.now);
-    G.panel(cv, t, 24, 44, 1552, 270, 'Every ' + sp(STEP_KM) + ' km');
+    G.panel(cv, t, 24, 44, 1552, 270, format("Every {0} km", sp(STEP_KM)));
     G.readout(cv, t, 48, 96, { label: 'odometer', value: odo, text: isNum(odo) ? sp(odo) : null, unit: 'km', size: 44, labelSize: 14 });
     G.readout(cv, t, 420, 96, { label: 'pace', value: r.perDay, decimals: 0, unit: 'km a day', size: 44, labelSize: 14 });
-    cv.text(r.nextAt ? sp(r.nextKm) + ' km around ' + date(r.nextAt) : isNum(r.nextKm) ? sp(r.nextKm) + ' km next' : 'waiting for the odometer', 800, 140, 22, t.text, { font: 'bold' });
+    cv.text(r.nextAt ? format("{0} km around {1}", sp(r.nextKm), date(r.nextAt)) : isNum(r.nextKm) ? format("{0} km next", sp(r.nextKm)) : 'waiting for the odometer', 800, 140, 22, t.text, { font: 'bold' });
     cv.text('Next milestone', 800, 112, 14, t.dim, { font: 'bold', spacing: 0.3 });
     const all = ms.map((m) => m.km).concat(isNum(r.nextKm) ? [r.nextKm] : []);
     if (all.length) {

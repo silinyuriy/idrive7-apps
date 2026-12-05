@@ -11,6 +11,7 @@
  *
  * The bands are general guidance for a 12 V lead-acid or AGM battery, not BMW's own limits.
  */
+const { format } = require('./kit/i18n');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const { trend } = require('./battery_log');
@@ -59,7 +60,7 @@ function today(cv, t, s) {
         run: 'Engine running: reading the charging voltage', done: 'This start is in the diary' };
     cv.text('Now', 48, 78, 15, t.dim, { font: 'bold', spacing: 0.3 });
     cv.text(PH[s.phase] || '', 48, 112, 24, t.text, { font: 'bold' });
-    if (isNum(live.soc)) cv.text('charge the car reports ' + Math.round(live.soc) + ' %', p.x + p.w - 250, 108, 17, t.dim, { align: 'right' });
+    if (isNum(live.soc)) cv.text(format("charge the car reports {0} %", Math.round(live.soc)), p.x + p.w - 250, 108, 17, t.dim, { align: 'right' });
     cv.text(isNum(live.v) ? V(live.v) + ' V' : (s.source ? '-- V' : 'looking for the voltage'), p.x + p.w - 24, 112, 34, isNum(live.v) ? t.text : t.dim, { align: 'right', font: 'num' });
 
     // this wake's values, else the last start's (dimmed by the sub line)
@@ -106,7 +107,7 @@ function verdict(entries) {
 
 function history(cv, t, s) {
     const l = s.entries.slice(-60);
-    G.panel(cv, t, 24, 44, 1000, 468, 'The last starts (' + l.length + ')');
+    G.panel(cv, t, 24, 44, 1000, 468, format("The last starts ({0})", l.length));
     const n = Math.max(2, l.length), xf = (x) => { const e = l[Math.round(x)]; return e ? dd(e.at) : ''; };
     const step = Math.max(1, Math.ceil(n / 6));
     const draw = (y, h, key, label, lo, hi, color) => {

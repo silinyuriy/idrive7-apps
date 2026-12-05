@@ -40,7 +40,7 @@ const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
 const { fitText } = require('./kit/text-layout');
 const { diagnosticText } = require('./diagnostic-text');
-const { t: translateUI, plural } = require('./kit/i18n');
+const { t: translateUI, plural, format } = require('./kit/i18n');
 const { Diag, parseDtcReply, statusInfo, hex, NRC } = require('./kit/diag');
 const DEMO = require('./demo');
 const CTX = require('./context');
@@ -820,7 +820,7 @@ mgu.run({
                     G.chart(cv, t, 556, 400, 532, 104, { xMin: Math.min.apply(null, xs), xMax: Math.max(Math.max.apply(null, xs), Math.min.apply(null, xs) + 1), xStep: 1,
                         yMin: Math.floor(lo - pad), yMax: Math.ceil(hi + pad), xFmt: (v) => '#' + v, padLeft: 56,
                         series: [{ pts: ch.points, color: t.accent, width: 3 }] });
-                    cv.text('ID ' + hex(ch.did, 4) + ' as a number, record by record', 1084, 396, 15, t.dim, { align: 'right' });
+                    cv.text(format("ID {0} as a number, record by record", hex(ch.did, 4)), 1084, 396, 15, t.dim, { align: 'right' });
                 }
             }
 
@@ -829,7 +829,7 @@ mgu.run({
             if (!c) cv.text(d.reading ? 'Reading...' : '', 1140, 262, 20, t.dim);
             else {
                 const e = c.extended, nrc = c.refused.extended;
-                if (!e) cv.text(nrc !== undefined ? 'Not given (' + (NRC[nrc] || 'NRC ' + hex(nrc)) + ')' : 'No answer', 1140, 248, 19, t.dim);
+                if (!e) cv.text(nrc !== undefined ? format("Not given ({0})", NRC[nrc] || 'NRC ' + hex(nrc)) : 'No answer', 1140, 248, 19, t.dim);
                 else {
                     cv.text(e.data.length + ' bytes', 1140, 248, 19, t.text, { font: 'bold' });
                     hexLines(e.data, 8).slice(0, 5).forEach((l, i) => cv.text(l, 1140, 284 + i * 28, 18, t.text, { font: 'num' }));
@@ -856,7 +856,7 @@ mgu.run({
                     const y = 148 + i * 38, col = u.avg > 1000 ? t.crit : u.avg > 250 ? t.warn : GO;
                     const nm = fit(cv, ecuName(u.addr), 19, u.pending ? 190 : 270);
                     cv.text(nm, 48, y + 6, 19, t.text);
-                    if (u.pending) cv.text(u.pending + 'x wait', 56 + cv.textWidth(nm, 19), y + 6, 15, t.warn);
+                    if (u.pending) cv.text(format("{0}x wait", u.pending), 56 + cv.textWidth(nm, 19), y + 6, 15, t.warn);
                     cv.roundRect(x0, y - 8, bw, 14, 7, t.track);
                     cv.roundRect(x0, y - 8, Math.max(10, bw * u.avg / mx), 14, 7, col);
                     cv.fillRect(Math.round(x0 + bw * u.max / mx) - 1, y - 12, 3, 22, withAlpha(t.text, 0.7));
@@ -869,7 +869,7 @@ mgu.run({
             const peak = Math.max(4, Math.max.apply(null, ps));
             G.chart(cv, t, 1052, 104, 512, 180, { xMin: -60, xMax: 0, yMin: 0, yMax: Math.ceil(peak / 2) * 2, xFmt: (v) => (v ? v + ' s' : 'now'),
                 series: [{ pts: ps.map((n, i) => [i - 59, n]), color: t.accent, width: 2.5, fill: 0.18 }] });
-            cv.text(ps.reduce((a, b) => a + b, 0) + ' in the last minute', 1556, 82, 16, t.dim, { align: 'right' });
+            cv.text(format("{0} in the last minute", ps.reduce((a, b) => a + b, 0)), 1556, 82, 16, t.dim, { align: 'right' });
             G.panel(cv, t, 1040, 310, 536, 202, 'What this shows');
             ['Only how this app\'s own requests are answered:', 'from the moment one goes out until the unit', 'replies. The real load on the car\'s buses is', 'not visible to apps, so it is not shown here.', 'Nothing here sends anything by itself.']
                 .forEach((x, i) => cv.text(x, 1064, 384 + i * 26, 17, i === 4 ? t.text : t.dim));

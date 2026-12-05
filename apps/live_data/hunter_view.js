@@ -12,6 +12,7 @@
  *
  *   draw(cv, t, page, s)
  */
+const { format } = require('./kit/i18n');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const { shortName, stateAtStep } = require('./hunter');
@@ -78,12 +79,12 @@ function changedPage(cv, t, s) {
         cv.text('Press Mark before, then do one thing in the car', 48, 88, 28, t.text, { font: 'bold' });
         cv.text('(open a door, switch the A/C, press a button): what it changed shows here.', 48, 124, 20, t.dim);
     } else {
-        cv.text(list.length + (list.length === 1 ? ' value moved' : ' values moved'), 48, 92, 34, list.length ? t.text : t.dim, { font: 'bold' });
-        cv.text('since Mark before at ' + clock(H.markAt) + ' (' + ago(now - H.markAt) + ')', 48, 126, 20, t.dim);
+        cv.text(format(list.length === 1 ? "{0} value moved" : "{0} values moved", list.length), 48, 92, 34, list.length ? t.text : t.dim, { font: 'bold' });
+        cv.text(format("since Mark before at {0} ({1})", clock(H.markAt), ago(now - H.markAt)), 48, 126, 20, t.dim);
     }
     // the right side: what it listens to, and the changes a second
     const learn = H.learning();
-    cv.text(H.size() + ' values on ' + H.ifaceCount() + ' interfaces' + (s.noisyHidden ? ', ' + H.noisyCount() + ' noisy hidden' : ''), 1080, 76, 18, t.dim, { align: 'right' });
+    cv.text(format("{0} values on {1} interfaces", H.size(), H.ifaceCount()) + (s.noisyHidden ? format(", {0} noisy hidden", H.noisyCount()) : ''), 1080, 76, 18, t.dim, { align: 'right' });
     if (learn) G.pill(cv, t, 780, 92, 300, 32, 'LEARNING THE NOISE', { color: t.warn, size: 16 });
     rate(cv, t, 1120, 62, 432, 64, H.perSecond(60));
     cv.text('changes a second, last minute', 1552, 142, 14, t.dim, { align: 'right' });
@@ -145,13 +146,13 @@ function livePage(cv, t, s) {
     rate(cv, t, 1000, 350, 552, 110, per);
     cv.text('60 s ago', 1000, 482, 14, t.dim);
     cv.text('now', 1552, 482, 14, t.dim, { align: 'right' });
-    cv.text(tot + ' in the last minute' + (s.noisyHidden ? ', noise counted too' : ''), 968, 502, 15, t.dim);
+    cv.text(format("{0} in the last minute{1}", tot, s.noisyHidden ? ', noise counted too' : ''), 968, 502, 15, t.dim);
 }
 
 /* ---------- Found ---------- */
 function foundPage(cv, t, s) {
     const items = Object.keys(s.found).map((k) => Object.assign({ key: k }, s.found[k])).sort((a, b) => b.at - a.at);
-    G.panel(cv, t, 24, 44, 560, 468, 'Found so far (' + items.length + ')');
+    G.panel(cv, t, 24, 44, 560, 468, format("Found so far ({0})", items.length));
     const by = {};
     items.forEach((x) => { by[x.label] = (by[x.label] || 0) + 1; });
     const max = Math.max(1, Math.max.apply(null, LABELS.map((l) => by[l] || 0)));
@@ -162,7 +163,7 @@ function foundPage(cv, t, s) {
         if (n) cv.roundRect(170, y + 8, Math.max(18, 340 * n / max), 18, 6, l === s.label ? t.accent : GO);
         cv.text(String(n), 560, y + 22, 20, t.text, { align: 'right' });
     });
-    if (!s.own) cv.text('the label Label it uses now: ' + s.label, 48, 500, 16, t.dim);
+    if (!s.own) cv.text(format("the label Label it uses now: {0}", s.label), 48, 500, 16, t.dim);
     G.panel(cv, t, 600, 44, 976, 468, 'Your labels');
     if (!items.length) {
         ['Nothing labelled yet.', '', 'On What changed, pick the row that moved when you did', 'something, choose its label in Settings (Signal Hunter: label),', 'press Label it. It is kept here and written to the app\'s', 'log, so Settings > QR log carries your list too.']
@@ -183,7 +184,7 @@ function foundPage(cv, t, s) {
 /* ---------- Playback ---------- */
 function playbackPage(cv, t, s) {
     const wl = s.windows, now = s.now;
-    G.panel(cv, t, 24, 44, 420, 468, 'Saved windows (' + wl.length + ')');
+    G.panel(cv, t, 24, 44, 420, 468, format("Saved windows ({0})", wl.length));
     if (!wl.length) {
         ['None yet.', '', 'Press Save window right after', 'something happens: it keeps', s.before + ' s before and ' + s.after + ' s after', '(Settings: window length).']
             .forEach((x, i) => cv.text(x, 48, 120 + i * 32, 21, i ? t.dim : t.text, { font: i ? 'label' : 'bold' }));
@@ -195,11 +196,11 @@ function playbackPage(cv, t, s) {
         cv.text(Math.round((e.to - e.from) / 1000) + ' s', 210, y + 30, 18, t.dim);
         cv.text(e.n + ' changes', 420, y + 30, 18, e.error ? t.crit : t.dim, { align: 'right' });
     });
-    if (s.pending) cv.text('Saving: ' + Math.ceil(s.pending / 1000) + ' s more', 48, 500, 17, t.warn, { font: 'bold' });
+    if (s.pending) cv.text(format("Saving: {0} s more", Math.ceil(s.pending / 1000)), 48, 500, 17, t.warn, { font: 'bold' });
     else if (wl.length > 1 && !s.own) cv.text('Next window picks another', 48, 500, 16, t.dim);
 
     const w = s.win, e = wl[s.wsel];
-    const p = G.panel(cv, t, 460, 44, 1116, 468, e ? 'Window from ' + clock(e.at) : 'Playback');
+    const p = G.panel(cv, t, 460, 44, 1116, 468, e ? format("Window from {0}", clock(e.at)) : 'Playback');
     if (!w) { cv.text(e ? 'This window could not be read.' : 'A saved window plays here, change by change.', 484, 130, 21, t.dim); return; }
     const n = w.changes.length, step = Math.min(s.step, n), span = Math.max(1, w.to - w.from), mark = e.at;
     const X = (tt) => 484 + ((tt - w.from) / span) * 1068;
@@ -232,7 +233,7 @@ function playbackPage(cv, t, s) {
         cv.text(fitName(cv, shortName(k), 15, 300), 1060, y + 22, 15, t.dim);
         cv.text(fit(cv, val(st[k]), 16, 150), 1552, y + 22, 16, t.text, { align: 'right', font: 'bold' });
     });
-    if (!s.own) cv.text('Previous / Next: one change. Play: at ' + s.speed + 'x (Settings > Signal Hunter: play speed). White line: where the playback is; red: the moment you saved.', p.x + 24, 500, 15, t.dim);
+    if (!s.own) cv.text(format("Previous / Next: one change. Play: at {0}x (Settings > Signal Hunter: play speed). White line: where the playback is; red: the moment you saved.", s.speed), p.x + 24, 500, 15, t.dim);
 }
 
 /* ---------- How it works ---------- */

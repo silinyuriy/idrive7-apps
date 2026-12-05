@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fork release gate: Russian catalogs, app metadata and SDK-free builds."""
 import argparse
+from collections import Counter
 import json
 import re
 import subprocess
@@ -30,6 +31,7 @@ def version(value):
 
 def labels(spec):
     yield spec['title']
+    yield (spec.get('startWidget') or {}).get('name', '')
     for screen in spec.get('screens', []):
         yield screen.get('title', '')
         for button in screen.get('buttons', []):
@@ -61,6 +63,8 @@ def main():
         require('\ufffd' not in v and not re.search(r'[\x00-\x1f]', v), 'Invalid translation: ' + k)
         if '|' in k:
             require(k.count('|') == 1 and len(v.split('|')) == 3 and all(v.split('|')), 'Invalid Russian plural: ' + k)
+        slots = re.compile(r'\{(\d+)(?::text)?\}')
+        require(Counter(slots.findall(k)) == Counter(slots.findall(v)), 'Changed message parameters: ' + k)
         tsv[k] = v
     require(tsv == words, 'ru.tsv and ru.json differ; run sync_locales.py ru')
     conf = load(ROOT / 'mgu-repo.json')

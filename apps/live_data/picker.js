@@ -20,7 +20,7 @@
  */
 const { withAlpha } = require('./kit/canvas');
 const { list, pill, TOP } = require('./kit/sheet');
-const { t: translate } = require('./kit/i18n');
+const { t: translate, format } = require('./kit/i18n');
 
 const W = 1600;
 
@@ -137,7 +137,7 @@ function priceSheet(o) {
             r.text('Keep', 800, ky + 43, 28, '#ffffff', { align: 'center', font: 'bold', spacing: 0.3 });
             targets.push({ x: kx, y: ky, w: kw, h: 64, act: keep });
             const k = knob();
-            r.text('Knob: ±' + (k < 1 ? k.toFixed(2) : k) + '  ·  press: keep  ·  this trip, and trips that had no price, follow it; the others keep theirs', 800, 500, 20, t.dim, { align: 'center' });
+            r.text(format("Knob: ±{0}  ·  press: keep  ·  this trip, and trips that had no price, follow it; the others keep theirs", k < 1 ? k.toFixed(2) : k), 800, 500, 20, t.dim, { align: 'center' });
             return targets;
         },
         move(d) { o.nudge(d * knob()); },

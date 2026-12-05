@@ -11,6 +11,7 @@
  * gives the best numbers. Runs are saved in data/dyno_runs.json; one can be
  * pinned as the baseline and is drawn behind every new run.
  */
+const { format } = require('./kit/i18n');
 const fs = require('fs');
 const path = require('path');
 const mgu = require('./kit/mgu');
@@ -204,7 +205,7 @@ mgu.run({
                 cv.circle(1540, 84, 9, Math.floor(now / 300) % 2 ? t.crit : withAlpha(t.crit, 0.3));
                 bigStat(cv, t, 1192, 131, 'Power now', pw(live.power), pU(), null, t.accent);
                 const d = car.data();
-                cv.text(G.fmt(d.rpm, 0) + ' rpm  ·  ' + G.fmt(d.gLong, 2) + ' g', 1192, 280, 26, t.text, { font: 'bold' });
+                cv.text(format("{0} rpm  ·  {1} g", G.fmt(d.rpm, 0), G.fmt(d.gLong, 2)), 1192, 280, 26, t.text, { font: 'bold' });
                 cv.text('keep it pinned...', 1192, 327, 22, t.dim);
             } else {
                 bigStat(cv, t, 1192, 131, 'Power', cur ? pw(cur.peakP) : null, pU(), cur ? '@ ' + cur.peakPrpm + ' RPM' : null, t.accent,

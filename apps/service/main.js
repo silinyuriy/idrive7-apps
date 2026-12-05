@@ -57,7 +57,7 @@ const { VoltReader } = require('./battery_read');
 const TwinDme = require('./kit/twin_dme');
 const { fitText } = require('./kit/text-layout');
 const { cardSheet } = require('./kit/sheet');
-const { t: translate, getLanguage, plural } = require('./kit/i18n');
+const { t: translate, getLanguage, plural, format } = require('./kit/i18n');
 const fonts = require('./kit/fonts');
 const More = require('./more');
 const Extras = require('./extras');
@@ -575,7 +575,7 @@ mgu.run({
                 note: () => msg || (cardPage ? '* Candidate decoding; see Diagnostics for all ECU records and raw bytes.'
                     : (hint && hint.text) || ''),
                 actions: () => [{
-                    label: 'CBS details ' + (cardPage + 1) + '/4',
+                    label: format("CBS details {0}/4", cardPage + 1),
                     run: () => { cardPage = (cardPage + 1) % 4; changed(); return null; },
                 }, {
                     label: scanBusy ? 'Reading...' : 'Read CBS',
@@ -743,7 +743,7 @@ mgu.run({
             G.panel(cv, t, 544, 44, 500, 468, 'Regeneration');
             const state = !G.isNum(v.dpfTemp) ? '--' : hot ? 'Likely running' : 'Not running';
             cv.text(state, 568, 150, 34, hot ? t.warn : state === '--' ? t.dim : t.text, { font: 'bold', spacing: 0.3 });
-            cv.text(hot ? 'Hotter than ' + REGEN_TEMP + ' °C before the filter: keep driving' : 'From the temperature before the filter', 568, 186, 20, t.dim);
+            cv.text(hot ? format("Hotter than {0} °C before the filter: keep driving", REGEN_TEMP) : 'From the temperature before the filter', 568, 186, 20, t.dim);
             [['Regenerations', num(v.regens, 0)], ['Average every', km(v.avgKm)]]
                 .forEach((r, i) => row(568, 452, 136 + (i + 1.5) * step, r[0], r[1]));
             G.panel(cv, t, 1064, 44, 512, 468, 'Since the last one');
@@ -807,7 +807,7 @@ mgu.run({
             const by = p.y + p.h - 54;
             const controls = [
                 { x: 48, label: 'Previous', run: () => { diagPage = Math.max(0, diagPage - 1); changed(); } },
-                { x: 350, label: 'Next (' + (diagPage + 1) + '/' + count + ')', run: () => { diagPage = (diagPage + 1) % count; changed(); } },
+                { x: 350, label: format("Next ({0}/{1})", diagPage + 1, count), run: () => { diagPage = (diagPage + 1) % count; changed(); } },
                 { x: 652, label: scanBusy ? 'Reading...' : 'Read CBS', run: () => { refreshCbs(); } },
             ];
             controls.forEach((button, i) => {

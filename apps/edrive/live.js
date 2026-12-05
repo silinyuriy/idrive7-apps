@@ -30,7 +30,7 @@ const path = require('path');
 const { ScaledCanvas, withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
 const { hex } = require('./kit/diag');
-const { t: translate, plural } = require('./kit/i18n');
+const { t: translate, plural, format } = require('./kit/i18n');
 const { FastKw } = require('./fastkw');
 const { speedBandOf } = require('./range');
 
@@ -904,7 +904,7 @@ module.exports = function live(ctx, sh) {
             // (room below the page: the rows spread down)
             const two = rows.length > 1, gap = 130 + Math.round(ex / 3), y0 = (two ? 214 : 262) + Math.round(ex / (two ? 6 : 2));
             rows.forEach((g, i) => G.bar(cv, t, x + 24, y0 + i * gap, w - 48, 92, g));
-            if (!hasV) cv.text('Cell voltages: ' + (settings.get('diagPage') ? 'no reading - see Diagnostics' : 'no reading'), x + 24, G.BOTTOM - G.MARGIN + ex, 18, t.dim);
+            if (!hasV) cv.text(format("Cell voltages: {0}", settings.get('diagPage') ? 'no reading - see Diagnostics' : 'no reading'), x + 24, G.BOTTOM - G.MARGIN + ex, 18, t.dim);
         } else cv.text(settings.get('diagPage') ? 'no reading - see Diagnostics' : 'no reading yet', x + w / 2, 300 + Math.round(ex / 2), 24, t.dim, { align: 'center' });
     }
 
@@ -985,7 +985,7 @@ module.exports = function live(ctx, sh) {
         G.panel(cv, t, 24, 44, 1552, 468, 'Scan: ' + SCAN_UNITS[scan.unit].name + ' 0x' + hex(scan.unit));
         const pct = Math.round(scan.done / scan.total * 100);
         const ago = (ms) => (ms < 90000 ? 'just now' : ms < 5400000 ? Math.round(ms / 60000) + ' min ago' : Math.round(ms / 3600000) + ' h ago');
-        cv.text(scan.running ? 'Scanning  ' + pct + ' %  (' + scan.done + ' / ' + scan.total + ')  -  stay on this page, car in READY'
+        cv.text(scan.running ? format("Scanning  {0} %  ({1} / {2})  -  stay on this page, car in READY", pct, scan.done, scan.total)
             : scan.known ? scan.hits.length + ' ' + plural(scan.hits.length, 'identifiers known for this car', 'identifiers known for this car') + '  ·  Reset = new baseline'
             : scan.t ? 'Done ' + ago(Date.now() - scan.t) + '  ·  ' + scan.hits.length + ' answer' + (scan.noReply >= 25 && !scan.hits.length ? ' (unit not answering)' : '') + '  ·  Reset = new baseline'
             : diag.available ? 'starting...' : 'no diagnostic link yet', 1552, 80, 20, scan.running ? t.warn : t.dim, { font: 'bold', align: 'right' });
@@ -1015,7 +1015,7 @@ module.exports = function live(ctx, sh) {
             cv.text(all.slice(i, i + 170), 48, 388 + line * 24, 17, t.text, { font: 'label' });
             i += 170;
         }
-        cv.text('Take a photo when it says DONE. Settings > Scan unit picks the unit. Replies are saved in the app\'s data folder (scan_' + hex(scan.unit) + '.json).', 48, 498, 18, t.dim);
+        cv.text(format("Take a photo when it says DONE. Settings > Scan unit picks the unit. Replies are saved in the app's data folder (scan_{0}.json).", hex(scan.unit)), 48, 498, 18, t.dim);
     }
 
     /* ---------- home-screen widget ----------

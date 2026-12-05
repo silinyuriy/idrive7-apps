@@ -34,7 +34,7 @@ function plural(n, one, other, lang) {
 const folded = Object.create(null);
 Object.keys(dict).forEach((key) => { folded[key.toLowerCase()] = dict[key]; });
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const phrases = Object.keys(dict).filter((s) => s.length >= 4 && s.indexOf('|') < 0).sort((a, b) => b.length - a.length);
+const phrases = Object.keys(dict).filter((s) => s.length >= 4 && s.indexOf('|') < 0 && !/\{\d+\}/.test(s)).sort((a, b) => b.length - a.length);
 // Spanish: a text found only through a key of another case takes the case the English draws it in:
 // "HARDEST STOP" by "Hardest stop" stays uppercase, "Dial" by "dial" starts with a capital, "shifts" in
 // a sentence by "Shifts" starts small (unless the translation starts with an acronym such as HUD).
@@ -74,7 +74,7 @@ function ruDynamic(s) {
     if ((m = /^Cyl\s*(\d{1,2})$/i.exec(s))) return 'Цил. ' + m[1];
     if ((m = /^(Faults|Plausibility|Signals|Engine|Gauges)\s+(\d+\/\d+)$/i.exec(s))) return (dict[m[1]] || folded[m[1].toLowerCase()] || m[1]) + '  ' + m[2];
     if ((m = /^Version\s+(\d+\.\d+\.\d+(?:[-.][A-Za-z0-9.]+)?)$/i.exec(s))) return 'Версия ' + m[1];
-    if ((m = /^(\d+)\s+cells$/i.exec(s))) return m[1] + ' ячейки'; // map cells, not a physical battery label
+    if ((m = /^(\d+)\s+cells$/i.exec(s))) return m[1] + ' ' + plural(Number(m[1]), 'cells', 'cells'); // map cells, not a physical battery label
     if ((m = /^(\d+)\s+of\s+(\d+)$/i.exec(s))) return m[1] + ' из ' + m[2];
     if ((m = /^([+-]?\d+(?:[.,]\d+)?)\s*(km\/h|km|l|bar|kWh|min|rpm|ms)$/i.exec(s))) {
         const u = {'km/h':'км/ч',km:'км',l:'л',bar:'бар',kwh:'кВт·ч',min:'мин',rpm:'об/мин',ms:'мс'};
@@ -182,6 +182,15 @@ function ruUnexplained(s) {
         !ruTerms.has(w) && !/^(?:0?x)[0-9a-f]+$/i.test(w) && !/^[A-F0-9]{6,8}$/.test(w) &&
         !/^[A-Za-z]\d{1,3}$/.test(w));
 }
+// Format a whole display message before drawing it. Raw slots preserve IDs, filenames
+// and measurements. A :text slot in the translation opts a known UI label into t().
+function format(key, ...values) {
+    if (!values.length) return language === 'ru' ? t(key) : key;
+    const message = language === 'ru' && Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : key;
+    return message.replace(/\{(\d+)(:text)?\}/g, (_, i, localize) =>
+        localize ? t(values[i]) : String(values[i]));
+}
+
 // Host-only audit. No files are written in ordinary head-unit runs.
 let ruAudit = null;
 if (language === 'ru' && process.env.MGU_RU_AUDIT) {
@@ -204,13 +213,13 @@ function t(value) {
     if (cache.has(s)) return cache.get(s);
     const key = s.trim();
     if (localizedValues.has(key) && (language !== 'ru' || !Object.prototype.hasOwnProperty.call(dict,key))) return s;
-    let out;
+    let out, dynamic;
     if (Object.prototype.hasOwnProperty.call(dict, key)) {
         out = s.slice(0, s.indexOf(key)) + dict[key] + s.slice(s.indexOf(key) + key.length);
     } else if (Object.prototype.hasOwnProperty.call(folded, key.toLowerCase())) {
         out = s.slice(0, s.indexOf(key)) + caseLike(key, folded[key.toLowerCase()]) + s.slice(s.indexOf(key) + key.length);
-    } else if (language === 'ru' && ruDynamic(key) !== null) {
-        out = s.slice(0, s.indexOf(key)) + ruDynamic(key) + s.slice(s.indexOf(key) + key.length);
+    } else if (language === 'ru' && (dynamic = ruDynamic(key)) !== null) {
+        out = s.slice(0, s.indexOf(key)) + dynamic + s.slice(s.indexOf(key) + key.length);
     } else {
         // Short words need context: "min 70" is a minimum, "12 min" is minutes.
         // Keep numeric battery capacity values/units while removing the English "of".
@@ -231,4 +240,4 @@ function t(value) {
     cache.set(s, out);
     return out;
 }
-module.exports = { t, plural, PLURAL_RULES, dict, getLanguage, auditDisplay: ruObserve };
+module.exports = { t, format, plural, PLURAL_RULES, dict, getLanguage, auditDisplay: ruObserve };

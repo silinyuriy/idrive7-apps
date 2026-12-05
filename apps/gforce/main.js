@@ -23,7 +23,7 @@ const mgu = require('./kit/mgu');
 const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
 const { qrLogSheet } = require('./kit/qrlog');
-const { t: translate } = require('./kit/i18n');
+const { t: translate, format } = require('./kit/i18n');
 const Car = require('./kit/car');
 const { Recorder, Triggers, RATE_MS } = require('./recorder');
 const BB = require('./bbview');
@@ -249,7 +249,7 @@ mgu.run({
             cv.text('Combined  ' + (S.peak.comb ? S.peak.comb.toFixed(2) + ' g' : '--'), 1116, 421 + e2, 22, t.accent2, { font: 'bold', spacing: 0.3 });
             cv.text('> 0.5 g  ' + S.over05.toFixed(0) + ' s', 1552, 421 + e2, 22, t.text, { align: 'right', font: 'bold' });
             const mins = Math.floor((Date.now() - S.start) / 60000);
-            cv.text(translate('Top') + ' ' + Math.round(V(S.vmax)) + (mph() ? ' mph' : ' km/h') + '  ·  ' + Math.round(S.rpmMax) + ' rpm  ·  ' + mins + ' ' + translate('min'), 1116, 474 + G.toMargin(ex, 34), 22, t.dim, { font: 'bold', spacing: 0.3 });
+            cv.text(translate('Top') + ' ' + Math.round(V(S.vmax)) + (mph() ? ' mph' : ' km/h') + '  ·  ' + format("{0} rpm  ·  {1} {2}", Math.round(S.rpmMax), mins, translate('min')), 1116, 474 + G.toMargin(ex, 34), 22, t.dim, { font: 'bold', spacing: 0.3 });
         }
 
         function drawRecords(cv, t) {
