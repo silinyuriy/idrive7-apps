@@ -24,6 +24,12 @@ jobs:
           ref: main
           fetch-depth: 0
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Sync with original repository
         shell: bash
         run: |
@@ -64,7 +70,7 @@ jobs:
 
           ast.parse(source)
 
-          assert "package_version(s['version'], 'en')" in source, \
+          assert "package_version(s['version'], 'en' if language == 'ru' else language)" in source, \
               "Package version configuration was changed"
 
           print("Russian localization checks passed")
@@ -73,6 +79,13 @@ jobs:
           if [ "$BEFORE" = "$(git rev-parse HEAD)" ]; then
             echo "Repository is already up to date."
           else
+            # Test the merged candidate BEFORE making it visible to MGU Store.
+            python3 kit/tools/test_ru_quality.py --preview
+            node kit/tools/test_ru_quality.js
+            node kit/tools/test_zh.js dist/service/source/javascript/kit
+            node kit/tools/test_diagnostic_ru.js dist/dtc_scanner/source/javascript
+            python3 kit/tools/test_zh.py
+            python3 kit/tools/test_id8_ui.py
             git push origin HEAD:main
             echo "Synchronization completed successfully."
           fi

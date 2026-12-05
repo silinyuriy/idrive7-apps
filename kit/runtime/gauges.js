@@ -802,13 +802,23 @@ function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
     const badgesW = bws.reduce((a, b) => a + b + bh * 0.4, 0);
     const tsize = 32, titleW = title ? cv.textWidth(title, tsize) : 0;
     const room = w - 20 - (badgesW ? badgesW + 12 : 0);
-    const tw = tabWidths(cv, names, 21, opt, 132, 44, room - 20, 20);
+    let tabSize = 21;
+    let tw = tabWidths(cv, names, tabSize, opt, 132, 44, room - 20, 20);
+    // Russian labels can be longer. Preserve all tab targets (especially Settings)
+    // by reducing padding first and then font size, without covering the status badges.
+    if (getLanguage() === 'ru' && tw.reduce((a, b) => a + b, 0) > room - 20) {
+        tw = tabWidths(cv, names, tabSize, opt, 132, 44, room - 21, 12);
+        while (tabSize > 16 && tw.reduce((a, b) => a + b, 0) > room - 20) {
+            tabSize--;
+            tw = tabWidths(cv, names, tabSize, opt, 132, 44, room - 21, 12);
+        }
+    }
     const tabsW = tw.reduce((a, b) => a + b, 0);
     // the tabs start 20 px in: the name shows only where every tab still fits after it (else the last tab, Settings, drops)
     const showTitle = title && 20 + titleW + 32 + tabsW <= room;
     // only as wide as the content: the rest of the strip stays the HMI's
     let end = x + 20 + (showTitle ? titleW + 32 : 0);
-    names.forEach((n, i) => { if (end + tw[i] <= x + room) end += tw[i]; });
+    names.forEach((n, i) => { if (end + tw[i] <= x + room + 0.000001) end += tw[i]; });
     end = Math.min(x + w, end + (badgesW ? 12 + badgesW : 0) + 16);
     cv.fillRect(x, y, end - x, h, t.bg);
     cv.fillRect(x, y + h - 2, end - x, 2, withAlpha('#ffffff', 0.22));
@@ -820,10 +830,10 @@ function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
     cv.tabRects = [];
     names.forEach((n, i) => {
         const on = i === sel, bw = tw[i];
-        if (tx + bw > x + room) return;
+        if (tx + bw > x + room + 0.000001) return;
         cv.tabRects.push({ i, x: tx, y, w: bw, h });
         if (on) tabLit(cv, S, tx, y, bw, h, 32, 3, y + h - 9);
-        cv.text(n, tx + bw / 2, y + h / 2 + 7, 21, on ? t.text : t.dim, opt);
+        cv.text(n, tx + bw / 2, y + h / 2 + tabSize / 3, tabSize, on ? t.text : t.dim, opt);
         if (i < names.length - 1) cv.fillRect(tx + bw, y + h * 0.3, 1, h * 0.4, withAlpha('#ffffff', 0.14));
         tx += bw;
     });

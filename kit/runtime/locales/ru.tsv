@@ -1,9 +1,9 @@
 # English<TAB>Русский. Только отображаемый текст; поля протокола и значения настроек не изменяются.
 M Vitals	M Vitals
-Redline	Обороты
+Redline	Тахометр
 Virtual Dyno	Диностенд
 Brake Test	Тест тормозов
-Drag Timer	Драг-таймер
+Drag Timer	Замер разгона
 G-Force	Перегрузка
 Warm-Up	Прогрев
 Fault Scanner	Сканер ошибок
@@ -185,8 +185,8 @@ READY	ГОТОВО
 Ready	Готово
 Oil	Масло
 OIL	МАСЛО
-Coolant	Охлаждающая жидкость
-COOLANT	ОХЛАЖДАЮЩАЯ ЖИДКОСТЬ
+Coolant	ОЖ
+COOLANT	ОЖ
 WATER	ОЖ
 RPM	ОБ/МИН
 SPEED	СКОРОСТЬ
@@ -208,7 +208,7 @@ DECODED	РАСШИФР.
 TEMP	ТЕМП.
 ADDED	ДОБАВЛЕНО
 COST	СТОИМОСТЬ
-LEARNED	ИЗУЧЕНО
+LEARNED	ОБУЧЕНО
 FULL	ПОЛНЫЙ
 RANGE	ЗАПАС
 ENERGY	ЭНЕРГИЯ
@@ -392,8 +392,8 @@ MIN	МИН
 Warm-up	Прогрев
 ENGINE OFF	ДВИГАТЕЛЬ ВЫКЛ.
 NOT WARMING	НЕ ПРОГРЕВАЕТСЯ
-electric driving	движение на электротяге
-drive to warm up	двигайтесь для прогрева
+electric driving	Движение на электротяге
+drive to warm up	Для прогрева начните движение
 NO OIL TEMP	НЕТ ТЕМПЕРАТУРЫ МАСЛА
 OIL HOT - EASE OFF	МАСЛО ГОРЯЧЕЕ — СНИЗЬТЕ НАГРУЗКУ
 COOLED - OK TO SWITCH OFF	ОСТЫЛО — МОЖНО ГЛУШИТЬ
@@ -633,7 +633,7 @@ there	там
 at	при
 cell	ячейка
 pace	темп
-learned	изучено
+learned	обучено
 in	через
 by	к
 or	или
@@ -832,7 +832,7 @@ learning what the battery does meanwhile	изучение поведения б�
 (unit not answering)	(блок не отвечает)
 on (est.)	вкл. (оценка)
 electric	электро
-charged	заряжено
+charged	Заряжено
 uses	расход
 peak	пик
 ambient	снаружи
@@ -1015,7 +1015,7 @@ Cold shift counter	Холодные переключения
 Controller on this car:	Блок управления этого автомобиля:
 Converter / learning / service data	Гидротрансформатор / обучение / сервисные данные
 Converter clutch	Блокировка ГТ
-Counts belong to adaptation learning. Map statistics are learned pressure offsets; they are not shift durations.	Счётчики относятся к обучению адаптаций. Статистика карт — изученные поправки давления, а не длительность переключений.
+Counts belong to adaptation learning. Map statistics are learned pressure offsets; they are not shift durations.	Счётчики относятся к обучению адаптаций. Статистика карт — поправки давления, а не время переключения.
 Data source: BMW/ZF GSZFBCE rev. 15.000.	Источник данных: BMW/ZF GSZFBCE ред. 15.000.
 EGS chip 1	Микросхема EGS 1
 EGS chip 2	Микросхема EGS 2
@@ -1030,7 +1030,7 @@ Engagement evaluations	Оценки включения
 Engagement offset D1 / D2 / R	Смещение включения D1 / D2 / R
 Expected applied elements / reference	Ожидаемые включённые элементы / справка
 Fast fill ms	Заполнение, мс
-Fill pressure and time: learned corrections.	Давление и время заполнения: изученные коррекции.
+Fill pressure and time: learned corrections.	Давление и время заполнения: адаптационные поправки.
 Gear	Передача
 IDENTIFYING	ПОИСК EGS
 KF1 / KF2 keep separate adaptation maps.	KF1 / KF2 используют отдельные карты адаптаций.
@@ -1039,8 +1039,8 @@ LIVE	ОНЛАЙН
 LIVE — UNVERIFIED	ОНЛАЙН — НЕ ПРОВЕРЕНО
 LOCKED HIGH	ВЫСОКАЯ БЛОКИРОВКА
 LOCKED LOW	НИЗКАЯ БЛОКИРОВКА
-Learned offsets	Изученные смещения
-Learned pressure offset / mbar	Изученное смещение давления / мбар
+Learned offsets	Адаптационные поправки
+Learned pressure offset / mbar	Поправка давления / мбар
 Live	Онлайн
 Max mbar	Макс., мбар
 Maximum	Максимум
@@ -1169,7 +1169,6 @@ Max Cooling OFF	МАКСИМАЛЬНОЕ ОХЛАЖДЕНИЕ ВЫКЛ.
 up	вверх
 m ago	мин назад
 Language	Язык
-
 # Дополнительные строки, найденные при визуальной проверке всех экранов.
 The car standing still (light show)	Автомобиль стоит (световое шоу)
 Per-shift map summary	Сводка карты переключений
@@ -1250,7 +1249,6 @@ not supported by this DSC	не поддерживается этим DSC
 refused (security access) · switch drive readiness off: engine off, not READY (ignition on only)	отказано (доступ) · выключите готовность к движению: двигатель выкл., только зажигание
 not allowed even in the extended diagnostic session	не разрешено даже в расширенной диагностической сессии
 overdue	просрочено
-
 # Live Data: страницы, макеты, поездки и настройки.
 Live Data	Живые данные
 Gauges	Приборы
@@ -1324,7 +1322,6 @@ Show sources and unverified values	Источники и непроверенн�
 Scan units	Сканировать блоки
 Read all	Прочитать всё
 Stop reading	Остановить чтение
-
 # Live Data: сигналы и подписи таблиц.
 Engine power (torque x speed)	Мощность (момент × обороты)
 Power, % of maximum (sport display)	Мощность, % максимума (спортдисплей)
@@ -1401,7 +1398,6 @@ A trip runs from the engine start until the engine has been off for 10 minutes. 
 Tap or press here to choose its value	Нажмите, чтобы выбрать значение
 page	страница
 with a value	со значением
-
 # Live Data: полезные значения блока двигателя.
 Engine load	Нагрузка двигателя
 Throttle	Дроссель
@@ -1492,7 +1488,6 @@ Scan units to see the car's control units (ignition on)	Сканируйте б�
 Only reads: identification and live values, nothing is written or changed in the car.	Только чтение: идентификация и текущие значения; ничего не записывается и не изменяется в автомобиле.
 Reading the DME - press again in a moment	Чтение DME — повторите через мгновение
 Take a photo when it says DONE. Settings > Scan unit picks the unit. Replies are saved in the app's data folder (scan_07.json).	После ГОТОВО сделайте фото. Блок выбирается в настройках. Ответы сохраняются в scan_07.json.
-
 # Plural forms: English for 1|English for many (as English shows it) <TAB> every form the language needs, in kit/runtime/i18n.js PLURAL_RULES order
 fault|faults	ошибка|ошибки|ошибок
 charge|charges	зарядка|зарядки|зарядок
@@ -1824,7 +1819,7 @@ Eco Pro Individual	Эко Про индивидуальный
 Adaptive	Адаптивный
 ENGINE	ДВИГАТЕЛЬ
 VOLTAGE FROM	НАПРЯЖЕНИЕ ИЗ
-Ambient config	Настройка подсветки
+Ambient config	Подсветка
 Colour by driving mode	Цвет по режиму движения
 Leave as is	Не менять
 Leave as is gives my own colour back	«Не менять» возвращает мой цвет
@@ -1897,3 +1892,377 @@ Outside air with each run	Наружный воздух в каждом заез
 Show (pressure from the engine unit)	Показывать (давление от блока двигателя)
 Show, times corrected to standard air (SAE J1349)	Показывать, время с поправкой на стандартный воздух (SAE J1349)
 Off (no engine unit requests)	Выкл. (без запросов к блоку двигателя)
+Look by driving mode	Оформление по режимам движения
+Welcome sweep at start	Приветственная анимация при запуске
+Sport pulse	Пульсация в режиме Sport
+Decor lights (dash, under the door trim) with	Декоративная подсветка панели и дверей вместе с
+Upper lights	Верхняя подсветка
+Lower lights (like BMW)	Нижняя подсветка (как у BMW)
+Dimmer at night	Приглушение ночью
+Off by day (on when the car switches to night)	Выключено днём (включается в ночном режиме)
+My colour back at each start	Восстанавливать мой цвет при запуске
+Redline shift flash	Вспышка при переключении в Redline
+Turn signal glow	Подсветка поворотников
+Open door red	Красная подсветка открытой двери
+Open door: the car's own warning (G20 / G26)	Открытая дверь: штатное предупреждение (G20 / G26)
+Footwell lights white with a door open (the car's own entry light)	Белая подсветка ног при открытой двери (штатная)
+Footwell lights always the car's (keeps the white reading light)	Штатное управление подсветкой ног (сохраняет белый свет)
+Turn glow and door red on both strips of a door line (G26: slower blink)	Поворотник и красное предупреждение на обеих полосах двери (G26: медленнее)
+Hazard red	Красная подсветка при аварийной сигнализации
+High beam strobe and light show (only for use on private property)	Стробоскоп дальнего света и световое шоу (только на частной территории)
+Stealth: headlights dark while parked (only for use on private property)	Скрытый режим: фары выключены на стоянке (только на частной территории)
+Stealth minutes	Длительность скрытого режима, мин
+Lever start of the strobe also while driving (only for use on private property)	Запуск стробоскопа рычагом также при движении (только на частной территории)
+Strobe lights	Фары стробоскопа
+All lights	Все фары
+High beam	Дальний свет
+Strobe flashes a second	Вспышек в секунду
+Max	Макс.
+Police flashes a burst	Вспышек в серии
+Strobe flash length	Длительность вспышки
+Police order	Порядок вспышек
+Left, both, right	Левая, обе, правая
+Left, right, both	Левая, правая, обе
+Left, right	Левая, правая
+Strobe pattern	Режим стробоскопа
+Police	Полицейский
+Strobe	Стробоскоп
+In turn	Поочерёдно
+Start the strobe with the flasher lever	Запуск стробоскопа рычагом дальнего света
+Strobe speed	Частота стробоскопа
+Light show speed	Скорость светового шоу
+Left	Слева
+Right	Справа
+Stops corrected to a flat road	Торможение с поправкой на уклон
+Fuel mix page: E85 blend calculator	Расчёт смеси топлива E85
+Fuel tank size	Объём бака
+Ethanol in the station's E85	Этанол в E85 на АЗС
+Ethanol in the pump fuel	Этанол в заправляемом топливе
+None (E0)	Нет (E0)
+Ethanol in the tank now	Этанол в баке сейчас
+Target ethanol	Целевая доля этанола
+Cold engine: rpm bar faded yellow from the cold limit to the redline	Холодный двигатель: жёлтая зона от ограничения оборотов до красной зоны
+Auto (from the car)	Авто (по данным автомобиля)
+G-force circle: swap accel / brake (brake on top)	Круг перегрузок: поменять разгон и торможение (торможение сверху)
+M-Track (or similar) module: S while S / M flickers	Модуль M-Track (или аналог): S при мерцании S / M
+Times corrected to a flat road	Время с поправкой на уклон
+Fault details	Подробности ошибки
+Plausibility checks	Проверка достоверности
+Play / Pause	Воспроизведение / пауза
+Replay speed	Скорость воспроизведения
+Back to start	К началу
+Swap accel / brake (brake on top)	Поменять разгон и торможение (торможение сверху)
+Save the last minute	Сохранить последнюю минуту
+Save on a hard stop	Сохранять при резком торможении
+Hard stop from	Порог резкого торможения
+Save at full power	Сохранять при полной мощности
+Record every Sport stretch	Записывать каждый участок в режиме Sport
+Recordings kept	Количество записей
+Most power seen	Максимальная мощность
+PIN for Engine Map and Burbles	PIN для карты двигателя и прострелов
+Engine Map and Burbles PIN	PIN карты двигателя и прострелов
+xDrive: Cancel hold 4 s	xDrive: удержание Cancel 4 с
+Off · the steering wheel is not read	Выкл. · кнопки руля не считываются
+Learn · hold Cancel 3 s, release	Обучение · удерживайте Cancel 3 с, отпустите
+On · hold Cancel 4 s: xDrive off / on	Вкл. · удерживайте Cancel 4 с: xDrive выкл. / вкл.
+Pressure unit (boost, oil, fuel, tyres)	Единицы давления (наддув, масло, топливо, шины)
+Distance and speed	Расстояние и скорость
+km, km/h	км, км/ч
+miles, mph	мили, миль/ч
+Fuel volume (with miles: consumption in mpg)	Объём топлива (при милях расход в mpg)
+litres	литры
+US gallons	галлоны США
+UK gallons	галлоны Великобритании
+Lambda shown as	Представление лямбда
+lambda	лямбда
+AFR (air-fuel ratio)	AFR (соотношение воздуха и топлива)
+Signal Hunter tab (developer)	Вкладка поиска сигналов (для разработчиков)
+Signal Hunter: label	Поиск сигналов: метка
+Door	Дверь
+Window	Стекло
+Climate	Климат
+Wiper	Стеклоочиститель
+Light	Свет
+Button	Кнопка
+Mode	Режим
+Other	Другое
+Signal Hunter: window length	Поиск сигналов: длительность окна
+Signal Hunter: play speed	Поиск сигналов: скорость воспроизведения
+Signal Hunter: show noisy values	Поиск сигналов: показывать нестабильные значения
+Reset learned	Сбросить обученные значения
+Show on HUD (experimental)	Показывать на HUD (экспериментально)
+Test pattern	Тестовое изображение
+HUD layout	Оформление HUD
+Minimal (lights and gear)	Минимум (индикаторы и передача)
+Split wings	Раздельные шкалы
+80s digital dash	Цифровая панель 80-х
+VFD glow (teal)	Свечение VFD (бирюзовое)
+Vector arcade (outlines)	Векторная графика (контуры)
+Arc (after the F80 / F82 M3 and M4)	Дуга (в стиле F80 / F82 M3 и M4)
+Ramp (after the G80 / G82 M3 and M4)	Наклонная шкала (в стиле G80 / G82 M3 и M4)
+Dial (after the E60 M5)	Круглая шкала (в стиле E60 M5)
+Pill (a sim-racing telemetry look)	Капсула (в стиле гоночной телеметрии)
+In Comfort / Eco Pro	В режимах Comfort / Eco Pro
+Same HUD as Sport	Как в режиме Sport
+Its own HUD (set up on HUD looks)	Свой HUD (настроить оформление)
+Don't show (BMW's own HUD)	Не показывать (штатный HUD BMW)
+Comfort HUD setup	Настройки HUD в Comfort
+In Hybrid / Electric	В режимах Hybrid / Electric
+Hybrid HUD setup	Настройки HUD в гибридном режиме
+Directions on the HUD (experimental)	Навигация на HUD (экспериментально)
+While a route runs	При активном маршруте
+Near turns (under 1 km, and lanes)	У поворотов (до 1 км, и полосы)
+Directions left / right	Навигация: слева / справа
+Bottom right corner	Правый нижний угол
+Directions up / down	Навигация: вверх / вниз
+All HUD options here (else on the HUD looks page)	Все настройки HUD здесь (иначе на вкладке оформления)
+Shift point	Точка переключения
+Per gear, learned (experimental)	По каждой передаче, с обучением (экспериментально)
+Redline minus the setting below	Красная зона минус значение ниже
+Minimum shift point	Минимальные обороты переключения
+None	Нет
+Yellow shift band on the rev bar (warm engine)	Жёлтая зона переключения (прогретый двигатель)
+From the shift point to the redline	От точки переключения до красной зоны
+500 rpm before the shift point	За 500 об/мин до переключения
+1000 rpm before the shift point	За 1000 об/мин до переключения
+1500 rpm before the shift point	За 1500 об/мин до переключения
+Shift lights early by (reaction time, experimental)	Опережение индикаторов переключения (время реакции, экспериментально)
+Auto (learns from your shifts)	Авто (обучение по переключениям)
+Light colours	Цвета индикаторов
+Shift lights	Индикаторы переключения
+Rev bar	Шкала оборотов
+From	От
+Downshift arrows (experimental)	Стрелки понижения передачи (экспериментально)
+While slowing down	При замедлении
+Arrows show	Стрелки показывают
+Every gear you can drop	Все доступные пониженные передачи
+Best gear (into the power band)	Оптимальная передача (в диапазон мощности)
+Shift times: under load from	Время переключения: под нагрузкой от
+Learn from driving (redline, shift points, reaction time)	Обучение при движении (красная зона, переключения, реакция)
+Learn redline from the limiter	Определять красную зону по ограничителю
+Boost unit	Единицы давления наддува
+Fuel use unit	Единицы расхода топлива
+Tyre pressure unit	Единицы давления в шинах
+HUD colours	Цвета HUD
+Colour	Цвет
+Night amber	Янтарный ночной
+Ice white	Холодный белый
+Gear font	Шрифт номера передачи
+Auto (Barlow on Arc and Dial, squared on Ramp)	Авто (Barlow для дуги и круга, квадратный для наклонной шкалы)
+Readout labels	Подписи показателей
+Clearer (bigger, brighter)	Чётче (крупнее и ярче)
+RPM shows as	Отображение оборотов
+Exact (to 10 rpm)	Точно (до 10 об/мин)
+Steady (to 50 rpm)	Стабильно (до 50 об/мин)
+Thousands (4.5)	Тысячи (4,5)
+Unlit segments	Неактивные сегменты
+Dim	Приглушить
+Hidden	Скрыть
+Light fill	Светлая заливка
+GT3 (outside in, flash)	GT3 (от краёв к центру, вспышка)
+Left to right	Слева направо
+Gearbox mode (D / S / M)	Режим АКПП (D / S / M)
+Speed (km/h or mph, as Speed unit; on Ramp under the gear)	Скорость (км/ч или миль/ч; на наклонной шкале под передачей)
+Power (from torque and rpm)	Мощность (по моменту и оборотам)
+G-force (sideways and braking / accelerating together)	Перегрузка (боковая и продольная)
+Knock retard (degrees, only while it retards)	Коррекция зажигания при детонации (градусы)
+Fuel use (from the engine unit, experimental)	Расход топлива (по блоку двигателя, экспериментально)
+Water	ОЖ
+Outside (blue at 3 °C / 37 °F and below)	Наружная температура (синий при 3 °C / 37 °F и ниже)
+Tyres (the four pressures, coloured against their targets)	Шины (давление всех четырёх, цвет по отклонению от нормы)
+Cold-engine shift limit	Предел переключения на холодном двигателе
+Temperatures shown	Отображение температур
+Only when cold or hot	Только при низкой или высокой температуре
+12 V battery charge (%)	Заряд АКБ 12 В (%)
+12 V battery voltage	Напряжение АКБ 12 В
+Hybrid battery charge (%)	Заряд гибридной батареи (%)
+Hybrid battery power (kW, + drive, - regen)	Мощность гибридной батареи (кВт, + тяга, - рекуперация)
+Recovery / power bar (regen left, drive right)	Шкала рекуперации / мощности (слева рекуперация, справа тяга)
+Hybrid battery temperature	Температура гибридной батареи
+Hybrid battery voltage	Напряжение гибридной батареи
+This car has a hybrid battery (found by the app)	Обнаружена гибридная батарея
+Shift grade after each upshift	Оценка после каждого повышения передачи
+Burst (pops, ring)	Вспышки и кольцо
+Simple	Простой
+Knock warning (KNOCK when the engine pulls timing, experimental)	Предупреждение о детонации (при коррекции зажигания, экспериментально)
+Launch time (0-100 km/h or 0-60 mph after a standing start, against your best)	Разгон с места (0-100 км/ч или 0-60 миль/ч, сравнение с лучшим)
+Peak marker	Отметка пика
+Shake on the limiter	Дрожание на ограничителе
+Tyre widget (in the directions' corner; the directions come first)	Виджет шин (в углу навигации; навигация приоритетна)
+When a tyre is low	При низком давлении в шине
+Low or warming up	Низкое давление или прогрев
+Tyre widget: the car	Виджет шин: автомобиль
+Tyre widget: each tyre's target	Виджет шин: нормы давления
+Tyre widget: tyre temperatures	Виджет шин: температуры
+This car sends tyre pressures (found by the app)	Обнаружены данные давления шин
+Size	Размер
+Position left / right	Положение: слева / справа
+Centre	По центру
+Position up / down	Положение: вверх / вниз
+HUD frame rate	Частота кадров HUD
+HUD readouts refresh (faster: more work for the head unit)	Частота обновления HUD (быстрее — выше нагрузка на MGU)
+Engine oil every	Моторное масло каждые
+Spark plugs every	Свечи зажигания каждые
+Gearbox oil every	Масло АКПП каждые
+Brake pads front every	Передние колодки каждые
+Brake pads rear every	Задние колодки каждые
+Air filter every	Воздушный фильтр каждые
+Cabin filter every	Салонный фильтр каждые
+Brake fluid every	Тормозная жидкость каждые
+Wheel sets	Комплекты колёс
+Summer and winter	Летние и зимние
+Summer, winter and all-season	Летние, зимние и всесезонные
+Summer tyres tread	Протектор летних шин
+Not measured	Не измерено
+Winter tyres tread	Протектор зимних шин
+All-season tyres tread	Протектор всесезонных шин
+Fuel station (next refuel)	АЗС (следующая заправка)
+Not noted	Не указано
+My usual station	Моя обычная АЗС
+Another station	Другая АЗС
+Octane (next refuel)	Октановое число (следующая заправка)
+Noted in Garage (a part or care)	Запись в гараже (деталь или уход)
+Oil and filter	Масло и фильтр
+Spark plugs	Свечи зажигания
+Brake pads	Тормозные колодки
+Brake discs	Тормозные диски
+Air filter	Воздушный фильтр
+Cabin filter	Салонный фильтр
+Intake	Впуск
+Exhaust	Выпуск
+Suspension	Подвеска
+Tune / map	Тюнинг / прошивка
+Wheels	Колёса
+Care (wash, wax, ...)	Уход (мойка, воск и т. п.)
+Battery: read the 12 V voltage	АКБ: считать напряжение 12 В
+Previous	Назад
+Next	Далее
+Drives view	Вид поездок
+Mark a change	Отметить изменение
+Gearbox oil is warm at	Масло АКПП прогрето при
+Record a CSV of each drive	Сохранять каждую поездку в CSV
+Compare a drive with	Сравнить поездку с
+The drive before	Предыдущей поездкой
+The average of the 10 before it	Средним за 10 предыдущих поездок
+Change to mark	Тип изменения
+New part	Новая деталь
+Setting change	Изменение настроек
+Fuel brand	Марка топлива
+Before / After compares	Сравнение до и после
+All drives	Все поездки
+Drives of a similar length	Поездки схожей длины
+Drives of a similar average speed	Поездки со схожей средней скоростью
+Stop all	Остановить все
+Stops every app's work on the car	Останавливает работу всех приложений
+Press again to stop every app	Нажмите повторно для остановки всех приложений
+STOPPED BY STOP ALL	РАБОТА ПРИЛОЖЕНИЙ ПРИОСТАНОВЛЕНА
+Everything the car sends is warm. It is ready for harder driving.	Все агрегаты, по которым есть данные, прогреты. Допустима повышенная нагрузка.
+The car has not sent any temperature yet.	Автомобиль пока не передал данные о температуре.
+warm, ready	Прогрето
+not sent by this car yet	Нет данных от автомобиля
+warming up	Прогревается
+too hot: drive gently	Перегрев: двигайтесь плавно
+hot: keep an eye on it	Высокая температура: контролируйте её
+low charge: a long drive charges it	Низкий заряд: длительная поездка поможет зарядить АКБ
+charge is a little low	Заряд немного снижен
+fill up soon	Скоро потребуется заправка
+under 150 km left	Осталось менее 150 км
+range left	Оставшийся запас хода
+Tyre pressure	Давление в шинах
+at target, lowest:	В норме, минимум:
+a little low:	Немного ниже нормы:
+low:	Ниже нормы:
+% of target	% от нормы
+After a hard drive	После интенсивной поездки
+s of gentle driving before switching off	с спокойного движения до выключения двигателя
+s: cooled, ok to switch off	с: охлаждено, можно выключить двигатель
+rpm (red: hard, green: gentle), power in amber	Обороты (красный — нагрузка, зелёный — спокойно), мощность янтарным
+Also check	Также проверьте
+Oil ready in	Прогрев масла
+Coolant ready in	Прогрев ОЖ
+Gearbox ready in	Прогрев АКПП
+Not warming	Не прогревается
+Learned	Обучение
+Shift count	Число переключений
+coolant	ОЖ
+Compare	Сравнение
+Before / After	До / после
+all drives	Все поездки
+drives of a similar length	Поездки схожей длины
+drives of a similar average speed	Поездки со схожей средней скоростью
+green: calmer or cooler, red: harder on the car. Settings > Compare with	Зелёный — мягче или холоднее, красный — выше нагрузка. Настройки сравнения
+Choose a drive with Previous / Next.	Выберите поездку кнопками Назад / Далее.
+Needs two drives: after the next one they are compared here side by side.	Нужны две поездки. После следующей они будут сравниваться здесь.
+oil warm	Масло прогрето
+1 min	1 мин
+5 min	5 мин
+10 min	10 мин
+50 ms	50 мс
+80 ms	80 мс
+100 ms	100 мс
+150 ms	150 мс
+100-0 / 200-0 km/h	100-0 / 200-0 км/ч
+1000 m	1000 м
+2,500 rpm	2500 об/мин
+3,000 rpm	3000 об/мин
+3,500 rpm	3500 об/мин
+4,000 rpm	4000 об/мин
+4,500 rpm	4500 об/мин
+5,000 rpm	5000 об/мин
+5,500 rpm	5500 об/мин
+E5	E5
+E10	E10
+E15	E15
+bar	bar
+psi	psi
+kPa	kPa
+km/h	km/h
+mph	mph
+kW	kW
+hp	hp
+PS	PS
+Nm	Nm
+lb-ft	lb-ft
+kgm	kgm
+km	km
+EUR	EUR
+USD	USD
+CAD	CAD
+GBP	GBP
+CHF	CHF
+PLN	PLN
+CZK	CZK
+SEK	SEK
+NOK	NOK
+DKK	DKK
+HUF	HUF
+UAH	UAH
+AUD	AUD
+NZD	NZD
+JPY	JPY
+CNY	CNY
+TRY	TRY
+RON	RON
+BGN	BGN
+ZAR	ZAR
+MXN	MXN
+BRL	BRL
+INR	INR
+Ubuntu	Ubuntu
+Barlow	Barlow
+KF1	KF1
+KF2	KF2
+°C	°C
+°F	°F
+2.0 bar / 30 psi	2.0 bar / 30 psi
+2.5 bar / 36 psi	2.5 bar / 36 psi
+3.0 bar / 44 psi	3.0 bar / 44 psi
+3.5 bar / 50 psi	3.5 bar / 50 psi
+60 °C (140 °F)	60 °C (140 °F)
+70 °C (158 °F)	70 °C (158 °F)
+80 °C (176 °F)	80 °C (176 °F)
+90 °C (194 °F)	90 °C (194 °F)
+l/100 km	l/100 km
+mpg (UK)	mpg (UK)
+mpg (US)	mpg (US)
+km/l	km/l
