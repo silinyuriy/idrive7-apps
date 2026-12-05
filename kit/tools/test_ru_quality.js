@@ -94,6 +94,14 @@ try {
     "Peak 6500 RPM  ·  99 km/h": "Пик 6500 об/мин · 99 км/ч",
     "12 writes a second, 30.0 frames a second": "12 записей/с, 30.0 кадр/с"
 });
+    Object.assign(expected, {
+    "In the game, BACK returns here and saves": "В игре кнопка «Назад» возвращает в меню и сохраняет прогресс",
+    "Back to G-force": "Назад к перегрузкам",
+    "No swap marked yet": "Замена колёс ещё не отмечена",
+    "Safe mode: Try normal start again": "Безопасный режим: повторить обычный запуск",
+    "No changes in the last 30 s": "За последние 30 с изменений нет",
+    "Nothing unusual: this driving is easy on it.": "Отклонений нет: щадящий режим эксплуатации."
+});
     Object.keys(expected).forEach(s=>assert.strictEqual(t(s),expected[s],s));
     assert.strictEqual(plural(1,'cells','cells'),'ячейка');
     assert.strictEqual(plural(2,'cells','cells'),'ячейки');

@@ -597,7 +597,7 @@ items	пунктов
 Loading...	Загрузка…
 Doom stopped	Doom остановлен
 Doom stopped:	Doom остановлен:
-In the game, BACK returns here and saves	В игре BACK возвращает сюда и сохраняет
+In the game, BACK returns here and saves	В игре кнопка «Назад» возвращает в меню и сохраняет прогресс
 Saved game:	Сохранённая игра:
 Game:	Игра:
 health	здоровье
@@ -2679,3 +2679,106 @@ UDS candidate decoding: not certified for this car. Native HMI date/distance tak
 No CBS records	Нет записей CBS
 1003: raw only; layout not verified	1003: исходные данные; структура не проверена
 DEMO: diagnostic requests disabled	ДЕМО: диагностические запросы отключены
+Back to G-force	Назад к перегрузкам
+Press again to remove this screen	Нажмите ещё раз, чтобы удалить экран
+Remove this screen	Удалить экран
+Press Mark before, then do one thing in the car	Нажмите «Отметить до», затем выполните одно действие в автомобиле
+LEARNING THE NOISE	ОЦЕНКА ФОНОВЫХ КОЛЕБАНИЙ
+Before and now	До и после
+Changed since the app started	Изменения с запуска приложения
+Nothing has changed yet. Do it now: open a door, press a button.	Изменений пока нет. Откройте дверь или нажмите кнопку.
+Waiting for the car to send something.	Ожидание данных автомобиля.
+Moving right now	Текущие изменения
+the last 8 s, newest on top; a row lights up as it changes	Последние 8 с, новые сверху; изменившиеся строки подсвечиваются
+All quiet. Do something in the car.	Изменений нет. Выполните действие в автомобиле.
+Busiest, last 30 s	Наиболее активные за 30 с
+No changes in the last 30 s	За последние 30 с изменений нет
+Changes a second	Изменений в секунду
+Your labels	Ваши подписи
+Next window picks another	Следующее окно — выбрать другую запись
+Playback	Воспроизведение
+This window could not be read.	Не удалось прочитать запись.
+A saved window plays here, change by change.	Здесь последовательно воспроизводятся изменения из записи.
+Saved here	Момент сохранения
+PLAYING	ВОСПРОИЗВЕДЕНИЕ
+Changes	Изменения
+How the Signal Hunter tab works	Как работает поиск сигналов
+It only reads. Nothing is sent to the car, no control unit is asked anything, nothing is set.	Только чтение: команды и запросы блокам управления не отправляются, настройки не изменяются.
+No shifts measured yet: pull through the gears.	Переключения ещё не измерены: выполните разгон с переключением передач.
+Lowest g	Мин. перегрузка
+None yet	Пока нет
+dashed line: the trend	Пунктир — тенденция
+What it says	Оценка состояния
+General guidance for a 12 V battery,	Общие рекомендации для АКБ 12 В,
+not BMW's own limits.	не нормативы BMW.
+No swap marked yet	Замена колёс ещё не отмечена
+Mark the set that is on now: it starts counting from today's odometer.	Отметьте установленный комплект: отсчёт начнётся с текущего пробега.
+After 50 to 100 km: check the wheel bolts	Через 50–100 км проверьте затяжку колёсных болтов
+waiting for the odometer	Ожидание данных одометра
+Bolts and pressures: nothing due	Проверка болтов и давления пока не требуется
+After a swap, a reminder shows here	После замены здесь появится напоминание
+After each swap you are reminded to check the wheel bolts	После каждой замены напоминаем проверить затяжку болтов
+and the pressures between 50 and 100 km.	и давление в шинах через 50–100 км.
+Next item picks the set, Done now twice marks it on the car today.	«Следующий пункт» — выбор комплекта, два нажатия «Выполнено» — отметка об установке сегодня.
+not measured	Не измерено
+No interval set: choose them in Settings	Интервалы не заданы. Укажите их в настройках
+needs the odometer	Нужны данные одометра
+not marked yet	Пока не отмечено
+Overdue	Просрочено
+Wear normal	Износ в норме
+Item	Позиция
+Between services	Между обслуживаниями
+Choose another item on Overview.	Выберите другую позицию на экране обзора.
+Next item chooses another item.	«Следующий пункт» — выбор другой позиции.
+Green: done in time. Yellow: later than the interval. The last bar: since the last service.	Зелёный — вовремя, жёлтый — позже срока. Последний столбец — после последнего ТО.
+Extra wear since each service	Дополнительный износ после ТО
+No item with a driving factor is followed: Settings	Учёт износа по стилю вождения не включён. См. настройки.
+not enough driving yet	Пока недостаточно данных о поездках
+Tap one to see why.	Нажмите для просмотра причин.
+Next item picks one.	«Следующий пункт» — выбор позиции.
+How it was driven	Характер поездок
+Service counts every drive in the background, also with this screen closed.	Приложение учитывает поездки в фоне, даже при закрытом экране.
+Driven, recorded	Учтённый пробег
+Extra wear	Дополнительный износ
+Nothing unusual: this driving is easy on it.	Отклонений нет: щадящий режим эксплуатации.
+White tick: what counts as normal. An estimate from common maintenance guidance, not BMW data.	Белая отметка — обычный износ. Оценка по общим рекомендациям, не данные BMW.
+Press Next item again: it was not a refuel	Нажмите «Следующий пункт» ещё раз, чтобы отклонить заправку
+Reset service saves it. Next item twice: it was not a refuel.	«Сброс ТО» — сохранить; два нажатия «Следующий пункт» — это не заправка.
+white line: average	Белая линия — среднее значение
+Parts and mods on the odometer	Детали и доработки по пробегу
+Latest	Последние
+Part	Деталь
+Since	С
+Note a part or care	Отметить замену детали или уход
+chosen in Settings > Noted in Garage	Выбрано в настройках журнала гаража
+done today	Выполнено сегодня
+Press Reset service again to note it	Нажмите «Сброс ТО» ещё раз для записи
+Reset service twice: note it	Дважды нажмите «Сброс ТО» для записи
+Next milestone	Следующая отметка пробега
+Milestones are noted as the odometer passes them.	Отметки сохраняются при достижении соответствующего пробега.
+Passed	Достигнуто
+Milestone	Отметка пробега
+Since the one before	После предыдущей
+None yet: noted as the odometer passes them	Пока нет: записи появятся при достижении пробега
+Confirm done	Подтвердить выполнение
+Safe mode: Try normal start again	Безопасный режим: повторить обычный запуск
+Try normal start again	Повторить обычный запуск
+Starting normally ...	Обычный запуск…
+Press again: reset all settings	Нажмите ещё раз для сброса всех настроек
+Reset settings to defaults	Восстановить настройки по умолчанию
+Log as QR	Журнал в QR-коде
+Safe mode	Безопасный режим
+SAFE MODE	БЕЗОПАСНЫЙ РЕЖИМ
+THE ERROR	ОШИБКА
+none was caught (it stopped or hung)	Ошибка не зарегистрирована (приложение остановилось или зависло)
+Nothing runs in the background now, and your saved settings are untouched until you choose.	Фоновые процессы остановлены. Сохранённые настройки не меняются без вашего выбора.
+WHAT YOU CAN DO	ДОСТУПНЫЕ ДЕЙСТВИЯ
+Nothing is sent to the car.  Tap here to resume	Команды автомобилю не отправляются. Нажмите для возобновления
+Large	Крупный
+Small	Мелкий
+Size:	Размер:
+Refresh	Обновить
+Page	Страница
+Small: more text per code, hold the phone steady.	Мелкий: больше текста в коде; держите телефон неподвижно.
+Large: easiest to scan, more pages.	Крупный: легче сканировать, больше страниц.
+Too hard to scan? Try Size: Large.	Не удаётся сканировать? Выберите крупный размер.
