@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Stage tested Maps X400 artifacts as ordinary main-branch MGU Store entries."""
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+from pathlib import Path, PurePosixPath
+
+IDS = ('cluster-render', 'waze-on-cluster', 'robertn_waze_cluster')
+DEST = Path('maps-x400/packaged')
+MAX_FILE = 95 * 1024 * 1024
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def read(p):
+    return json.loads(p.read_text(encoding='utf-8'))
+
+def write(p, data):
+    p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+def digest(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+def semver(v):
+    require(isinstance(v,str) and re.fullmatch(r'\d+\.\d+\.\d+',v), 'Invalid version')
+    return tuple(map(int,v.split('.')))
+
+def safe(name):
+    require(isinstance(name,str) and name and not name.startswith('/') and '\\' not in name
+            and all(x not in ('','.','..') for x in name.split('/')), 'Unsafe archive path: '+str(name))
+    return Path(*PurePosixPath(name).parts)
+
+def extract(archive, dest):
+    seen=set()
+    total=0
+    with tarfile.open(archive, 'r:gz') as tar:
+        for member in tar:
+            name=member.name
+            require(member.isfile() or member.isdir(), 'Unexpected archive member: '+name)
+            p=safe(name)
+            require(name not in seen, 'Duplicate archive member: '+name)
+            seen.add(name)
+            target=dest/p
+            if member.isdir():
+                target.mkdir(parents=True,exist_ok=True)
+                continue
+            total+=member.size
+            require(member.size<=MAX_FILE and total<200*1024*1024, 'Archive exceeds size limit')
+            target.parent.mkdir(parents=True,exist_ok=True)
+            with tar.extractfile(member) as f, target.open('xb') as out:
+                shutil.copyfileobj(f,out)
+            target.chmod(0o755 if member.mode & 0o111 else 0o644)
+
+def tool_manifest(folder,c):
+    file=folder/'component.json'
+    obj=read(file)
+    require(obj['id']==c['id'] and obj['version']==c['version'] and obj['kind']=='tool' and not obj.get('build'),
+            'Tool package identity mismatch')
+    for f in obj.get('files',[]):
+        rel='files/'+f['path']
+        p=folder/safe(rel)
+        require(p.is_file() and digest(p)==f['sha256'], 'Tool member hash mismatch: '+rel)
+        require(re.fullmatch(r'[0-7]{3,4}',f['mode']), 'Invalid tool member mode')
+        # Repo-tree Store reads from f.from (not the artifact's files/ layout).
+        f['from']=rel
+    for u in obj.get('units',[]):
+        require('/' not in u['name'], 'Invalid unit name')
+        rel='units/'+u['name']
+        require((folder/safe(rel)).is_file(),'Missing unit: '+rel)
+        u['from']=rel
+    for d in obj.get('dropins',[]):
+        rel='dropins/'+d['unit']+'.d/'+d['name']
+        require((folder/safe(rel)).is_file(),'Missing drop-in: '+rel)
+        d['from']=rel
+    # Retain all activation, recovery and boot-safety metadata from the artifact.
+    write(file,obj)
+
+def app_manifest(folder,c):
+    m=read(folder/'mgu-app.json')
+    require(m['id']==c['id'] and m['version']==c['version'] and m['schema']==1,'App package identity mismatch')
+    staged=folder/safe(m['tree'])
+    require(read(staged/'package.json')['name']==c['id'] and read(staged/'package.json')['version']==c['version'],'Staged app identity mismatch')
+    require((staged/'rhmiData/application.json').is_file(), 'Missing RHMI app')
+    for module in m['modules']:
+        require((folder/safe(module)).is_file(), 'Missing app module: '+module)
+    require(not any(p.name=='oap-sdk' for p in folder.rglob('*')), 'BMW SDK must not be published')
+    require(c.get('build')=='unit','Expected source app')
+
+def stage(out,repo,staged):
+    cat=read(out/'catalog.json')
+    require(cat['schema']==2 and len(cat['components'])==3 and {c['id'] for c in cat['components']}==set(IDS),'Wrong catalog')
+    require(cat['geometry']=='504x368+400+72','Wrong X400 calibration')
+    config=read(repo/'mgu-repo.json')
+    require(config['apps']['build']['args']==['{id}','--language','ru'],'Existing Russian build config changed')
+    prev_file=repo/DEST/'catalog.json'
+    prior={c['id']:c for c in read(prev_file)['components']} if prev_file.exists() else {}
+    if prior:
+        require(set(prior)==set(IDS),'Unexpected previous catalog')
+    require(not (repo/DEST).exists() or prev_file.exists(),'Unmanaged destination exists')
+    entries=[]
+    versions={c['id']:semver(c['version']) for c in cat['components']}
+    for c in cat['components']:
+        i=c['id']; a=c['artifact']
+        require(a['name']==i+'@'+c['version']+'.tgz','Wrong artifact name')
+        f=out/safe(a['name'])
+        require(f.stat().st_size==a['size'] and digest(f)==a['sha256'],'Artifact hash/size mismatch: '+i)
+        if i in prior:
+            pv=semver(prior[i]['version'])
+            require(versions[i]>=pv,'Downgrade refused: '+i)
+            if versions[i]==pv:
+                require(a['sha256']==prior[i]['artifact']['sha256'],'Same version has different bytes: '+i)
+        for dep,v in c.get('requires',{}).items():
+            if dep in versions:
+                require(versions[dep]>=semver(v),'Unsatisfied local dependency: '+dep)
+        folder=staged/i; folder.mkdir()
+        extract(f,folder)
+        if c['kind']=='tool':
+            require(i!='robertn_waze_cluster','Unexpected tool')
+            tool_manifest(folder,c)
+        else:
+            require(i=='robertn_waze_cluster','Unexpected app')
+            app_manifest(folder,c)
+        entry={k:c[k] for k in ('id','kind','title','description','requires','uninstallable','mguHmi','mguProvides','texts') if k in c}
+        entry['path']=(DEST/i).as_posix()
+        if c['kind']=='app':
+            entry['build']='unit'
+            entry.setdefault('texts',{}).setdefault('ru',{})['title']='Карты на приборках X400'
+            entry['title']='Карты на приборках X400'
+        entries.append(entry)
+    # Keep all previous entries outside our own managed namespace.
+    old=config.get('components',[])
+    require(isinstance(old,list),'Unsupported components field')
+    require(all(e.get('id') not in IDS or e.get('path')==(DEST/e['id']).as_posix() for e in old),'Component ID conflict')
+    require(not set(IDS).intersection(t.get('id') for t in config.get('tools',[])), 'Tool ID conflict')
+    require(not any((repo/'apps'/i/'app.json').exists() for i in IDS),'App pattern ID conflict')
+    config['components']=[e for e in old if e.get('id') not in IDS]+entries
+    write(staged/'catalog.json',cat)
+    source=out/'x400-source.tar.gz'
+    require(source.is_file() and 0<source.stat().st_size<=MAX_FILE,'Missing or oversized corresponding source archive')
+    shutil.copyfile(source,staged/source.name)
+    shutil.copyfile(out/'upstream.json',staged/'upstream.json')
+    return config, bool(prior) and all(versions[i]==semver(prior[i]['version']) for i in IDS)
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('out',type=Path)
+    parser.add_argument('--check',action='store_true')
+    args=parser.parse_args()
+    repo=Path.cwd()
+    with tempfile.TemporaryDirectory() as tmp:
+        staged=Path(tmp)/'packaged'; staged.mkdir()
+        config,unchanged=stage(args.out.resolve(),repo,staged)
+        if args.check:
+            print('PASS: all three packages fit the mixed repo-tree schema, manifests and hashes validated')
+            return
+        if unchanged:
+            require(read(repo/'mgu-repo.json')==config,'Existing main catalog differs from validated entries')
+            print('No newer upstream releases; existing main packages retained')
+            return
+        dst=repo/DEST
+        if dst.exists():
+            shutil.rmtree(dst)
+        shutil.copytree(staged,dst)
+        write(repo/'mgu-repo.json',config)
+        subprocess.run(['git','add','-f','--',str(DEST),'mgu-repo.json'],check=True,cwd=repo)
+        print('Staged verified Maps X400 components for a single main-branch commit')
+
+if __name__=='__main__':
+    main()
