@@ -685,7 +685,7 @@ mgu.run({
                 const desc = describe(d.addr, d.code);
                 const other = desc && desc.startsWith(OTHER);   // the marker is UI text, the rest is the fault's
                 const txt = desc ? (d.mem === 'info' ? translateUI('Info: ') : '') + (other ? translateUI(OTHER) : '')
-                    + diagnosticText(other ? desc.slice(OTHER.length) : desc) : d.mem === 'info' ? translateUI('Info memory') : '';
+                    + diagnosticText(other ? desc.slice(OTHER.length) : desc, true) : d.mem === 'info' ? translateUI('Info memory') : '';
                 // Resolve diagnosis before layout; never reapply UI word substitution.
                 const diagnosticOptions = { literal: true };
                 if (txt) cv.text(fit(cv, txt, 22, 1552 - 680, diagnosticOptions), 680, y + 27, 22, t.dim, diagnosticOptions);
@@ -703,7 +703,7 @@ mgu.run({
                 const y = 231 + i * 47 - sy;
                 if (y + 41 < from || y > to) return;
                 cv.circle(66, y + 18, 9, COL[m.color] || t.dim);
-                cv.text(m.name ? diagnosticText(m.name) : translateUI('Message ') + m.id, 92, y + 27, 28, t.text, { font: 'bold', literal: true });
+                cv.text(m.name ? diagnosticText(m.name, true) : translateUI('Message ') + m.id, 92, y + 27, 28, t.text, { font: 'bold', literal: true });
                 if (m.ecu !== undefined) cv.text(fit(cv, ecuName(m.ecu), 22, 420), 1552, y + 27, 22, t.dim, { align: 'right' });
                 if (i < rows.length - 1) cv.fillRect(48, y + 40, 1504, 1, withAlpha(t.tick, 0.25));
             }));
@@ -779,7 +779,7 @@ mgu.run({
             cv.text(d.code, 240, 92, 38, t.text, { font: 'bold', spacing: 0.3 });
             cv.text(fit(cv, ecuName(d.addr) + '  (0x' + hex(d.addr) + ')', 24, 560), 420, 90, 24, t.text);
             const desc = describe(d.addr, d.code);
-            const txt = desc ? (desc.startsWith(OTHER) ? translateUI(OTHER) + diagnosticText(desc.slice(OTHER.length)) : diagnosticText(desc)) : 'No text for this code in the database';
+            const txt = desc ? (desc.startsWith(OTHER) ? translateUI(OTHER) + diagnosticText(desc.slice(OTHER.length), true) : diagnosticText(desc, true)) : translateUI('No text for this code in the database');
             cv.text(fit(cv, txt, 21, 1000, { literal: true }), 48, 140, 21, t.dim, { literal: true });
             let bx = 1552;
             [{ label: 'Back', run: () => { detail = null; changed(); }, key: 'dback' },

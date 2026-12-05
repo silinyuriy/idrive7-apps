@@ -28,6 +28,14 @@ for (const [source, expected] of Object.entries({
 })) {
     assert.strictEqual(diagnosticText(source), expected, source);
 }
+const unknown = 'Uncatalogued ACC circuit 0xABCDEF';
+assert.strictEqual(diagnosticText(unknown, true), 'Перевод не проверен: ' + unknown);
+assert.strictEqual(diagnosticText('Fuel filler flap sensor: Short to ground', true),
+    'Датчик лючка топливного бака: короткое замыкание на массу');
+assert.strictEqual(diagnosticText('EVSV, electronic fuse 100: open circuit internally', true),
+    'EVSV, электронный предохранитель 100: внутренний обрыв цепи');
+assert.strictEqual(diagnosticText('EVSV, electronic fuse 100: short circuit to B+, internal or external'),
+    'EVSV, электронный предохранитель 100: внутреннее или внешнее короткое замыкание на B+');
 const db = require(path.join(stage, 'kit/pack')).open(path.join(stage, 'diagnostic_i18n'));
 const translations = db.json('ru.json');
 assert(Object.keys(translations).length >= 86);
