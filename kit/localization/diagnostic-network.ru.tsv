@@ -45,3 +45,65 @@ driver assistance, automated driving status components	ассистенты во
 driver assistance	ассистенты водителя
 running gear	ходовая часть
 SME timeout	истечение времени ожидания SME
+vehicle speed 2	скорость автомобиля 2
+vehicle yaw rate	угловая скорость рыскания автомобиля
+centre of gravity lateral acceleration	поперечное ускорение в центре масс
+network management 3	управление сетью 3
+odometer reading/range	показание одометра / запас хода
+longitudinal acceleration, centre of gravity	продольное ускорение в центре масс
+actual wheel speed	фактическая частота вращения колеса
+status, seat belt contact, seat occupancy	состояние контакта ремня безопасности и занятости сиденья
+roadway inclination	уклон дороги
+odometer reading 2	показание одометра 2
+ARS control	управление ARS
+Check Control display drive functions	индикация Check Control для функций движения
+chassis, vehicle direction of movement	шасси, направление движения автомобиля
+infotainment, seat position provision	информационно-развлекательная система, передача положения сиденья
+sensors, central sensor raw data, provision	датчики, передача исходных данных центрального датчика
+Check Control display, driving dynamics coordinated	индикация Check Control, согласованное управление динамикой движения
+drivetrain	трансмиссия
+relative time	относительное время
+terminals	клеммы
+electric drive	электропривод
+navigation system information	информация навигационной системы
+kilometre reading	показание одометра
+accelerator pedal angle	угол нажатия педали акселератора
+drive system, accelerator pedal angle	силовая установка, угол нажатия педали акселератора
+drive system, drive system data	силовая установка, данные силовой установки
+driver assistance application, planned direction of travel	приложение помощи водителю, планируемое направление движения
+wheel torque drivetrain actual	фактический крутящий момент на колёсах от трансмиссии
+actual braking torque, sum	суммарный фактический тормозной момент
+after-running period, voltage supply	время сохранения питания после выключения
+chassis, current longitudinal acceleration values	шасси, текущие значения продольного ускорения
+crash control	управление при столкновении
+engine control	управление двигателем
+information, active short circuit	информация об активном коротком замыкании
+kilometre reading / range	показание одометра / запас хода
+status, DSC	состояние DSC
+vehicle information	информация об автомобиле
+infrastructure, BMW Remote Software Upgrade validation	инфраструктура, проверка BMW Remote Software Upgrade
+ambient temperature	температура окружающего воздуха
+driver actual steering angle	фактический угол поворота руля водителем
+status, seat belt buckle contact, seat occupancy	состояние контакта замка ремня безопасности и занятости сиденья
+diagnosis OBD engine	диагностика двигателя по OBD
+infrastructure, time record	инфраструктура, запись времени
+steering wheel angle	угол поворота рулевого колеса
+trailer status	состояние прицепа
+fault status converter 48V	состояние неисправностей преобразователя 48 В
+environment model, lane detection blocked	модель окружения, распознавание полос заблокировано
+infotainment, GLONASS satellite system, correction data	информационно-развлекательная система, данные поправок спутниковой системы ГЛОНАСС
+infotainment, GLONASS satellite system, raw data	информационно-развлекательная система, исходные данные спутниковой системы ГЛОНАСС
+longitudinal acceleration centre of gravity	продольное ускорение в центре масс
+status, transmission control unit	состояние блока управления коробкой передач
+steering angle front axle effective	фактический угол поворота колёс передней оси
+torque 1	крутящий момент 1
+ARS Check Control display	индикация Check Control системы ARS
+Check Control display AIRBAG	индикация Check Control системы подушек безопасности
+EPS Check Control display	индикация Check Control системы EPS
+OBD engine diagnosis	диагностика двигателя по OBD
+RDC data	данные RDC
+SMBFH Check Control display	индикация Check Control блока SMBFH
+SME Check Control display	индикация Check Control блока SME
+actual total braking torque	фактический суммарный тормозной момент
+front brake pad wear sensor	датчик износа передних тормозных колодок
+rear brake pad wear sensor	датчик износа задних тормозных колодок

@@ -26,10 +26,9 @@ const MPH = 1.609344;
 const isMph = (s) => !!(s && s.mph);
 const spd = (s, kmh) => (typeof kmh === 'number' && isFinite(kmh) && isMph(s) ? kmh / MPH : kmh);
 const unit = (s) => (isMph(s) ? 'mph' : 'km/h');
-/* above 30 km/h (recorder.js BRAKE_KMH), in the unit chosen */
-const above = (s) => 'above ' + Math.round(spd(s, 30)) + ' ' + unit(s);
+const brakeSpeed = (s) => Math.round(spd(s, 30));
 const WHY = {
-    brake: (s) => 'You braked harder than the hard stop setting for 0.2 s, ' + above(s) + '.',
+    brake: (s) => format('You braked harder than the hard stop setting for 0.2 s, above {0} {1}.', brakeSpeed(s), unit(s)),
     power: () => 'The engine gave 85 % of the most power it has shown, for a second.',
     sport: () => 'Sport mode was on: the whole stretch, from 60 s before it.',
     mark: () => 'You pressed Save last 60 s.',
@@ -133,7 +132,7 @@ function live(cv, t, s) {
     };
     const braking = isNum(v.gLong) ? Math.max(0, -v.gLong) : null;
     const on = s.on !== false;
-    row(0, 'You brake hard', on && !!set.get('bbBrake'), 'harder than ' + brakeG.toFixed(1) + ' g for 0.2 s, ' + above(s),
+    row(0, 'You brake hard', on && !!set.get('bbBrake'), format('harder than {0} g for 0.2 s, above {1} {2}', brakeG.toFixed(1), brakeSpeed(s), unit(s)),
         isNum(braking) ? braking / brakeG : undefined, isNum(braking) ? 'now ' + braking.toFixed(2) + ' g' : 'now --', t.crit);
     const learned = peak >= 60 && s.powerStable !== false;
     row(1, 'Full power', on && !!set.get('bbPower'), learned ? '85 % of ' + Math.round(peak) + ' kW, for a second' : 'learns your car\'s power first',
@@ -164,10 +163,10 @@ function recordings(cv, t, s) {
         cv.text(KIND[e.kind] || e.kind, 230, y + 29, 18, kindColor(t, e.kind), { font: 'bold', spacing: 0.3 });
         cv.text(Math.round(e.ms / 1000) + ' s', 560, y + 29, 18, t.dim, { align: 'right' });
     });
-    cv.text(l.length > per ? (s.sel + 1) + ' of ' + l.length + ': Next recording (menu) picks another. Replay plays it back.' : l.length ? 'Replay tab: the chosen one in slow motion' : '', 48, 500, 16, t.dim);
+    cv.text(l.length > per ? format('{0} of {1}: Next recording (menu) picks another. Replay plays it back.', s.sel + 1, l.length) : l.length ? 'Replay tab: the chosen one in slow motion' : '', 48, 500, 16, t.dim);
 
     const e = l[s.sel];
-    const p = G.panel(cv, t, 600, 44, 976, 468, e ? (KIND[e.kind] || e.kind) + ', ' + when(e.at) : 'The chosen recording');
+    const p = G.panel(cv, t, 600, 44, 976, 468, e ? format('{0}, {1}', KIND[e.kind] || e.kind, when(e.at)) : 'The chosen recording');
     if (!e) { cv.text('The chosen one is shown here: why it was saved, its top speed and g, as charts.', 624, 130, 20, t.dim); return; }
     if (e.error) { cv.text(format("This one could not be saved: {0}", e.error), 624, 130, 20, t.crit); return; }
     const d = s.detail, rows = d ? d.rows : [];
@@ -180,9 +179,12 @@ function recordings(cv, t, s) {
     tiles.forEach((x, i) => G.readout(cv, t, 624 + i * 188, 118, { label: x[0], value: x[1], unit: x[2], decimals: x[3], size: 38, labelSize: 14 }));
     const x0 = rows.length ? Math.floor((rows[0].t - e.at) / 1000) : -60, x1 = rows.length ? Math.ceil((rows[rows.length - 1].t - e.at) / 1000) : 15;
     charts(cv, t, 616, 214, 944, 262, rows, { x0, x1: Math.max(x1, x0 + 1), zero: e.at, brakeG: s.settings.get('bbBrakeG') || 0.7, lat: true, mph: isMph(s),
-        marker: e.kind === 'sport' ? undefined : 0, empty: d && d.error ? 'Could not read the file: ' + d.error : 'Reading the file' });
-    cv.text(e.kind === 'sport' ? '0 s: when Sport was chosen' + (e.thinned ? '. Calm stretches kept once a second, the busy moments in full ('
-        + e.rows + ' of ' + e.rowsAll + ' rows)' : '') : '0 s: the moment it was saved for. Left of it: the 60 s before', p.x + 24, 500, 16, t.dim);
+        marker: e.kind === 'sport' ? undefined : 0, empty: d && d.error ? format('Could not read the file: {0}', d.error) : 'Reading the file' });
+    const origin = e.kind === 'sport' ? '0 s: when Sport was chosen' : '0 s: the moment it was saved for. Left of it: the 60 s before';
+    const caption = e.kind === 'sport' && e.thinned
+        ? format('0 s: when Sport was chosen. Calm stretches kept once a second, the busy moments in full ({0} of {1} rows)', e.rows, e.rowsAll)
+        : origin;
+    cv.text(caption, p.x + 24, 500, 16, t.dim);
 }
 
 /* Replay: the chosen recording played back. */
@@ -194,7 +196,7 @@ function replay(cv, t, s) {
     const q = G.panel(cv, t, 1040, 44, 536, 468, 'At this moment');
     if (!e || !r.rows.length) {
         const msg = !e ? ['Nothing to replay yet.', 'Saved recordings play here: slowed down to 0.25x,', 'at real speed or four times faster.']
-            : [r.d && r.d.error ? 'Could not read the file: ' + r.d.error : 'Reading the file'];
+            : [r.d && r.d.error ? format('Could not read the file: {0}', r.d.error) : 'Reading the file'];
         msg.forEach((x, i) => cv.text(x, 48, 130 + i * 34, 22, i ? t.dim : t.text, { font: i ? 'label' : 'bold' }));
         cv.text('The values at the cursor show here while it plays.', 1064, 130, 18, t.dim);
         return;

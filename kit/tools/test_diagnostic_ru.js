@@ -61,6 +61,10 @@ assert.strictEqual(diagnosticText('Tyre Pressure Monitor: Front left wheel elect
     'Контроль давления в шинах: нет приёма данных от электроники переднего левого колеса');
 assert.strictEqual(diagnosticText("Rear door lock of driver's door: short circuit to ground"),
     'Замок задней двери со стороны водителя: короткое замыкание на массу');
+assert.strictEqual(diagnosticText('Electrical engine-oil pressure sensor: Short circuit to B+'),
+    'Электрический датчик давления моторного масла: короткое замыкание на B+');
+assert.strictEqual(diagnosticText('Electrical engine-oil pressure sensor: Short circuit to ground'),
+    'Электрический датчик давления моторного масла: короткое замыкание на массу');
 assert.strictEqual(diagnosticText('newFault_CTEGRClrDsSRCOpn: -'),
     'newFault_CTEGRClrDsSRCOpn: в исходной базе описание отсутствует');
 assert.strictEqual(diagnosticText('newDFC_HegnSelfDiagTimeoutS6B1: self diagnostic error detection according to sensor response timeout of NOx sensor 6, bank 2'),

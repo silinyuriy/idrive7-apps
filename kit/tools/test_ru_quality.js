@@ -8,7 +8,11 @@ try {
     fs.writeFileSync(path.join(tmp, 'locale.json'), JSON.stringify({language:'ru',strings:words}));
     const {t, plural, format} = require(path.join(tmp, 'i18n.js'));
     const expected = {
-        'Stop all':'Остановить все',
+        'Stop all':'Остановить всё',
+        'Could not read drive-04.log: EIO':'Не удалось прочитать drive-04.log: EIO',
+        'No log yet in /data/redline':'Журнал пока отсутствует в /data/redline',
+        '32 % of drives with oil under 80 °C':'Доля поездок с температурой масла ниже 80 °C: 32 %',
+        '1.8 hard stops per 100 km':'Резких торможений на 100 км: 1.8',
         "Stops every app's work on the car":'Останавливает работу всех приложений',
         'Press again to stop every app':'Нажмите повторно для остановки всех приложений',
         'On (from draggy2): press to resume':'Приостановлено (draggy2): нажмите для возобновления',

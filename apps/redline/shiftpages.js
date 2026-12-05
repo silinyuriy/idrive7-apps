@@ -124,7 +124,7 @@ function pullPage(cv, t, s) {
 /* ---------- Kickdown ---------- */
 const MODE_NAME = { sport: 'Sport', comfort: 'Comfort', eco: 'Eco Pro', hybrid: 'Hybrid', other: 'Mode not sent' };
 const MODE_COL = { sport: '#ff5a5a', comfort: '#3ac8ff', eco: '#2fd27a', hybrid: '#c06bff', other: '#aaaaaa' };
-const gearsOf = (k) => (k.kind === 'held' ? 'held ' + k.from : k.from + ' > ' + k.to);
+const gearsOf = (k) => (k.kind === 'held' ? format("held {0}", k.from) : k.from + ' > ' + k.to);
 
 function kickPage(cv, t, s) {
     const kicks = s.kicks || [], modes = byMode(kicks), est = kicks.some((k) => k.est);
@@ -137,8 +137,9 @@ function kickPage(cv, t, s) {
     } else {
         const done = modes.filter((m) => isNum(m.avgMs));
         const fast = done.slice().sort((a, b) => a.avgMs - b.avgMs);
-        const line = fast.length > 1 ? MODE_NAME[fast[0].mode] + ' drops a gear in ' + fast[0].avgMs + ' ms on average, ' + MODE_NAME[fast[fast.length - 1].mode] + ' in ' + fast[fast.length - 1].avgMs + ' ms.'
-            : fast.length ? MODE_NAME[fast[0].mode] + ': ' + fast[0].avgMs + ' ms from the kick to the lower gear.' : 'Every kickdown so far kept its gear.';
+        const line = fast.length > 1 ? format("{0} drops a gear in {1} ms on average, {2} in {3} ms.", MODE_NAME[fast[0].mode], fast[0].avgMs,
+                MODE_NAME[fast[fast.length - 1].mode], fast[fast.length - 1].avgMs)
+            : fast.length ? format("{0}: {1} ms from the kick to the lower gear.", MODE_NAME[fast[0].mode], fast[0].avgMs) : 'Every kickdown so far kept its gear.';
         cv.text(line, 48, 126, 20, t.text, { font: 'bold' });
         const held = kicks.filter((k) => k.kind === 'held').length;
         cv.text(format("{0} kickdowns, {1} held the gear", kicks.length, held) + (est ? format('. Timed from the jump in engine torque: an estimate') : ''), 48, 150, 16, est ? t.warn : t.dim);
@@ -167,7 +168,7 @@ function kickPage(cv, t, s) {
             cv.roundRect(x0, y - 6, w, 12, 6, withAlpha(t.track, 0.7));
             if (isNum(k.startMs)) cv.roundRect(x0, y - 6, X(k.startMs) - x0, 12, 6, withAlpha(t.warn, 0.7));
             cv.roundRect(isNum(k.startMs) ? X(k.startMs) : x0, y - 6, X(k.doneMs) - (isNum(k.startMs) ? X(k.startMs) : x0), 12, 6, MODE_COL[k.mode] || t.accent);
-            [[0, 'kick'], [k.startMs, 'revs start rising'], [k.doneMs, 'in gear ' + k.to + ': ' + ms10(k.doneMs) + ' ms']].forEach(([ms, l], i) => {
+            [[0, 'kick'], [k.startMs, 'revs start rising'], [k.doneMs, format("in gear {0}: {1} ms", k.to, ms10(k.doneMs))]].forEach(([ms, l], i) => {
                 if (!isNum(ms)) return;
                 cv.fillRect(X(ms) - 1, y - 14, 3, 28, t.text);
                 cv.text(l, X(ms), y + 34, 15, i === 2 ? t.text : t.dim, { align: i === 0 ? 'left' : i === 2 ? 'right' : 'center' });
@@ -209,7 +210,7 @@ function coldPage(cv, t, s) {
     G.readout(cv, t, 1064, 96, { label: 'gearbox oil now', value: s.gb, unit: '°C', size: 40, labelSize: 14 });
     const kb = byBand((s.kicks || []).filter((k) => k.kind === 'down'), 'doneMs'), warm = bands.find((b) => b.band === 'warm' && isNum(b.avgMs));
     const cold = bands.find((b) => (b.band === 'cold' || b.band === 'cool') && isNum(b.avgMs));
-    const say = warm && cold ? (BAND_TXT[cold.band] + ': upshifts take ' + Math.round((cold.avgMs / warm.avgMs - 1) * 100) + ' % longer than warm.')
+    const say = warm && cold ? (format("{0}: upshifts take {1} % longer than warm.", BAND_TXT[cold.band], Math.round((cold.avgMs / warm.avgMs - 1) * 100)))
         : isNum(s.gb) || shifts.length ? 'Needs shifts in more than one band to compare.' : 'The car has not sent a gearbox oil temperature.';
     cv.text(say, 1064, 192, 17, t.text);
     const top = Math.max(300, Math.max.apply(null, bands.concat(kb).map((b) => b.avgMs || 0)));

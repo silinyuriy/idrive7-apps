@@ -358,10 +358,15 @@ mgu.run({
             }
         }
         function recordingsText() {
-            const l = bbList(), out = ['Recordings: ' + l.length + (bbDemo() ? ' (demo data)' : '')];
-            l.forEach((e) => out.push(BB.when(e.at) + '  ' + (BB.KIND[e.kind] || e.kind) + ', ' + Math.round(e.ms / 1000) + ' s'
-                + (G.isNum(e.vmax) ? ', top ' + Math.round(V(e.vmax)) + (mph() ? ' mph' : ' km/h') : '') + (G.isNum(e.gMax) ? ', peak ' + e.gMax.toFixed(2) + ' g' : '') + '  ' + (e.file || 'demo')));
-            out.push('', 'The files: the app\'s data folder, recordings/');
+            const l = bbList();
+            const out = [format(bbDemo() ? 'Recordings: {0} (demo data)' : 'Recordings: {0}', l.length)];
+            l.forEach(e => {
+                const parts = [format('{0}  {1}, {2} s', BB.when(e.at), BB.KIND[e.kind] || e.kind, Math.round(e.ms / 1000))];
+                if (G.isNum(e.vmax)) parts.push(format('top {0} {1}', Math.round(V(e.vmax)), mph() ? 'mph' : 'km/h'));
+                if (G.isNum(e.gMax)) parts.push(format('peak {0} g', e.gMax.toFixed(2)));
+                out.push(parts.join(', ') + '  ' + (e.file || format('demo')));
+            });
+            out.push('', format("The files: the app's data folder, recordings/"));
             return out.join('\n');
         }
 
@@ -414,14 +419,15 @@ mgu.run({
         /** Settings > Results as QR: the all-time records and this session as plain text a phone camera reads (kit/qrlog.js). */
         function resultsText() {
             const qrDate = (ms) => { const d = new Date(ms), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
-            const R = car.data().demo ? demoRec : rec, out = ['Records' + (R === rec ? '' : ' (demo data)')];
+            const R = car.data().demo ? demoRec : rec, out = [format(R === rec ? 'Records' : 'Records (demo data)')];
             const g = (x) => (x && G.isNum(x.v) ? x.v.toFixed(2) + ' g, ' + qrDate(x.at) : '-');
-            out.push('Accelerating: ' + g(R.acc), 'Braking: ' + g(R.brk), 'Left: ' + g(R.left), 'Right: ' + g(R.right), 'Combined: ' + g(R.comb));
-            if (R.vmax && G.isNum(R.vmax.v)) out.push('Top speed: ' + Math.round(V(R.vmax.v)) + (mph() ? ' mph' : ' km/h') + ', ' + qrDate(R.vmax.at));
+            out.push(format('Accelerating: {0}', g(R.acc)), format('Braking: {0}', g(R.brk)),
+                format('Left: {0}', g(R.left)), format('Right: {0}', g(R.right)), format('Combined: {0}', g(R.comb)));
+            if (R.vmax && G.isNum(R.vmax.v)) out.push(format('Top speed: {0} {1}, {2}', Math.round(V(R.vmax.v)), mph() ? 'mph' : 'km/h', qrDate(R.vmax.at)));
             const p = S.peak;
-            out.push('', 'This session (' + Math.round((Date.now() - S.start) / 60000) + ' min)',
-                'Accelerating ' + p.acc.toFixed(2) + ' g, braking ' + p.brk.toFixed(2) + ' g, left ' + p.left.toFixed(2) + ' g, right ' + p.right.toFixed(2) + ' g',
-                'Combined ' + p.comb.toFixed(2) + ' g, over 0.5 g for ' + Math.round(S.over05) + ' s');
+            out.push('', format('This session ({0} min)', Math.round((Date.now() - S.start) / 60000)),
+                format('Accelerating {0} g, braking {1} g, left {2} g, right {3} g', p.acc.toFixed(2), p.brk.toFixed(2), p.left.toFixed(2), p.right.toFixed(2)),
+                format('Combined {0} g, over 0.5 g for {1} s', p.comb.toFixed(2), Math.round(S.over05)));
             return out.join('\n');
         }
         if (ctx.settingsRow) {

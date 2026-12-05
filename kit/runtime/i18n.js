@@ -50,6 +50,19 @@ const pattern = new RegExp('(^|[^A-Za-z0-9_./])(' + phrases.map(escape).join('|'
 // Explicit Russian templates keep telemetry and identifiers intact.
 function ruDynamic(s) {
     let m;
+    // Redline log reader and Service wear estimates also run without the display kit.
+    if ((m = /^Could not read (.+): not a file$/.exec(s))) return format('Could not read {0}: not a file', m[1]);
+    if ((m = /^Could not read (.+): ([^:]+)$/.exec(s))) return format('Could not read {0}: {1}', m[1], m[2]);
+    if ((m = /^No log yet in (.+)$/.exec(s))) return format('No log yet in {0}', m[1]);
+    if ((m = /^Apps may not read (.+)$/.exec(s))) return format('Apps may not read {0}', m[1]);
+    if ((m = /^Nothing important in the last (\d+) KB$/.exec(s))) return format('Nothing important in the last {0} KB', m[1]);
+    if ((m = /^(\d+) % of drives under (\d+) km$/.exec(s))) return format('{0} % of drives under {1} km', m[1], m[2]);
+    if ((m = /^(\d+) % of drives with oil under (\d+) °C$/.exec(s))) return format('{0} % of drives with oil under {1} °C', m[1], m[2]);
+    if ((m = /^(\d+) % of moving time under 20 km\/h$/.exec(s))) return format('{0} % of moving time under 20 km/h', m[1]);
+    if ((m = /^(\d+\.\d+) min per 100 km above (\d+) °C$/.exec(s))) return format('{0} min per 100 km above {1} °C', m[1], m[2]);
+    if ((m = /^Oil above (\d+) °C breaks down faster\.$/.exec(s))) return format('Oil above {0} °C breaks down faster.', m[1]);
+    if ((m = /^(\d+\.\d+) hard stops per 100 km$/.exec(s))) return format('{0} hard stops per 100 km', m[1]);
+    if ((m = /^(\d+\.\d+) % of moving time above 60 % power$/.exec(s))) return format('{0} % of moving time above 60 % power', m[1]);
     if ((m = /^(\d+(?:[.,]\d+)?) x$/.exec(s))) return m[1].replace('.', ',') + ' ×';
     if ((m = /^On \(from ([A-Za-z0-9_.-]+)\): press to resume$/.exec(s))) return 'Приостановлено (' + m[1] + '): нажмите для возобновления';
     if ((m = /^STOPPED BY STOP ALL  \(from ([A-Za-z0-9_.-]+)\)$/.exec(s))) return 'РАБОТА ПРИЛОЖЕНИЙ ПРИОСТАНОВЛЕНА (' + m[1] + ')';

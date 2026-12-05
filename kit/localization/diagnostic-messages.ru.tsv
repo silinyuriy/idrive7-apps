@@ -120,3 +120,199 @@ Voltage too low at control unit	Слишком низкое напряжение
 Control unit has no coding	Отсутствует кодировка блока управления
 Wireless charging function unavailable	Функция беспроводной зарядки недоступна
 Hardware fault internally	Внутренняя аппаратная неисправность
+** Not in control unit description file ** Wheel speed sensor, front left: Voltage supply, short to B+	В файле описания блока управления отсутствует запись. Датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на B+
+** Not in control unit description file ** Wheel speed sensor, front left: Voltage supply, short to ground	В файле описания блока управления отсутствует запись. Датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на массу
+** Not in control unit description file ** Wheel speed sensor, front right: Voltage supply, short to B+	В файле описания блока управления отсутствует запись. Датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на B+
+** Not in control unit description file ** Wheel speed sensor, front right: Voltage supply, short to ground or broken line	В файле описания блока управления отсутствует запись. Датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на массу или обрыв линии
+** Not in control unit description file ** Wheel speed sensor, rear left: Voltage supply, short to B+	В файле описания блока управления отсутствует запись. Датчик частоты вращения заднего левого колеса: короткое замыкание цепи питания на B+
+** Not in control unit description file ** Wheel speed sensor, rear left: Voltage supply, short to ground	В файле описания блока управления отсутствует запись. Датчик частоты вращения заднего левого колеса: короткое замыкание цепи питания на массу
+** Not in control unit description file ** Wheel speed sensor, rear right: Voltage supply, short to B+	В файле описания блока управления отсутствует запись. Датчик частоты вращения заднего правого колеса: короткое замыкание цепи питания на B+
+** Not in control unit description file ** Wheel speed sensor, rear right: Voltage supply, short to ground	В файле описания блока управления отсутствует запись. Датчик частоты вращения заднего правого колеса: короткое замыкание цепи питания на массу
+Driving speed, wheel speed sensor at the rear/right signal change: not plausible	Скорость движения: датчик частоты вращения заднего правого колеса: недостоверное изменение сигнала
+Driving speed, wheel speed sensor front/left, signal change: Implausible	Скорость движения: датчик частоты вращения переднего левого колеса: недостоверное изменение сигнала
+Driving speed, wheel speed sensor front/right, signal change: Implausible	Скорость движения: датчик частоты вращения переднего правого колеса: недостоверное изменение сигнала
+Driving speed, wheel speed sensor rear/left, signal change: Implausible	Скорость движения: датчик частоты вращения заднего левого колеса: недостоверное изменение сигнала
+Driving speed, wheel speed sensor rear/right, signal change: Implausible	Скорость движения: датчик частоты вращения заднего правого колеса: недостоверное изменение сигнала
+Front left wheel speed sensor: air gap present	Датчик частоты вращения переднего левого колеса: обнаружен воздушный зазор
+Front left wheel speed sensor: continuous control	Датчик частоты вращения переднего левого колеса: непрерывное регулирование
+Front left wheel speed sensor: plausibility, signal jump	Датчик частоты вращения переднего левого колеса: проверка достоверности скачка сигнала
+Front left wheel speed sensor: sensor line, parasitic contact resistances	Датчик частоты вращения переднего левого колеса: паразитное переходное сопротивление в контактах проводки датчика
+Front left wheel speed sensor: short circuit against B+	Датчик частоты вращения переднего левого колеса: короткое замыкание на B+
+Front left wheel speed sensor: signal line shorted to B+	Датчик частоты вращения переднего левого колеса: короткое замыкание сигнальной линии на B+
+Front left wheel speed sensor: supply voltage too low	Датчик частоты вращения переднего левого колеса: слишком низкое напряжение питания
+HAD brake module, wheel speed sensor, front left: Direction of rotation plausibility	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: проверка достоверности направления вращения
+HAD brake module, wheel speed sensor, front left: Drive-off detection	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: распознавание начала движения
+HAD brake module, wheel speed sensor, front left: Permanent control	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: непрерывное регулирование
+HAD brake module, wheel speed sensor, front left: Plausibility, defective signal	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: проверка достоверности: неисправен сигнал
+HAD brake module, wheel speed sensor, front left: Sensor cable, parasitic contact resistances	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: паразитное переходное сопротивление в контактах проводки датчика
+HAD brake module, wheel speed sensor, front left: Signal cable, short circuit against B+	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: короткое замыкание сигнальной линии на B+
+HAD brake module, wheel speed sensor, front left: Signal cable, short circuit against ground	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: короткое замыкание сигнальной линии на массу
+HAD brake module, wheel speed sensor, front left: Signal jump, plausibility	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: проверка достоверности скачка сигнала
+HAD brake module, wheel speed sensor, front left: Supply, short circuit against B+ or cable break	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на B+ или обрыв кабеля
+HAD brake module, wheel speed sensor, front left: Supply, short circuit against ground or cable break	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на массу или обрыв кабеля
+HAD brake module, wheel speed sensor, front left: Wheel increment, implausible	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: недостоверный сигнал импульсного кольца
+HAD brake module, wheel speed sensor, front left: Wheel increment, pulse	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: импульсы задающего кольца
+HAD brake module, wheel speed sensor, front left: incorrect sensor type	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: неверный тип датчика
+HAD brake module, wheel speed sensor, front left: report absent	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: сообщение отсутствует
+HAD brake module, wheel speed sensor, front right: Direction of rotation plausibility	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: проверка достоверности направления вращения
+HAD brake module, wheel speed sensor, front right: Drive-off detection	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: распознавание начала движения
+HAD brake module, wheel speed sensor, front right: Permanent control	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: непрерывное регулирование
+HAD brake module, wheel speed sensor, front right: Plausibility, defective signal	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: проверка достоверности: неисправен сигнал
+HAD brake module, wheel speed sensor, front right: Sensor cable, parasitic contact resistances	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: паразитное переходное сопротивление в контактах проводки датчика
+HAD brake module, wheel speed sensor, front right: Signal cable, short circuit against B+	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: короткое замыкание сигнальной линии на B+
+HAD brake module, wheel speed sensor, front right: Signal cable, short circuit against ground	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: короткое замыкание сигнальной линии на массу
+HAD brake module, wheel speed sensor, front right: Signal jump, plausibility	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: проверка достоверности скачка сигнала
+HAD brake module, wheel speed sensor, front right: Supply, short circuit against B+ or cable break	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на B+ или обрыв кабеля
+HAD brake module, wheel speed sensor, front right: Supply, short circuit against ground or cable break	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на массу или обрыв кабеля
+HAD brake module, wheel speed sensor, front right: Wheel increment, implausible	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: недостоверный сигнал импульсного кольца
+HAD brake module, wheel speed sensor, front right: Wheel increment, pulse	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: импульсы задающего кольца
+HAD brake module, wheel speed sensor, front right: incorrect sensor type	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: неверный тип датчика
+HAD brake module, wheel speed sensor, front right: report absent	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: сообщение отсутствует
+Left Front Wheel Speed Sensor 'A' Range/Performance issue	Датчик частоты вращения переднего левого колеса (A): значение вне диапазона или нарушение работы
+Left Front Wheel Speed Sensor 'A' circuit signal too high	Датчик частоты вращения переднего левого колеса (A): слишком высокий уровень сигнала в цепи
+Left Front Wheel Speed Sensor 'A' circuit signal too low	Датчик частоты вращения переднего левого колеса (A): слишком низкий уровень сигнала в цепи
+Left Rear Wheel Speed Sensor 'A' Range/Performance issue	Датчик частоты вращения заднего левого колеса (A): значение вне диапазона или нарушение работы
+Left Rear Wheel Speed Sensor 'A' circuit signal too high	Датчик частоты вращения заднего левого колеса (A): слишком высокий уровень сигнала в цепи
+Left Rear Wheel Speed Sensor 'A' circuit signal too low	Датчик частоты вращения заднего левого колеса (A): слишком низкий уровень сигнала в цепи
+Right Front Wheel Speed Sensor 'A' Circuit Voltage High	Датчик частоты вращения переднего правого колеса (A): высокое напряжение в цепи
+Right Front Wheel Speed Sensor 'A' Circuit Voltage Low	Датчик частоты вращения переднего правого колеса (A): низкое напряжение в цепи
+Right Front Wheel Speed Sensor 'A' Performance/Range	Датчик частоты вращения переднего правого колеса (A): проверка функционирования и диапазона
+Right Rear Wheel Speed Sensor 'A' Circuit Voltage High	Датчик частоты вращения заднего правого колеса (A): высокое напряжение в цепи
+Right Rear Wheel Speed Sensor 'A' Circuit Voltage Low	Датчик частоты вращения заднего правого колеса (A): низкое напряжение в цепи
+Right Rear Wheel Speed Sensor 'A' Performance/Range	Датчик частоты вращения заднего правого колеса (A): проверка функционирования и диапазона
+Vehicle speed, wheel speed sensor front / left, change of signal: implausible	Скорость автомобиля: датчик частоты вращения переднего левого колеса: недостоверное изменение сигнала
+Vehicle speed, wheel speed sensor front / left, electrical: Fault	Скорость автомобиля: датчик частоты вращения переднего левого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor front / right, change of signal: implausible	Скорость автомобиля: датчик частоты вращения переднего правого колеса: недостоверное изменение сигнала
+Vehicle speed, wheel speed sensor front / right, electric: Fault	Скорость автомобиля: датчик частоты вращения переднего правого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor front/left, change of signal: Implausible	Скорость автомобиля: датчик частоты вращения переднего левого колеса: недостоверное изменение сигнала
+Vehicle speed, wheel speed sensor front/left, electrical: Fault	Скорость автомобиля: датчик частоты вращения переднего левого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor front/left, electrical: Short to ground	Скорость автомобиля: датчик частоты вращения переднего левого колеса: короткое замыкание электрической цепи на массу
+Vehicle speed, wheel speed sensor front/left, electrical: Wire disconnection	Скорость автомобиля: датчик частоты вращения переднего левого колеса: обрыв электрической цепи
+Vehicle speed, wheel speed sensor front/right, change of signal: Implausible	Скорость автомобиля: датчик частоты вращения переднего правого колеса: недостоверное изменение сигнала
+Vehicle speed, wheel speed sensor front/right, electrical: Fault	Скорость автомобиля: датчик частоты вращения переднего правого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor front/right, electrical: Short to ground	Скорость автомобиля: датчик частоты вращения переднего правого колеса: короткое замыкание электрической цепи на массу
+Vehicle speed, wheel speed sensor front/right, electrical: Wire disconnection	Скорость автомобиля: датчик частоты вращения переднего правого колеса: обрыв электрической цепи
+Vehicle speed, wheel speed sensor rear / left, change of signal: implausible	Скорость автомобиля: датчик частоты вращения заднего левого колеса: недостоверное изменение сигнала
+Vehicle speed, wheel speed sensor rear / left, electric: Fault	Скорость автомобиля: датчик частоты вращения заднего левого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor rear / right, electrical: Fault	Скорость автомобиля: датчик частоты вращения заднего правого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor rear/left, electrical: Fault	Скорость автомобиля: датчик частоты вращения заднего левого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor rear/left, electrical: Short to B+	Скорость автомобиля: датчик частоты вращения заднего левого колеса: короткое замыкание электрической цепи на B+
+Vehicle speed, wheel speed sensor rear/left, electrical: Wire disconnection	Скорость автомобиля: датчик частоты вращения заднего левого колеса: обрыв электрической цепи
+Wheel speed sensor - front left - plausibility: Rotational direction	Датчик частоты вращения переднего левого колеса: проверка достоверности направления вращения
+Wheel speed sensor - front right - plausibility: Rotational direction	Датчик частоты вращения переднего правого колеса: проверка достоверности направления вращения
+Wheel speed sensor - rear left - plausibility: Rotational direction	Датчик частоты вращения заднего левого колеса: проверка достоверности направления вращения
+Wheel speed sensor - rear right - plausibility: Rotational direction	Датчик частоты вращения заднего правого колеса: проверка достоверности направления вращения
+Wheel speed sensor rear right, supply, voltage too low	Датчик частоты вращения заднего правого колеса: слишком низкое напряжение питания
+Wheel speed sensor rear right: Air gap present	Датчик частоты вращения заднего правого колеса: обнаружен воздушный зазор
+Wheel speed sensor rear right: Control continuous	Датчик частоты вращения заднего правого колеса: непрерывное регулирование
+Wheel speed sensor rear right: Direction of rotation plausibility	Датчик частоты вращения заднего правого колеса: проверка достоверности направления вращения
+Wheel speed sensor rear right: Disconnected line	Датчик частоты вращения заднего правого колеса: обрыв линии
+Wheel speed sensor rear right: Error in transmission	Датчик частоты вращения заднего правого колеса: ошибка передачи данных
+Wheel speed sensor rear right: Incorrect sensor type	Датчик частоты вращения заднего правого колеса: неверный тип датчика
+Wheel speed sensor rear right: Plausibility, defective signal	Датчик частоты вращения заднего правого колеса: проверка достоверности: неисправен сигнал
+Wheel speed sensor rear right: Plausibility, signal jump detected	Датчик частоты вращения заднего правого колеса: при проверке достоверности обнаружен скачок сигнала
+Wheel speed sensor rear right: Recognition of drive-off	Датчик частоты вращения заднего правого колеса: распознавание начала движения
+Wheel speed sensor rear right: Report missing	Датчик частоты вращения заднего правого колеса: сообщение отсутствует
+Wheel speed sensor rear right: Sensor line with parasitic contact resistances	Датчик частоты вращения заднего правого колеса: паразитное переходное сопротивление в контактах проводки датчика
+Wheel speed sensor rear right: Short circuit against B+	Датчик частоты вращения заднего правого колеса: короткое замыкание на B+
+Wheel speed sensor rear right: Signal line shorted to B+	Датчик частоты вращения заднего правого колеса: короткое замыкание сигнальной линии на B+
+Wheel speed sensor rear right: Signal line shorted to ground	Датчик частоты вращения заднего правого колеса: короткое замыкание сигнальной линии на массу
+Wheel speed sensor rear right: Voltage supply shorted to B+	Датчик частоты вращения заднего правого колеса: короткое замыкание цепи питания на B+
+Wheel speed sensor rear right: Voltage supply shorted to ground	Датчик частоты вращения заднего правого колеса: короткое замыкание цепи питания на массу
+Wheel speed sensor rear right: Wheel increment implausible	Датчик частоты вращения заднего правого колеса: недостоверный сигнал импульсного кольца
+Wheel speed sensor rear right: Wheel increment, pulse	Датчик частоты вращения заднего правого колеса: импульсы задающего кольца
+Wheel speed sensor rear/left, electrical, vehicle speed: Short circuit to ground	Скорость автомобиля: датчик частоты вращения заднего левого колеса: короткое замыкание электрической цепи на массу
+Wheel speed sensor rear/left, vehicle speed, signal change: Not plausible	Скорость автомобиля: датчик частоты вращения заднего левого колеса: недостоверное изменение сигнала
+Wheel speed sensor rear/right, electrical, vehicle speed: Line disconnection	Скорость автомобиля: датчик частоты вращения заднего правого колеса: обрыв электрической цепи
+Wheel speed sensor rear/right, electrical, vehicle speed: Malfunction	Скорость автомобиля: датчик частоты вращения заднего правого колеса: неисправность электрической цепи
+Wheel speed sensor rear/right, electrical, vehicle speed: Short circuit to ground	Скорость автомобиля: датчик частоты вращения заднего правого колеса: короткое замыкание электрической цепи на массу
+Wheel speed sensor rear/right, vehicle speed, signal change: Not plausible	Скорость автомобиля: датчик частоты вращения заднего правого колеса: недостоверное изменение сигнала
+Wheel speed sensor, front left: Direction of rotation plausibility	Датчик частоты вращения переднего левого колеса: проверка достоверности направления вращения
+Wheel speed sensor, front left: Drive-off detection	Датчик частоты вращения переднего левого колеса: распознавание начала движения
+Wheel speed sensor, front left: Incorrect sensor type	Датчик частоты вращения переднего левого колеса: неверный тип датчика
+Wheel speed sensor, front left: Plausibility, defective signal	Датчик частоты вращения переднего левого колеса: проверка достоверности: неисправен сигнал
+Wheel speed sensor, front left: Report missing	Датчик частоты вращения переднего левого колеса: сообщение отсутствует
+Wheel speed sensor, front left: Short circuit to ground on signal line	Датчик частоты вращения переднего левого колеса: короткое замыкание сигнальной линии на массу
+Wheel speed sensor, front left: Transmission fault	Датчик частоты вращения переднего левого колеса: ошибка передачи данных
+Wheel speed sensor, front left: Voltage supply, ground short circuit	Датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на массу
+Wheel speed sensor, front left: Voltage supply, short circuit to positive battery voltage	Датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на плюс аккумуляторной батареи
+Wheel speed sensor, front left: Wheel increment, implausible	Датчик частоты вращения переднего левого колеса: недостоверный сигнал импульсного кольца
+Wheel speed sensor, front left: Wheel increment, pulse	Датчик частоты вращения переднего левого колеса: импульсы задающего кольца
+Wheel speed sensor, front right, supply, voltage too low	Датчик частоты вращения переднего правого колеса: слишком низкое напряжение питания
+Wheel speed sensor, front right: Air gap present	Датчик частоты вращения переднего правого колеса: обнаружен воздушный зазор
+Wheel speed sensor, front right: Direction of rotation plausibility	Датчик частоты вращения переднего правого колеса: проверка достоверности направления вращения
+Wheel speed sensor, front right: Error in transmission	Датчик частоты вращения переднего правого колеса: ошибка передачи данных
+Wheel speed sensor, front right: Increment wheel, not plausible	Датчик частоты вращения переднего правого колеса: недостоверный сигнал импульсного кольца
+Wheel speed sensor, front right: Increment wheel, pulsing	Датчик частоты вращения переднего правого колеса: импульсы задающего кольца
+Wheel speed sensor, front right: Ongoing control	Датчик частоты вращения переднего правого колеса: непрерывное регулирование
+Wheel speed sensor, front right: Plausibility, faulty signal	Датчик частоты вращения переднего правого колеса: проверка достоверности: неисправен сигнал
+Wheel speed sensor, front right: Plausibility, signal jump detected	Датчик частоты вращения переднего правого колеса: при проверке достоверности обнаружен скачок сигнала
+Wheel speed sensor, front right: Recognition of drive-off	Датчик частоты вращения переднего правого колеса: распознавание начала движения
+Wheel speed sensor, front right: Report not received	Датчик частоты вращения переднего правого колеса: сообщение не получено
+Wheel speed sensor, front right: Sensor line, parasitic resistance at contacts	Датчик частоты вращения переднего правого колеса: паразитное переходное сопротивление в контактах проводки датчика
+Wheel speed sensor, front right: Sensor type not correct	Датчик частоты вращения переднего правого колеса: неверный тип датчика
+Wheel speed sensor, front right: Signal line shorted to B+	Датчик частоты вращения переднего правого колеса: короткое замыкание сигнальной линии на B+
+Wheel speed sensor, front right: Signal line shorted to ground	Датчик частоты вращения переднего правого колеса: короткое замыкание сигнальной линии на массу
+Wheel speed sensor, front right: Voltage supply shorted to B+	Датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на B+
+Wheel speed sensor, front right: Voltage supply shorted to ground	Датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на массу
+Wheel speed sensor, rear left: Air gap present	Датчик частоты вращения заднего левого колеса: обнаружен воздушный зазор
+Wheel speed sensor, rear left: Direction of rotation plausibility	Датчик частоты вращения заднего левого колеса: проверка достоверности направления вращения
+Wheel speed sensor, rear left: Error in transmission	Датчик частоты вращения заднего левого колеса: ошибка передачи данных
+Wheel speed sensor, rear left: Increment wheel, not plausible	Датчик частоты вращения заднего левого колеса: недостоверный сигнал импульсного кольца
+Wheel speed sensor, rear left: Increment wheel, pulsing	Датчик частоты вращения заднего левого колеса: импульсы задающего кольца
+Wheel speed sensor, rear left: Ongoing control	Датчик частоты вращения заднего левого колеса: непрерывное регулирование
+Wheel speed sensor, rear left: Plausibility, faulty signal	Датчик частоты вращения заднего левого колеса: проверка достоверности: неисправен сигнал
+Wheel speed sensor, rear left: Plausibility, signal jump detected	Датчик частоты вращения заднего левого колеса: при проверке достоверности обнаружен скачок сигнала
+Wheel speed sensor, rear left: Recognition of drive-off	Датчик частоты вращения заднего левого колеса: распознавание начала движения
+Wheel speed sensor, rear left: Report not received	Датчик частоты вращения заднего левого колеса: сообщение не получено
+Wheel speed sensor, rear left: Sensor line, parasitic resistance at contacts	Датчик частоты вращения заднего левого колеса: паразитное переходное сопротивление в контактах проводки датчика
+Wheel speed sensor, rear left: Sensor type not correct	Датчик частоты вращения заднего левого колеса: неверный тип датчика
+Wheel speed sensor, rear left: Signal line shorted to B+	Датчик частоты вращения заднего левого колеса: короткое замыкание сигнальной линии на B+
+Wheel speed sensor, rear left: Signal line shorted to ground	Датчик частоты вращения заднего левого колеса: короткое замыкание сигнальной линии на массу
+Wheel speed sensor, rear left: Voltage supply shorted to B+	Датчик частоты вращения заднего левого колеса: короткое замыкание цепи питания на B+
+Wheel speed sensor, rear left: Voltage supply shorted to ground	Датчик частоты вращения заднего левого колеса: короткое замыкание цепи питания на массу
+Wheel speed sensor: Air gap, rear left with no signal	Датчик частоты вращения заднего левого колеса: воздушный зазор, отсутствует сигнал
+Wheel speed sensor: Front left air gap	Датчик частоты вращения переднего левого колеса: воздушный зазор
+Wheel speed sensor: Front right air gap	Датчик частоты вращения переднего правого колеса: воздушный зазор
+Wheel speed sensor: Implausible speed, front right	Датчик частоты вращения переднего правого колеса: недостоверная частота вращения
+Wheel speed sensor: Rear left air gap	Датчик частоты вращения заднего левого колеса: воздушный зазор
+Wheel speed sensor: Rear right air gap	Датчик частоты вращения заднего правого колеса: воздушный зазор
+Wheel speed sensor: Signal fault plausibility, rear right	Датчик частоты вращения заднего правого колеса: неисправность сигнала при проверке достоверности
+Misfire, cylinder {0}: exhaust gas is damaging	Цилиндр {0}: пропуски воспламенения, ухудшающие состав отработавших газов
+Combustion misfire, cylinder {0}: Exhaust gas damaging following startup	Цилиндр {0}: пропуски воспламенения после пуска, ухудшающие состав отработавших газов
+Combustion misfire, cylinder {0}: identified	Цилиндр {0}: обнаружены пропуски воспламенения
+Injector zero-quantity adaptation, cylinder {0}	Адаптация нулевой подачи форсунки цилиндра {0}
+Misfire affecting exhaust emissions, cyl. {0}	Пропуски воспламенения в цилиндре {0}, влияющие на состав отработавших газов
+Misfire while cranking - cylinder {0}	Пропуски воспламенения при прокручивании двигателя стартером, цилиндр {0}
+Misfire with fuel cutoff, cyl. {0}	Пропуски воспламенения с отключением подачи топлива, цилиндр {0}
+Misfiring damaging catalytic converter, cylinder {0}	Пропуски воспламенения, приводящие к повреждению каталитического нейтрализатора, цилиндр {0}
+Misfire, cylinder {0}: fuel injection is deactivated	Цилиндр {0}: пропуски воспламенения, впрыск топлива отключён
+Misfire, cylinder {0}: harmful exhaust gas after engine start-up	Цилиндр {0}: пропуски воспламенения после пуска двигателя, повышенные вредные выбросы
+Misfire, cylinder {0}: harmful exhaust gas following engine start	Цилиндр {0}: пропуски воспламенения после пуска двигателя, повышенные вредные выбросы
+Cylinder {0} ignition coil, actuation	Управление катушкой зажигания цилиндра {0}
+Cylinder {0} ignition coil, activation	Активация катушки зажигания цилиндра {0}
+Misfire recognized - cylinder {0}	Обнаружены пропуски воспламенения в цилиндре {0}
+Misfire recognized in Cylinder {0}	Обнаружены пропуски воспламенения в цилиндре {0}
+Mixture monitoring, cylinder {0}: Misfires during lean operation	Контроль смеси, цилиндр {0}: пропуски воспламенения при работе на бедной смеси
+Ignition coil {0}, disconnected line	Катушка зажигания {0}: обрыв линии
+Ignition coil {0}, primary/secondary circuit - low input	Катушка зажигания {0}, первичная/вторичная цепь: низкий уровень входного сигнала
+Ignition coil {0}, primary/secondary winding - fault	Катушка зажигания {0}: неисправность первичной/вторичной обмотки
+Ignition coil {0}, short to B+	Катушка зажигания {0}: короткое замыкание на B+
+Ignition coil {0}, short to ground	Катушка зажигания {0}: короткое замыкание на массу
+Ignition coil no. {0}	Катушка зажигания {0}
+Misfires during combustion, cylinder {0}	Пропуски воспламенения в цилиндре {0}
+Misfire detected on random/multiple cylinders	Обнаружены случайные пропуски воспламенения или пропуски в нескольких цилиндрах
+Misfire, multiple cylinders: exhaust gas is damaging	Пропуски воспламенения в нескольких цилиндрах, ухудшающие состав отработавших газов
+Misfire, multiple cylinders: fuel injection is deactivated	Пропуски воспламенения в нескольких цилиндрах: впрыск топлива отключён
+Misfire, multiple cylinders: harmful exhaust gas after engine start-up	Пропуски воспламенения в нескольких цилиндрах после пуска двигателя, повышенные вредные выбросы
+Misfire: Deactivation of fuel injection	Пропуски воспламенения: отключение впрыска топлива
+Mixture monitoring {0}, group fault: Misfires occurring during lean operation	Контроль смеси {0}, групповая ошибка: пропуски воспламенения при работе на бедной смеси
+Mixture monitoring, group fault: Misfires occurring during lean operation	Контроль смеси, групповая ошибка: пропуски воспламенения при работе на бедной смеси
+Mixture monitoring, group fault: Mixture excessively rich	Контроль смеси, групповая ошибка: слишком богатая смесь
+Mixture monitoring per cylinder, adaptation, cylinder {0}: Adaptation value beneath valid range	Поцилиндровый контроль смеси, цилиндр {0}: значение адаптации ниже допустимого диапазона
+Mixture monitoring per cylinder, adaptation, cylinder {0}: Adaptation value beyond valid range	Поцилиндровый контроль смеси, цилиндр {0}: значение адаптации вне допустимого диапазона
+Spark plugs: Wear limit surpassed	Свечи зажигания: превышен предел износа
+Wheel speed sensor, low supply voltage	Датчик частоты вращения колеса: низкое напряжение питания
+Wheel speed sensors: Implausible direction of rotation	Датчики частоты вращения колёс: недостоверное направление вращения
+Wheel speed sensor - general - wheel speed sensors on front axle interchanged	Датчики частоты вращения колёс: датчики передней оси перепутаны местами
+Wheel speed sensor - general - wheel speed sensors on rear axle interchanged	Датчики частоты вращения колёс: датчики задней оси перепутаны местами

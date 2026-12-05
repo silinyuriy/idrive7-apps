@@ -778,7 +778,9 @@ async function runRedline(ctx) {
             if (studio.panel === 'tyres') {
                 const w = HudTyres.widgetOf(settings), live = tyres.value();
                 HudTyres.drawWidget(HudDraw.scaled(cv, 3, 432 - HudTyres.TW * 1.5, 172 - HudTyres.TH * 1.5), live || HudTyres.SAMPLE, w, o.style === 'vfd' ? 'vfd' : o.palette);
-                const note = w.show === 'off' ? 'Off: not shown on the HUD' : (live ? 'Your tyres now' : 'A sample') + (w.show === 'low' ? '; on the HUD only while a tyre is low' : '');
+                const tyreLabel = live ? 'Your tyres now' : 'A sample';
+                const note = w.show === 'off' ? 'Off: not shown on the HUD'
+                    : w.show === 'low' ? format('{0}; on the HUD only while a tyre is low', tyreLabel) : tyreLabel;
                 cv.text(note, 432, 314, 15, t.dim, { align: 'center', font: 'bold' });
             } else HudDraw.drawLayer(HudDraw.scaled(cv, 2, px + sh[0] * 2, py + sh[1] * 2), f);
             // Comfort / Eco Pro on Don't show: say so over the preview (the setup under it stays)
@@ -863,7 +865,7 @@ async function runRedline(ctx) {
             // PLACE: say when the size or position puts part of the tach off the windshield's window
             const off = studio.panel === 'place' ? Hud.outsideGlass(Hud.placeOf(P), o.style) : {};
             const offText = Object.keys(off).map((k) => k + ' ' + off[k] + ' px').join(', ');
-            const hint = over ? nOn + ' on: the first ' + Hud.MAX_READOUTS + ' that have a value show'
+            const hint = over ? format("{0} on: the first {1} that have a value show", nOn, Hud.MAX_READOUTS)
                 : offText ? 'Partly outside the windshield (' + offText + '), as measured on one car' : STUDIO_HINT[studio.panel];
             cv.text(hint, 1576, 388, 16, over || offText ? t.warn : t.dim, { align: 'right' });
             // two columns of controls: the left one's label at 40, the right one's at RX
@@ -1181,7 +1183,8 @@ async function runRedline(ctx) {
                     }
                     logs.per = Math.max(1, lay.length);
                     // (the times as the head unit keeps them: UTC on the cars seen so far, said so)
-                    const count = rows.length ? (logs.top + 1) + '-' + (logs.top + lay.length) + ' of ' + rows.length + ', newest first' + (LogView.isUtc() ? ', times UTC' : '') : '';
+                    const count = rows.length ? format(LogView.isUtc() ? '{0}-{1} of {2}, newest first, times UTC' : '{0}-{1} of {2}, newest first',
+                        logs.top + 1, logs.top + lay.length, rows.length) : '';
                     const cw = count ? r.textWidth(count, 18, {}) + 24 : 0;
                     r.text(fitText(r, head, 20, 1512 - cw, bold), 44, T + 98, 20, warn ? t.warn : t.text, bold);
                     if (count) r.text(count, 1556, T + 98, 18, t.dim, { align: 'right' });

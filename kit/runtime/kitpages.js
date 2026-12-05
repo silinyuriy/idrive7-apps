@@ -45,7 +45,7 @@ function safeSheet(o) {
                 if (!armed || Date.now() - armed > CONFIRM_MS) { armed = Date.now(); note = 'Press again within 5 s to reset. Your settings now are kept in Settings history.'; return null; }
                 armed = 0;
                 const n = o.reset();
-                note = 'Settings reset to defaults (' + n + ' changed; the old ones are in Settings history). Now Try normal start again.';
+                note = format("Settings reset to defaults ({0} changed; the old ones are in Settings history). Now Try normal start again.", n);
                 return null;
             },
         },
@@ -64,7 +64,7 @@ function safeSheet(o) {
             r.roundRect(x, y, w, h, 18, withAlpha('#ffffff', 0.05));
             r.roundRect(x, y, 8, h, 4, RED);
             r.text('SAFE MODE', x + 40, y + 58, 44, RED, { font: 'bold', spacing: 3 });
-            wrap(r, (o.title || 'The app') + ' failed to start ' + (o.fails || 2) + ' times in a row, so it started with the basics only.', 26, w - 80, 2)
+            wrap(r, format("{0} failed to start {1} times in a row, so it started with the basics only.", o.title || 'The app', o.fails || 2), 26, w - 80, 2)
                 .forEach((l, i) => r.text(l, x + 40, y + 102 + i * 34, 26, t.text));
             const rows = [
                 ['WHERE IT FAILED', STEPS[last.step] || last.step || 'not known'],
@@ -77,7 +77,7 @@ function safeSheet(o) {
                 r.text(String(rw[1]), tx, y + 230, 26, i === 2 && o.setting ? t.warn : t.text, { font: 'bold' });
             });
             r.text('THE ERROR', x + 40, y + 284, 18, t.dim, { font: 'bold', spacing: 1.5 });
-            wrap(r, last.error || 'none was caught (it stopped or hung)', 22, w - 80, 3).forEach((l, i) => r.text(l, x + 40, y + 316 + i * 30, 22, t.warn));
+            wrap(r, last.error || format('none was caught (it stopped or hung)'), 22, w - 80, 3).forEach((l, i) => r.text(l, x + 40, y + 316 + i * 30, 22, t.warn, {literal: !!last.error}));
             r.text('Nothing runs in the background now, and your saved settings are untouched until you choose.', x + 40, y + h - 24, 20, t.dim);
             // right: what to do
             const ax = x + w + 24, aw = W - 40 - ax, targets = [];
@@ -87,7 +87,7 @@ function safeSheet(o) {
                 pill(r, t, ax, by, aw, 66, a.label, this.controller ? i === this.focus : !!a.primary, { color: a.color });
                 targets.push({ x: ax, y: by, w: aw, h: 66, act: () => a.run() });
             });
-            if (note) wrap(r, note, 20, aw, 3).forEach((l, i) => r.text(l, ax, y + 334 + i * 28, 20, t.text));
+            if (note) wrap(r, format(note), 20, aw, 3).forEach((l, i) => r.text(l, ax, y + 334 + i * 28, 20, t.text));
             return targets;
         },
         move(d) { if (this.child) return this.child.move(d); this.controller = true; this.focus = Math.max(0, Math.min(2, this.focus + d)); },

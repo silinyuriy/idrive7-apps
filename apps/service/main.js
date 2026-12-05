@@ -429,7 +429,7 @@ mgu.run({
                         if (settings.get('demo') === 'on') { scanMessage = 'CBS read stopped (demo enabled)'; return; }
                         const entry = { address: source.address, source: source.name, did, records: [], raw: '', state: 'reading', at: null };
                         cbsReads.set(readKey(source.address, did), entry);
-                        scanMessage = 'Reading ' + source.name + ' 22 ' + hex(did, 4); changed();
+                        scanMessage = format('Reading {0} 22 {1}', source.name, hex(did, 4)); changed();
                         try {
                             const data = [did >> 8, did & 255];
                             const r = await d.physical(source.address, 0x22, data, 5000, replyTo(0x22, data));
@@ -452,9 +452,9 @@ mgu.run({
                     }
                 }
                 const failed = Array.from(cbsReads.values()).filter((r) => r.state === 'error').length;
-                scanMessage = 'CBS read complete' + (failed ? ' - ' + failed + ' read(s) failed; see below' : '');
+                scanMessage = failed ? format('CBS read complete - {0} read(s) failed; see below', failed) : 'CBS read complete';
             } catch (e) {
-                scanMessage = 'CBS read failed: ' + (e.message || e);
+                scanMessage = format('CBS read failed: {0}', e.message || e);
                 cbsReads.forEach((r) => { r.state = 'error'; r.error = scanMessage; });
                 log.warn(scanMessage);
             } finally {
@@ -498,21 +498,23 @@ mgu.run({
                 const id = ok.includes(cur.id) ? cur.id : null;
                 if (id === null) {
                     reset = null;
-                    return showMsg('Select ' + ok.map((x) => RESETTABLE[x]).join(' or ') + ' with "Next item", then "Reset service"');
+                    return showMsg(format('Select {0} with "Next item", then "Reset service"',
+                        ok.map((x) => getLanguage() === 'ru' ? translate(RESETTABLE[x]) : RESETTABLE[x]).join(getLanguage() === 'ru' ? ' или ' : ' or ')));
                 }
                 const name = (cur && cur.id === id && cur.name) || RESETTABLE[id];
                 reset = { item: { id, name }, at: Date.now(), busy: false };
-                showMsg('Reset ' + name + '?  Press ' + (ctx.display.sheet ? '"Confirm reset"' : '"Reset service" again') + ' to confirm (5 s)');
+                showMsg(ctx.display.sheet ? format('Reset {0}?  Press "Confirm reset" to confirm (5 s)', name)
+                    : format('Reset {0}?  Press "Reset service" again to confirm (5 s)', name));
             } catch (e) {
                 reset = null;
                 log.warn('reset list: ' + e);
-                showMsg('Reset not available: ' + (e.message || e));
+                showMsg(format("Reset not available: {0}", e.message || e));
             }
         }
         async function doReset() {
             const it = reset.item;
             reset.busy = true;
-            showMsg('Resetting ' + it.name + '...');
+            showMsg(format("Resetting {0}...", it.name));
             try {
                 const d = await link();
                 const before = (await readCbs(d).catch(() => ({})))[it.id];
@@ -522,11 +524,19 @@ mgu.run({
                 log.info('reset ' + it.name + ': ' + (r ? r.map((x) => hex(x)).join(' ') : 'no reply'));
                 if (!r || r[0] !== 0x6E) throw new Error(nrc(r));
                 const after = (await readCbs(d).catch(() => ({})))[it.id];
-                showMsg(it.name + ' reset' + (after ? ': ' + after.avail + ' %' + (before ? ', service ' + before.count + ' -> ' + after.count : '') : '')
-                    + ' - the list updates within a minute');
+                let message;
+                if (before && after) {
+                    message = format('{0} reset: {1} %, service {2} -> {3} - the list updates within a minute',
+                        it.name, after.avail, before.count, after.count);
+                } else if (after) {
+                    message = format('{0} reset: {1} % - the list updates within a minute', it.name, after.avail);
+                } else {
+                    message = format('{0} reset - the list updates within a minute', it.name);
+                }
+                showMsg(message);
             } catch (e) {
                 log.warn('reset ' + it.name + ': ' + e);
-                showMsg(it.name + ' NOT reset: ' + (e.message || e));
+                showMsg(format("{0} NOT reset: {1}", it.name, e.message || e));
             } finally {
                 reset = null;
                 scanAt = null;
