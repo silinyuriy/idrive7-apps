@@ -1,0 +1,7 @@
+--- a/maps-x400/packaged/robertn_waze_cluster/src/waze_cluster_control.js
++++ b/maps-x400/packaged/robertn_waze_cluster/src/waze_cluster_control.js
+@@ -105,3 +105,3 @@
+  * inside the part of the map the gauges leave visible. */
+-const SAFE = '504x368+286+72';
++const SAFE = '504x368+400+72';
+ /* The HUD map's size: HUD_STEP_PCT steps from HUD_MIN_PCT to HUD_MAX_PCT (85 %, the widest the HUD shows
