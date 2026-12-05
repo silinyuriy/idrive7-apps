@@ -50,6 +50,7 @@ const pattern = new RegExp('(^|[^A-Za-z0-9_./])(' + phrases.map(escape).join('|'
 // Explicit Russian templates keep telemetry and identifiers intact.
 function ruDynamic(s) {
     let m;
+    if ((m = /^(\d+(?:[.,]\d+)?) x$/.exec(s))) return m[1].replace('.', ',') + ' ×';
     if ((m = /^On \(from ([A-Za-z0-9_.-]+)\): press to resume$/.exec(s))) return 'Приостановлено (' + m[1] + '): нажмите для возобновления';
     if ((m = /^STOPPED BY STOP ALL  \(from ([A-Za-z0-9_.-]+)\)$/.exec(s))) return 'РАБОТА ПРИЛОЖЕНИЙ ПРИОСТАНОВЛЕНА (' + m[1] + ')';
     if ((m = /^(\d+(?:[.,]\d+)?) fps$/.exec(s))) return m[1] + ' кадр/с';

@@ -2,7 +2,12 @@
 // Never apply the instrument/UI word-replacement dictionary to diagnostic prose.
 const path = require('path');
 const { getLanguage, dict, plural } = require('./kit/i18n');
+const { wrapText } = require('./kit/text-layout');
 let db = null;
+function normalizeDiagnostic(source) {
+    return source.replace(/[äöüÄÖÜß]/g, c => ({ä:'ae',ö:'oe',ü:'ue',Ä:'Ae',Ö:'Oe',Ü:'Ue',ß:'ss'})[c])
+        .replace(/[\x00-\x1f\x7f]/g, '').trim();
+}
 function diagnosticText(value, markMissing) {
     const source = String(value == null ? '' : value);
     const language = getLanguage();
@@ -19,8 +24,15 @@ function diagnosticText(value, markMissing) {
     if (exact) return exact;
     // The database and renderer may use different whitespace or ASCII forms.
     // Normalize only spelling/spacing, never diagnostic IDs or meanings.
-    const normalized = source.replace(/[äöüÄÖÜß]/g, c => ({ä:'ae',ö:'oe',ü:'ue',Ä:'Ae',Ö:'Oe',Ü:'Ue',ß:'ss'})[c])
-        .replace(/[\x00-\x1f\x7f]/g, '').trim();
-    return db.get(language + '.json', normalized) || (Object.prototype.hasOwnProperty.call(dict, source) ? dict[source] : fallback);
+    return db.get(language + '.json', normalizeDiagnostic(source)) || (Object.prototype.hasOwnProperty.call(dict, source) ? dict[source] : fallback);
 }
-module.exports = { diagnosticText };
+function layoutDescription(cv, text) {
+    const options = { literal: true };
+    let size = 21, lines = wrapText(cv, text, size, 1504, options);
+    while (size > 14 && lines.length * (size + 2) > 61) {
+        size--;
+        lines = wrapText(cv, text, size, 1504, options);
+    }
+    return { size, lines };
+}
+module.exports = { diagnosticText, normalizeDiagnostic, layoutDescription };

@@ -12,6 +12,7 @@
  *
  *   draw(cv, t, page, s)
  */
+const { wrapText } = require('./kit/text-layout');
 const { format } = require('./kit/i18n');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
@@ -166,8 +167,9 @@ function foundPage(cv, t, s) {
     if (!s.own) cv.text(format("the label Label it uses now: {0}", s.label), 48, 500, 16, t.dim);
     G.panel(cv, t, 600, 44, 976, 468, 'Your labels');
     if (!items.length) {
-        ['Nothing labelled yet.', '', 'On What changed, pick the row that moved when you did', 'something, choose its label in Settings (Signal Hunter: label),', 'press Label it. It is kept here and written to the app\'s', 'log, so Settings > QR log carries your list too.']
-            .forEach((x, i) => cv.text(x, 624, 120 + i * 32, 21, i ? t.dim : t.text, { font: i ? 'label' : 'bold' }));
+        cv.text('Nothing labelled yet.', 624, 120, 21, t.text, { font: 'bold' });
+        const help = "On What changed, pick the row that moved when you did something, choose its label in Settings (Signal Hunter: label), press Label it. It is kept here and written to the app's log, so Settings > QR log carries your list too.";
+        wrapText(cv, help, 21, 928).forEach((line, i) => cv.text(line, 624, 180 + i * 32, 21, t.dim, { literal: true }));
         return;
     }
     const sel = Math.min(s.fsel, items.length - 1), per = s.own ? 7 : 8, first = Math.max(0, Math.min(sel - 3, items.length - per));
@@ -186,8 +188,9 @@ function playbackPage(cv, t, s) {
     const wl = s.windows, now = s.now;
     G.panel(cv, t, 24, 44, 420, 468, format("Saved windows ({0})", wl.length));
     if (!wl.length) {
-        ['None yet.', '', 'Press Save window right after', 'something happens: it keeps', s.before + ' s before and ' + s.after + ' s after', '(Settings: window length).']
-            .forEach((x, i) => cv.text(x, 48, 120 + i * 32, 21, i ? t.dim : t.text, { font: i ? 'label' : 'bold' }));
+        cv.text('None yet.', 48, 120, 21, t.text, { font: 'bold' });
+        const help = format('Press Save window right after something happens: it keeps {0} s before and {1} s after (Settings: window length).', s.before, s.after);
+        wrapText(cv, help, 21, 370, { literal: true }).forEach((line, i) => cv.text(line, 48, 180 + i * 32, 21, t.dim, { literal: true }));
     }
     wl.slice(0, 8).forEach((e, k) => {
         const y = 96 + k * 50, on = k === s.wsel;
@@ -240,16 +243,16 @@ function playbackPage(cv, t, s) {
 function helpPage(cv, t, s) {
     G.panel(cv, t, 24, 44, 1552, 468, 'How the Signal Hunter tab works');
     [
-        ['1', 'It listens to what the car already sends the head unit.', 'The ' + s.fields + ' status fields the apps here read, on ' + s.ifaces + ' interfaces, split into single values. Not raw CAN: the head unit never shows apps that.'],
+        ['1', 'It listens to what the car already sends the head unit.', format('The {0} status fields the apps here read, on {1} interfaces, split into single values. Not raw CAN: the head unit never shows apps that.', s.fields, s.ifaces)],
         ['2', 'Mark before, do one thing, read what changed.', 'Open a door, switch the A/C, press a button: What changed lists every value that moved since, before and now.'],
         ['3', 'Noise is learned and hidden.', 'Values that change 3 times in the first 10 quiet seconds, and counters, checksums and clocks by name, are left out (Settings > Signal Hunter: show noisy values).'],
-        ['4', 'Label what you found, save a window to replay it.', 'Label it keeps a name for a value (and writes it to the log for the QR log). Save window keeps the moment, ' + s.before + ' s before and ' + s.after + ' s after, to step through on Playback.'],
+        ['4', 'Label what you found, save a window to replay it.', format('Label it keeps a name for a value (and writes it to the log for the QR log). Save window keeps the moment, {0} s before and {1} s after, to step through on Playback.', s.before, s.after)],
     ].forEach((r, i) => {
         const y = 128 + i * 86;
         cv.circle(66, y - 8, 20, withAlpha(t.accent, 0.3));
         cv.text(r[0], 66, y, 22, t.text, { align: 'center', font: 'bold' });
         cv.text(r[1], 104, y, 23, t.text, { font: 'bold' });
-        cv.text(r[2], 104, y + 30, 18, t.dim);
+        wrapText(cv, r[2], 18, 1420).forEach((line, j) => cv.text(line, 104, y + 28 + j * 21, 18, t.dim, { literal: true }));
     });
     cv.text('It only reads. Nothing is sent to the car, no control unit is asked anything, nothing is set.', 48, s.own ? 448 : 496, 18, GO);
 }

@@ -17,6 +17,7 @@ function wrapText(canvas, value, size, width, options) {
     const fits = s => canvas.textWidth(s, size, measure) <= width;
     const lines = [];
     for (const paragraph of text.split('\n')) {
+        if (fits(paragraph)) { lines.push(paragraph); continue; }
         let line = '';
         for (const word of paragraph.split(/\s+/).filter(Boolean)) {
             const next = line ? line + ' ' + word : word;

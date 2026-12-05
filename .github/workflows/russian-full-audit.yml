@@ -25,6 +25,14 @@ jobs:
         with:
           python-version: '3.12'
       - run: python3 kit/tools/test_ru_store_subset.py
+      - uses: actions/checkout@v4
+        with:
+          repository: robertnisipeanu/mgu-store
+          ref: 4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d
+          path: .store-reference
+          persist-credentials: false
+      - name: Read the mixed catalog and resolve X400 using MGU Store
+        run: node kit/tools/test_x400_store.js .store-reference
   visual-audit:
     runs-on: ubuntu-latest
     timeout-minutes: 30

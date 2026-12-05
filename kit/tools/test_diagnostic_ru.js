@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('assert'), fs = require('fs'), path = require('path');
 const stage = path.resolve(process.argv[2] || 'dist/dtc_scanner/source/javascript');
-const { diagnosticText } = require(path.join(stage, 'diagnostic-text'));
+const { diagnosticText, normalizeDiagnostic, layoutDescription } = require(path.join(stage, 'diagnostic-text'));
 const i18n = require(path.join(stage, 'kit/i18n'));
 const locale = require(path.join(stage, 'kit/locale.json'));
 assert.strictEqual(locale.language, 'ru', 'This is not a fixed Russian build');
@@ -48,6 +48,25 @@ for (const [src, dst] of Object.entries(translations)) {
     const translated = hexValues(dst);
     for (const hex of hexValues(src)) assert(translated.includes(hex), 'Hex ID lost: ' + src);
 }
+// Measure every original description using the font that the preview actually ships.
+const tools = __dirname;
+const sources = JSON.parse(require('child_process').execFileSync('python3', ['-c',
+    'import json; from build_diagnostic_zh import database_strings; print(json.dumps(sorted(database_strings())))'],
+    {cwd: tools, maxBuffer: 32 * 1024 * 1024, encoding: 'utf8'}));
+const cv = new (require(path.join(stage, 'kit/canvas')).Canvas)(1600, 546);
+const options = {literal: true};
+let longest = 0;
+for (const source of sources) {
+    // The full catalog is already in memory. Avoid thrashing the pack's on-car LRU for a corpus test.
+    const normalized = normalizeDiagnostic(source);
+    const text = translations[source] || translations[normalized] || i18n.dict[source] || 'Перевод не проверен: ' + source;
+    const {size, lines} = layoutDescription(cv, text);
+    assert(lines.length * (size + 2) <= 61, 'DTC exceeds header height: ' + source);
+    assert(lines.every(line => cv.textWidth(line, size, options) <= 1504), 'DTC exceeds width: ' + source);
+    assert.strictEqual(lines.join('').replace(/\s/g, ''), text.replace(/\s/g, ''), 'DTC detail lost text: ' + source);
+    longest = Math.max(longest, text.length);
+}
+console.log('PASS DTC detail layout for ' + sources.length + ' descriptions; longest: ' + longest);
 const atlas = JSON.parse(fs.readFileSync(path.join(stage, 'kit/fonts/cyrillic.json'), 'utf8')).sizes[0];
 assert(atlas.atlasH <= 2048);
 for (const text of Object.values(translations)) for (const ch of text) {

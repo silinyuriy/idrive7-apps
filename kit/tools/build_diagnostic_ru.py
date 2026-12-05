@@ -30,13 +30,13 @@ FUSE_USE = {
 }
 
 
-def fuse_clauses():
+def read_clauses(filename):
     result = {}
-    for line in (LOCALIZATION / 'diagnostic-efuse.ru.tsv').read_text(encoding='utf-8').splitlines():
+    for line in (LOCALIZATION / filename).read_text(encoding='utf-8').splitlines():
         if line and not line.startswith('#'):
             key, value = line.split('\t')
             if not value or key in result:
-                raise ValueError('Invalid electronic fuse clause: ' + key)
+                raise ValueError('Invalid or repeated diagnostic rule: ' + key)
             result[key] = value
     return result
 
@@ -51,14 +51,35 @@ def translate_fuse(source, clauses):
     return f'{ecu}, электронный предохранитель {number}{FUSE_USE[use]}: {clauses[condition.lower()]}'
 
 
+# Boundaries keep ECU names such as DME2 or SME2t literal. A dotted signal ID
+# and a hexadecimal identifier each remain one token, including leading zeroes.
+NUMBER_TOKEN = re.compile(r'(?<![a-zA-Z0-9_])(?:0x[0-9a-fA-F]+|[0-9]+(?:\.[0-9]+)*)(?![a-zA-Z0-9_])')
+
+
+def translate_numbered(source, templates):
+    if '{' in source or '}' in source:
+        return None
+    numbers = []
+    def slot(match):
+        numbers.append(match.group())
+        return '{%d}' % (len(numbers) - 1)
+    template = templates.get(NUMBER_TOKEN.sub(slot, source))
+    return template.format(*numbers) if template else None
+
+
 def build_catalog(texts):
     full = LOCALIZATION / 'diagnostic-full.ru.json'
     imported = json.loads(full.read_text(encoding='utf-8'))
     values = {source: value for source, value in imported.items() if source in texts}
     origins = dict.fromkeys(values, 'context_match')
-    clauses = fuse_clauses()
+    clauses = read_clauses('diagnostic-efuse.ru.tsv')
+    templates = read_clauses('diagnostic-numbered.ru.tsv')
+    for key, value in templates.items():
+        slots = re.compile(r'\{\d+\}')
+        if not slots.search(key) or Counter(slots.findall(key)) != Counter(slots.findall(value)):
+            raise ValueError('Numbered diagnostic template has different parameters: ' + key)
     for source in sorted(texts - values.keys()):
-        translation = translate_fuse(source, clauses)
+        translation = translate_fuse(source, clauses) or translate_numbered(source, templates)
         if translation:
             values[source] = translation
             origins[source] = 'rule_generated'

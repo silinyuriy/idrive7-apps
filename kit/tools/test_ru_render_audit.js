@@ -16,6 +16,7 @@ const { Canvas } = require(path.join(kit, 'canvas'));
 const { play } = require(path.join(kit, 'record'));
 let presented = null, captured = 0;
 const plottedTabs = new WeakMap();
+const selectedLabels = new WeakMap();
 function capture(name, frame) {
     if (!frame) return false;
     let canvas = frame;
@@ -36,7 +37,7 @@ let seenTabs=[],frames=0,draws=0,hmiTexts=0,gameImages=0;
 const gameMenu = new Set();
 const G=require(path.join(kit,'gauges'));
 const frame=G.frame;
-G.frame=function(cv,t,tabs,sel,badges){frames++;if(cv && Array.isArray(tabs)) plottedTabs.set(cv,sel);if(Array.isArray(tabs)&&tabs.length>seenTabs.length)seenTabs=tabs.slice();return frame.apply(this,arguments);};
+G.frame=function(cv,t,tabs,sel,badges){frames++;if(cv && Array.isArray(tabs)) { plottedTabs.set(cv,sel); selectedLabels.set(cv,tabs[sel]); }if(Array.isArray(tabs)&&tabs.length>seenTabs.length)seenTabs=tabs.slice();return frame.apply(this,arguments);};
 // Count real Doom pixel-image drawing commands, not a synthetic placeholder.
 const recorder=require(path.join(kit,'record')).Recorder;
 const baseTransforms = new WeakMap();
@@ -137,6 +138,24 @@ hu.ui.text=function(name,value){
         await hu.loopFn();
         if (!capture('tab-' + i, presented)) errors.push('No frame on tab ' + i);
         pages++;
+        // Re-selecting a numbered tab advances its inner page through the same UI callback.
+        const label = String(selectedLabels.get(presented) || '');
+        const counter = / (\d+)\/(\d+)$/.exec(label);
+        const total = counter ? Number(counter[2]) : spec.id === 'live_data' && label === 'Trips' ? 2 : 1;
+        const visited = new Set([label]);
+        for (let j = 1; j < total; j++) {
+            presented = null;
+            await hu.display.onTab(i);
+            await hu.loopFn();
+            const inner = selectedLabels.get(presented);
+            if (!presented || plottedTabs.get(presented) !== i || (counter && visited.has(inner))) {
+                errors.push('Could not advance ' + label + ' at step ' + j);
+                break;
+            }
+            visited.add(inner);
+            capture('tab-' + i + '-page-' + j, presented);
+            pages++;
+        }
     }
     else {
         pages=1;
@@ -163,9 +182,18 @@ hu.ui.text=function(name,value){
     const options = {extra: () => hu.settingsRows};
     const sheet = require(path.join(kit, 'sheet')).listSheet(hu.settings, 'Settings', options);
     const drawSheet = name => {
-        const frame = new recorder(1600, 546);
-        sheet.draw(frame, hu.ctx.theme());
-        capture(name, frame);
+        const count = sheet.rows().length;
+        const seen = new Set();
+        for (let page = 0; page <= count; page++) {
+            const frame = new recorder(1600, 546);
+            const targets = sheet.draw(frame, hu.ctx.theme());
+            targets.forEach(target => { if (Number.isInteger(target.i)) seen.add(target.i); });
+            capture(name + (page ? '-' + page : ''), frame);
+            if (seen.size === count) break;
+            sheet.scroll(300);
+        }
+        sheet.release();
+        if (seen.size !== count) errors.push('Missing settings rows in ' + name);
     };
     drawSheet('settings');
     const groups = Array.from(new Set(spec.settings.map(s => s.group).filter(Boolean)));

@@ -27,10 +27,28 @@ def internal_operand(line, literal):
         return True
     return before.rstrip().endswith('{ k:') and after.startswith(', label:')
 
+FORMAT_IMPORT = re.compile(r"""const\s*\{([^{}]*)\}\s*=\s*require\(['"][^'"]*/i18n['"]\)""")
+
+def format_candidates(file, source):
+    result = []
+    for imports in FORMAT_IMPORT.findall(source):
+        for item in imports.split(','):
+            parts = [s.strip() for s in item.split(':')]
+            if parts[0] != 'format':
+                continue
+            calls = re.compile(r'(?<![.\w])' + re.escape(parts[-1]) + r'\s*\(\s*(' + LITERAL.pattern + ')')
+            for match in calls.finditer(source):
+                value = match.group(1)[1:-1].replace("\\'", "'").replace('\"', '"')
+                if value not in WORDS:
+                    result.append({'file': str(file.relative_to(ROOT)), 'line': source.count('\n', 0, match.start()) + 1, 'source': value})
+    return result
+
 def candidates(files):
     result=[]
     for p in files:
-        for i,line in enumerate(p.read_text(encoding='utf-8').splitlines(),1):
+        source = p.read_text(encoding='utf-8')
+        result.extend(format_candidates(p, source))
+        for i,line in enumerate(source.splitlines(),1):
             if line.lstrip().startswith(('//','*','/*')) or not DISPLAY.search(line):
                 continue
             for m in LITERAL.finditer(line):
