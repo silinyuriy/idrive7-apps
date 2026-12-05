@@ -57,6 +57,10 @@ assert.strictEqual(diagnosticText("Antenna on driver's side: short to earth"),
     'Антенна со стороны водителя: короткое замыкание на массу');
 assert.strictEqual(diagnosticText('Message (0x7532-0x0001, chassis, steering angle) missing, receiver TRSVC, transmitter DSC'),
     'Отсутствует сообщение (0x7532-0x0001, шасси, угол поворота рулевого колеса), получатель TRSVC, отправитель DSC');
+assert.strictEqual(diagnosticText('Tyre Pressure Monitor: Front left wheel electronics, reception missing'),
+    'Контроль давления в шинах: нет приёма данных от электроники переднего левого колеса');
+assert.strictEqual(diagnosticText("Rear door lock of driver's door: short circuit to ground"),
+    'Замок задней двери со стороны водителя: короткое замыкание на массу');
 const db = require(path.join(stage, 'kit/pack')).open(path.join(stage, 'diagnostic_i18n'));
 const translations = db.json('ru.json');
 assert(Object.keys(translations).length >= 86);

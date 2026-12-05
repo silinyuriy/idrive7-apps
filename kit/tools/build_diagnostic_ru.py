@@ -205,6 +205,20 @@ def check_polarity(source, target):
         raise ValueError('Short-circuit polarity reversed: ' + source)
 
 
+# Compare explicit whole side names. Avoid matching abbreviations, the
+# "прав" in "управление" or a side in descriptions which name both sides.
+EN_SIDE = re.compile(r'\b(left|right)\b', re.I)
+RU_SIDE = re.compile(r'\b(слева|справа|(?:лев|прав)(?:ого|ая|ый|ое|ых|ом|ому|ой|ую|ым|ые|ыми))\b', re.I)
+
+
+def check_side(source, target):
+    en = set(EN_SIDE.findall(source.lower()))
+    ru = {'left' if side.startswith(('лев', 'слев')) else 'right'
+          for side in RU_SIDE.findall(target.lower())}
+    if len(en) == len(ru) == 1 and en != ru:
+        raise ValueError('Left/right reversed: ' + source)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--report', type=Path, required=True)
@@ -219,6 +233,7 @@ def main():
         if re.search(r'<unk>|\u2047|\ufffd', values[source]):
             raise ValueError('Invalid translation placeholder: ' + source)
         check_polarity(source, values[source])
+        check_side(source, values[source])
         if network.correct_endpoints(source, values[source]):
             raise ValueError('Endpoint mismatch in final catalog: ' + source)
         translated_numbers = re.sub(r'(?<=\d),(?=\d)', '.', values[source])

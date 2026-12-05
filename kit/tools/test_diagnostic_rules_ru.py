@@ -2,7 +2,7 @@
 import unittest
 
 import diagnostic_network_ru as network
-from build_diagnostic_ru import clause_table, check_polarity, subject_condition, whole_message
+from build_diagnostic_ru import clause_table, check_polarity, check_side, subject_condition, whole_message
 
 
 class DiagnosticRules(unittest.TestCase):
@@ -54,6 +54,12 @@ class DiagnosticRules(unittest.TestCase):
         self.assertEqual(whole_message('Message (pairing CAN, ID: 0x00AF) checksum fault', messages),
                          'Ошибка контрольной суммы сообщения (сопряжение CAN, ID: 0x00AF)')
         self.assertIsNone(whole_message('DME 2: Misfire not detected, cylinder 06', messages))
+
+    def test_explicit_sides(self):
+        with self.assertRaises(ValueError):
+            check_side('Rear right door', 'Задняя левая дверь')
+        check_side('Left and right sensors', 'Правый и левый датчики')
+        check_side('Left switch', 'Управление левым переключателем')
 
     def test_polarity(self):
         for en, ru in [('A: short to B+', 'А: КЗ на массу'), ('A: short to earth', 'А: короткое замыкание на плюс')]:
