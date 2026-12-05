@@ -1,0 +1,241 @@
+# Whole diagnostic subject components. Indexed subjects preserve the original digits.
+High-voltage battery unit	блок высоковольтной батареи
+High-voltage battery control module	блок управления высоковольтной батареей
+Ultrasonic sensor	ультразвуковой датчик
+Wheel speed sensor	датчик частоты вращения колеса
+Interior light	освещение салона
+HAD brake module	тормозной модуль HAD
+Electronic engine power control	электронное управление мощностью двигателя
+DSC unit	блок DSC
+DSC control unit	блок управления DSC
+Head unit	головное устройство
+Intelligent battery sensor (IBS)	интеллектуальный датчик аккумуляторной батареи (IBS)
+Electric fan	электровентилятор
+Electric A/C compressor	электрический компрессор кондиционера
+Charging electronics	зарядная электроника
+Convenience charging electronics	блок электроники комфортной зарядки
+High-voltage charging socket	высоковольтный зарядный разъём
+HV charging socket	высоковольтный зарядный разъём
+DC/DC converter	преобразователь DC/DC
+Inverter	инвертор
+power converter	силовой преобразователь
+electrical machine	электрическая машина
+rotor position sensor	датчик положения ротора
+voltage and current sensor	датчик напряжения и тока
+temperature sensor	датчик температуры
+temperature sensor {0}	датчик температуры {0}
+temperature sensors	датчики температуры
+current sensor	датчик тока
+current sensors	датчики тока
+voltage sensors	датчики напряжения
+voltage sensor	датчик напряжения
+voltage sensor {0}	датчик напряжения {0}
+refrigerant temperature sensor {0}	датчик температуры хладагента {0}
+cell module {0}	модуль ячеек {0}
+cell supervision circuit	цепь контроля ячеек
+cell supervision circuit {0}	цепь контроля ячеек {0}
+cell block {0}	блок ячеек {0}
+Coolant mixing valve {0}	смесительный клапан охлаждающей жидкости {0}
+Coolant pump {0}	насос охлаждающей жидкости {0}
+servomotor M{0}	сервопривод M{0}
+signal line	сигнальная линия
+supply line	линия питания
+voltage supply	питание
+power supply	электропитание
+internal voltage supply	внутреннее питание
+internal fault	внутренняя неисправность
+safety function	функция безопасности
+safety box	блок безопасности
+signal	сигнал
+actuation	управление
+activation	активация
+plausibility	проверка достоверности
+electrical	электрическая часть
+hardware	аппаратная часть
+power module	силовой модуль
+AC charging	зарядка переменным током
+DC charging	зарядка постоянным током
+electronic fuses	электронные предохранители
+secure bus communication (SecOC)	защищённая связь по шине (SecOC)
+power management	управление электропитанием
+cold start	холодный пуск
+adaptation	адаптация
+minimum quantity adaptation	адаптация минимальной подачи
+function monitoring	контроль функции
+current monitoring	контроль тока
+redundant evaluation	резервная обработка данных
+phase U	фаза U
+phase V	фаза V
+phase W	фаза W
+phase U1	фаза U1
+phase U2	фаза U2
+phase V1	фаза V1
+phase V2	фаза V2
+phase W1	фаза W1
+phase W2	фаза W2
+front right	спереди справа
+front left	спереди слева
+rear right	сзади справа
+rear left	сзади слева
+front centre	спереди по центру
+rear centre	сзади по центру
+front side right	передний правый боковой
+front side left	передний левый боковой
+rear side right	задний правый боковой
+rear side left	задний левый боковой
+front outer right	передний правый наружный
+front outer left	передний левый наружный
+rear outer right	задний правый наружный
+rear outer left	задний левый наружный
+front middle left	передний средний левый
+front middle right	передний средний правый
+rear middle left	задний средний левый
+rear middle right	задний средний правый
+front inner left	передний левый внутренний
+front inner right	передний правый внутренний
+rear inner left	задний левый внутренний
+rear inner right	задний правый внутренний
+left	слева
+right	справа
+rear	сзади
+front	спереди
+cylinder {0}	цилиндр {0}
+cylinder {0} injector	форсунка цилиндра {0}
+electronic fuse {0}	электронный предохранитель {0}
+All-round vision camera	камера кругового обзора
+2nd row of seats	второй ряд сидений
+Knock sensor {0}	датчик детонации {0}
+Hall effect sensor	датчик Холла
+Hall sensor {0}	датчик Холла {0}
+Secure Feature Activation	защищённая активация функций
+Supply voltage {0}	напряжение питания {0}
+5V sensors	датчики с питанием 5 В
+position sensor	датчик положения
+Coolant temperature sensor	датчик температуры охлаждающей жидкости
+Coolant temperature sensor {0}	датчик температуры охлаждающей жидкости {0}
+Vehicle speed	скорость автомобиля
+injector	форсунка
+Throttle valve	дроссельная заслонка
+Throttle valve {0}	дроссельная заслонка {0}
+front passenger	передний пассажир
+phase {0}	фаза {0}
+heating	обогрев
+Radiator shutter	жалюзи радиатора
+supply voltage	напряжение питания
+Accelerator pedal module	модуль педали акселератора
+pedal sensor {0}	датчик педали {0}
+driver's side	со стороны водителя
+passenger's side	со стороны пассажира
+Electrical machine inverter	инвертор электрической машины
+Valvetronic servomotor {0}	сервопривод Valvetronic {0}
+SGR48 ({0} volts)	SGR48 ({0} В)
+Seat belt buckle contact	контакт замка ремня безопасности
+Switchable rocker arm {0}	отключаемое коромысло {0}
+exhaust camshaft	выпускной распределительный вал
+component protection	защита компонентов
+Charging pressure sensor	датчик давления наддува
+Charging pressure sensor {0}	датчик давления наддува {0}
+actuator wire	провод исполнительного механизма
+Relay	реле
+Wastegate valve	перепускной клапан турбокомпрессора
+seat pneumatics module pump	насос блока пневмосистемы сиденья
+Automatic doors	автоматические двери
+yaw sensor	датчик угловой скорости рыскания
+internal temperature sensor	внутренний датчик температуры
+Coolant changeover valve	переключающий клапан контура охлаждения
+{0} V battery	аккумуляторная батарея {0} В
+Controller drive for exhaust flap {0}	сервопривод выпускной заслонки {0}
+signal line A	сигнальная линия A
+signal line B	сигнальная линия B
+Wastegate valve controller {0}	регулятор перепускного клапана турбокомпрессора {0}
+Valvetronic relay	реле Valvetronic
+Diagnostic module for tank leaks (DMTL)	модуль диагностики герметичности топливного бака (DMTL)
+Diagnostic module for tank leaks (NVLD)	модуль диагностики герметичности топливного бака (NVLD)
+sine line {0}	линия синусного сигнала {0}
+cosine line {0}	линия косинусного сигнала {0}
+seat heating	обогрев сиденья
+Mixed air flap motor	электродвигатель смесительной заслонки
+SCR control unit	блок управления SCR
+Active tank	активный бак
+direct current connection	подключение постоянного тока
+LIN bus	шина LIN
+Coolant pump	насос охлаждающей жидкости
+High-pressure fuel system	топливная система высокого давления
+Tank vent valve	клапан вентиляции топливного бака
+control board	плата управления
+Electric ventilation grille	вентиляционная решётка с электроприводом
+HV battery unit	блок высоковольтной батареи
+temperature sensor L1	датчик температуры L1
+temperature sensor L2	датчик температуры L2
+temperature sensor L3	датчик температуры L3
+Bluetooth/Wi-Fi aerial {0}	антенна Bluetooth/Wi-Fi {0}
+slave {0}	ведомый узел {0}
+Lighting output	выход освещения
+throttle potentiometer {0}	потенциометр дроссельной заслонки {0}
+Transfer box (VTG)	раздаточная коробка (VTG)
+Valvetronic servomotor	сервопривод Valvetronic
+Activation of glow element	управление элементом накаливания
+valve	клапан
+Backrest lock	замок спинки сиденья
+alternating current voltage	напряжение переменного тока
+Control unit	блок управления
+injector minimum quantity adaptation	адаптация минимальной подачи форсунки
+opening time adaptation	адаптация времени открытия
+internal ambient pressure sensor	внутренний датчик атмосферного давления
+DMTL solenoid valve	электромагнитный клапан DMTL
+signal change	изменение сигнала
+change of signal	изменение сигнала
+actuator	исполнительный механизм
+Flap drive of the mixed air flap	привод смесительной заслонки
+Front view camera	камера переднего обзора
+Glow element	элемент накаливания
+Link between headunit and Aux-In box	соединение головного устройства с блоком Aux-In
+Oxygen sensor {0} downstream of second catalytic converter	датчик кислорода {0} после второго каталитического нейтрализатора
+Oxygen sensor {0} downstream of catalytic converter	датчик кислорода {0} после каталитического нейтрализатора
+Oxygen sensor {0} upstream of catalytic converter	датчик кислорода {0} перед каталитическим нейтрализатором
+Oxygen sensor behind catalytic converter	датчик кислорода после каталитического нейтрализатора
+Quantity control valve	дозирующий клапан
+RDC transmitter	передатчик RDC
+Seat-position sensor	датчик положения сиденья
+Steering wheel module (LRE)	модуль рулевого колеса (LRE)
+steering wheel heating	обогрев рулевого колеса
+Sub-transmission {0}	секция коробки передач {0}
+Active tank heater	нагреватель активного бака
+stage {0}	ступень {0}
+Airbag front sensor	передний датчик системы подушек безопасности
+Buckle contact of seat belt	контакт замка ремня безопасности
+centre	по центру
+Buckle contact	контакт замка ремня
+Charge-air temperature sensor	датчик температуры наддувочного воздуха
+alternating current connection phase {0}	фаза {0} разъёма переменного тока
+output {0}	выход {0}
+Sensor	датчик
+Charge air temperature/intake manifold pressure sensor {0}	датчик температуры наддувочного воздуха и давления во впускном коллекторе {0}
+Intake camshaft sensor {0}	датчик впускного распределительного вала {0}
+Driving speed	скорость движения
+DC connector	разъём постоянного тока
+coolant circuit	контур охлаждающей жидкости
+driver board	плата драйвера
+left speaker	левый динамик
+Microphone {0}	микрофон {0}
+negative terminal	минусовая клемма
+C-pillar	задняя стойка кузова (C)
+left and right loudspeaker	левый и правый динамики
+Pedestrian protection system	система защиты пешеходов
+Right radiator blind	правые жалюзи радиатора
+rear right door	задняя правая дверь
+rear right side sill	правый порог кузова сзади
+VANOS solenoid valve	электромагнитный клапан VANOS
+{0} V starter motor generator	стартер-генератор {0} В
+Absolute pressure sensor	датчик абсолютного давления
+intake pipe	впускной трубопровод
+Activation of DMTL leak diagnosis pump	управление насосом диагностики герметичности DMTL
+Active engine mount	активная опора двигателя
+Air distribution flap motor	электродвигатель распределительной заслонки
+Belt tensioner	натяжитель ремня безопасности
+Connection	соединение
+output stage	выходной каскад
+Fuel tank ventilation system	система вентиляции топливного бака
+Instrument cluster	комбинация приборов
+Instrument panel	комбинация приборов
+Antenna on front passenger side	антенна со стороны переднего пассажира

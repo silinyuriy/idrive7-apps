@@ -1,0 +1,122 @@
+# Entire messages, optionally preceded by a recognized ECU identifier.
+High side of fuel injector or injector valve, cyl. {0}	Цепь высокого потенциала топливной форсунки или клапана форсунки, цилиндр {0}
+Super-knocking: Injection permanently deactivated, cylinder {0}	Сильная детонация: впрыск в цилиндре {0} отключён постоянно
+Injector, low side, cylinder {0}	Цепь низкого потенциала форсунки цилиндра {0}
+Fault in system time	Ошибка системного времени
+Voltage supply {0}	Цепь питания {0}
+Uneven engine running, auto-ignition: injection temporarily deactivated, cylinder {0}	Неравномерная работа двигателя, самовоспламенение: впрыск в цилиндре {0} временно отключён
+Booster for high-pressure fuel injector {0}	Повышающий каскад форсунки высокого давления {0}
+K-CAN communication malfunction	Нарушение связи по K-CAN
+Coding data not activated	Данные кодирования не активированы
+Ethernet: Low signal quality	Ethernet: низкое качество сигнала
+Ethernet: Poor signal quality	Ethernet: низкое качество сигнала
+Super-knocking: Injection temporarily deactivated, cylinder {0}	Сильная детонация: впрыск в цилиндре {0} временно отключён
+secure bus communication (SecOC) is deactivated	Защищённая связь по шине (SecOC) отключена
+Monitoring of transmission ratio, gear change {0} to x	Контроль передаточного отношения при переключении с передачи {0} на передачу x
+Ratio monitoring: Shift {0} to x implausible	Контроль передаточного отношения: недостоверный результат переключения с передачи {0} на передачу x
+Coding data not plausible	Недостоверные данные кодирования
+Transport mode is activated	Включён транспортный режим
+Combustion misfire, cylinder {0}: Exhaust gas damaging	Пропуски воспламенения в цилиндре {0}, ухудшающие состав отработавших газов
+secured bus communication (SecOC), secure boot: Verification {0} failed	Защищённая связь по шине (SecOC), защищённая загрузка: проверка {0} не пройдена
+Ignition, cylinder {0}: combustion duration too short	Зажигание, цилиндр {0}: слишком короткая продолжительность горения
+Fault in K-CAN communication	Ошибка связи по K-CAN
+Self-test: error during transmission	Самодиагностика: ошибка передачи
+Crash severity not plausible	Недостоверная оценка тяжести столкновения
+Self-test: insufficient number of messages	Самодиагностика: недостаточное количество сообщений
+Time base in the control unit is not synchronised	Время блока управления не синхронизировано
+No current coding data saved	Актуальные данные кодирования не сохранены
+Cylinder {0} super-knocking: Deactivation of fuel injection	Сильная детонация в цилиндре {0}: отключение впрыска топлива
+Cylinder {0} injector	Форсунка цилиндра {0}
+Injector, cylinder {0}, adjustment of injector rate	Форсунка цилиндра {0}: коррекция подачи топлива
+Misfire detected, cylinder {0}	Обнаружены пропуски воспламенения в цилиндре {0}
+Smooth-running regulator for cylinder {0}	Регулятор равномерности работы цилиндра {0}
+Injector solenoid valve: Lean mixture, cylinder {0}	Электромагнитный клапан форсунки: бедная смесь в цилиндре {0}
+Injector solenoid valve: Rich mixture, cylinder {0}	Электромагнитный клапан форсунки: богатая смесь в цилиндре {0}
+Message (pairing CAN, ID: {0}) absent	Отсутствует сообщение (сопряжение CAN, ID: {0})
+Message (pairing CAN, ID: {0}) checksum fault	Ошибка контрольной суммы сообщения (сопряжение CAN, ID: {0})
+Activation of HPFI control unit, line {0}	Управление блоком HPFI, линия {0}
+Activation of fuel injector, cylinder {0}	Управление топливной форсункой цилиндра {0}
+Fuel injector or injector valve, high side: cyl. {0} short circuit	Цепь высокого потенциала форсунки или клапана форсунки: короткое замыкание в цепи цилиндра {0}
+High-pressure fuel injector no. {0}	Топливная форсунка высокого давления № {0}
+Highside of high-pressure fuel injector {0}	Цепь высокого потенциала форсунки высокого давления {0}
+Ignition circuit for cylinder {0}	Цепь зажигания цилиндра {0}
+Ignition coil of cylinder {0}	Катушка зажигания цилиндра {0}
+Lowside of high-pressure fuel injector {0}	Цепь низкого потенциала форсунки высокого давления {0}
+Misfire detection for cylinder {0}	Контроль пропусков воспламенения в цилиндре {0}
+Valve activation by H2 and HPFI control unit, cyl. {0}	Управление клапаном цилиндра {0} со стороны блока H2 и HPFI
+Cylinder {0} ignition coil	Катушка зажигания цилиндра {0}
+Cylinder equalization by irregular running, cylinder {0}	Выравнивание работы цилиндра {0} по неравномерности вращения
+Cylinder equalization by lambda, cylinder {0}	Выравнивание работы цилиндра {0} по коэффициенту избытка воздуха
+Fuel injector for high pressure, Highside circuit {0}	Топливная форсунка высокого давления, цепь высокого потенциала {0}
+Fuel injector for high pressure, Lowside circuit {0}	Топливная форсунка высокого давления, цепь низкого потенциала {0}
+H2 and HPFI control unit, activation of valve, cyl. {0}	Блок управления H2 и HPFI: управление клапаном цилиндра {0}
+H2 injector valve on low side, cyl. {0}	Цепь низкого потенциала клапана форсунки H2, цилиндр {0}
+High side of fuel injector or injector valve: short circuit, cyl. {0}	Цепь высокого потенциала форсунки или клапана форсунки: короткое замыкание, цилиндр {0}
+Injector for high-pressure fuel, cylinder {0}	Топливная форсунка высокого давления, цилиндр {0}
+Injector, cylinder {0}, actuation	Управление форсункой цилиндра {0}
+Misfiring, cylinder {0}	Пропуски воспламенения в цилиндре {0}
+Solenoid valve injector: Mixture excessively lean, cylinder {0}	Электромагнитная форсунка: слишком бедная смесь в цилиндре {0}
+Solenoid valve injector: Mixture excessively rich, cylinder {0}	Электромагнитная форсунка: слишком богатая смесь в цилиндре {0}
+Superknocking detected, cylinder {0}	Обнаружена сильная детонация в цилиндре {0}
+Monitoring of gear {0}	Контроль передачи {0}
+Ratio check, gear {0}	Проверка передаточного отношения на передаче {0}
+secure Ethernet communication (access control) was not started	Защищённая связь Ethernet (контроль доступа) не запущена
+Ethernet: Communication fault caused by reset of control units	Ethernet: нарушение связи из-за перезапуска блоков управления
+Misfire Detected on Cylinder {0}	Обнаружены пропуски воспламенения в цилиндре {0}
+Smooth-running regulator, cylinder {0}: Correction quantity beyond permitted range	Регулятор равномерности работы цилиндра {0}: величина коррекции вне допустимого диапазона
+Control unit internal fault	Внутренняя неисправность блока управления
+Debug mode is active	Активен режим отладки
+Combustion misfire, cylinder {0}: Fuel injection turned off	Пропуски воспламенения в цилиндре {0}: впрыск топлива отключён
+Chassis number incorrect	Неверный номер шасси
+Fault internal to control unit	Внутренняя неисправность блока управления
+Actuator for throttle	Привод дроссельной заслонки
+Reset performed	Выполнен сброс
+Repeated resets	Повторные сбросы
+Fault in secure ethernet communication occurred	Ошибка защищённой связи Ethernet
+Output {0} of terminal {1}	Выход {0} клеммы {1}
+Fault in memory	Неисправность памяти
+Communication fault on PT-CAN	Ошибка связи по PT-CAN
+CAN message missing (from KOMBI)	Отсутствует сообщение CAN от KOMBI
+Fault on CAN bus	Неисправность шины CAN
+Error in memory	Ошибка памяти
+Overvoltage identified	Обнаружено повышенное напряжение
+Undervoltage identified	Обнаружено пониженное напряжение
+Wrong coding data	Неверные данные кодирования
+Secured Ethernet communication not locked	Защищённая связь Ethernet не заблокирована
+Ethernet: Communication reset	Ethernet: сброс связи
+Code data is incorrect.	Неверные данные кодирования
+Coding data is incorrect	Неверные данные кодирования
+Fault within control unit	Внутренняя неисправность блока управления
+Ethernet: Communication fault at control unit	Ethernet: нарушение связи с блоком управления
+Assembly mode is active	Активен монтажный режим
+Internal SWT check unsuccessful	Внутренняя проверка SWT не пройдена
+Overvoltage present	Повышенное напряжение
+Undervoltage present	Пониженное напряжение
+Time base in control unit not synchronised	Время блока управления не синхронизировано
+Overvoltage was detected	Обнаружено повышенное напряжение
+Undervoltage was detected	Обнаружено пониженное напряжение
+No current encoding data saved	Актуальные данные кодирования не сохранены
+Hardware not compatible	Несовместимое аппаратное обеспечение
+Software not compatible	Несовместимое программное обеспечение
+Secured Ethernet communication has not been initialised	Защищённая связь Ethernet не инициализирована
+Secured Ethernet communication is not locked	Защищённая связь Ethernet не заблокирована
+Communication fault on K-CAN2	Ошибка связи по K-CAN2
+External SWT test condition not fulfilled	Не выполнено условие внешней проверки SWT
+MOST (Media Oriented System Transport) reset performed	Выполнен сброс шины MOST (Media Oriented System Transport)
+Secured Ethernet communication was not initialised	Защищённая связь Ethernet не инициализирована
+Secured Ethernet communication not initialized	Защищённая связь Ethernet не инициализирована
+Internal fault in control unit (software error)	Внутренняя неисправность блока управления (программная ошибка)
+Control unit not encoded	Блок управления не закодирован
+Seat massage degraded by power management	Система управления электропитанием ограничила функцию массажа сиденья
+Overvoltage present at control unit	Повышенное напряжение на блоке управления
+Undervoltage present at control unit	Пониженное напряжение на блоке управления
+Analysis interface has been activated	Включён интерфейс анализа
+Field of view is restricted	Ограничено поле обзора
+Software version not compatible	Несовместимая версия программного обеспечения
+Control unit not coded	Блок управления не закодирован
+Temporary software fault	Временная ошибка программного обеспечения
+Voltage too high at control unit	Слишком высокое напряжение на блоке управления
+Voltage too low at control unit	Слишком низкое напряжение на блоке управления
+Control unit has no coding	Отсутствует кодировка блока управления
+Wireless charging function unavailable	Функция беспроводной зарядки недоступна
+Hardware fault internally	Внутренняя аппаратная неисправность

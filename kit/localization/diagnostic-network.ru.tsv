@@ -1,0 +1,47 @@
+# Complete bus-signal names; a trailing hexadecimal/dotted message ID is copied verbatim.
+vehicle speed	скорость автомобиля
+vehicle state	состояние автомобиля
+vehicle condition	состояние автомобиля
+vehicle status	статус автомобиля
+terminal status	состояние клемм
+speed	скорость
+crash status	статус аварии
+vehicle identification number	идентификационный номер автомобиля
+dimming	регулировка яркости
+lateral acceleration, centre of gravity	поперечное ускорение в центре масс
+status, automated driving	статус автоматизированного вождения
+battery temperature	температура аккумуляторной батареи
+body	кузов
+engine data	данные двигателя
+engine status	состояние двигателя
+gearbox data	данные коробки передач
+relative time BN2020	относительное время BN2020
+exterior temperature	наружная температура
+parking button	кнопка парковки
+body, windscreen wiper	кузов, стеклоочиститель ветрового стекла
+driver assistance, HMI control	ассистенты водителя, управление HMI
+infrastructure, vehicle condition	инфраструктура, состояние автомобиля
+infrastructure, outside temperature	инфраструктура, наружная температура
+infrastructure, energy management	инфраструктура, управление энергопотреблением
+body, front passenger detection and seat belts	кузов, распознавание переднего пассажира и ремни безопасности
+display, engine speed, dynamisation, 0xF8	индикация частоты вращения двигателя, динамическая обработка, 0xF8
+driving speed	скорость движения
+steering angle	угол поворота рулевого колеса
+engine speed	частота вращения двигателя
+outside temperature	наружная температура
+gear selector switch status	состояние селектора передач
+door status position angle	статус двери, угол открытия
+data, powertrain 2	данные силового агрегата 2
+vehicle movement data 6	данные движения автомобиля 6
+torque, crankshaft 1	крутящий момент на коленчатом валу 1
+status, trailer	статус прицепа
+CoSi left status	состояние CoSi слева
+CoSi right status	состояние CoSi справа
+display, Check Control, transmission	индикация Check Control, трансмиссия
+suspension	подвеска
+central locking system and lid status	состояние центрального замка и крышек
+driver assistance, automated driving status, components	ассистенты водителя, состояние компонентов автоматизированного вождения
+driver assistance, automated driving status components	ассистенты водителя, состояние компонентов автоматизированного вождения
+driver assistance	ассистенты водителя
+running gear	ходовая часть
+SME timeout	истечение времени ожидания SME

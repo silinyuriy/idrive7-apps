@@ -51,6 +51,12 @@ assert.strictEqual(diagnosticText('EVSV, electronic fuse 100: open circuit inter
     'EVSV, электронный предохранитель 100: внутренний обрыв цепи');
 assert.strictEqual(diagnosticText('EVSV, electronic fuse 100: short circuit to B+, internal or external'),
     'EVSV, электронный предохранитель 100: внутреннее или внешнее короткое замыкание на B+');
+assert.strictEqual(diagnosticText("Antenna on driver's side: short to B+"),
+    'Антенна со стороны водителя: короткое замыкание на B+');
+assert.strictEqual(diagnosticText("Antenna on driver's side: short to earth"),
+    'Антенна со стороны водителя: короткое замыкание на массу');
+assert.strictEqual(diagnosticText('Message (0x7532-0x0001, chassis, steering angle) missing, receiver TRSVC, transmitter DSC'),
+    'Отсутствует сообщение (0x7532-0x0001, шасси, угол поворота рулевого колеса), получатель TRSVC, отправитель DSC');
 const db = require(path.join(stage, 'kit/pack')).open(path.join(stage, 'diagnostic_i18n'));
 const translations = db.json('ru.json');
 assert(Object.keys(translations).length >= 86);

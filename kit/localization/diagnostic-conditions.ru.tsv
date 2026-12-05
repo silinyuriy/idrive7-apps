@@ -1,0 +1,122 @@
+# Complete fault clauses; keep ground, B+, terminal polarity, signal validity and direction distinct.
+Ground short circuit	короткое замыкание на массу
+Short to ground	короткое замыкание на массу
+Short circuit to ground	короткое замыкание на массу
+Short circuit against ground	короткое замыкание на массу
+Shorted to ground	короткое замыкание на массу
+Short circuit to ground potential	короткое замыкание на массу
+Short circuit to earth	короткое замыкание на массу
+Short to earth	короткое замыкание на массу
+Short to B+	короткое замыкание на B+
+Short circuit to B+	короткое замыкание на B+
+Short circuit with B+	короткое замыкание на B+
+Short circuit against B+	короткое замыкание на B+
+B+ short circuit	короткое замыкание на B+
+Short circuit to positive B+	короткое замыкание на плюс B+
+Short circuit to positive	короткое замыкание на плюс
+short to positive	короткое замыкание на плюс
+Short circuit to negative terminal	короткое замыкание на минусовую клемму
+Short to negative terminal	короткое замыкание на минусовую клемму
+Short circuit present	обнаружено короткое замыкание
+circuit shorted	короткое замыкание в цепи
+Disconnected line	разрыв соединения линии
+Circuit open	обрыв цепи
+Open circuit	обрыв цепи
+Wire break	обрыв провода
+Cable break	обрыв кабеля
+Broken line	обрыв линии
+Line break	обрыв линии
+Break in data line	обрыв линии передачи данных
+Line break detected	обнаружен обрыв линии
+Wiring break or short circuit to B+	обрыв проводки или короткое замыкание на B+
+Wiring break or short to B+	обрыв проводки или короткое замыкание на B+
+Short circuit to ground or broken line	короткое замыкание на массу или обрыв линии
+short circuit to ground or overload	короткое замыкание на массу или перегрузка
+Line incorrectly connected	линия подключена неправильно
+Contact loose	ненадёжный контакт
+Fault in line	неисправность линии
+Fault on line	неисправность линии
+Fault in communication	ошибка связи
+Communication malfunction	нарушение связи
+Faulty communication	нарушение связи
+Communication fault on K-CAN	ошибка связи по K-CAN
+Fault on K-CAN line	неисправность линии K-CAN
+LIN communication absent	связь по LIN отсутствует
+LIN slave not expected	обнаружен непредусмотренный ведомый узел LIN
+no response	нет ответа
+not responding	не отвечает
+Transport mode is active	активен транспортный режим
+Control unit is not in field mode	блок управления вне режима эксплуатации
+Voltage too low	слишком низкое напряжение
+Voltage excessively low	слишком низкое напряжение
+Voltage too high	слишком высокое напряжение
+Voltage excessively high	слишком высокое напряжение
+Implausible voltage	недостоверное напряжение
+Temperature too high	слишком высокая температура
+Temperature excessively high	слишком высокая температура
+Excessive temperature	слишком высокая температура
+Temperature excessively low	слишком низкая температура
+Temperature implausible	недостоверная температура
+Pressure excessively high	слишком высокое давление
+Excessive pressure	слишком высокое давление
+Pressure excessively low	слишком низкое давление
+Current overload	токовая перегрузка
+Fault	неисправность
+Fault present	обнаружена неисправность
+Malfunction	нарушение работы
+Fault in control unit	неисправность блока управления
+Internal fault in control unit	внутренняя неисправность блока управления
+Fault inside unit	внутренняя неисправность блока
+fault internal to unit	внутренняя неисправность блока
+internal fault found	обнаружена внутренняя неисправность
+internal malfunction	внутреннее нарушение работы
+Invalid signal	недействительный сигнал
+Signal not valid	недействительный сигнал
+Implausible signal	недостоверный сигнал
+Signal not plausible	недостоверный сигнал
+Signal fault	ошибка сигнала
+not plausible	недостоверное значение
+Implausible	недостоверное значение
+Fault in hardware	аппаратная неисправность
+Fault in software	ошибка программного обеспечения
+Time base in the control unit not synchronised	временная база блока управления не синхронизирована
+Certificates (type {0}) not available	сертификаты типа {0} недоступны
+Certificates (type {0}) unavailable	сертификаты типа {0} недоступны
+Check of Secure Token failed	не удалось проверить Secure Token
+secure bus communication (SecOC) switched off	защищённая связь по шине (SecOC) выключена
+Control unit has not been encoded	кодирование блока управления не выполнено
+Control unit not encoded for this vehicle	блок управления не закодирован для данного автомобиля
+Error in coding data	ошибка в данных кодирования
+Incorrect adjustment	неправильная регулировка
+calibration missing	отсутствуют данные калибровки
+positioning unsuccessful	не удалось выполнить позиционирование
+electrical malfunction	электрическая неисправность
+Output driver blocked temporarily or permanently	выходной каскад временно или постоянно заблокирован
+defective	неисправность компонента
+unavailable	недоступно
+fault saved	неисправность сохранена в памяти
+Blocking detected	обнаружена блокировка
+Jam detected	обнаружено заклинивание
+Installed sensor is incompatible	установлен несовместимый датчик
+defective sensor (verify fault)	неисправность датчика (требуется подтверждение)
+sensor defective (decay time)	неисправность датчика (время затухания)
+faulty sensor (decay time)	неисправность датчика (время затухания)
+below lower threshold value	значение ниже нижнего порога
+above upper threshold value	значение выше верхнего порога
+Upper limit value exceeded	превышено верхнее предельное значение
+Upper threshold value surpassed	превышен верхний порог
+upper threshold surpassed	превышен верхний порог
+A temperature sensor is above the nominal range	показание одного из датчиков температуры выше номинального диапазона
+Low signal quality	низкое качество сигнала
+communication absent	связь отсутствует
+stepper motor internal fault found	обнаружена внутренняя неисправность шагового двигателя
+Overtemperature	перегрев
+Overtemperature deactivation	отключение из-за перегрева
+Deactivation due to overtemperature	отключение из-за перегрева
+Switched off due to overtemperature	отключение из-за перегрева
+overtemperature found	обнаружен перегрев
+Certificates (type {0}) not yet available	сертификаты типа {0} пока недоступны
+Certificates (type {0}) not available yet	сертификаты типа {0} пока недоступны
+Certificates (type {0}) are not available	сертификаты типа {0} недоступны
+Certificates (type {0}) are not ready	сертификаты типа {0} не готовы
+A temperature sensor is below the nominal range	показание одного из датчиков температуры ниже номинального диапазона

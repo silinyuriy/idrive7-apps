@@ -27,6 +27,7 @@
         "kit/tools/oapgen",
         "oap-sdk",
         "kit/tools/build_diagnostic_ru.py",
+        "kit/tools/diagnostic_network_ru.py",
         "kit/tools/build_diagnostic_zh.py",
         "kit/tools/import_diagnostic_ru.py"
       ]
