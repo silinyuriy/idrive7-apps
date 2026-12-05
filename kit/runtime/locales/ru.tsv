@@ -2263,8 +2263,8 @@ KF2	KF2
 80 °C (176 °F)	80 °C (176 °F)
 90 °C (194 °F)	90 °C (194 °F)
 l/100 km	л/100 км
-mpg (UK)	mpg (UK)
-mpg (US)	mpg (US)
+mpg (UK)	Миль/галлон (брит.)
+mpg (US)	Миль/галлон (США)
 km/l	км/л
 Cold starts	Холодные пуски
 Drives	Поездки
@@ -2655,3 +2655,5 @@ B	B
 E	E
 Chip 1	Чип 1
 Chip 2	Чип 2
+Longitudinal  BRK	Продольная · торможение
+Winter	Зимние
