@@ -77,11 +77,14 @@ PROFILES = {
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--require-clean',action='store_true')
+    ap.add_argument('--published-translations', action='store_true', help='Check the apps in the partial Russian release')
     args=ap.parse_args()
     REPORT.mkdir(parents=True,exist_ok=True)
     total=[]
     for p in sorted(ROOT.glob('apps/*/app.json')):
         i=p.parent.name
+        if args.published_translations and i == 'dtc_scanner' and json.loads(p.read_text())['version'] == '2.15.8':
+            continue  # test_ru_quality.py verifies the entire previously published scanner instead.
         runs = []
         for profile, values in {'default': {}, **PROFILES.get(i, {})}.items():
             tag = i if profile == 'default' else i + '.' + profile
