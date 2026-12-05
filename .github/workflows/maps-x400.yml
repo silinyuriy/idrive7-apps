@@ -1,0 +1,85 @@
+name: Maps on Cluster X400
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'maps-x400/**'
+      - '.github/workflows/maps-x400.yml'
+  schedule:
+    - cron: '27 2 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish tested packages to the separate Releases channel
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: maps-x400-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'release' }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.12.0'
+      - name: Fetch released upstream versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp repos/robertnisipeanu/idrive-apps/releases?per_page=100 > "$RUNNER_TEMP/upstream-releases.json"
+          git clone --no-checkout https://github.com/robertnisipeanu/idrive-apps.git "$RUNNER_TEMP/maps-upstream"
+      - name: Prepare X400 and verify calibration
+        run: python3 maps-x400/prepare.py "$RUNNER_TEMP/maps-upstream" "$RUNNER_TEMP/upstream-releases.json" "$RUNNER_TEMP/x400-out"
+      - name: Test released source and the patched daemon
+        working-directory: ${{ runner.temp }}/maps-upstream
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
+          CR_REQUIRE_GL=1 make -C native/cluster-render test
+          make -C native/waze-on-cluster test
+          make -C native/cluster-render test-x86
+          make -C native/waze-on-cluster test-x86 test-preload
+          for name in control page profiles i18n; do
+            node "apps/robertn_waze_cluster/tools/test_${name}.js"
+          done
+          node release/test/release_test.js
+      - name: Verify reproducible native builds and package
+        working-directory: ${{ runner.temp }}/maps-upstream
+        run: |
+          set -euo pipefail
+          node release/release.js check cluster-render waze-on-cluster robertn_waze_cluster
+          node release/release.js build cluster-render waze-on-cluster robertn_waze_cluster
+      - name: Verify package hashes and archive GPL source
+        run: python3 maps-x400/finalize.py "$RUNNER_TEMP/maps-upstream" "$RUNNER_TEMP/x400-out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maps-x400-tested
+          path: ${{ runner.temp }}/x400-out/
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.repository == 'silinyuriy/idrive7-apps' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: maps-x400-tested
+          path: x400-out
+      - name: Publish only tested immutable packages and update catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 maps-x400/publish.py x400-out
