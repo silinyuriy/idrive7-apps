@@ -50,14 +50,25 @@ def main():
         for item in observed:
             print('REVIEW '+i+' '+json.dumps(item,ensure_ascii=False),flush=True)
         source=candidates(p.parent.rglob('*.js'))
+        for item in source:
+            print('SOURCE '+i+' '+json.dumps(item,ensure_ascii=False),flush=True)
         (REPORT/(i+'.source.json')).write_text(json.dumps(source,ensure_ascii=False,indent=2),encoding='utf-8')
         row={'app':i,'rendered_unresolved':len(observed),'source_candidates':len(source),'coverage':counts,'error':error}
         total.append(row)
         print(json.dumps(row,ensure_ascii=False),flush=True)
     common=candidates((ROOT/'kit/runtime').glob('*.js'))
+    for item in common:
+        print('SOURCE common '+json.dumps(item,ensure_ascii=False),flush=True)
     (REPORT/'common.source.json').write_text(json.dumps(common,ensure_ascii=False,indent=2),encoding='utf-8')
     (REPORT/'summary.json').write_text(json.dumps({'apps':total,'common_source_candidates':len(common)},ensure_ascii=False,indent=2),encoding='utf-8')
-    incomplete = [r['app'] for r in total if r['error'] or not r['coverage'].get('pages') or not r['coverage'].get('draws')]
+    def covered(r):
+        c = r['coverage']
+        if r['error'] or c.get('errors') or not c.get('pages'):
+            return False
+        if r['app'] == 'doom':
+            return bool(c.get('hmiTexts') and c.get('gameImages') and c['pages'] >= 2)
+        return bool(c.get('draws'))
+    incomplete = [r['app'] for r in total if not covered(r)]
     unresolved = sum(r['rendered_unresolved'] for r in total)
     source_pending = sum(r['source_candidates'] for r in total) + len(common)
     print(json.dumps({'incomplete_previews': incomplete, 'rendered_unresolved': unresolved,
