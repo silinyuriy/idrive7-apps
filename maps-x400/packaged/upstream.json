@@ -1,0 +1,16 @@
+{
+  "upstreamCommit": "ac2f081406b5b23180cb8913b15a16a115306643",
+  "upstreamVersions": {
+    "cluster-render": "0.8.24",
+    "waze-on-cluster": "0.14.29",
+    "robertn_waze_cluster": "0.6.21"
+  },
+  "upstreamTags": {
+    "cluster-render": "cluster-render@0.8.24",
+    "waze-on-cluster": "waze-on-cluster@0.14.29",
+    "robertn_waze_cluster": "robertn_waze_cluster@0.6.21"
+  },
+  "x400Revision": 1,
+  "geometry": "504x368+400+72",
+  "source": "https://github.com/robertnisipeanu/idrive-apps"
+}
