@@ -37,7 +37,7 @@ Message (pairing CAN, ID: {0}) checksum fault	Ошибка контрольно�
 Activation of HPFI control unit, line {0}	Управление блоком HPFI, линия {0}
 Activation of fuel injector, cylinder {0}	Управление топливной форсункой цилиндра {0}
 Fuel injector or injector valve, high side: cyl. {0} short circuit	Цепь высокого потенциала форсунки или клапана форсунки: короткое замыкание в цепи цилиндра {0}
-High-pressure fuel injector no. {0}	Топливная форсунка высокого давления № {0}
+High-pressure fuel injector no. {0}	Топливная форсунка высокого давления, номер {0}
 Highside of high-pressure fuel injector {0}	Цепь высокого потенциала форсунки высокого давления {0}
 Ignition circuit for cylinder {0}	Цепь зажигания цилиндра {0}
 Ignition coil of cylinder {0}	Катушка зажигания цилиндра {0}
