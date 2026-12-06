@@ -83,8 +83,13 @@ def main():
     total=[]
     for p in sorted(ROOT.glob('apps/*/app.json')):
         i=p.parent.name
-        if args.published_translations and i == 'dtc_scanner' and json.loads(p.read_text())['version'] == '2.15.8':
-            continue  # test_ru_quality.py verifies the entire previously published scanner instead.
+        if args.published_translations and i == 'dtc_scanner' and json.loads(p.read_text())['version'] == '2.15.9':
+            # The released scanner uses an older kit without the full-text audit.
+            # Exercise its shipped menus even while the diagnostic translation is in review.
+            subprocess.run(['node', 'kit/tools/test_ru_render_audit.js', str(ROOT/'dist'/i),
+                            str(REPORT/'dtc_scanner.menus.json'), '--headers-only'],
+                           cwd=ROOT, check=True, timeout=40)
+            continue
         runs = []
         for profile, values in {'default': {}, **PROFILES.get(i, {})}.items():
             tag = i if profile == 'default' else i + '.' + profile

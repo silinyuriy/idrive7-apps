@@ -31,6 +31,31 @@ function screen(app, draw) {
     return lines.join(' ');
 }
 
+// Drilling into a discovered ECU changes Live Data's tab caption. The demo has no
+// connected head unit. Feed these connected/browsing states through both menu renderers.
+for (const compact of [false, true]) {
+    for (const [source, expected] of [
+        ['Unit', 'Блок управления'], ['Unit 2/9', 'Блок управления 2/9'],
+        ['Head', 'Головное устройство'], ['Head 4/9', 'Головное устройство 4/9'],
+        ['DME 3/9', 'DME 3/9']
+    ]) {
+        const lines = screen('live_data', (dir, cv, theme) => {
+            const G = require(path.join(dir, 'kit/gauges'));
+            const tabs = ['Gauges', 'Trips', 'Signals', 'Engine', source, 'Hunter'];
+            const badges = [{text: 'DEMO'}, {text: 'KNOB', color: 'accent'}];
+            if (compact) {
+                tabs.push('Settings');
+                G.header(cv, theme, 84, 0, 1256, 80, 'Live Data', tabs, 4, badges, true, true);
+            } else {
+                G.frame(cv, theme, tabs, 4, badges);
+            }
+            assert.strictEqual(cv.tabRects.length, tabs.length, source + ': missing touch target');
+        });
+        assert(lines.includes(expected), source + ': ' + lines);
+        assert(lines.includes('Контроллер iDrive'), lines);
+    }
+}
+
 const start = Date.UTC(2026, 9, 1);
 const entries = [1, 2, 3, 4, 5].map(i => ({at:start + i * 86400000, rest:12.60, crank:10.20, run:14.1, soc:81}));
 function battery(page, state) {
@@ -68,4 +93,4 @@ const safe = screen('service', (dir, cv, theme) => require(path.join(dir, 'kit/k
 }).draw(cv,theme));
 assert(safe.includes('сбоев запуска подряд — 2. Включён базовый режим.'));
 assert(safe.includes('EIO 0x11') && safe.includes('при работе в фоне'));
-console.log('PASS Russian battery history, charging state, kickdown comparison, saved trips in mph/km/h and recovery screen');
+console.log('PASS Russian Live Data upper menus, battery history, charging state, kickdown comparison, saved trips in mph/km/h and recovery screen');

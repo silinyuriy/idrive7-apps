@@ -13,7 +13,7 @@
  * Drawn on the kit's Recorder like the Learned page (record.js: quad, no convex). Times are shown to 10 ms (the car's
  * signals come 10 to 50 times a second); 'best' is the 10th percentile (shiftlab.js), not one lucky reading.
  */
-const { format } = require('./kit/i18n');
+const { format, getLanguage } = require('./kit/i18n');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const { byMode, byBand, BANDS } = require('./kickdown');
@@ -64,8 +64,9 @@ function shiftsPage(cv, t, s) {
     G.panel(cv, t, 800, 44, 776, 468, format("Last shifts ({0})", s.shifts.length));
     const rows = s.shifts.slice(0, 8).map((x) => [when(x.at), { text: x.from + ' > ' + x.to, color: gc(x.to) }, ms10(x.ms) + ' ms',
         sp(x.rpmBefore) + ' > ' + sp(x.rpmAfter), Math.round(x.kmh || 0) + ' km/h', isNum(x.gDip) ? x.gDip.toFixed(2) + ' g' : '--']);
-    G.table(cv, t, 820, 104, 740, [{ label: 'When', w: 150 }, { label: 'Change', w: 90, font: 'bold' }, { label: 'Took', w: 100, align: 'right' },
-        { label: 'rpm', w: 190, align: 'right' }, { label: 'Speed', w: 110, align: 'right' }, { label: 'Lowest g', w: 100, align: 'right' }], rows,
+    const russian = getLanguage() === 'ru';
+    G.table(cv, t, 820, 104, 740, [{ label: 'When', w: 150 }, { label: russian ? 'Gear change' : 'Change', w: 90, font: 'bold' }, { label: 'Took', w: 100, align: 'right' },
+        { label: russian ? 'Before / after, rpm' : 'rpm', w: 190, align: 'right' }, { label: 'Speed', w: 110, align: 'right' }, { label: 'Lowest g', w: 100, align: 'right' }], rows,
     { rowH: 40, size: 19, empty: 'None yet' });
     // counted: gear changes up while the engine pulls (more than the setting's Nm, or 0.08 g)
     cv.text(format("Counted: upshifts under load (over {0} Nm or 0.08 g). Times from the car's signals: a guide.", s.minTorque), 820, 496, 15, t.dim);
