@@ -43,7 +43,7 @@ const { ShiftLog } = require('./shifts');
 const Car = require('./kit/car');
 const { Diag } = require('./kit/diag');
 const { DidReader } = require('./kit/dids');
-const { t: tr, getLanguage } = require('./kit/i18n');
+const { t: tr, format, getLanguage } = require('./kit/i18n');
 
 const W = 1600, H = 520;
 const MPH = 1.609344, G0 = 9.80665;
@@ -353,6 +353,7 @@ mgu.run({
         const secs = (s) => (G.isNum(s) ? s.toFixed(2) : '--.--');
         const pctS = (p) => (G.isNum(p) ? (p > 0 ? '+' : '') + p.toFixed(1) + ' %' : '--');
         const when = (ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '. ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+        const secondsUnit = () => getLanguage() === 'ru' ? tr('s (seconds)') : 's';
         /** text sized down (from size) to fit w px */
         const fit = (cv, s, w, size, opt) => { const tw = cv.textWidth(s, size, opt); return tw > w ? Math.max(12, Math.floor(size * w / tw)) : size; };
         // heights in m (ft with mph), the air: deg C, hPa, density altitude
@@ -448,7 +449,7 @@ mgu.run({
             // and state go halfway down the room and up as far as the bottom line (es)
             const eb = G.toMargin(ex, 8), es = mid + eb - ex;
             cv.text(secs(el), 316, 384 + es, 96, running ? t.text : endAt !== undefined ? t.accent2 : t.dim, { align: 'right', font: 'num' });
-            cv.text('s', 328, 384 + es, 32, t.dim);
+            cv.text(secondsUnit(), 328, 384 + es, 32, t.dim);
             cv.roundRect(44, 412 + es, 360, 44, 8, withAlpha(col, 0.18));
             if (!rolling && timer.state === 'ready') cv.roundRect(44, 412 + es, 360, 44, 8, withAlpha(GO, 0.35 + 0.25 * Math.sin(now / 160)));
             const so = { align: 'center', font: 'bold', spacing: 0.3 };
@@ -486,7 +487,8 @@ mgu.run({
                 det = { top: src.vmax, height: slope.height(tStart, now), shifts: liveShifts.list };
             }
             if (det) pieces(cv, t, detailPieces(det.top, det.height, det.shifts.length), 468, 108, 468, 18, 'left');
-            const px = 520, py = 128, pw = 416, ph = 327 + G.toMargin(ex, 31);      // the trace takes the room (its labels G.MARGIN over the bottom)
+            const labelH = tr.length < 2 || (det && det.shifts.length) ? 32 : 0;
+            const px = 520, py = 128 + labelH, pw = 416, ph = 327 + G.toMargin(ex, 31) - labelH;      // the trace takes the room (its labels G.MARGIN over the bottom)
             const tMax = Math.max(6, Math.ceil(tr.length ? tr[tr.length - 1][0] / 2 + 0.5 : 0) * 2);
             const vMax = Math.max(mph() ? 80 : 120, Math.ceil(((V(src.vmax) || 0) + 5) / 40) * 40);
             const X = (s) => px + (s / tMax) * pw, Y = (vv) => py + ph - (vv / vMax) * ph;
@@ -496,18 +498,27 @@ mgu.run({
                 cv.text(String(Math.round(vMax * (1 - i / 4))), px - 10, yy + 8, 20, t.dim, { align: 'right' });
             }
             const step = tMax > 30 ? 10 : tMax > 12 ? 4 : 2;
-            for (let s = 0; s <= tMax; s += step) cv.text(s + 's', X(s), py + ph + 26, 20, t.dim, { align: 'center' });
+            for (let s = 0; s <= tMax; s += step) cv.text(format('{0} s', s), X(s), py + ph + 26, 20, t.dim, { align: 'center' });
             const dot = (x, y) => { cv.circle(x, y, 7, t.text); cv.circle(x, y, 4, t.accent); };
             if (tr.length > 1) {
                 const pts = tr.map(([s, vv]) => [X(s), Y(V(vv))]);
                 cv.fillUnder(pts, py + ph, withAlpha(t.accent, 0.16));
                 cv.polyline(pts, 3, t.accent);
-                // the upshifts: a tick over the trace, the new gear above it
+                // Keep gear numbers in their own strip above the trace. Close shifts
+                // keep both markers; their full details are available in History.
+                let labelEnd = px - 16;
                 (det ? det.shifts : []).forEach((x) => {
                     if (!G.isNum(x.t) || !G.isNum(x.kmh) || x.t < 0 || x.t > tMax) return;
                     const sx = X(x.t), sy = Y(V(x.kmh));
-                    cv.fillRect(sx - 1, sy - 22, 2, 14, t.dim);
-                    if (G.isNum(x.to)) cv.text(String(x.to), sx, sy - 28, 18, t.dim, { align: 'center', font: 'bold' });
+                    cv.fillRect(sx - 1, Math.max(py, sy - 19), 2, 14, t.dim);
+                    if (G.isNum(x.to)) {
+                        const text = String(x.to), style = { align: 'center', font: 'bold' };
+                        const half = cv.textWidth(text, 18, style) / 2;
+                        if (sx - half >= labelEnd + 4) {
+                            cv.text(text, sx, py - 18, 18, t.dim, style);
+                            labelEnd = sx + half;
+                        }
+                    }
                 });
                 if (rolling) {
                     Object.keys(roll.pull).forEach((k) => {
@@ -522,7 +533,7 @@ mgu.run({
                 }
             } else {
                 const msg = rolling ? 'Accelerate through a window' : timer.state === 'ready' ? 'Launch when ready' : 'Come to a stop to arm';
-                cv.text(msg, px + pw / 2, py + ph / 2, 26, t.dim, { align: 'center' });
+                G.boundedText(cv, msg, px + pw / 2, py - 18, 22, t.dim, pw, { align: 'center' });
             }
 
             // --- results ---
@@ -567,7 +578,7 @@ mgu.run({
                 cv.text(s.label, 1004, base, 24, s.custom ? t.accent2 : t.dim, { font: 'bold', spacing: 0.3 });
                 const ti = cols[0][1];
                 cv.text(secs(r), ti, base + 3, 34, G.isNum(r) ? (dh ? t.warn : noAir || noSlope ? t.dim : t.text) : withAlpha(t.dim, 0.6), { align: 'right', font: 'num' });
-                cv.text('s', ti + 6, base + 3, 18, t.dim);
+                cv.text(secondsUnit(), ti + 6, base + 3, 18, t.dim);
                 if (!rolling) {
                     const tv = sae && !noAir ? Weather.correctTrap(timer.trapSpeed[s.key], cf) : timer.trapSpeed[s.key];
                     const ts = Math.round(V(tv)) + ' ' + vU();
@@ -594,7 +605,7 @@ mgu.run({
                 const y = Math.round(top + i * rh), base = Math.round(y + rh / 2 + 10), b = bests()[bestKey(s.key, rolling)];
                 cv.text(s.label, x + 24, base, 26, s.custom ? t.accent2 : t.text, { font: 'bold' });
                 cv.text(b ? secs(b.s) : '--.--', r - 18, base + 4, 40, b ? t.accent2 : t.dim, { align: 'right', font: 'num' });
-                cv.text('s', r - 12, base + 4, 20, t.dim);
+                cv.text(secondsUnit(), r - 12, base + 4, 20, t.dim);
                 if (b) {
                     const det = [when(b.at)].concat(G.isNum(b.trap) && s.dist && s.key !== 'ft60' ? [Math.round(V(b.trap)) + ' ' + vU()] : [], G.isNum(b.slope) ? [pctS(b.slope)] : []);
                     cv.text(det.join('  ·  '), r - 150, base, 20, t.dim, { align: 'right', font: 'label' });

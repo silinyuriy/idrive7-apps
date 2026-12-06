@@ -7,7 +7,8 @@ function fitText(canvas, value, size, width, options) {
     const measure = Object.assign({}, options, {literal: true});
     if (canvas.textWidth(text, size, measure) <= width) return text;
     const chars = Array.from(text);
-    while (chars.length > 4 && canvas.textWidth(chars.join('') + '...', size, measure) > width) chars.pop();
+    if (canvas.textWidth('...', size, measure) > width) return '';
+    while (chars.length && canvas.textWidth(chars.join('') + '...', size, measure) > width) chars.pop();
     return chars.join('').trim() + '...';
 }
 // Translate the full sentence before wrapping. Literal diagnostic payloads bypass i18n.

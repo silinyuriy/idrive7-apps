@@ -55,7 +55,7 @@ Date.now = () => clock;
     });
     const draw = async () => { await frame(); return texts.join(' | '); };
 
-    for (const [i, want] of [[0, /ACCEL/i], [1, /ALL-TIME RECORDS|Hardest launch|HARDEST LAUNCH/i], [2, /nothing is written to a file/i], [3, /FULL POWER/i], [4, /PAUSED/i], [5, /It is off until you switch it on/]]) {
+    for (const [i, want] of [[0, /ACCEL/i], [1, /ALL-TIME RECORDS|Hardest launch|HARDEST LAUNCH/i], [2, /recording is off until you switch it on/i], [3, /FULL POWER/i], [4, /PAUSED/i], [5, /It is off until you switch it on/]]) {
         await tab(i);
         ok(want.test(await draw()), 'tab ' + i + ' draws (' + want + ')');
     }

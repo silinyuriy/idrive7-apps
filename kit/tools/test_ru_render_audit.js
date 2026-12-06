@@ -13,6 +13,8 @@ const errors=[];
 const profile = JSON.parse(headersOnly ? '{}' : process.argv[4] || '{}');
 const screenshots = report + '.screens';
 fs.mkdirSync(screenshots, {recursive: true});
+const inspectLayout = headersOnly ? null : require('./ru-layout-audit').install(kit);
+const layout = {frames: 0, textRuns: 0};
 const { Canvas } = require(path.join(kit, 'canvas'));
 const { play } = require(path.join(kit, 'record'));
 let presented = null, captured = 0;
@@ -36,6 +38,10 @@ function capture(name, frame) {
         checkPage.learnedAxes(pageText.get(frame) || [], hu.settings.get('hudTorqueUnit'));
         checkedAxes = true;
     }
+    const geometry = inspectLayout(frame, name);
+    layout.frames++;
+    layout.textRuns += geometry.textRuns;
+    errors.push(...geometry.problems);
     let canvas = frame;
     if (frame instanceof recorder) {
         // display.canvas() exposes the additional visible area below the logical page.
@@ -360,7 +366,7 @@ hu.ui.text=function(name,value){
         try { const v=typeof row.value==='function'?row.value():row.value;if(typeof v==='string')review(v); }
         catch(e){errors.push('settings value: '+String(e));}
     }
-    fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,pages,captured,frames,draws,hmiTexts,gameImages,settings,widgets,tabs:seenTabs,headerLabels,errors},null,2));
+    fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,pages,captured,frames,draws,hmiTexts,gameImages,settings,widgets,layout,tabs:seenTabs,headerLabels,errors},null,2));
     fs.rmSync(temp, {recursive: true, force: true});
     process.exit(errors.length?2:0);
 })().catch(e=>{console.error(e);fs.rmSync(temp, {recursive: true, force: true});fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,error:String(e),errors},null,2));process.exit(1);});

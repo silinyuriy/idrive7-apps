@@ -348,16 +348,10 @@ mgu.run({
             const v = demo ? Object.assign(demoAt(now), { mode: 'comfort' }) : bb.v;
             const kw = demo ? (v.torque * v.rpm / 9549) : bbSt.kw;
             BB.draw(cv, t, page - 2, { v, rows: page === 2 ? liveRows(now) : [], list: l, sel, detail: page === 3 ? detail(l[sel]) : null,
-                replay: page === 4 ? replayState(l, now) : null, mph: mph(), on: !!settings.get('bbRecord'),
+                mark: act, replay: page === 4 ? replayState(l, now) : null, mph: mph(), on: !!settings.get('bbRecord'),
                 busy: demo ? null : bb.rec.busy(), settings, kw, peakKw: demo ? 250 : bbSt.peakKw, powerStable: demo || !!bbSt.powerStable, demo, now });
             // the page's one job as a button where the kit runs the screen (the bar's button is left out there)
-            if (page === 2) G.button(cv, t, 1376, 380, 180, 40, 'Save last 60 s', act, { key: 'bb-mark', primary: true });
-            else if (page === 3 || page === 4) G.button(cv, t, (page === 3 ? 584 : 1024) - 20 - 220, 56, 220, 40, 'Next recording', act, { key: 'bb-next' });
-            if (page === 2 && !settings.get('bbRecord')) {
-                cv.roundRect(40, 196, 968, 88, 10, withAlpha(t.warn, 0.18));
-                cv.text('Recording is off until you switch it on', 524, 232, 24, t.warn, { align: 'center', font: 'bold' });
-                cv.text('Settings > Save the last minute. Until then nothing is read or saved.', 524, 266, 19, t.text, { align: 'center' });
-            }
+            if (page === 3 || page === 4) G.button(cv, t, (page === 3 ? 584 : 1024) - 20 - 220, 56, 220, 40, 'Next recording', act, { key: 'bb-next' });
         }
         function recordingsText() {
             const l = bbList();

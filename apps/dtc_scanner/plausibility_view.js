@@ -57,7 +57,7 @@ function lineChart(cv, t, x, y, w, h, series, o) {
     const pad = Math.max(1, (hi - lo) * 0.2);
     const y0 = o.yMin !== undefined ? o.yMin : Math.floor(lo - pad), y1 = o.yMax !== undefined ? o.yMax : Math.ceil(hi + pad);
     return G.chart(cv, t, x, y, w, h, { xMin: o.x0, xMax: o.x1, yMin: y0, yMax: y1, yStep: o.yStep || G.niceStep(y1 - y0, 2), xStep: o.xStep,
-        xFmt: o.xFmt, yFmt: o.yFmt, yUnit: o.yUnit, padLeft: o.padLeft || 46, padRight: Math.ceil(cv.textWidth(o.xFmt(0), 16) / 2) + 3, padBottom: 22, series, marks: o.marks, empty: o.empty || 'No data yet' });
+        xFmt: o.xFmt, yFmt: o.yFmt, yUnit: o.yUnit, padTop: o.legend || o.yUnit ? 26 : 8, padLeft: o.padLeft || 46, padRight: Math.ceil(cv.textWidth(o.xFmt(0), 16) / 2) + 3, padBottom: 22, series, marks: o.marks, empty: o.empty || 'No data yet' });
 }
 
 function checksPage(cv, t, s, o) {
@@ -87,7 +87,7 @@ function checksPage(cv, t, s, o) {
     });
     // oil and coolant
     card(cv, t, 24 + w3 + 8, row1, w3, h, 'temps', s.checks.temps, (x, y, w, hh) => {
-        lineChart(cv, t, x, y, w, hh, [{ pts: since(s.hist.coolant), color: t.accent2, width: 2 }, { pts: since(s.hist.oil), color: t.warn, width: 2.5 }], Object.assign({ yUnit: '°C' }, ten));
+        lineChart(cv, t, x, y, w, hh, [{ pts: since(s.hist.coolant), color: t.accent2, width: 2 }, { pts: since(s.hist.oil), color: t.warn, width: 2.5 }], Object.assign({ yUnit: '°C', legend: true }, ten));
         const style = { align: 'right', font: 'bold' };
         const right = x + w - 8;
         cv.text('coolant', right, y + 14, 15, t.accent2, style);
@@ -97,7 +97,7 @@ function checksPage(cv, t, s, o) {
     card(cv, t, 24 + 2 * (w3 + 8), row1, w3, h, 'gspeed', s.checks.gspeed, (x, y, w, hh) => {
         const pr = (s.gPairs || []).map((p) => [(p[0] - now) / 1000, p[1], p[2]]);
         lineChart(cv, t, x, y, w, hh, [{ pts: pr.map((p) => [p[0], p[2]]), color: t.accent2, width: 2 }, { pts: pr.map((p) => [p[0], p[1]]), color: GO, width: 2.5 }],
-            { x0: -120, x1: 0, xStep: 30, padLeft: 62, xFmt: (v) => (v === 0 ? 'now' : v === -120 ? '2 min ago' : format('{0} s', Math.round(-v))), yMin: -0.6, yMax: 0.6, yStep: 0.3, yFmt: (v) => v.toFixed(1) + ' g' });
+            { x0: -120, x1: 0, xStep: 30, padLeft: 62, legend: true, xFmt: (v) => (v === 0 ? 'now' : v === -120 ? '2 min ago' : format('{0} s', Math.round(-v))), yMin: -0.6, yMax: 0.6, yStep: 0.6, yFmt: (v) => v.toFixed(1) + ' g' });
         const style = { align: 'right', font: 'bold' };
         const right = x + w - 8;
         cv.text('from speed', right, y + 14, 15, t.accent2, style);

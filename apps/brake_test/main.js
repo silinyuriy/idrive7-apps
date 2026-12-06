@@ -211,7 +211,7 @@ mgu.run({
             const lab = tests().find((x) => x.key === showKey) || low;
             const r = last && shown(last, showKey);
             const dist = run ? run.dist : r ? r.m : null;
-            cv.text(run ? 'From ' + Math.round(V(run.vStart)) : lab.label, 48, 121, 24, t.dim, { font: 'bold', spacing: 0.3 });
+            const labelW = cv.text(run ? 'From ' + Math.round(V(run.vStart)) : lab.label, 48, 121, 24, t.dim, { font: 'bold', spacing: 0.3 });
             const dw = cv.text(G.fmt(D(dist), 1), 48, 242, 120, G.isNum(dist) ? t.text : t.dim, { font: 'num' });
             cv.text(dU(), 56 + dw, 242, 32, t.dim);
             if (r) {
@@ -220,7 +220,7 @@ mgu.run({
                 const b = bests()[showKey];
                 if (flatOn()) {
                     const sl = r.noSlope ? (settle ? 'Slope: stand still' : 'No slope: shown as measured') : 'Flat road (slope ' + (last.slope > 0 ? '+' : '') + last.slope.toFixed(1) + ' %)';
-                    cv.text(sl, 470, 121, 20, t.dim, { align: 'right', font: 'bold' });
+                    G.boundedText(cv, sl, 470, 121, 20, t.dim, 470 - (48 + labelW + 12), { align: 'right', font: 'bold' });
                 }
                 if (isNewBest(last, showKey)) cv.text('New best', 48, 340, 24, GO, { font: 'bold', spacing: 0.3 });
                 else if (b) cv.text('+' + D(r.m - b.m).toFixed(1) + ' ' + dU() + ' vs best ' + D(b.m).toFixed(1), 48, 340, 22, t.dim, { font: 'bold' });
@@ -233,13 +233,14 @@ mgu.run({
             const st = state === 'arm' ? STATE.arm + Math.ceil(V(low.v + 3)) + (mph() ? ' mph' : ' km/h') : STATE[state];
             const col = state === 'ready' ? GO : state === 'braking' ? t.crit : t.dim;
             cv.roundRect(48, 412 + dl, 422, 44, 8, withAlpha(col, state === 'ready' ? 0.25 + 0.2 * Math.sin(now / 160) : 0.18));
-            cv.text(msg && now < msgUntil ? msg : st, 259, 445 + dl, msg && now < msgUntil ? 18 : 24, col, { align: 'center', font: 'bold', spacing: 0.3 });
+            G.boundedText(cv, msg && now < msgUntil ? msg : st, 259, 445 + dl, msg && now < msgUntil ? 18 : 24, col, 398, { align: 'center', font: 'bold', spacing: 0.3 });
             cv.text('Speed ' + G.fmt(V(G.hold('speed', d.speed, SPEED_MS)), 0) + '   ·   ' + G.fmt(d.gLong, 2) + ' g', 48, 495 + dl, 22, t.dim, { font: 'bold', spacing: 0.3 });
 
             // ---- decel trace (g over distance)
             G.panel(cv, t, 518, 44, 620, 468, 'Deceleration');
             const tr = run ? run.trace : last ? last.trace : [];
-            const px = 584, py = 104, pw = 520, ph = 319 + dc;
+            const noteH = tr.length ? 0 : 42;
+            const px = 584, py = 104 + noteH, pw = 520, ph = 319 + dc - noteH;
             const dMax = Math.max(40, Math.ceil(((tr.length ? tr[tr.length - 1][0] : 0) + 5) / 20) * 20);
             const gMax = 1.5;
             const X = (m) => px + (m / dMax) * pw, Y = (g) => py + ph - (G.clamp(g, 0, gMax) / gMax) * ph;
@@ -248,13 +249,17 @@ mgu.run({
                 cv.fillRect(px, yy, pw, 1, withAlpha(t.tick, 0.35));
                 cv.text(gg.toFixed(1), px - 10, yy + 7, 20, t.dim, { align: 'right' });
             }
-            for (let m = 0; m <= dMax; m += dMax > 100 ? 40 : 20) cv.text(String(Math.round(D(m))), X(m), py + ph + 26, 20, t.dim, { align: 'center' });
-            cv.text(dU(), px + pw + 10, py + ph + 26, 20, t.dim);
+            const step = dMax > 100 ? 40 : 20;
+            for (let m = 0; m <= dMax; m += step) {
+                const end = m + step > dMax;
+                const tick = Math.round(D(m)) + (end ? ' ' + dU() : '');
+                cv.text(tick, X(m), py + ph + 26, 20, t.dim, { align: end ? 'right' : 'center' });
+            }
             const gp = tr.filter((p) => G.isNum(p[2])).map((p) => [X(p[0]), Y(p[2])]);
             if (gp.length > 1) { cv.fillUnder(gp, py + ph, withAlpha(t.accent, 0.16)); cv.polyline(gp, 3, t.accent); }
             const vp = tr.map((p) => [X(p[0]), py + ph - (p[1] / Math.max(1, tr[0] ? tr[0][1] : 1)) * ph]);
             if (vp.length > 1) cv.polyline(vp, 2, withAlpha(t.text, 0.5));
-            if (!tr.length) cv.text('Brake hard from above ' + Math.round(V(low.v)) + (mph() ? ' mph' : ' km/h'), px + pw / 2, py + ph / 2, 26, t.dim, { align: 'center' });
+            if (!tr.length) G.boundedText(cv, 'Brake hard from above ' + Math.round(V(low.v)) + (mph() ? ' mph' : ' km/h'), 542, 118, 22, t.dim, 572);
             else {
                 cv.fillRect(px + pw - 262, 76, 22, 3, t.accent); cv.text('Decel g', px + pw - 234, 85, 20, t.dim, { font: 'bold', spacing: 0.3 });
                 cv.fillRect(px + pw - 110, 76, 22, 2, withAlpha(t.text, 0.5)); cv.text('Speed', px + pw - 82, 85, 20, t.dim, { font: 'bold', spacing: 0.3 });
@@ -263,7 +268,7 @@ mgu.run({
             // ---- fade chart + bests
             G.panel(cv, t, 1162, 44, 414, 468, 'Brake fade');
             const runs = store.runs.filter((x) => x.unit === settings.get('speedUnit') && x.result[low.key]).slice(0, 8).reverse();
-            cv.text(low.label + ', last ' + runs.length, 1186, 114, 22, t.dim, { font: 'bold', spacing: 0.3 });
+            G.boundedText(cv, format('{0} · stops shown: {1}', low.label, runs.length), 1186, 114, 22, t.dim, 366, { font: 'bold', spacing: 0.3 });
             if (runs.length) {
                 const ms = runs.map((x) => x.result[low.key].m), lo = Math.min.apply(null, ms), hi = Math.max.apply(null, ms);
                 const bw = 40, gap = 8, base = 327 + df;

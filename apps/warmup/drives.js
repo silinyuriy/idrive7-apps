@@ -18,6 +18,7 @@
  */
 const { format } = require('./kit/i18n');
 const G = require('./kit/gauges');
+const { wrapText } = require('./kit/text-layout');
 const { withAlpha } = require('./kit/canvas');
 const D = require('./diff');
 
@@ -51,12 +52,18 @@ function viewRow(cv, t, s) {
 /** A tile: a small panel with a label, a big number and a line under it. */
 function tile(cv, t, x, y, w, h, label, value, unit, sub, opt) {
     G.panel(cv, t, x, y, w, h, null);
-    cv.text(label, x + 16, y + 26, 14, t.dim, { font: 'bold', spacing: 0.3 });
+    const inner = w - 32;
+    G.boundedText(cv, label, x + 16, y + 23, 14, t.dim, inner, { font: 'bold', spacing: 0.3 });
     const str = typeof value === 'string' ? value : isNum(value) ? value.toFixed((opt && opt.d) || 0) : '--';
-    const vw = cv.textWidth(str, 40, { font: 'num' });
-    cv.text(str, x + 16, y + 68, 40, (opt && opt.color) || (str === '--' ? t.dim : t.text), { font: 'num' });
-    if (unit) cv.text(unit, x + 24 + vw, y + 68, 18, t.dim);
-    if (sub) cv.text(sub, x + 16, y + h - 10, 14, t.dim);
+    const unitRoom = unit ? 8 + cv.textWidth(unit, 18) : 0;
+    const vw = G.boundedText(cv, str, x + 16, y + 60, 38, (opt && opt.color) || (str === '--' ? t.dim : t.text), inner - unitRoom, { font: 'num' });
+    if (unit) cv.text(unit, x + 24 + vw, y + 60, 18, t.dim);
+    if (sub) {
+        const lines = wrapText(cv, sub, 14, inner);
+        const base = y + h - 9;
+        if (lines.length > 1) cv.text(lines.shift(), x + 16, base - 16, 14, t.dim, { literal: true });
+        G.boundedText(cv, lines.join(' '), x + 16, base, 14, t.dim, inner, { literal: true });
+    }
 }
 
 /** The most g each way, as a shape on two rings (0.5 g and 1 g). */
@@ -76,11 +83,12 @@ function gShape(cv, t, cx, cy, r, d) {
 
 /** The lowest to highest of a temperature on a 0 to 150 deg C bar, hot ends red. */
 function range(cv, t, s, x, y, w, label, lo, hi, col, hotAt) {
-    cv.text(label, x, y, 15, t.dim, { font: 'bold', spacing: 0.3 });
+    G.boundedText(cv, label, x, y, 15, t.dim, 108, { font: 'bold', spacing: 0.3 });
     const bx = x + 118, bw = w - 118, X = (v) => bx + bw * G.clamp(v / 150, 0, 1);
     cv.roundRect(bx, y - 9, bw, 8, 4, t.track);
     if (isNum(lo) && isNum(hi)) {
-        cv.roundRect(X(lo), y - 9, Math.max(8, X(hi) - X(lo)), 8, 4, hi > hotAt ? t.crit : col);
+        const start = Math.min(X(lo), bx + bw - 8);
+        cv.roundRect(start, y - 9, Math.max(8, X(hi) - start), 8, 4, hi > hotAt ? t.crit : col);
         cv.text(Math.round(s.T(lo)) + ' - ' + Math.round(s.T(hi)) + s.tU(), bx + bw, y - 15, 15, hi > hotAt ? t.crit : t.text, { align: 'right', font: 'bold' });
     } else cv.text('--', bx + bw, y - 15, 15, t.dim, { align: 'right' });
 }
@@ -106,8 +114,8 @@ function drive(cv, t, s) {
         return;
     }
     // on the full-screen layout beside the views (the page's buttons at the right), else at the right
-    cv.text(format("{0}{1}  {2} to {3}", d.live ? 'Now: ' : '', day(d.start), hm(d.start), d.live ? 'now' : hm(d.end)), s.own ? 812 : 1576, 82, 20,
-        d.live ? GO : t.text, { align: s.own ? 'left' : 'right', font: 'bold' });
+    G.boundedText(cv, format("{0}{1}  {2} to {3}", d.live ? 'Now: ' : '', day(d.start), hm(d.start), d.live ? 'now' : hm(d.end)), s.own ? 812 : 1576, 82, 20,
+        d.live ? GO : t.text, s.own ? (s.buttonsLeft || 1150) - 824 : 440, { align: s.own ? 'left' : 'right', font: 'bold' });
     const tw = 250, gap = 10.4, moving = isNum(d.moving) && d.secs ? Math.round(100 * d.moving / d.secs) : null;
     [
         ['Distance', d.km, 'km', 'odometer; short drives: speed added up', 1],
@@ -128,7 +136,7 @@ function drive(cv, t, s) {
     range(cv, t, s, 1140, Y0 + 200, 412, 'Oil', d.oilMin, d.oilMax, t.oil || t.accent, 125);
     range(cv, t, s, 1140, Y0 + 260, 412, 'Coolant', d.coolMin, d.coolMax, t.cold || t.accent, 118);
     range(cv, t, s, 1140, Y0 + 320, 412, 'Gearbox oil', d.gbMin, d.gbMax, '#b98cff', GEAR_HOT);
-    cv.text(isNum(d.warm) ? format("Oil warm after {0} min (a cold start)", Math.round(d.warm / 60)) : 'lowest and highest of this drive', 1140, Y0 + 380, 15, t.dim);
+    G.boundedText(cv, isNum(d.warm) ? format("Oil warm after {0} min (a cold start)", Math.round(d.warm / 60)) : 'lowest and highest of this drive', 1140, Y0 + 380, 15, t.dim, 412);
 }
 
 /* List: the table and km of each as bars. */
@@ -144,7 +152,7 @@ function list(cv, t, s) {
         const i = first + k, y = Y0 + 72 + k * 40;
         if (i === s.sel) cv.roundRect(36, y - 28, 1328, 38, 8, withAlpha(t.accent, 0.18));
         cv.text(day(d.start) + '  ' + hm(d.start), 48, y, 20, t.text);
-        cv.text(d.live ? 'now, ' + dur(d.secs) + ' min' : dur(d.secs) + ' min', 250, y, 20, d.live ? GO : t.text);
+        G.boundedText(cv, d.live ? 'now, ' + dur(d.secs) + ' min' : dur(d.secs) + ' min', 250, y, 20, d.live ? GO : t.text, 120);
         cv.text(isNum(d.km) ? d.km.toFixed(1) : '--', 380, y, 20, t.text);
         cv.text(isNum(d.vAvg) ? Math.round(d.vAvg) + ' km/h' : '--', 480, y, 20, t.text);
         cv.text(rg(d.oilMin, d.oilMax), 640, y, 20, d.oilMax > 125 ? t.crit : t.text, { font: 'bold' });
@@ -159,7 +167,7 @@ function list(cv, t, s) {
         cv.roundRect(x, Y0 + 300 - h, bw / shown.length - 4, h, 3, d === l[s.sel] ? t.accent : withAlpha(t.accent, 0.4));
     });
     const tot = shown.reduce((a, d) => a + (d.km || 0), 0);
-    cv.text(Math.round(tot) + ' km in ' + shown.length + ' drives', bx, Y0 + 326, 15, t.text);
+    G.boundedText(cv, Math.round(tot) + ' km in ' + shown.length + ' drives', bx, Y0 + 326, 15, t.text, bw);
     cv.text(s.csv ? 'CSV: drives.csv in the app\'s data folder' : 'A CSV of each drive: Settings', 48, Y0 + p.h - 20, 16, t.dim);
     cv.text('Previous / Next choose a drive', 1576, Y0 + p.h - 20, 16, t.dim, { align: 'right' });
 }
@@ -201,9 +209,9 @@ function compare(cv, t, s) {
         return;
     }
     const ref = avg ? average(refList) : null;
-    cv.text(format("This drive ({0} {1}) against {2}", day(d.start), hm(d.start), avg ? (refList.length > 1 ? format("the average of the {0} drives before it", refList.length) : 'the average of the drive before it')
-        : format("the one before ({0} {1})", day(refList[0].start), hm(refList[0].start))), 48, Y0 + 34, 19, t.text, { font: 'bold' });
-    cv.text('green: calmer or cooler, red: harder on the car. Settings > Compare with', p.x + p.w - 24, Y0 + 34, 15, t.dim, { align: 'right' });
+    G.boundedText(cv, format("This drive ({0} {1}) against {2}", day(d.start), hm(d.start), avg ? (refList.length > 1 ? format("the average of the {0} drives before it", refList.length) : 'the average of the drive before it')
+        : format("the one before ({0} {1})", day(refList[0].start), hm(refList[0].start))), 48, Y0 + 34, 19, t.text, 816, { font: 'bold' });
+    G.boundedText(cv, 'green: calmer or cooler, red: harder on the car. Settings > Compare with', p.x + p.w - 24, Y0 + 34, 15, t.dim, 668, { align: 'right' });
     CMP.forEach((m, i) => {
         const y = Y0 + 54 + i * 49, a = m[2](d), b = ref ? ref[m[0]] : m[2](refList[0]);
         const top = Math.max(isNum(a) ? Math.abs(a) : 0, isNum(b) ? Math.abs(b) : 0) || 1, bx = 340, bw = 760;
@@ -244,8 +252,8 @@ function beforeAfter(cv, t, s) {
     const sd = D.sides(s.list.filter((d) => !d.live && d.summed), marks, k, s.kind || 'all'), rs = D.rows(sd.before, sd.after), hl = D.headline(rs, mk.label);
     const head = G.panel(cv, t, 24, Y0, 1552, 84, null);
     const kmTxt = isNum(mk.odo) ? format(", at {0} km", String(Math.round(mk.odo)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')) : '';
-    cv.text(format("Before and after: {0}, marked {1} {2}{3}", mk.label, day(mk.at), hm(mk.at), kmTxt), 48, Y0 + 30, 20, t.text, { font: 'bold' });
-    cv.text((s.armed ? format('Press Mark a change again to mark it now') + '  |  ' : '') + format("Mark {0} of {1}: Previous / Next", k + 1, marks.length), head.x + head.w - 24, Y0 + 30, 15, s.armed ? t.warn : t.dim, { align: 'right' });
+    G.boundedText(cv, format("Before and after: {0}, marked {1} {2}{3}", mk.label, day(mk.at), hm(mk.at), kmTxt), 48, Y0 + 30, 20, t.text, 852, { font: 'bold' });
+    G.boundedText(cv, (s.armed ? format('Press Mark a change again to mark it now') + '  |  ' : '') + format("Mark {0} of {1}: Previous / Next", k + 1, marks.length), head.x + head.w - 24, Y0 + 30, 15, s.armed ? t.warn : t.dim, 640, { align: 'right' });
     const col = (st) => (st === 'better' ? GO : st === 'worse' ? BAD : st === 'changed' ? t.accent : t.dim);
     if (!sd.after.length || !sd.before.length) {
         cv.text(!sd.before.length ? format("No {0} before this mark to compare with.", KIND_WORDS[sd.kind])
@@ -255,7 +263,7 @@ function beforeAfter(cv, t, s) {
         cv.text(moved.length ? format("Nothing better or worse beyond the normal variation. Changed: {0} (traffic and driving, see below).", moved.map(name => format(name)).join(', '))
             : 'Nothing changed beyond the normal variation of your drives.', 48, Y0 + 62, 18, t.text);
     } else {
-        hl.forEach((h, i) => { const x = 48 + i * 512; cv.circle(x + 7, Y0 + 56, 7, col(h.state)); cv.text(h.text, x + 22, Y0 + 62, 17, t.text, { font: 'bold' }); });
+        hl.forEach((h, i) => { const x = 48 + i * 512; cv.circle(x + 7, Y0 + 56, 7, col(h.state)); G.boundedText(cv, h.text, x + 22, Y0 + 62, 17, t.text, 464, { font: 'bold' }); });
     }
     G.panel(cv, t, 24, Y0 + 94, 1552, 314, null);
     const cx = 900, half = 300, rowH = 28, y0 = Y0 + 136;
@@ -265,7 +273,7 @@ function beforeAfter(cv, t, s) {
     const few = Math.min(sd.before.length, sd.after.length) < 3;
     [['What', 48, 'left'], ['Before', 470, 'right'], ['After', 570, 'right'], ['Change, % of before (grey: normal variation)', cx, 'center']]
         .forEach((h) => cv.text(h[0], h[1], Y0 + 118, 13, t.dim, { align: h[2], font: 'bold', spacing: 0.3 }));
-    cv.text(format("{0} before, {1} after ({2})", sd.before.length, sd.after.length, KIND_WORDS[sd.kind]) + (few ? format(': few, clearer with more') : ''), 1552, Y0 + 118, 13, few ? t.warn : t.dim, { align: 'right' });
+    G.boundedText(cv, format("{0} before, {1} after ({2})", sd.before.length, sd.after.length, KIND_WORDS[sd.kind]) + (few ? format(': few, clearer with more') : ''), 1552, Y0 + 118, 13, few ? t.warn : t.dim, 366, { align: 'right' });
     for (let p = -scale; p <= scale + 1e-9; p += scale / 2) {
         cv.fillRect(Math.round(X(p)), y0 - 8, 1, rs.length * rowH, withAlpha(t.tick, p === 0 ? 0.8 : 0.25));
         cv.text((p > 0 ? '+' : '') + p + ' %', X(p), y0 + rs.length * rowH + 8, 13, t.dim, { align: 'center' });

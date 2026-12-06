@@ -25,6 +25,8 @@ jobs:
           python3 kit/tools/test_ru_quality.py --preview
           node kit/tools/test_ru_quality.js
           node kit/tools/test_ru_app_states.js
+          node kit/tools/test_redline_shiftlayout.js dist/redline/source/javascript
+          node kit/tools/test_warmup.js --ru-layout
           node kit/tools/test_faults_qr.js dist/dtc_scanner/source/javascript
           node kit/tools/test_health_report.js dist/dtc_scanner/source/javascript
           node kit/tools/test_zh.js dist/service/source/javascript/kit
@@ -44,6 +46,7 @@ jobs:
         run: |
           node kit/tools/test_ru_quality.js
           node kit/tools/test_ru_app_states.js
+          node kit/tools/test_redline_shiftlayout.js dist/redline/source/javascript
           node kit/tools/test_faults_qr.js dist/dtc_scanner/source/javascript
           node kit/tools/test_health_report.js dist/dtc_scanner/source/javascript
           node kit/tools/test_projected_navigation.js dist/redline/source/javascript

@@ -431,10 +431,10 @@ mgu.run({
             kinds.forEach(([k, d], i) => {
                 const y = 92 + i * 66, on = isOn() && l.kind === k;
                 G.button(cv, t, 44, y, 220, 50, S.NAMES[k], () => { setLook({ kind: k }); return redraw(); }, { primary: on, key: 'k-' + k });
-                cv.text(d, 284, y + 32, 20, on ? t.text : t.dim);
+                G.boundedText(cv, d, 284, y + 32, 20, on ? t.text : t.dim, 360);
             });
-            cv.text('Speed', 44, 470, 20, t.dim);
-            G.segment(cv, t, 120, 440, 436, 48, [[1, 'Slow'], [2, 'Normal'], [3, 'Fast']]
+            G.boundedText(cv, 'Speed', 44, 470, 20, t.dim, 112);
+            G.segment(cv, t, 172, 440, 472, 48, [[1, 'Slow'], [2, 'Normal'], [3, 'Fast']]
                 .map(([v, n]) => ({ label: n, run: () => { setLook({ speed: v }); return redraw(); }, on: (l.speed || 2) === v, key: 'sp-' + v })));
 
             G.panel(cv, t, 678, 44, 898, 468, editing ? format("{0} will look", MODE_NAMES[editing]) : 'In the car');
@@ -597,7 +597,7 @@ mgu.run({
             cv.text('Lever start: quick flashes', 520, 346, 18, t.dim);
             G.button(cv, t, 520, 356, 220, 42, format("{0} flashes", pulls), () => { settings.set('strobeLeverPulls', String(pulls >= 5 ? 2 : pulls + 1)); return redraw(); },
                 { key: 'strobe-pulls', busy: !lever });
-            cv.text(format("Lever start: flash the high beam {0} times quickly while parked to start it. Hold the stalk on to stop it.", pulls), 44, 502, 16, t.dim);
+            G.boundedText(cv, format("Lever start: flash the high beam {0} times quickly while parked to start it. Hold the stalk on to stop it.", pulls), 44, 502, 16, t.dim, 696);
             const on = strobe && strobe.running === 'strobe';
             G.button(cv, t, 520, 428, 220, 48, on ? 'Stop' : 'Start strobe', () => {
                 if (on) strobe.stop(); else strobe.start(strobeOptions(settings, strobe)).catch((e) => log.warn('strobe: ' + e));

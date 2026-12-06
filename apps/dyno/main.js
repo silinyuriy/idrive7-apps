@@ -124,6 +124,14 @@ mgu.run({
         const nice = (x, step) => Math.max(step, Math.ceil(x / step) * step);
 
         function plot(cv, t, x, y, w, h, runs) {
+            const [cur, base] = runs;
+            if (!cur) {
+                cv.text('No pull yet', x + w / 2, y + 6, 28, t.dim, { align: 'center', font: 'bold' });
+                G.boundedText(cv, 'Full throttle in 3rd gear from ~2000 rpm to the limiter, on a flat road',
+                    x + w / 2, y + 34, 22, t.dim, w - 24, { align: 'center' });
+                y += 78;
+                h -= 78;
+            }
             const rMin = 1000, rMax = engine.value('maxRpm', { diesel: 6000, petrol: 8000 });
             const all = runs.filter(Boolean).reduce((a, r) => a.concat(r.curve), []);
             const pMax = nice(Math.max(150, ...all.map((c) => pw(c.p) * 1.12)), 50);
@@ -148,7 +156,6 @@ mgu.run({
                 if (pts.length > 1) cv.polyline(pts, width, col);
                 return pts;
             };
-            const [cur, base] = runs;
             if (base && base !== cur) {
                 line(base, 'p', YP, pw, withAlpha(t.dim, 0.7), 2.5);
                 line(base, 't', YT, tq, withAlpha(t.dim, 0.5), 2);
@@ -161,9 +168,6 @@ mgu.run({
                 const pk = [X(cur.peakPrpm), YP(pw(cur.peakP))], tk = [X(cur.peakTrpm), YT(tq(cur.peakT))];
                 cv.circle(pk[0], pk[1], 8, t.text); cv.circle(pk[0], pk[1], 5, t.accent);
                 cv.circle(tk[0], tk[1], 8, t.text); cv.circle(tk[0], tk[1], 5, t.accent2);
-            } else {
-                cv.text('No pull yet', x + w / 2, y + h / 2 - 10, 32, t.dim, { align: 'center', font: 'bold' });
-                cv.text('Full throttle in 3rd gear from ~2000 rpm to the limiter, on a flat road', x + w / 2, y + h / 2 + 26, 22, t.dim, { align: 'center' });
             }
         }
 

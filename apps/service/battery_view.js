@@ -80,10 +80,13 @@ function today(cv, t, s) {
         xFmt: (x) => (x === 0 ? 'now' : Math.round(x / 60) + ' min'), yFmt: (y) => y.toFixed(0) + ' V', padLeft: 56,
         marks: [{ y: 12.5, color: withAlpha(GO, 0.7) }],
         series: [{ pts: tr.map((q) => [(q.t - now) / 1000, q.v]), color: t.accent, width: 2.5, fill: 0.12 }], empty: 'No readings yet' });
-    if (isNum(s.startAt) && now - s.startAt < span * 1000) {
+    if (isNum(s.startAt) && s.startAt <= now && now - s.startAt < span * 1000) {
         const mx = Math.round(ch.X((s.startAt - now) / 1000));
         cv.fillRect(mx - 1, ch.py, 3, ch.ph, t.crit);
-        cv.text('Engine start', mx + 6, ch.py + ch.ph - 6, 13, t.crit, { font: 'bold', spacing: 0.3 });
+        const label = 'Engine start', style = { font: 'bold', spacing: 0.3, align: 'right' };
+        const x = 1552;
+        cv.fillRect(x - cv.textWidth(label, 15, style) - 13, 382, 3, 14, t.crit);
+        cv.text(label, x, 396, 15, t.crit, style);
     }
 }
 

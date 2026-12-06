@@ -20,6 +20,7 @@ const { shortName, stateAtStep } = require('./hunter');
 
 const GO = '#2fd27a', BLUE = '#5aa9ff', VIOLET = '#c77dff', PINK = '#ff7aa2', TEAL = '#7ee0d0';
 const LABELS = ['door', 'window', 'climate', 'wiper', 'light', 'button', 'mode', 'other'];
+const categoryTitle = key => LABELS.indexOf(key) < 0 ? key : key.charAt(0).toUpperCase() + key.slice(1);
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 const two = (n) => (n < 10 ? '0' : '') + n;
 const clock = (ms) => { const d = new Date(ms); return two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()); };
@@ -91,8 +92,12 @@ function changedPage(cv, t, s) {
     cv.text('changes a second, last minute', 1552, 142, 14, t.dim, { align: 'right' });
 
     const p = G.panel(cv, t, 24, 162, 1552, 350, H.markAt ? 'Before and now' : 'Changed since the app started');
-    const cols = [['Value', 48], ['Before change', 690], ['Now', 900], ['Times', 1110], ['Trace', 1200], ['Last', 1552]];
-    cols.forEach((c) => cv.text(c[0], c[1], 226, 14, t.dim, { font: 'bold', spacing: 0.3, align: c[0] === 'Last' ? 'right' : 'left' }));
+    const cols = [['Value', 48], ['Before change', 690], ['Now', 900], ['Times', 1110], ['Trace', 1250], ['Last', 1552]];
+    cols.forEach(([label, x], i) => {
+        const last = i === cols.length - 1;
+        const width = last ? 140 : cols[i + 1][1] - x - 12;
+        G.boundedText(cv, label, x, 226, 14, t.dim, width, { font: 'bold', spacing: 0.3, align: last ? 'right' : 'left' });
+    });
     if (!list.length) {
         cv.text(H.markAt ? 'Nothing has changed yet. Do it now: open a door, press a button.' : 'Waiting for the car to send something.', 48, 290, 22, t.dim);
         return;
@@ -107,11 +112,11 @@ function changedPage(cv, t, s) {
         const lab = s.found[r.key];
         const nameW = lab ? 500 : 610;
         cv.text(fitName(cv, r.name, 19, nameW), 70, y + 25, 19, t.text);
-        if (lab) G.pill(cv, t, 580, y + 6, 96, 24, lab.label, { color: GO, size: 13, spacing: 0.3 });
+        if (lab) G.pill(cv, t, 580, y + 6, 96, 24, categoryTitle(lab.label), { color: GO, size: 13, spacing: 0.3 });
         cv.text(fit(cv, val(r.old), 19, 196), 690, y + 25, 19, t.dim);
         cv.text(fit(cv, val(r.val) + (r.back ? '  (back)' : ''), 19, 196), 900, y + 25, 19, r.back ? t.dim : t.text, { font: 'bold' });
         cv.text(String(r.n), 1110, y + 25, 19, r.n > 10 ? t.warn : t.text);
-        spark(cv, 1200, y + 7, 200, 22, r.hist, c);
+        spark(cv, 1250, y + 7, 150, 22, r.hist, c);
         cv.text(ago(now - r.t), 1552, y + 25, 17, fresh ? GO : t.dim, { align: 'right' });
     });
     if (!s.own) cv.text((sel + 1) + ' of ' + list.length + '. Previous / Next picks a row, Label it names it as "' + s.label + '" (Settings > Signal Hunter: label).', 48, 500, 16, t.dim);
@@ -157,11 +162,14 @@ function foundPage(cv, t, s) {
     const by = {};
     items.forEach((x) => { by[x.label] = (by[x.label] || 0) + 1; });
     const max = Math.max(1, Math.max.apply(null, LABELS.map((l) => by[l] || 0)));
+    const columnWidth = Math.min(290, LABELS.reduce((width, key) =>
+        Math.max(width, cv.textWidth(categoryTitle(key), 20, { font: by[key] ? 'bold' : 'label' })), 110));
+    const barX = 48 + columnWidth + 16, barWidth = 510 - barX;
     LABELS.forEach((l, k) => {
         const y = 104 + k * 44, n = by[l] || 0;
-        cv.text(l, 48, y + 22, 20, n ? t.text : t.dim, { font: n ? 'bold' : 'label' });
-        cv.roundRect(170, y + 8, 340, 18, 6, t.track);
-        if (n) cv.roundRect(170, y + 8, Math.max(18, 340 * n / max), 18, 6, l === s.label ? t.accent : GO);
+        G.boundedText(cv, categoryTitle(l), 48, y + 22, 20, n ? t.text : t.dim, columnWidth, { font: n ? 'bold' : 'label' });
+        cv.roundRect(barX, y + 8, barWidth, 18, 6, t.track);
+        if (n) cv.roundRect(barX, y + 8, Math.max(18, barWidth * n / max), 18, 6, l === s.label ? t.accent : GO);
         cv.text(String(n), 560, y + 22, 20, t.text, { align: 'right' });
     });
     if (!s.own) cv.text(format("the label Label it uses now: {0}", s.label), 48, 500, 16, t.dim);
@@ -176,7 +184,7 @@ function foundPage(cv, t, s) {
     items.slice(first, first + per).forEach((x, k) => {
         const i = first + k, y = 96 + k * 50;
         if (i === sel) cv.roundRect(612, y, 952, 44, 8, withAlpha(t.accent, 0.18));
-        G.pill(cv, t, 624, y + 10, 104, 26, x.label, { color: GO, size: 14, spacing: 0.3 });
+        G.pill(cv, t, 624, y + 10, 104, 26, categoryTitle(x.label), { color: GO, size: 14, spacing: 0.3 });
         cv.text(fitName(cv, shortName(x.key), 19, 520), 744, y + 30, 19, t.text);
         cv.text(fit(cv, val(x.old) + ' > ' + val(x.val), 17, 190), 1290, y + 30, 17, t.dim);
         cv.text(clock(x.at), 1552, y + 30, 16, t.dim, { align: 'right' });

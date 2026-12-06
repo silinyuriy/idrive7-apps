@@ -16,7 +16,8 @@
  *   parseCsv(text)         the recorder's CSV back to [{ t, rpm, speed, gLong, gLat, torque }]
  *   summary(rows, at)      { vmax, brake, gMax, kwMax, secs } of a recording
  */
-const { format } = require('./kit/i18n');
+const { t: translate, format, getLanguage } = require('./kit/i18n');
+const { wrapText } = require('./kit/text-layout');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 
@@ -26,6 +27,10 @@ const MPH = 1.609344;
 const isMph = (s) => !!(s && s.mph);
 const spd = (s, kmh) => (typeof kmh === 'number' && isFinite(kmh) && isMph(s) ? kmh / MPH : kmh);
 const unit = (s) => (isMph(s) ? 'mph' : 'km/h');
+function displayUnit(unit) {
+    if (getLanguage() !== 'ru') return unit;
+    return translate(unit === 's' ? 's (seconds)' : unit + ' (unit)');
+}
 const brakeSpeed = (s) => Math.round(spd(s, 30));
 const WHY = {
     brake: (s) => format('You braked harder than the hard stop setting for 0.2 s, above {0} {1}.', brakeSpeed(s), unit(s)),
@@ -71,39 +76,52 @@ function summary(rows, at) {
 
 /* Two charts over time: speed (and rpm, on its own scale, faint) and g forward / backward (and sideways). */
 function charts(cv, t, x, y, w, h, rows, o) {
+    if (rows.length < 2 && o.empty) {
+        const lines = wrapText(cv, o.empty, 22, w - 32);
+        lines.forEach((line, i) => cv.text(line, x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * 26, 22, t.dim, { align: 'center', literal: true }));
+        return;
+    }
     const x0 = o.x0, x1 = o.x1, rel = (r) => (r.t - o.zero) / 1000;
     const vmax = rows.reduce((m, r) => (isNum(r.speed) ? Math.max(m, spd(o, r.speed)) : m), 0);
     const rmax = rows.reduce((m, r) => (isNum(r.rpm) ? Math.max(m, r.rpm) : m), 0);
     const ytop = ceilTo(vmax * 1.1, 40), step = Math.max(1, Math.floor(rows.length / 400));
     const pick = (f) => rows.filter((r, i) => i % step === 0).map((r) => [rel(r), f(r)]);
-    const half = Math.floor((h - 16) / 2), gy = y + half + 16;
+    const half = Math.floor((h - 8) / 2), gy = y + half + 8;
+    const xStep = Math.max(1, G.niceStep(x1 - x0, 4));
     const xf = (v) => (v === 0 ? '0' : (v > 0 ? '+' : '') + Math.round(v));
-    const a = G.chart(cv, t, x, y, w, half, { xMin: x0, xMax: x1, yMin: 0, yMax: ytop, xFmt: xf, xUnit: 's', yUnit: unit(o),
+    const marker = isNum(o.marker) && o.marker >= x0 && o.marker <= x1;
+    const legend = {font: 'bold'};
+    const lx = x + 44, right = x + w - 8;
+    // Each chart starts below its legend. Keep the event and threshold captions
+    // in the legend, so neither the signal traces nor the cursor cross any text.
+    let width = cv.text(format('Speed ({0})', unit(o)), lx, y + 16, 16, t.accent, legend);
+    if (rmax > 0) cv.text(format("rpm (up to {0})", ceilTo(rmax, 1000)), lx + width + 24, y + 16, 16, t.dim);
+    if (marker) cv.text(getLanguage() === 'ru' ? 'Recording event' : 'Saved for this', right, y + 16, 16, t.crit, { align: 'right', font: 'bold' });
+    width = cv.text(translate('braking  /  accelerating') + ', g', lx, gy + 16, 16, GO, legend);
+    if (o.lat) cv.text('Sideways', lx + width + 24, gy + 16, 16, t.warn, legend);
+    if (o.brakeG) cv.text(format("hard stop saves here ({0} g)", o.brakeG.toFixed(1)), right, gy + 16, 16, t.crit, { align: 'right' });
+
+    const a = G.chart(cv, t, x, y + 26, w, half - 26, { padTop: 6, padBottom: 24,
+        xMin: x0, xMax: x1, xStep, yMin: 0, yMax: ytop, yStep: G.niceStep(ytop, half < 130 ? 2 : 4), xFmt: xf, xUnit: displayUnit('s'),
         series: [
             rmax > 0 && { pts: pick((r) => (isNum(r.rpm) ? r.rpm / (ceilTo(rmax, 1000)) * ytop : null)), color: withAlpha(t.dim, 0.7), width: 1.5 },
             { pts: pick((r) => spd(o, r.speed)), color: t.accent, width: 3, fill: 0.14 },
-        ].filter(Boolean), empty: o.empty });
-    const lo = Math.min(-1, -(o.brakeG || 0) - 0.2), b = G.chart(cv, t, x, gy, w, half, { xMin: x0, xMax: x1, yMin: lo, yMax: 0.8, yStep: 0.4,
-        yFmt: (v) => v.toFixed(1), xFmt: xf, xUnit: 's', yUnit: 'g',
-        marks: [o.brakeG && { y: -o.brakeG, color: t.crit, label: format("hard stop saves here ({0} g)", o.brakeG.toFixed(1)) }].filter(Boolean),
+        ].filter(Boolean) });
+    const gStep = half < 145 ? 0.5 : 0.4;
+    const lo = -Math.ceil(Math.max(1, (o.brakeG || 0) + 0.2) / gStep) * gStep;
+    const b = G.chart(cv, t, x, gy + 26, w, half - 26, { padTop: 6, padBottom: 24,
+        xMin: x0, xMax: x1, xStep, yMin: lo, yMax: 2 * gStep, yStep: gStep, yFmt: v => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1), xFmt: xf, xUnit: displayUnit('s'),
+        marks: o.brakeG ? [{ y: -o.brakeG, color: t.crit }] : [],
         series: [
             o.lat && { pts: pick((r) => r.gLat), color: t.warn, width: 1.5 },
             { pts: pick((r) => r.gLong), color: GO, width: 2.5 },
         ].filter(Boolean) });
-    if (o.marker !== undefined && o.marker >= x0 && o.marker <= x1) {
+    if (marker) {
         [a, b].forEach((c) => { const mx = Math.round(c.X(o.marker)); cv.fillRect(mx - 1, c.py, 3, c.ph, withAlpha(t.crit, 0.85)); });
-        cv.text('Saved for this', a.X(o.marker) + 8, a.py + 18, 15, t.crit, { font: 'bold', spacing: 0.3 });
     }
     if (isNum(o.cursor) && o.cursor >= x0 && o.cursor <= x1) {
-        [a, b].forEach((c) => { const cx = Math.round(c.X(o.cursor)); cv.fillRect(cx - 1, c.py - 4, 3, c.ph + 8, t.text); cv.circle(cx, c.py - 4, 6, t.text); });
+        [a, b].forEach((c) => { const cx = Math.round(c.X(o.cursor)); cv.fillRect(cx - 1, c.py, 3, c.ph + 4, t.text); cv.circle(cx, c.py, 4, t.text); });
     }
-    // what the lines are
-    const lx = x + 52;
-    cv.text('speed', lx, y - 6, 16, t.accent, { font: 'bold' });
-    if (rmax > 0) cv.text(format("rpm (up to {0})", ceilTo(rmax, 1000)), lx + 70, y - 6, 16, t.dim);
-    cv.text('braking  /  accelerating', lx, gy - 6, 16, GO, { font: 'bold' });
-    if (o.lat) cv.text('sideways', lx + 220, gy - 6, 16, t.warn, { font: 'bold' });
-    return { a, b };
 }
 
 /* Live: the memory and what saves it. */
@@ -111,35 +129,42 @@ function live(cv, t, s) {
     const v = s.v, set = s.settings, brakeG = set.get('bbBrakeG') || 0.7;
     const p = G.panel(cv, t, 24, 44, 1000, 468, 'The last 60 seconds, kept in memory');
     const now = s.now;
-    charts(cv, t, 40, 112, 968, 320, s.rows, { x0: -60, x1: 0, zero: now, brakeG, mph: isMph(s), empty: s.on === false ? 'Recording is off' : 'Waiting for the car' });
+    const on = s.on !== false;
+    const bottom = p.y + p.h, noteY = bottom - (on ? 44 : 88);
+    charts(cv, t, 40, 96, 968, noteY - 104, s.rows, { x0: -60, x1: 0, zero: now, brakeG, mph: isMph(s), empty: on ? 'Waiting for the car' : null });
     cv.text(isNum(v.speed) ? Math.round(spd(s, v.speed)) + ' ' + unit(s) : '-- ' + unit(s), p.x + p.w - 24, 82, 26, t.text, { align: 'right', font: 'num' });
     cv.text(isNum(v.gLong) ? (v.gLong >= 0 ? '+' : '') + v.gLong.toFixed(2) + ' g' : '-- g', p.x + p.w - 180, 82, 26, GO, { align: 'right', font: 'num' });
-    cv.text(s.on === false ? 'Off until you switch it on in Settings. Then nothing is written to a file until one of the things on the right happens.'
-        : 'Nothing is written to a file until one of the things on the right happens.', 48, 496, 19, t.dim);
+    if (on) {
+        G.boundedText(cv, 'Nothing is written to a file until one of the things on the right happens.', 48, bottom - 16, 19, t.dim, 952);
+    } else {
+        cv.roundRect(40, noteY, 968, 72, 10, withAlpha(t.warn, 0.18));
+        G.boundedText(cv, 'Recording is off until you switch it on', 524, noteY + 27, 24, t.warn, 944, { align: 'center', font: 'bold' });
+        G.boundedText(cv, 'Settings > Save the last minute. Until then nothing is read or saved.', 524, noteY + 55, 19, t.text, 944, { align: 'center' });
+    }
 
-    const q = G.panel(cv, t, 1040, 44, 536, 468, 'A recording is saved when');
+    G.panel(cv, t, 1040, 44, 536, 468, 'A recording is saved when');
     const kw = s.kw, peak = s.peakKw || 0, rowY = [100, 194, 288, 382];
     const row = (i, title, on, text, frac, now_, col) => {
         const y = rowY[i];
         cv.text(title, 1064, y + 22, 23, on ? t.text : t.dim, { font: 'bold' });
-        G.pill(cv, t, 1462, y + 2, 94, 28, on ? 'ON' : 'OFF', { color: on ? GO : t.dim, size: 16 });
-        cv.text(text, 1064, y + 50, 17, t.dim);
+        if (i !== 3 || !cv.own) G.pill(cv, t, 1462, y + 2, 94, 28, on ? 'ON' : 'OFF', { color: on ? GO : t.dim, size: 16 });
+        G.boundedText(cv, text, 1064, y + (i === 3 && cv.own ? 65 : 49), 17, t.dim, 492);
         if (frac !== null) {
-            cv.roundRect(1064, y + 64, 492, 10, 5, t.track);
-            if (isNum(frac)) cv.roundRect(1064, y + 64, Math.max(10, 492 * G.clamp(frac, 0, 1)), 10, 5, frac >= 1 ? t.crit : col || t.accent);
-            cv.text(now_, 1556, y + 50, 17, t.text, { align: 'right' });
+            cv.roundRect(1064, y + 65, 306, 10, 5, t.track);
+            if (isNum(frac)) cv.roundRect(1064, y + 65, Math.max(10, 306 * G.clamp(frac, 0, 1)), 10, 5, frac >= 1 ? t.crit : col || t.accent);
+            G.boundedText(cv, now_, 1556, y + 76, 17, t.text, 170, { align: 'right' });
         }
     };
     const braking = isNum(v.gLong) ? Math.max(0, -v.gLong) : null;
-    const on = s.on !== false;
     row(0, 'You brake hard', on && !!set.get('bbBrake'), format('harder than {0} g for 0.2 s, above {1} {2}', brakeG.toFixed(1), brakeSpeed(s), unit(s)),
         isNum(braking) ? braking / brakeG : undefined, isNum(braking) ? 'now ' + braking.toFixed(2) + ' g' : 'now --', t.crit);
     const learned = peak >= 60 && s.powerStable !== false;
     row(1, 'Full power', on && !!set.get('bbPower'), learned ? '85 % of ' + Math.round(peak) + ' kW, for a second' : 'learns your car\'s power first',
         isNum(kw) && learned ? kw / (0.85 * peak) : undefined, isNum(kw) ? 'now ' + Math.round(Math.max(0, kw)) + ' kW' : 'now --', t.warn);
     row(2, 'Sport mode', on && !!set.get('bbSport'), 'the whole stretch, while Sport is on', null);
-    cv.text(v.mode === 'sport' ? 'Sport is on now' : 'not in Sport now', 1556, rowY[2] + 50, 17, v.mode === 'sport' ? t.accent : t.text, { align: 'right' });
+    cv.text(v.mode === 'sport' ? 'Sport is on now' : 'not in Sport now', 1556, rowY[2] + 76, 17, v.mode === 'sport' ? t.accent : t.text, { align: 'right' });
     row(3, 'You press the button', on, 'Save last 60 s: any time, for anything', null);
+    G.button(cv, t, 1330, rowY[3], 226, 40, 'Save last 60 s', s.mark, { key: 'bb-mark', primary: true });
     if (s.busy) {
         cv.roundRect(1056, 470, 504, 34, 8, withAlpha(t.crit, 0.2));
         cv.text(format("Saving now: {0}", KIND[s.busy] || s.busy), 1308, 494, 19, t.crit, { align: 'center', font: 'bold', spacing: 0.3 });
@@ -149,7 +174,8 @@ function live(cv, t, s) {
 /* Recordings: the list and the chosen one. */
 function recordings(cv, t, s) {
     const l = s.list;
-    G.panel(cv, t, 24, 44, 560, 468, format("Saved recordings ({0})", l.length));
+    const listPanel = G.panel(cv, t, 24, 44, 560, 468);
+    G.boundedText(cv, format("Saved recordings ({0})", l.length), 42, 86, 26, t.text, cv.own ? 286 : 524, { font: 'bold' });
     if (!l.length) {
         (s.on === false ? ['Nothing saved yet.', '', 'Recording is off until you switch it on:', 'Settings > Save the last minute.', 'Until then nothing is read or saved.']
             : ['Nothing saved yet.', '', 'Just drive: when you brake hard,', 'drive in Sport (or at full power,', 'when that is on) or press Save last 60 s,', 'the recording shows up here.'])
@@ -157,42 +183,52 @@ function recordings(cv, t, s) {
     }
     const per = 8, first = Math.max(0, Math.min(s.sel - per + 1, l.length - per)), shown = l.slice(Math.max(0, first), Math.max(0, first) + per);
     shown.forEach((e, k) => {
-        const i = Math.max(0, first) + k, y = 96 + k * 50;
+        const i = Math.max(0, first) + k, y = 100 + k * 45;
         if (i === s.sel) { cv.roundRect(36, y, 536, 44, 8, withAlpha(t.accent, 0.2)); cv.roundRect(36, y, 5, 44, 2, t.accent); }
-        cv.text(when(e.at), 52, y + 29, 19, t.text);
-        cv.text(KIND[e.kind] || e.kind, 230, y + 29, 18, kindColor(t, e.kind), { font: 'bold', spacing: 0.3 });
-        cv.text(Math.round(e.ms / 1000) + ' s', 560, y + 29, 18, t.dim, { align: 'right' });
+        G.boundedText(cv, when(e.at), 52, y + 29, 19, t.text, 160);
+        G.boundedText(cv, KIND[e.kind] || e.kind, 224, y + 29, 18, kindColor(t, e.kind), 252, { font: 'bold', spacing: 0.3 });
+        cv.text(Math.round(e.ms / 1000) + ' ' + displayUnit('s'), 560, y + 29, 18, t.dim, { align: 'right' });
     });
-    cv.text(l.length > per ? format('{0} of {1}: Next recording (menu) picks another. Replay plays it back.', s.sel + 1, l.length) : l.length ? 'Replay tab: the chosen one in slow motion' : '', 48, 500, 16, t.dim);
+    if (l.length) {
+        const hint = l.length > per ? format('{0} of {1}: Next recording (menu) picks another. Replay plays it back.', s.sel + 1, l.length) : 'Replay tab: the chosen one in slow motion';
+        const lines = wrapText(cv, hint, 16, 512);
+        lines.forEach((line, i) => cv.text(line, 48, listPanel.y + listPanel.h - 12 - (lines.length - i - 1) * 20, 16, t.dim, { literal: true }));
+    }
 
     const e = l[s.sel];
     const p = G.panel(cv, t, 600, 44, 976, 468, e ? format('{0}, {1}', KIND[e.kind] || e.kind, when(e.at)) : 'The chosen recording');
-    if (!e) { cv.text('The chosen one is shown here: why it was saved, its top speed and g, as charts.', 624, 130, 20, t.dim); return; }
-    if (e.error) { cv.text(format("This one could not be saved: {0}", e.error), 624, 130, 20, t.crit); return; }
+    if (!e || e.error) {
+        const message = e ? format("This one could not be saved: {0}", e.error) : 'The chosen one is shown here: why it was saved, its top speed and g, as charts.';
+        wrapText(cv, message, 20, p.w - 48).forEach((line, i) => cv.text(line, 624, 130 + i * 26, 20, e ? t.crit : t.dim, { literal: true }));
+        return;
+    }
     const d = s.detail, rows = d ? d.rows : [];
     cv.text(WHY[e.kind] ? WHY[e.kind](s) : '', 624, 104, 18, t.dim);
     const sm = d ? d.sum : summary([], e.at);
     const tiles = [
         ['Top speed', spd(s, sm.vmax), unit(s), 0], ['Hardest braking', isNum(sm.brake) ? -sm.brake : null, 'g', 2],
-        ['Most G', sm.gMax, 'g', 2], ['Most power', sm.kwMax, 'kW', 0], ['Length', sm.secs || e.ms / 1000, 's', 0],
+        ['Most G', sm.gMax, 'g', 2], ['Most power', sm.kwMax, displayUnit('kW'), 0], ['Length', sm.secs || e.ms / 1000, displayUnit('s'), 0],
     ];
     tiles.forEach((x, i) => G.readout(cv, t, 624 + i * 188, 118, { label: x[0], value: x[1], unit: x[2], decimals: x[3], size: 38, labelSize: 14 }));
     const x0 = rows.length ? Math.floor((rows[0].t - e.at) / 1000) : -60, x1 = rows.length ? Math.ceil((rows[rows.length - 1].t - e.at) / 1000) : 15;
-    charts(cv, t, 616, 214, 944, 262, rows, { x0, x1: Math.max(x1, x0 + 1), zero: e.at, brakeG: s.settings.get('bbBrakeG') || 0.7, lat: true, mph: isMph(s),
-        marker: e.kind === 'sport' ? undefined : 0, empty: d && d.error ? format('Could not read the file: {0}', d.error) : 'Reading the file' });
     const origin = e.kind === 'sport' ? '0 s: when Sport was chosen' : '0 s: the moment it was saved for. Left of it: the 60 s before';
     const caption = e.kind === 'sport' && e.thinned
         ? format('0 s: when Sport was chosen. Calm stretches kept once a second, the busy moments in full ({0} of {1} rows)', e.rows, e.rowsAll)
         : origin;
-    cv.text(caption, p.x + 24, 500, 16, t.dim);
+    const lines = wrapText(cv, caption, 16, p.w - 48);
+    const captionTop = p.y + p.h - 12 - lines.length * 20;
+    charts(cv, t, 616, 204, 944, captionTop - 212, rows, { x0, x1: Math.max(x1, x0 + 1), zero: e.at, brakeG: s.settings.get('bbBrakeG') || 0.7, lat: true, mph: isMph(s),
+        marker: e.kind === 'sport' ? undefined : 0, empty: d && d.error ? format('Could not read the file: {0}', d.error) : 'Reading the file' });
+    lines.forEach((line, i) => cv.text(line, p.x + 24, captionTop + 18 + i * 20, 16, t.dim, { literal: true }));
 }
 
 /* Replay: the chosen recording played back. */
-const sec = (v) => (v >= 0 ? '+' : '-') + Math.abs(v).toFixed(1) + ' s';
+const sec = (v) => (v >= 0 ? '+' : '-') + Math.abs(v).toFixed(1) + ' ' + displayUnit('s');
 const rateText = (r) => (r === 0.25 ? '0.25x' : r + 'x');
 function replay(cv, t, s) {
     const r = s.replay, e = r && r.e;
-    const p = G.panel(cv, t, 24, 44, 1000, 468, e ? format("Replay: {0}, {1}", KIND[e.kind] || e.kind, when(e.at)) : 'Replay');
+    const p = G.panel(cv, t, 24, 44, 1000, 468);
+    G.boundedText(cv, e ? format("Replay: {0}, {1}", KIND[e.kind] || e.kind, when(e.at)) : 'Replay', 42, 86, 26, t.text, cv.own ? 722 : 964, { font: 'bold' });
     const q = G.panel(cv, t, 1040, 44, 536, 468, 'At this moment');
     if (!e || !r.rows.length) {
         const msg = !e ? ['Nothing to replay yet.', 'Saved recordings play here: slowed down to 0.25x,', 'at real speed or four times faster.']
@@ -212,7 +248,7 @@ function replay(cv, t, s) {
     G.pill(cv, t, 200, 446, 150, 34, r.playing ? 'PLAYING ' + rateText(r.rate) : 'PAUSED', { color: r.playing ? GO : t.dim, size: 16 });
     let bx = 380;
     if (cv.own) {
-        bx += G.button(cv, t, bx, 440, 150, 46, r.playing ? 'Pause' : 'Play', r.play, { primary: true, key: 'bb-play' }) + 12;
+        bx += G.button(cv, t, bx, 440, 150, 46, r.playing ? 'Pause' : getLanguage() === 'ru' ? 'Play recording' : 'Play', r.play, { primary: true, key: 'bb-play' }) + 12;
         bx += G.segment(cv, t, bx, 440, 270, 46, r.rates.map((x) => ({ label: rateText(x), on: x === r.rate, run: () => r.setRate(x), key: 'bb-rate-' + x }))) + 12;
         G.button(cv, t, bx, 440, 170, 46, 'To start', r.start, { key: 'bb-start' });
     } else cv.text(format("Play, Speed and Back to start: in the menu. Now at {0}.", rateText(r.rate)), bx, 470, 18, t.dim);
@@ -224,8 +260,8 @@ function replay(cv, t, s) {
     G.gmeter(cv, t, 1308, 196, 92, { lat: now.gLat, long: now.gLong, trail, max: 1.5, smooth: false });
     const kw = isNum(now.torque) && isNum(now.rpm) ? now.torque * now.rpm / 9549 : null;
     const items = [
-        ['Speed', spd(s, now.speed), unit(s), 0], ['Engine', now.rpm, 'rpm', 0], ['Power', isNum(kw) ? Math.max(0, kw) : null, 'kW', 0],
-        ['Torque', now.torque, 'Nm', 0], [isNum(now.gLong) && now.gLong < 0 ? 'Braking' : 'Accelerating', isNum(now.gLong) ? Math.abs(now.gLong) : null, 'g', 2],
+        ['Speed', spd(s, now.speed), unit(s), 0], ['Engine', now.rpm, displayUnit('rpm'), 0], ['Power', isNum(kw) ? Math.max(0, kw) : null, displayUnit('kW'), 0],
+        ['Torque', now.torque, displayUnit('Nm'), 0], [isNum(now.gLong) && now.gLong < 0 ? 'Braking' : 'Accelerating', isNum(now.gLong) ? Math.abs(now.gLong) : null, 'g', 2],
         ['Sideways', isNum(now.gLat) ? Math.abs(now.gLat) : null, 'g', 2],
     ];
     items.forEach((x, i) => G.readout(cv, t, 1064 + (i % 3) * 172, 364 + Math.floor(i / 3) * 72,
