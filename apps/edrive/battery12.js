@@ -30,7 +30,7 @@
  */
 const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
-const { getLanguage, t: translate } = require('./kit/i18n');
+const { getLanguage, t: translate, displayUnit } = require('./kit/i18n');
 
 const GO = '#2fd27a';
 const FAST_MS = 1000;             // the 12 V pages shown and in use: the voltage this often (regen, trend)
@@ -392,7 +392,7 @@ module.exports = function battery12(ctx, sh) {
         // parked, reads stopped: the last voltage read, dimmed
         const vShow = G.isNum(v) ? v.toFixed(2) : d.paused && G.isNum(d.lastV) ? d.lastV.toFixed(2) : '--.--';
         const vw = big(cv, t, vShow, 572, Y(210), 110, vcol);
-        cv.text('V', 584 + vw, Y(210), 44, t.dim, { font: 'bold' });
+        cv.text(displayUnit('V'), 584 + vw, Y(210), 44, t.dim, { font: 'bold' });
         // parked: a Read now button in place of the state
         if (!(d.paused && !G.isNum(v) && G.button(cv, t, 824, 64, 216, 40, 'Read now', () => { touched(); return sh.poll(true).then(sh.render); }, { key: 'read12', primary: true }))) {
             G.pill(cv, t, 824, 64, 216, 40, s.text, { color: s.color, size: 20 });

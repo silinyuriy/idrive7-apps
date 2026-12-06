@@ -6,6 +6,33 @@ const language = locale.language || 'en';
 const localizedValues = new Set(Object.values(dict));
 const cache = new Map();
 function getLanguage() { return language; }
+// Physical-unit labels only. Keep the lookup case-sensitive: selector S and a raw
+// signal named rpm are not unit captions. In particular g means acceleration
+// unless the caller explicitly marks a mass (the particulate-filter readings).
+const DISPLAY_UNIT_KEYS = {
+    s: 's (seconds)', ms: 'ms', rpm: 'rpm (unit)', RPM: 'rpm (unit)',
+    kW: 'kW (unit)', W: 'W (unit)', kWh: 'kWh', V: 'V (unit)', A: 'A (unit)',
+    Ah: 'Ah (unit)', mV: 'mV', mA: 'mA', Nm: 'Nm (unit)',
+    kPa: 'kPa (unit)', hPa: 'hPa (unit)', mbar: 'mbar (unit)',
+    kg: 'kg (unit)', km: 'km', 'km/h': 'km/h', h: 'h (unit)', min: 'min (unit)', l: 'l (unit)'
+};
+function displayUnit(value, quantity) {
+    const unit = String(value == null ? '' : value);
+    if (language !== 'ru') return unit;
+    const key = quantity === 'mass' && unit === 'g' ? 'g (mass)' : DISPLAY_UNIT_KEYS[unit];
+    return key && Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : unit;
+}
+// Only numeric measurements inside a display string. Never rewrite a unit-like
+// suffix inside an identifier, path, DID or a field name. No A/C/F/g here: they
+// can be hexadecimal codes, temperature scales or acceleration, not plain units.
+const measurementNumber = '[+-]?(?:\\d{1,3}(?:[ \\u00a0]\\d{3})+|\\d+)(?:[.,]\\d+)?';
+const measurementRange = measurementNumber + '(?:\\s*(?:-|–|—|\\.\\.)\\s*' + measurementNumber + ')?';
+const measurementUnits = Object.keys(DISPLAY_UNIT_KEYS).filter(unit => unit !== 'A').sort((a, b) => b.length - a.length)
+    .map(unit => unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+const measurements = new RegExp('(^|[\\s([{<>=≤≥~±·×;,])(' + measurementRange + ')[ \\u00a0]*(' + measurementUnits + ')(?=$|[\\s)\\]},.;:!?·×])', 'g');
+function displayMeasurements(value) {
+    return value.replace(measurements, (_, before, number, unit) => before + number + ' ' + displayUnit(unit));
+}
 // Plural forms live in the locale catalogs: "fault|faults<TAB>ошибка|ошибки|ошибок".
 // The key is the English text for 1 and for many, exactly as English shows it (both the same
 // when English does not change, e.g. "items|items"). Without a row the English form is returned
@@ -246,7 +273,7 @@ function t(value) {
     if (cache.has(s)) return cache.get(s);
     const key = s.trim();
     if (localizedValues.has(key) && (language !== 'ru' || !Object.prototype.hasOwnProperty.call(dict,key))) return s;
-    let out, dynamic;
+    let out, dynamic, composed = false;
     if (Object.prototype.hasOwnProperty.call(dict, key)) {
         out = s.slice(0, s.indexOf(key)) + dict[key] + s.slice(s.indexOf(key) + key.length);
     } else if (Object.prototype.hasOwnProperty.call(folded, key.toLowerCase())) {
@@ -254,6 +281,7 @@ function t(value) {
     } else if (language === 'ru' && (dynamic = ruDynamic(key)) !== null) {
         out = s.slice(0, s.indexOf(key)) + dynamic + s.slice(s.indexOf(key) + key.length);
     } else {
+        composed = true;
         // Short words need context: "min 70" is a minimum, "12 min" is minutes.
         // Keep numeric battery capacity values/units while removing the English "of".
         out = language === 'ko' ? s.replace(/(\d+(?:\.\d+)?)\s+of\s+(\d+(?:\.\d+)?)\s+Ah\b/gi, '$1 / $2 Ah') :
@@ -267,10 +295,13 @@ function t(value) {
                 .replace(/(\d) of (?=[~\d])/g, '$1 de ')
                 .replace(/(\d+) ?(s|m|min|h|days|días) (?:ago|atrás)\b/g, (_, n, u) => 'hace ' + n + ' ' + ({ m: 'min', days: 'días' }[u] || u)) : s;
         out = out.replace(pattern, (_, before, word) => before + (dict[word] || caseLike(word, folded[word.toLowerCase()])));
-        if (language === 'ru' && /[А-Яа-яЁё]/.test(out) && ruUnexplained(out).length && !/[А-Яа-яЁё]/.test(s)) out = s;
+    }
+    if (language === 'ru') {
+        out = displayMeasurements(out);
+        if (composed && /[А-Яа-яЁё]/.test(out) && ruUnexplained(out).length && !/[А-Яа-яЁё]/.test(s)) out = s;
     }
     if (cache.size >= 2048) cache.clear();
     cache.set(s, out);
     return out;
 }
-module.exports = { t, format, plural, PLURAL_RULES, dict, getLanguage, auditDisplay: ruObserve };
+module.exports = { t, format, plural, PLURAL_RULES, dict, getLanguage, displayUnit, auditDisplay: ruObserve };

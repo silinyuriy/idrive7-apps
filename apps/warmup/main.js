@@ -26,6 +26,7 @@
 const mgu = require('./kit/mgu');
 const { withAlpha, ScaledCanvas } = require('./kit/canvas');
 const G = require('./kit/gauges');
+const { displayUnit } = require('./kit/i18n');
 const Car = require('./kit/car');
 const Engine = require('./kit/engine');
 const { ColdStarts, COLD_C } = require('./coldstarts');
@@ -363,10 +364,10 @@ mgu.run({
                 cv.text(line, 952, 170, 24, eo.state === 'ready' ? GO : t.dim, { font: 'bold' });
                 cv.text('Cool-down left', 952, 210, 22, t.dim, { font: 'bold', spacing: 0.3 });
                 const lw = cv.text(left > 0 ? String(Math.ceil(left)) : '0', 952, 289, 80, left > 0 ? t.text : GO, { font: 'num' });
-                cv.text('s', 962 + lw, 289, 30, t.dim);
+                cv.text(displayUnit('s'), 962 + lw, 289, 30, t.dim);
                 // no temperature is read for it: it grows with the time above HARD_RPM / HARD_KW (issue #235)
                 G.boundedText(cv, 'estimate from rpm and power', 1552, 210, 20, t.dim, 580 - cv.textWidth('Cool-down left', 22, { font: 'bold', spacing: 0.3 }), { align: 'right' });
-                G.boundedText(cv, left > 0 ? (gentleNow ? 'keep it gentle' : 'paused - stay under ' + GENTLE_RPM + ' rpm') : 'done', 1552, 262, 24, left > 0 && !gentleNow ? t.warn : t.text, 568 - lw - cv.textWidth('s', 30), { align: 'right', font: 'bold' });
+                G.boundedText(cv, left > 0 ? (gentleNow ? 'keep it gentle' : 'paused - stay under ' + GENTLE_RPM + ' rpm') : 'done', 1552, 262, 24, left > 0 && !gentleNow ? t.warn : t.text, 568 - lw - cv.textWidth(displayUnit('s'), 30), { align: 'right', font: 'bold' });
                 const f = needS ? G.clamp(cool / needS, 0, 1) : 1;
                 cv.roundRect(952, 303, 600, 12, 6, t.track);
                 if (f > 0) cv.rampRect(952, 303, Math.max(12, 600 * f), 12, 6, [t.warn, GO], 952, 600);

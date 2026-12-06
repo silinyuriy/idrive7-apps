@@ -30,7 +30,7 @@ const path = require('path');
 const { ScaledCanvas, withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
 const { hex } = require('./kit/diag');
-const { t: translate, plural, format } = require('./kit/i18n');
+const { t: translate, plural, format, displayUnit } = require('./kit/i18n');
 const { FastKw } = require('./fastkw');
 const { speedBandOf } = require('./range');
 
@@ -823,7 +823,7 @@ module.exports = function live(ctx, sh) {
         h = G.panel(cv, t, x, y, w, h, 'Live battery usage').h;     // (with the room below the page: a taller trace)
         const ky = y + (big ? 152 : 118);
         const vw = cv.text(pw.text, x + 24, ky, big ? 120 : 84, pw.col, { font: 'num' });
-        cv.text('kW', x + 34 + vw, ky, big ? 38 : 30, t.dim, { font: 'bold' });
+        cv.text(displayUnit('kW'), x + 34 + vw, ky, big ? 38 : 30, t.dim, { font: 'bold' });
         const pcol = pw.what === 'Regen' || pw.what === 'Charging' ? GO : pw.kw === null ? t.dim : t.text;
         cv.text(pw.what, r, y + 72, 26, pcol, { font: 'bold', spacing: 0.3, align: 'right' });
         cv.text(G.isNum(d.v) ? (d.vEst ? '~' : '') + G.fmt(d.v, 0) + ' V' + (G.isNum(d.a) ? '  ·  ' + G.fmt(-d.a * (cfg.powerSign < 0 ? 1 : -1), 0) + ' A' : '') : 'pack --', r, y + 106, 22, t.dim, { align: 'right' });
@@ -1098,7 +1098,7 @@ module.exports = function live(ctx, sh) {
         // power and charge
         const ky = Y(92);
         const vw = cv.text(pw.text, x0, ky, F(70), pw.col, { font: 'num' });
-        cv.text('kW', x0 + F(8) + vw, ky, F(22), t.dim, { font: 'bold' });
+        cv.text(displayUnit('kW'), x0 + F(8) + vw, ky, F(22), t.dim, { font: 'bold' });
         const pc = cv.text('%', x1, ky, F(20), t.dim, { font: 'bold', align: 'right' });
         cv.text(G.isNum(d.soc) ? G.fmt(d.soc, 0) : '--', x1 - pc - F(4), ky, F(46), G.isNum(d.soc) ? t.text : t.dim, { font: 'num', align: 'right' });
         widgetBar(cv, t, x0, ky + F(16), iw, F(12), pw.kw, lim);

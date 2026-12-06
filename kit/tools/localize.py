@@ -73,6 +73,8 @@ def localize_spec(spec, language, words=None, localize_widget=True):
         if language == 'ru' and setting['key'] == 'drive' and label == 'Steering wheel':
             label = 'Steering wheel position'
         setting['label'] = text(label, words)
+        if language == 'ru' and setting.get('group') == 'Units':
+            setting['group'] = text('Measurement units', words)
         for option in setting.get('options', []):
             option[1] = text(option[1], words)
     return s

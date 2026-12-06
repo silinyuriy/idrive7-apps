@@ -57,7 +57,7 @@ const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
 const { Diag, hex } = require('./kit/diag');
 const { DidReader } = require('./kit/dids');
-const { t: translate, plural, format } = require('./kit/i18n');
+const { t: translate, plural, format, displayUnit } = require('./kit/i18n');
 const { RangeModel, curve, powerCheck, powerTrusted } = require('./range');
 const startLive = require('./live');
 const startBattery12 = require('./battery12');
@@ -1088,7 +1088,7 @@ mgu.run({
             // the 12 V battery the converter keeps charged
             const ex2 = G.panel(cv, t, 768, 287, 808, 225, '12 V battery').h - 225;
             const vw = cv.text(G.isNum(d.v12) ? G.fmt(d.v12, 2) : '--', 792, 395, 72, G.isNum(d.v12) ? t.text : t.dim, { font: 'num' });
-            cv.text('V', 802 + vw, 395, 28, t.dim);
+            cv.text(displayUnit('V'), 802 + vw, 395, 28, t.dim);
             const [state, col] = v12State(t, d.v12);
             cv.text(state, 1552, 360, 22, col, { font: 'bold', align: 'right' });
             const x = d.x12 || {};
@@ -1432,7 +1432,7 @@ mgu.run({
             ];
             const powerX = x0 + 365;
             const header = { font: 'bold', spacing: 0.3, align: 'right' };
-            cv.text('kW', powerX, 116, 20, t.dim, header);
+            cv.text(displayUnit('kW'), powerX, 116, 20, t.dim, header);
             G.boundedText(cv, 'Range', x0 + 500, 116, 20, t.dim, 120, header);
             rows.forEach(([name, kw, km, note], i) => {
                 const y = Math.round(160 + i * (52 + ex / 5));

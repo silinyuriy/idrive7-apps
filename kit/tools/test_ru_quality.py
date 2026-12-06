@@ -128,11 +128,14 @@ def main():
                             '{}.{}: lowercase settings caption: {}'.format(key, setting['key'], caption))
             require(locale['strings'] == words and len(locale.get('revision', '')) == 10, key + ': wrong staged catalog')
             if key == 'dtc_scanner':
-                # The interface uses the current kit, with the diagnostic database from 2.15.8.
+                # Pin the reviewed diagnostic release independently from interface revisions.
+                release = load(ROOT / 'kit/localization/diagnostic-release.ru.json')
                 pack = src / 'javascript/diagnostic_i18n.pack'
                 require(hashlib.sha256(pack.read_bytes()).hexdigest() ==
-                        'd7fdc68701c4cc65ccd0f2dba829bed9149c07026e3f345a632a9555dbe36fa3',
+                        release['pack_sha256'],
                         'Published diagnostic descriptions changed')
+                require(hashlib.sha256((ROOT / 'apps/dtc_scanner/dtc_db.pack').read_bytes()).hexdigest() ==
+                        release['database_sha256'], 'Diagnostic codes/source database changed')
             require((src/'javascript/app.js').is_file(),key + ': missing app entry')
         print('PASS: all %d Russian SDK-free preview builds; not installable archives' % len(apps))
 

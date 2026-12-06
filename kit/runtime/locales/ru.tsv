@@ -921,7 +921,7 @@ longitudinal acceleration	продольное ускорение
 on target	В пределах цели
 over target	выше цели
 under target	ниже цели
-target only: the actual value does not answer	только цель: фактическое значение не отвечает
+target only: the actual value does not answer	Фактическое значение недоступно
 target tyre pressure	целевое давление в шинах
 tyre pressure	давление в шинах
 tyre temperature	температура шин
@@ -1876,9 +1876,9 @@ No runs yet - launch from a stop or accelerate through a rolling window.	Зае�
 Longest distance	Макс. дистанция
 Downhill limit for best times	Предел спуска для рекордов
 Custom speed window	Свой диапазон скорости
-Custom window from (km/h or mph)	Свой диапазон от (km/h или mph)
-Custom window to (km/h or mph)	Свой диапазон до (km/h или mph)
-250-300 km/h window (160-190 mph)	Диапазон 250-300 km/h (160-190 mph)
+Custom window from (km/h or mph)	Свой диапазон от (км/ч или mph)
+Custom window to (km/h or mph)	Свой диапазон до (км/ч или mph)
+250-300 km/h window (160-190 mph)	Диапазон 250–300 км/ч (160–190 mph)
 STANDING LAUNCH	С МЕСТА
 ROLLING START	С ХОДУ
 VALID RUN	ЗАЕЗД ЗАСЧИТАН
@@ -2215,13 +2215,13 @@ E10	E10
 E15	E15
 bar	бар
 psi	psi
-kPa	kPa
+kPa	кПа
 km/h	км/ч
 mph	mph
-kW	kW
+kW	кВт
 hp	hp
 PS	PS
-Nm	Nm
+Nm	Н·м
 lb-ft	lb-ft
 kgm	kgm
 km	км
@@ -2301,6 +2301,8 @@ Bus	Шина
 Plausibility	Проверка сигналов
 Cylinder	Цилиндр
 Requested	Задано
+Actual	Фактически
+p.p.	п.п.
 Target	Цель
 on target (idle)	Без оценки (хол. ход)
 Fuel mix	Топливная смесь
@@ -2521,11 +2523,11 @@ How the recordings work	Как работают записи
 something happens	Происходит событие
 the 75 s become one file	75 секунд записываются в один файл
 It is off until you switch it on.	Выключено до включения.
-Settings > Save the last minute. Then it records all the time: speed, rpm, g, torque and temperatures, ten times a second. Only the last minute is kept, in memory.	Настройки → Сохранить последнюю минуту. Записываются скорость, обороты, перегрузка, момент и температуры 10 раз в секунду. В памяти — последняя минута.
+Settings > Save the last minute. Then it records all the time: speed, rpm, g, torque and temperatures, ten times a second. Only the last minute is kept, in memory.	Настройки: «Сохранить последнюю минуту». Записываются скорость, обороты, перегрузка, момент и температуры 10 раз в секунду. В памяти — последняя минута.
 It saves only when it matters.	Файл сохраняется только при событии.
 A hard stop, a Sport stretch, full power (each on or off in Settings; full power starts off) or the Save last 60 s button.	Резкое торможение, участок в Sport, полная мощность (каждое событие включается отдельно; полная мощность по умолчанию выключена) или кнопка сохранения 60 с.
 You look at it here or on your phone.	Просмотр здесь или на телефоне.
-Recordings shows each one as charts, Replay plays it back in slow motion. Settings > Recordings as QR gives the list to a phone camera.	«Записи» показывает графики, «Повтор» — замедленное воспроизведение. Настройки → Записи в QR для камеры телефона.
+Recordings shows each one as charts, Replay plays it back in slow motion. Settings > Recordings as QR gives the list to a phone camera.	«Записи» показывает графики, «Повтор» — замедленное воспроизведение. Настройки: «Записи в QR» для камеры телефона.
 It only reads what the car sends anyway. Nothing is asked of or written to any control unit. Kept: 30 recordings, the oldest go first.	Используются только данные, которые автомобиль уже передаёт. Нет запросов или записи в блоки. Хранятся 30 записей, старые удаляются первыми.
 Torque curve (full load)	Кривая момента (полная нагрузка)
 Nothing yet: full-throttle pulls, a few from low rpm, fill it in	График появится после разгонов с полной нагрузкой, в том числе с низких оборотов.
@@ -3584,7 +3586,7 @@ The alternator charges the battery	Генератор заряжает акку�
 Service reset	Сброс обслуживания
 Reading {0} 22 {1}	Чтение {0}, запрос 22 {1}
 CBS read failed: {0}	Ошибка чтения CBS: {0}
-{0} reset: {1} %, service {2} -> {3} - the list updates within a minute	Сброс «{0:text}» выполнен: {1} %. Счётчик ТО: {2} → {3}. Список обновится в течение минуты
+{0} reset: {1} %, service {2} -> {3} - the list updates within a minute	Сброс «{0:text}» выполнен: {1} %. Счётчик ТО: было {2}, стало {3}. Список обновится в течение минуты
 {0} reset: {1} % - the list updates within a minute	Сброс «{0:text}» выполнен: {1} %. Список обновится в течение минуты
 {0} reset - the list updates within a minute	Сброс «{0:text}» выполнен. Список обновится в течение минуты
 You braked harder than the hard stop setting for 0.2 s, above {0} {1}.	На скорости выше {0} {1:text} замедление превышало порог резкого торможения в течение 0,2 с.
@@ -3693,3 +3695,17 @@ rpm (unit)	об/мин
 Play recording	Воспроизвести
 At peak pull, rpm	Обороты, об/мин
 {0} · stops shown: {1}	{0:text} · торможений на графике: {1}
+W (unit)	Вт
+V (unit)	В
+A (unit)	А
+Ah (unit)	А·ч
+kPa (unit)	кПа
+hPa (unit)	гПа
+mbar (unit)	мбар
+kg (unit)	кг
+h (unit)	ч
+min (unit)	мин
+l (unit)	л
+g (mass)	г
+Measurement units	Единицы измерения
+Front axle torque	Момент на передней оси

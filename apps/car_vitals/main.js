@@ -21,7 +21,7 @@ const mgu = require('./kit/mgu');
 const { Program } = require('./program');
 const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
-const { t: translate, format } = require('./kit/i18n');
+const { t: translate, format, displayUnit } = require('./kit/i18n');
 const Demo = require('./demo');
 const Engine = require('./kit/engine');
 const { GearGuess, selectionOf } = require('./kit/car');
@@ -972,39 +972,50 @@ mgu.run({
         }
 
         /**
-         * Target against actual (boost, air charge): the actual value big, the target beside it, how far
+         * Target against actual (boost, air charge): two labelled values with their units, how far
          * under / over it is, and both over the last 5 minutes (target as a thin line). Only judged while
          * the target asks for something (above 'idle'): at idle a gap means nothing.
          */
         function pairTile(cv, t, x, y, w, h, g) {
             const p = G.panel(cv, t, x, y, w, h, g.label), yb = p.y + p.h;          // (a bottom tile's panel goes on down)
-            const a = g.actual, tg = g.target, has = G.isNum(a), big = h > 200 ? 84 : 56;
+            const a = g.actual, tg = g.target, has = G.isNum(a);
             const gap = has && G.isNum(tg) ? a - tg : null, judged = G.isNum(gap) && tg > g.idle;
             const col = !has ? t.dim : !judged || Math.abs(gap) < g.tol ? t.text : gap > 0 ? t.crit : t.warn;
-            const base = y + 52 + big * 0.78;
-            const vw = cv.text(has ? G.fmt(a, g.decimals) : '--', x + 18, base, big, col, { font: 'num' });
-            if (has) cv.text(g.unit, x + 26 + vw, base, 26, t.dim);
-            // target, top right
-            const r = x + w - 18;
-            cv.text(g.targetLabel, r, y + 76, 18, t.dim, { font: 'bold', spacing: 0.3, align: 'right' });
-            cv.text(G.isNum(tg) ? G.fmt(tg, g.decimals) : '--', r, y + 76 + (h > 200 ? 46 : 36), h > 200 ? 40 : 30, G.isNum(tg) ? t.text : t.dim, { font: 'num', align: 'right' });
+            const column = (w - 48) / 2, base = y + (h > 200 ? 148 : 128);
+            const actualLine = withAlpha(t.accent, 0.85), targetLine = withAlpha(t.text, 0.55);
+            // Each caption is also the legend for its trace. Reserve the complete unit before fitting
+            // the number, including a minus sign or three-digit kPa / relative-charge reading.
+            const reading = (label, value, left, color, lineColor, lineWidth) => {
+                cv.polyline([[left, y + 70], [left + 15, y + 70]], lineWidth, lineColor);
+                G.boundedText(cv, label, left + 23, y + 76, 18, t.dim, column - 23, { font: 'bold' });
+                const text = G.isNum(value) ? G.fmt(value, g.decimals) : '--', unitSize = 22;
+                const available = column - 8 - cv.textWidth(displayUnit(g.unit), unitSize);
+                const normal = h > 200 ? 72 : 52;
+                const size = Math.min(normal, Math.floor(normal * available / Math.max(1, cv.textWidth(text, normal, { font: 'num' }))));
+                const width = cv.text(text, left, base, size, color, { font: 'num' });
+                cv.text(displayUnit(g.unit), left + width + 8, base, unitSize, t.dim);
+            };
+            reading('Actual', a, x + 18, col, actualLine, 2.5);
+            reading(g.targetLabel, tg, x + 30 + column, G.isNum(tg) ? t.text : t.dim, targetLine, 1.5);
             if (h > 200) {
                 // both over the last 5 minutes, on one scale
                 const ha = g.histA || [], ht = g.histT || [], all = ha.concat(ht).filter(G.isNum);
                 if (all.length > 2) {
-                    const hx = x + 18, hw = w - 36, hy = yb - G.MARGIN - 28, hh = Math.min(56, h * 0.24, hy - (y + 122) - 8);   // (under the target's value)
+                    const hx = x + 18, hw = w - 36, hy = yb - G.MARGIN - 28, hh = Math.max(0, Math.min(56, h * 0.24, hy - base - 12));
                     let lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
                     if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
                     const pts = (hs) => hs.map((p, i) => [hx + (i / Math.max(1, hs.length - 1)) * hw, G.isNum(p) ? hy - ((p - lo) / (hi - lo)) * hh : hy]);
-                    if (ha.filter(G.isNum).length > 2) { const pa = pts(ha); cv.fillUnder(pa, hy, withAlpha(t.accent, 0.16)); cv.polyline(pa, 2.5, withAlpha(t.accent, 0.85)); }
-                    if (ht.filter(G.isNum).length > 2) cv.polyline(pts(ht), 1.5, withAlpha(t.text, 0.55));
+                    if (hh >= 12 && ha.filter(G.isNum).length > 2) { const pa = pts(ha); cv.fillUnder(pa, hy, withAlpha(t.accent, 0.16)); cv.polyline(pa, 2.5, actualLine); }
+                    if (hh >= 12 && ht.filter(G.isNum).length > 2) cv.polyline(pts(ht), 1.5, targetLine);
                 }
             }
+            // Subtracting two percentages gives percentage points, not a relative percent change.
+            const gapUnit = g.differenceUnit || g.unit;
             const sub = !G.isNum(tg) ? g.why : !has ? 'target only: the actual value does not answer'
                 : !judged ? 'on target' + (G.isNum(gap) ? ' (idle)' : '')
-                    : Math.abs(gap) < g.tol ? 'on target  ·  ' + (gap >= 0 ? '+' : '') + G.fmt(gap, g.decimals) + ' ' + g.unit
-                        : (gap > 0 ? '+' : '') + G.fmt(gap, g.decimals) + ' ' + g.unit + (gap > 0 ? ' over target' : ' under target');
-            cv.text(sub, x + 18, yb - G.MARGIN, 22, judged && Math.abs(gap) >= g.tol ? col : t.dim, { spacing: 0.3 });
+                    : Math.abs(gap) < g.tol ? 'on target  ·  ' + (gap >= 0 ? '+' : '') + G.fmt(gap, g.decimals) + ' ' + gapUnit
+                        : (gap > 0 ? '+' : '') + G.fmt(gap, g.decimals) + ' ' + gapUnit + (gap > 0 ? ' over target' : ' under target');
+            G.boundedText(cv, sub, x + 18, yb - G.MARGIN, 22, judged && Math.abs(gap) >= g.tol ? col : t.dim, w - 36, { spacing: 0.3 });
         }
 
         function drawFuel(cv, t, d) {
@@ -1034,12 +1045,12 @@ mgu.run({
                 shown('timing') && { label: 'Ignition timing (before TDC)', value: val('timing'), unit: '°', decimals: 1, history: hist.timing,
                     sub: G.isNum(val('timing')) ? mm(hist.timing, (x) => x, 1) : fuelWhy('timing') },
                 shown('boostCtl') && { draw: (c, th, x, y, w, h) => pairTile(c, th, x, y, w, h, {
-                    label: 'Boost: target vs actual', targetLabel: 'Target', actual: P(val('boostActual')), target: P(val('boostTarget')),
+                    label: 'Boost: target vs actual', targetLabel: 'Requested', actual: P(val('boostActual')), target: P(val('boostTarget')),
                     unit: pu, decimals: pd[2], tol: P(0.15), idle: P(0.2), why: fuelWhy('boostCtl'),
                     histA: hist.boostActual.map(P), histT: hist.boostTarget.map(P) }) },
                 shown('load') && { draw: (c, th, x, y, w, h) => pairTile(c, th, x, y, w, h, {
                     label: 'Air charge: requested vs actual', targetLabel: 'Requested', actual: val('loadActual'), target: val('loadTarget'),
-                    unit: '%', decimals: 0, tol: 10, idle: 40, why: fuelWhy('load'),
+                    unit: '%', differenceUnit: 'p.p.', decimals: 0, tol: 10, idle: 40, why: fuelWhy('load'),
                     histA: hist.loadActual, histT: hist.loadTarget }) },
                 shown('misfire') && { draw: (c, th, x, y, w, h) => misfireTile(c, th, x, y, w, h, usingDemo() ? d.misfire : fuelT.misfire && Date.now() - fuelT.misfire < 30000 ? live.misfire : null) },
             ].filter(Boolean));
@@ -1155,7 +1166,7 @@ mgu.run({
                 const al = side < 0 ? 'right' : 'left', lx = side < 0 ? tx0 - 26 : tx0 + tyw + 26;
                 const ps = G.fmt(pr, dec), size = (big ? 72 : 56) + (temps ? 0 : 16), py = ty + (temps ? 52 : 62);
                 const pw = cv.text(ps, lx + (side < 0 ? -cv.textWidth(' ' + unitP, 24) : 0), py, size, pc, { align: al, font: 'num' });
-                cv.text(' ' + unitP, side < 0 ? lx : lx + pw, py, 24, t.dim, { align: al });
+                cv.text(' ' + displayUnit(unitP), side < 0 ? lx : lx + pw, py, 24, t.dim, { align: al });
                 cv.text(G.isNum(tgt) ? 'target ' + G.fmt(tgt, dec) : 'no target', lx, py + 30, 22, t.dim, { align: al });
                 if (temps) cv.text(G.isNum(temp) ? G.fmt(T(temp), 0) + tU() : '--' + tU(), lx, ty + 118, 30, G.isNum(temp) ? tc : t.dim, { align: al, font: 'bold' });
             }

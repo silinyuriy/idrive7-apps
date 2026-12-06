@@ -11,7 +11,7 @@
  *
  * The bands are general guidance for a 12 V lead-acid or AGM battery, not BMW's own limits.
  */
-const { format } = require('./kit/i18n');
+const { format, displayUnit } = require('./kit/i18n');
 const { wrapText } = require('./kit/text-layout');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
@@ -40,7 +40,7 @@ function tile(cv, t, x, y, w, h, title, key, v, sub) {
     const sc = SCALES[key], b = band(sc, v), c = b ? colorOf(t, b[3]) : t.dim;
     G.panel(cv, t, x, y, w, h, title);
     cv.text(V(v), x + 22, y + 116, 62, isNum(v) ? c : t.dim, { font: 'num' });
-    cv.text('V', x + 26 + cv.textWidth(V(v), 62, { font: 'num' }), y + 116, 26, t.dim);
+    cv.text(displayUnit('V'), x + 26 + cv.textWidth(V(v), 62, { font: 'num' }), y + 116, 26, t.dim);
     if (b) G.pill(cv, t, x + w - 150, y + 66, 130, 32, b[2], { color: c, size: 16 });
     const bx = x + 22, bw = w - 44, by = y + 140, X = (q) => bx + (G.clamp(q, sc.min, sc.max) - sc.min) / (sc.max - sc.min) * bw;
     sc.bands.forEach((z) => cv.roundRect(X(z[0]), by, X(z[1]) - X(z[0]) - 2, 14, 4, withAlpha(colorOf(t, z[3]), 0.35)));

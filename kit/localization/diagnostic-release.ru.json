@@ -1,0 +1,49 @@
+{
+  "date": "2026-12-06",
+  "app": "dtc_scanner",
+  "first_app_version": "2.15.12",
+  "base_commit": "09b8d32e857c7538ef8634e435ee03f534ce9761",
+  "draft_source_commit": "7fb3ce0ad05de34e5fb81e50bf9a481213463945",
+  "database_sha256": "206da522f83c48539eb9ac0ee02d7c859a7080b0b1c50cf76df05451a3930c55",
+  "pack_sha256": "b7b65703ad04beabcfd7a2613f0606150c1fd61defab7ee66465b773879e6f51",
+  "batch": {
+    "materialized_from_pr": 5642,
+    "newly_translated": 219,
+    "previous_mapped_corrected": 121,
+    "new_coverage": 5861,
+    "exact_entries": 5982,
+    "deferred": [
+      "DME: Flywheel adaptation for misfire detection - power-output issue",
+      "DME: Knock sensor 1 - problem with measuring-range or power output"
+    ]
+  },
+  "coverage": {
+    "database_sha256": "206da522f83c48539eb9ac0ee02d7c859a7080b0b1c50cf76df05451a3930c55",
+    "database_unique": 86735,
+    "translated": 64761,
+    "russian_descriptions": 64757,
+    "missing": 21974,
+    "non_russian_mapped_unique": 4,
+    "missing_russian_unique": 21978,
+    "catalog_keys": 65505,
+    "review_status": "context-matched base plus exact source translations; not all descriptions individually verified",
+    "counting_method": {
+      "database_unique": "distinct exact source descriptions in the packed lookup tables",
+      "database_codes_with_text": "distinct six-digit DTCs having a description, regardless of ECU/table",
+      "database_context_records": "entries keyed by logical lookup table and DTC; includes repeated fallback copies",
+      "database_ambiguous_codes": "DTCs with a count of alternative meanings instead of a single description",
+      "missing": "source descriptions without an exact or normalized catalog key",
+      "missing_russian_unique": "missing plus mapped values without Cyrillic; includes untranslated identifiers"
+    },
+    "database_codes_with_text": 75551,
+    "database_context_records": 224279,
+    "database_ambiguous_codes": 40888,
+    "database_all_codes_including_ambiguous": 80264,
+    "mapped_context_records": 168469,
+    "missing_context_records": 55810,
+    "codes_with_any_missing_text": 27761,
+    "codes_with_only_missing_texts": 22452,
+    "codes_with_all_texts_covered": 47790
+  },
+  "review_note": "Exact source-to-Russian mappings materialized from the draft with targeted semantic review; identifiers, numbers and ECU names checked. The pre-existing context-matched base has not received a full individual review. Two ambiguous power-output descriptions remain untranslated. Four identifier-only entries intentionally retain their original spelling."
+}

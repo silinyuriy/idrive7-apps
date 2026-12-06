@@ -37,7 +37,7 @@
 const { mix, ramp, withAlpha } = require('./canvas');
 const { makeLayer, dropLayer } = require('./record');
 const { wrapText } = require('./text-layout');
-const { getLanguage, t: localizeLabel } = require('./i18n');
+const { getLanguage, t: localizeLabel, displayUnit } = require('./i18n');
 /** Tabs, buttons, choices and picks show their labels as written, a size up from the capitals they replace. */
 const labelText = (value) => localizeLabel(String(value));
 const LABEL = { font: 'bold', spacing: 0.3 };
@@ -235,7 +235,7 @@ function radialStatic(cv, t, cx, cy, r, g, min, max, thick) {
             cv.text(fmt(val / (g.tickDiv || 1), g.tickDecimals || 0), cx + Math.sin(a) * lr, cy - Math.cos(a) * lr + 9, 24, t.dim, { align: 'center', font: 'label' });
         }
     }
-    if (g.unit) cv.text(g.unit, cx, cy + Math.round(r * 0.62) * 0.32 + 36, 28, t.dim, { align: 'center', font: 'label' });
+    if (g.unit) cv.text(displayUnit(g.unit), cx, cy + Math.round(r * 0.62) * 0.32 + 36, 28, t.dim, { align: 'center', font: 'label' });
     if (g.label) cv.text(labelName(g.label), cx, cy + r * 0.82, 26, t.text, Object.assign({ align: 'center' }, LABEL));
 }
 function radialLive(cv, t, cx, cy, r, g, min, max, thick, v, sv, f) {
@@ -297,7 +297,7 @@ function needle(cv, t, cx, cy, r, g) {
     cv.line(cx - sx * r * 0.12, cy - cy_ * r * 0.12, cx + sx * (r - 10), cy + cy_ * (r - 10), 5, nc);
     cv.circle(cx, cy, r * 0.09, t.track); cv.circle(cx, cy, r * 0.05, nc);
     cv.text(fmt(v, g.decimals), cx, cy + r * 0.72, Math.round(r * 0.26), isNum(v) ? t.text : t.dim, { align: 'center', font: 'num' });
-    if (g.unit) cv.text(g.unit, cx, cy + r * 0.72 + 26, 20, t.dim, { align: 'center' });
+    if (g.unit) cv.text(displayUnit(g.unit), cx, cy + r * 0.72 + 26, 20, t.dim, { align: 'center' });
 }
 
 /* ---------------- ring ---------------- */
@@ -309,7 +309,7 @@ function ring(cv, t, cx, cy, r, g) {
     if (isNum(sv)) { const f = clamp((sv - min) / (max - min), 0, 1); if (f > 0.003) cv.arc(cx, cy, r - th, r, 0, f * 360, c, { round: true }); }
     const big = g.size || Math.round(r * 0.55);
     const tw = cv.text(g.text != null ? g.text : fmt(v, g.decimals), cx, cy + big * 0.34, big, isNum(v) || g.text != null ? t.text : t.dim, { align: 'center', font: 'num' });
-    if (g.unit) cv.text(g.unit, cx + tw / 2 + 4, cy + big * 0.34, 22, t.dim);
+    if (g.unit) cv.text(displayUnit(g.unit), cx + tw / 2 + 4, cy + big * 0.34, 22, t.dim);
     if (g.label) cv.text(labelName(g.label), cx, cy + r + 30, 18, t.dim, Object.assign({ align: 'center' }, LABEL));
 }
 
@@ -357,9 +357,9 @@ function bar(cv, t, x, y, w, h, g) {
     if (head) {
         const label = labelName(g.label || '');
         cv.text(label, x, y + 26, 22, t.dim, LABEL);
-        const uw = g.unit ? cv.textWidth(' ' + g.unit, 26) : 0, vs = g.text != null ? g.text : fmt(v, g.decimals);
+        const uw = g.unit ? cv.textWidth(' ' + displayUnit(g.unit), 26) : 0, vs = g.text != null ? g.text : fmt(v, g.decimals);
         cv.text(vs, x + w - uw, y + 30, 44, g.valueColor ? t[g.valueColor] || g.valueColor : isNum(v) ? t.text : t.dim, { align: 'right', font: 'num' });
-        if (g.unit) cv.text(' ' + g.unit, x + w, y + 30, 26, t.dim, { align: 'right' });
+        if (g.unit) cv.text(' ' + displayUnit(g.unit), x + w, y + 30, 26, t.dim, { align: 'right' });
         if (g.peakText && isNum(g.peak)) {
             const ps = localizeLabel('Peak') + ' ' + fmt(g.peak, g.decimals), po = { font: 'label', literal: true };
             const px = x + cv.textWidth(label, 22, LABEL) + 22;
@@ -426,10 +426,10 @@ function segBar(cv, t, x, y, w, h, g) {
     const hot = g.ramp === 'hot', lim = g.limit == null ? max : g.limit, over = hot && isNum(v) && v >= lim;
     const base = g.color ? t[g.color] || g.color : t.accent;
     const segCol = (mid) => (over ? '#ff2a2a' : hot ? ramp(t.hotRamp || t.ramp, clamp((mid - min) / (lim - min), 0, 1)) : zoneColor(t, g, mid, base));
-    const uw = g.unit ? cv.textWidth(' ' + g.unit, 26) : 0;
+    const uw = g.unit ? cv.textWidth(' ' + displayUnit(g.unit), 26) : 0;
     if (g.panel !== false) {
         cv.text(fmt(v, g.decimals), x + w - 24 - uw, y + 60, 64, !isNum(v) ? t.dim : over ? '#ff4a4a' : t.text, { align: 'right', font: 'num' });
-        if (g.unit) cv.text(' ' + g.unit, x + w - 24, y + 60, 26, t.dim, { align: 'right' });
+        if (g.unit) cv.text(' ' + displayUnit(g.unit), x + w - 24, y + 60, 26, t.dim, { align: 'right' });
     }
     const bx = x + (g.panel !== false ? 24 : 0), bw = w - (g.panel !== false ? 48 : 0) - SL;
     // (in a panel: the scale's labels end ~20 px over its bottom, as other panels' last lines do)
@@ -487,7 +487,7 @@ function stat(cv, t, x, y, w, h, g) {
     const vs = fmt(v, g.decimals);
     const vw = cv.textWidth(vs, size, { font: 'num' });
     cv.text(vs, x + 18, vy, size, isNum(v) ? vcol : t.dim, { font: 'num' });
-    if (g.unit) cv.text(g.unit, x + 26 + vw, vy, 28, t.dim);
+    if (g.unit) cv.text(displayUnit(g.unit), x + 26 + vw, vy, 28, t.dim);
     if (g.sub) boundedText(cv, g.sub, x + 18, y + hb - MARGIN, 22, t.dim, w - 36, { spacing: 0.5 });
 }
 
@@ -502,7 +502,7 @@ function readout(cv, t, x, y, g) {
     if (g.label) { cv.text(labelName(g.label), x, y + ls, ls, t.dim, Object.assign({ align: al }, LABEL)); yy += ls + 10; }
     const v = g.value, s = g.text != null ? String(g.text) : fmt(v, g.decimals);
     const has = g.text != null || isNum(v), c = has ? zoneColor(t, g, v, col(t, g.color, t.text)) : t.dim;
-    const us = g.unit ? ' ' + g.unit : '', uz = Math.max(18, Math.round(size * 0.36));
+    const us = g.unit ? ' ' + displayUnit(g.unit) : '', uz = Math.max(18, Math.round(size * 0.36));
     const vw = cv.textWidth(s, size, { font: g.font || 'num' }), uw = us ? cv.textWidth(us, uz) : 0;
     const base = yy + size * 0.78;
     const left = al === 'right' ? x - vw - uw : al === 'center' ? x - (vw + uw) / 2 : x;
@@ -574,12 +574,12 @@ function chart(cv, t, x, y, w, h, g) {
     }
     for (let v = x0; v <= x1 + 1e-9; v += xs) {
         const withUnit = g.xUnit && v + xs > x1 + 1e-9;
-        const label = xf(v) + (withUnit ? ' ' + g.xUnit : '');
+        const label = xf(v) + (withUnit ? ' ' + displayUnit(g.xUnit) : '');
         const width = cv.textWidth(label, 16);
         const left = clamp(X(v) - width * (withUnit ? 1 : 0.5), x, x + w - width);
         cv.text(label, left, py + ph + 20, 16, t.dim);
     }
-    if (g.yUnit) cv.text(g.yUnit, px - 8, py - 13, 14, t.dim, { align: 'right', font: 'bold' });
+    if (g.yUnit) cv.text(displayUnit(g.yUnit), px - 8, py - 13, 14, t.dim, { align: 'right', font: 'bold' });
     for (const m of marks) {
         cv.fillRect(px, Math.round(Y(m.y)), pw, 1, withAlpha(col(t, m.color, t.warn), 0.6));
     }
@@ -682,10 +682,10 @@ function tyres(cv, t, x, y, w, h, g) {
             let pc = isNum(pv) ? t.text : t.dim;
             if (isNum(pv) && isNum(tgt) && tgt > 0) { const r = pv / tgt; pc = r < 0.85 ? t.crit : r < 0.93 ? t.warn : r > 1.15 ? t.warn : t.ok; }
             cv.text(fmt(pv, g.pressure.decimals == null ? 1 : g.pressure.decimals), lx, ty + th * 0.42 + 40, 34, pc, { align: al, font: 'num' });
-            cv.text(g.pressure.unit || 'bar', lx, ty + th * 0.42 + 64, 22, t.dim, { align: al });
+            cv.text(displayUnit(g.pressure.unit || 'bar'), lx, ty + th * 0.42 + 64, 22, t.dim, { align: al });
         } else {
             cv.text(fmt(val, g.decimals), lx, ty + th / 2 + 6, 40, isNum(val) ? t.text : t.dim, { align: al, font: 'num' });
-            if (g.unit) cv.text(g.unit, lx, ty + th / 2 + 34, 22, t.dim, { align: al });
+            if (g.unit) cv.text(displayUnit(g.unit), lx, ty + th / 2 + 34, 22, t.dim, { align: al });
         }
     }
 }

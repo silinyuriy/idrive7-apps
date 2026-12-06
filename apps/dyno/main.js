@@ -11,7 +11,7 @@
  * gives the best numbers. Runs are saved in data/dyno_runs.json; one can be
  * pinned as the baseline and is drawn behind every new run.
  */
-const { format } = require('./kit/i18n');
+const { format, displayUnit } = require('./kit/i18n');
 const fs = require('fs');
 const path = require('path');
 const mgu = require('./kit/mgu');
@@ -148,7 +148,7 @@ mgu.run({
                 cv.fillRect(X(r), y, 1, h, withAlpha(t.tick, 0.2));
                 cv.text(String(r / 1000), X(r), y + h + 26, 20, t.dim, { align: 'center' });
             }
-            cv.text(pU(), x - 10, y - 14, 22, t.accent, { align: 'right', font: 'bold', spacing: 0.3 });
+            cv.text(displayUnit(pU()), x - 10, y - 14, 22, t.accent, { align: 'right', font: 'bold', spacing: 0.3 });
             cv.text(tU(), x + w + 10, y - 14, 22, t.accent2, { font: 'bold', spacing: 0.3 });
             cv.text('x1000 RPM', x + w / 2, y + h + 52, 20, t.dim, { align: 'center', font: 'bold', spacing: 0.3 });
             const line = (run, key, Y, conv, col, width) => {

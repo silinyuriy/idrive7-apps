@@ -16,8 +16,42 @@ fs.mkdirSync(screenshots, {recursive: true});
 const inspectLayout = headersOnly ? null : require('./ru-layout-audit').install(kit);
 const layout = {frames: 0, textRuns: 0};
 const { Canvas } = require(path.join(kit, 'canvas'));
-const { play } = require(path.join(kit, 'record'));
+const { play, imageById } = require(path.join(kit, 'record'));
 let presented = null, captured = 0;
+const doomSurfaces = new WeakMap();
+let doomPixelEvidence = null;
+function pixelEvidence(data, w, h, fraction = 1, centerOnly = false) {
+    let samples = 0, visible = 0;
+    const colors = new Set();
+    const left = centerOnly ? Math.floor(w * 0.4) : 0, right = centerOnly ? Math.ceil(w * 0.6) : w;
+    for (let y = 0; y < Math.floor(h * fraction); y += 4) for (let x = left; x < right; x += 4) {
+        const i = (y * w + x) * 4;
+        samples++;
+        if (data[i + 3] > 200 && Math.max(data[i], data[i + 1], data[i + 2]) > 12) {
+            visible++;
+            colors.add((data[i] >> 4) * 256 + (data[i + 1] >> 4) * 16 + (data[i + 2] >> 4));
+        }
+    }
+    return {samples, visible, colors: colors.size, nonempty: visible > samples * 0.02 && colors.size >= 8};
+}
+function doomCanvas(w, h) {
+    const cv = new Canvas(w, h);
+    // The general software Canvas copies opaque images. Doom's GPU path also
+    // blends its transparent 320x200 overlay over the 3D view. Preserve that
+    // alpha in this capture-only surface, just as the real renderer does.
+    cv.drawImage = function(src, sw, sh, x, y, dw, dh) {
+        const x0 = Math.max(this.left, Math.round(x)), x1 = Math.min(this.right, Math.round(x + dw));
+        const y0 = Math.max(this.top, Math.round(y)), y1 = Math.min(this.bottom, Math.round(y + dh));
+        for (let py = y0; py < y1; py++) for (let px = x0; px < x1; px++) {
+            const sx = Math.min(sw - 1, Math.floor((px - x + 0.5) * sw / dw));
+            const sy = Math.min(sh - 1, Math.floor((py - y + 0.5) * sh / dh));
+            const i = (sy * sw + sx) * 4;
+            if (src[i + 3]) this._blend(px, py, [src[i], src[i + 1], src[i + 2], src[i + 3]], 1);
+        }
+        return this;
+    };
+    return cv;
+}
 const plottedTabs = new WeakMap();
 const selectedLabels = new WeakMap();
 const checkPage = require('./ru-page-regressions');
@@ -43,7 +77,14 @@ function capture(name, frame) {
     layout.textRuns += geometry.textRuns;
     errors.push(...geometry.problems);
     let canvas = frame;
-    if (frame instanceof recorder) {
+    const doomSurface = spec.id === 'doom' && name === 'game' && doomSurfaces.get(frame);
+    if (doomSurface) {
+        // Doom supplies the real whole-screen game recording under xf(1, 0, 0).
+        // Generic play() skips transformed sections as GPU chrome; replay this
+        // actual game surface at its own dimensions instead of dropping it.
+        canvas = doomCanvas(doomSurface.w, doomSurface.h);
+        play(doomSurface.words, canvas);
+    } else if (frame instanceof recorder) {
         // display.canvas() exposes the additional visible area below the logical page.
         // Query extra only after the app has chosen the extended layout.
         const extra = frame.extraUsed ? Math.max(0, frame.extra) : 0;
@@ -53,6 +94,19 @@ function capture(name, frame) {
         // main app placement is in app coordinates and belongs in the screenshot.
         for (const index of baseTransforms.get(frame) || []) words[index] = 0;
         play(words, canvas);
+    }
+    if (spec.id === 'doom' && name === 'game') {
+        const view = imageById.get(2);
+        const source = view && pixelEvidence(view.data, view.w, view.h);
+        // Ignore the bottom status bar: it must be a nonempty 3D scene, not only
+        // a credit, loading caption or image command referencing an empty frame.
+        const output = canvas.d && pixelEvidence(canvas.d, canvas.w, canvas.h, 168 / 200);
+        const center = canvas.d && pixelEvidence(canvas.d, canvas.w, canvas.h, 168 / 200, true);
+        doomPixelEvidence = {width: canvas.w, height: canvas.h, source, output, center};
+        if (!source || !source.nonempty || !output || !output.nonempty || !center || !center.nonempty) {
+            errors.push('Doom 3D scene is empty in the source pixels or captured frame');
+            return false;
+        }
     }
     const png = Buffer.isBuffer(canvas) ? canvas : canvas.png();
     fs.writeFileSync(path.join(screenshots, name + '.png'), png);
@@ -83,9 +137,19 @@ const baseTransforms = new WeakMap();
 const originalXf = recorder.prototype.xf, originalReset = recorder.prototype.reset;
 recorder.prototype.reset = function() {
     baseTransforms.delete(this);
+    doomSurfaces.delete(this);
     pageText.delete(this);
     return originalReset.apply(this, arguments);
 };
+if (spec.id === 'doom') {
+    const append = recorder.prototype.append;
+    recorder.prototype.append = function(surface) {
+        if (this.place && this.place.full && surface.w === this.place.w && surface.h === this.place.h) {
+            doomSurfaces.set(this, {w: surface.w, h: surface.h, words: new Uint32Array(surface.words())});
+        }
+        return append.apply(this, arguments);
+    };
+}
 recorder.prototype.xf = function(scale, x, y) {
     const place = this.place;
     if (place && scale === place.scale && x === place.ox && y === place.oy) {
@@ -96,8 +160,10 @@ recorder.prototype.xf = function(scale, x, y) {
 };
 const drawImage=recorder.prototype.image;
 recorder.prototype.image=function(id){
-    if(spec.id==='doom' && (id===1 || id===2))gameImages++;
-    return drawImage.apply(this,arguments);
+    const before = this.n;
+    const result = drawImage.apply(this,arguments);
+    if(spec.id==='doom' && (id===1 || id===2) && this.n > before)gameImages++;
+    return result;
 };
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const {headUnit}=require('./hu-stub');
@@ -260,14 +326,19 @@ hu.ui.text=function(name,value){
     }
     let headerLabels = headerAudit ? headerAudit.summary() : {};
     if(spec.id==='doom'){
-        if(!hu.handlers.BTN_PLAY || !hu.loops.GAME) throw new Error('Doom play or game screen missing');
-        await hu.handlers.BTN_PLAY({row:0});
-        await delay(800);
-        await hu.loopFn();
-        await delay(350);
-        await hu.loopFn();
+        if(!hu.handlers.BTN_PLAY || !hu.handlers.BTN_NEW || !hu.loops.GAME) throw new Error('Doom play, new game or game screen missing');
+        await hu.handlers.BTN_NEW({row:0});
+        const deadline = Date.now() + 5000;
+        let visibleScene = false;
+        do {
+            await delay(100);
+            await hu.loopFn();
+            const view = imageById.get(2);
+            visibleScene = !!(view && pixelEvidence(view.data, view.w, view.h).nonempty);
+        } while (!visibleScene && Date.now() < deadline);
+        if (!visibleScene) throw new Error('Doom produced no nonempty 3D scene within 5 seconds');
         pages++;
-        capture('game', presented);
+        if (!capture('game', presented)) errors.push('Doom game capture failed');
         await Promise.all(nativeWrites);
         if (nativeMenu.BTN_PLAY !== 'Играть' || !nativeMenu.MENU_INFO || !/[А-Яа-яЁё]/.test(nativeMenu.MENU_INFO)) {
             errors.push('Missing Russian text in the Doom native string bundle');
@@ -366,7 +437,7 @@ hu.ui.text=function(name,value){
         try { const v=typeof row.value==='function'?row.value():row.value;if(typeof v==='string')review(v); }
         catch(e){errors.push('settings value: '+String(e));}
     }
-    fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,pages,captured,frames,draws,hmiTexts,gameImages,settings,widgets,layout,tabs:seenTabs,headerLabels,errors},null,2));
+    fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,pages,captured,frames,draws,hmiTexts,gameImages,doomPixelEvidence,settings,widgets,layout,tabs:seenTabs,headerLabels,errors},null,2));
     fs.rmSync(temp, {recursive: true, force: true});
     process.exit(errors.length?2:0);
 })().catch(e=>{console.error(e);fs.rmSync(temp, {recursive: true, force: true});fs.writeFileSync(report+'.coverage.json',JSON.stringify({id:spec.id,error:String(e),errors},null,2));process.exit(1);});

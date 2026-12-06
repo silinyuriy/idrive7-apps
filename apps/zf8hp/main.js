@@ -4,7 +4,7 @@ const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
 const { withAlpha, mix } = require('./kit/canvas');
 const { fitText } = require('./kit/text-layout');
-const { t: translate, getLanguage, plural } = require('./kit/i18n');
+const { t: translate, getLanguage, plural, displayUnit } = require('./kit/i18n');
 const C = require('./catalog');
 const E = require('./egs');
 const Reader = require('./reader');
@@ -178,8 +178,8 @@ mgu.run({
             const oil = value('6000'), gear = cat().gearNames[value('DA2E')], selector = cat().selectorNames[value('DA2E', 1)];
             card(cv, t, 24, 374, 'Transmission oil', tN(oil), tU(), age(rec('6000')), BLUE);
             card(cv, t, 418, 374, 'Actual gear', gear || '--', selector || '', age(rec('DA2E')));
-            card(cv, t, 812, 374, 'Turbine / input', n(value('DA2A')), 'rpm', age(rec('DA2A')));
-            card(cv, t, 1206, 370, 'Output shaft', n(value('DA2A', 1)), 'rpm', 'Measured at the transmission');
+            card(cv, t, 812, 374, 'Turbine / input', n(value('DA2A')), displayUnit('rpm'), age(rec('DA2A')));
+            card(cv, t, 1206, 370, 'Output shaft', n(value('DA2A', 1)), displayUnit('rpm'), 'Measured at the transmission');
             const names = ['ATF', 'EGS chip 1', 'EGS chip 2'], keys = ['oil', 'chip1', 'chip2'];
             G.panel(cv, t, 24, 210, 960, 302, (cv.own ? 'Temperature' : names[graphMetric]) + ' / current session');
             // where the kit runs the screen the plotted temperature is picked here (a tap or the controller), else Next item

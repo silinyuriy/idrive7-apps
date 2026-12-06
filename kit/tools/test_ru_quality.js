@@ -24,7 +24,7 @@ try {
     fs.copyFileSync(path.join(root, 'i18n.js'), path.join(tmp, 'i18n.js'));
     const words = JSON.parse(fs.readFileSync(path.join(root, 'locales/ru.json'), 'utf8'));
     fs.writeFileSync(path.join(tmp, 'locale.json'), JSON.stringify({language:'ru',strings:words}));
-    const {t, plural, format} = require(path.join(tmp, 'i18n.js'));
+    const {t, plural, format, displayUnit} = require(path.join(tmp, 'i18n.js'));
     const expected = {
         'Stop all':'Остановить всё',
         'Could not read drive-04.log: EIO':'Не удалось прочитать drive-04.log: EIO',
@@ -138,7 +138,33 @@ try {
         'Cyl 3': 'Цил. 3',
         'range left, 63 l in the tank': 'Запас хода, в баке 63 л'
     });
+    Object.assign(expected, {
+        '42 km/h   ·   860 rpm': '42 км/ч   ·   860 об/мин',
+        '> 0.5 g  0 s': '> 0.5 g  0 с',
+        '4 s': '4 с', '15s': '15 с', '150Nm': '150 Н·м', '156 kW': '156 кВт',
+        '15V / 12V / 9V': '15 В / 12 В / 9 В',
+        '1004hPa': '1004 гПа', '250 kPa': '250 кПа', '120 mbar': '120 мбар',
+        '1750 kg': '1750 кг', '90 Ah': '90 А·ч', '50 W': '50 Вт',
+        '0..2000 rpm': '0..2000 об/мин', '35–41 km': '35–41 км',
+        '250-300 km/h (160-190 mph)': '250-300 км/ч (160-190 mph)',
+        '50 hp / 51 PS': '50 hp / 51 PS', '0.5 g': '0.5 g',
+        'Units': 'Блоки', 'Measurement units': 'Единицы измерения',
+        'Front axle torque': 'Момент на передней оси',
+        'sensor150Nm': 'sensor150Nm', '/data/15s.log': '/data/15s.log',
+        'vehicle.rpm': 'vehicle.rpm', '0x15V': '0x15V', '00250A': '00250A',
+        'S': 'S', 'W': 'W'
+    });
     Object.keys(expected).forEach(s=>assert.strictEqual(t(s),expected[s],s));
+    for (const [source, translated] of Object.entries({rpm:'об/мин',s:'с',ms:'мс',kW:'кВт',kPa:'кПа',
+        hPa:'гПа',mbar:'мбар',Nm:'Н·м',V:'В',W:'Вт',A:'А',Ah:'А·ч',kg:'кг',km:'км'})) {
+        assert.strictEqual(displayUnit(source), translated, 'explicit unit ' + source);
+    }
+    assert.strictEqual(displayUnit('g'), 'g', 'acceleration keeps g');
+    assert.strictEqual(displayUnit('g', 'mass'), 'г', 'only mass uses grams');
+    assert.strictEqual(displayUnit('hp'), 'hp');
+    assert.strictEqual(displayUnit('PS'), 'PS');
+    assert.strictEqual(displayUnit('S'), 'S', 'selector S is not seconds');
+    assert.strictEqual(format('Headlight units: {0}', '150Nm'), 'Блоки фар: 150Nm', 'raw slots are not measurements');
     assert.strictEqual(format('Saving: {0} s more', 17), 'Сохранение: ещё 17 с');
     assert.strictEqual(format('Headlight units: {0}', 'FLM_0x10'), 'Блоки фар: FLM_0x10');
     assert.strictEqual(format('Cell voltages: {0}', 'no reading'), 'Напряжение ячеек: нет показаний');

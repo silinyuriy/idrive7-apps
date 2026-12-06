@@ -57,7 +57,7 @@ const { VoltReader } = require('./battery_read');
 const TwinDme = require('./kit/twin_dme');
 const { fitText, wrapText } = require('./kit/text-layout');
 const { cardSheet } = require('./kit/sheet');
-const { t: translate, getLanguage, plural, format } = require('./kit/i18n');
+const { t: translate, getLanguage, plural, format, displayUnit } = require('./kit/i18n');
 const fonts = require('./kit/fonts');
 const More = require('./more');
 const Extras = require('./extras');
@@ -726,7 +726,7 @@ mgu.run({
                 .forEach((r, i) => row(568, 452, 136 + i * step, r[0], r[1], r[2]));
             G.panel(cv, t, 1064, 44, 512, 468, 'Particulate filter');
             const two = engine.twin && !useDemo();
-            [[two ? 'Soot, bank 1' : 'Soot', num(v.soot, 1, 'g')]].concat(two ? [['Soot, bank 2', num(v.soot2, 1, 'g')]] : [],
+            [[two ? 'Soot, bank 1' : 'Soot', num(v.soot, 1, displayUnit('g', 'mass'))]].concat(two ? [['Soot, bank 2', num(v.soot2, 1, displayUnit('g', 'mass'))]] : [],
                 [['Load (adapted)', num(v.opfLoad, 3)], ['Ash (adapted)', num(v.opfAsh, 3)]])
                 .forEach((r, i) => row(1088, 464, 136 + i * (two ? Math.round(step * 0.78) : step), r[0], r[1]));
             const at = engine.at ? new Date(engine.at).toTimeString().slice(0, 5) : '';
@@ -747,7 +747,7 @@ mgu.run({
             const ex = G.pageBottom(cv) - G.BOTTOM, step = 70 + Math.round(ex / 4);
             const hot = G.isNum(v.dpfTemp) && v.dpfTemp >= REGEN_TEMP;
             G.panel(cv, t, 24, 44, 500, 468, 'Particulate filter');
-            [['Soot', num(v.soot, 1, 'g')], ['Oil ash', num(v.ash, 1, 'g')], ['Temperature before', num(v.dpfTemp, 0, '°C'), hot ? t.warn : null],
+            [['Soot', num(v.soot, 1, displayUnit('g', 'mass'))], ['Oil ash', num(v.ash, 1, displayUnit('g', 'mass'))], ['Temperature before', num(v.dpfTemp, 0, '°C'), hot ? t.warn : null],
                 ['Pressure across', num(v.dpfDp, 1, 'hPa')]]
                 .forEach((r, i) => row(48, 452, 136 + i * step, r[0], r[1], r[2]));
             G.panel(cv, t, 544, 44, 500, 468, 'Regeneration');
