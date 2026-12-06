@@ -1,0 +1,590 @@
+{
+  "app": "robertn_waze_cluster",
+  "demo": true,
+  "sourceSHA256": {
+    "hud_eta_runtime.js": "be7211b42a0b96621ab4d344ee8fd6d3121e4aa32cf1d2450a8e84a158055ade",
+    "hud_eta_font.js": "e5ecf19d8601e1d7972893db55bcb5c2a1376797190c88752fdfa2a536f73b40",
+    "hud_eta_route.js": "0f865f6adfb6d03c1c2beb64ec55037a3d8055967e45bf386f3deca21b49b5f6",
+    "cluster_render_client.js": "8e5717bfe6ecda1933865d0ee93297b659b681d68805faa7797e8528950f35b5",
+    "cluster_render_text.js": "dc159624c4265f26c54fd92e69c892a4cfdf6c508b3dd1a16a49284f1cd02426"
+  },
+  "atlas": "atlas.r8",
+  "cases": [
+    {
+      "id": "800x480-under-normal",
+      "title": "Прибытие, время и расстояние",
+      "size": {
+        "w": 800,
+        "h": 480
+      },
+      "place": "under",
+      "scenario": "normal",
+      "layers": [
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 380,
+          "y": 318,
+          "w": 296,
+          "h": 31,
+          "size": 31,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "text": "Прибытие 18:42",
+          "visible": true
+        },
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 380,
+          "y": 349,
+          "w": 296,
+          "h": 23,
+          "size": 23,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            0.88
+          ],
+          "text": "12 мин · 8,4 км",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "id": "800x480-under-long",
+      "title": "Длинные показания",
+      "size": {
+        "w": 800,
+        "h": 480
+      },
+      "place": "under",
+      "scenario": "long",
+      "layers": [
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 380,
+          "y": 318,
+          "w": 296,
+          "h": 31,
+          "size": 31,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "text": "Прибытие 09:05",
+          "visible": true
+        },
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 380,
+          "y": 349,
+          "w": 296,
+          "h": 23,
+          "size": 23,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            0.88
+          ],
+          "text": "16 ч 50 мин · 1 234,5 км",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "id": "800x480-under-remaining-only",
+      "title": "Навигатор не передал время прибытия",
+      "size": {
+        "w": 800,
+        "h": 480
+      },
+      "place": "under",
+      "scenario": "remaining-only",
+      "layers": [
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 380,
+          "y": 349,
+          "w": 296,
+          "h": 23,
+          "size": 23,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            0.88
+          ],
+          "text": "< 1 мин · 350 м",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "id": "800x480-under-distance-only",
+      "title": "Доступно только расстояние",
+      "size": {
+        "w": 800,
+        "h": 480
+      },
+      "place": "under",
+      "scenario": "distance-only",
+      "layers": [
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 380,
+          "y": 349,
+          "w": 296,
+          "h": 23,
+          "size": 23,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            0.88
+          ],
+          "text": "8,4 км",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "id": "800x480-under-empty",
+      "title": "Нет доступных показаний — строка скрыта",
+      "size": {
+        "w": 800,
+        "h": 480
+      },
+      "place": "under",
+      "scenario": "empty",
+      "layers": []
+    },
+    {
+      "id": "800x480-over-normal",
+      "title": "Верхнее положение ETA",
+      "size": {
+        "w": 800,
+        "h": 480
+      },
+      "place": "over",
+      "scenario": "normal",
+      "layers": [
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 380,
+          "y": 104,
+          "w": 296,
+          "h": 31,
+          "size": 31,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "text": "Прибытие 18:42",
+          "visible": true
+        },
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 380,
+          "y": 135,
+          "w": 296,
+          "h": 23,
+          "size": 23,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            0.88
+          ],
+          "text": "12 мин · 8,4 км",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "id": "480x240-under-normal",
+      "title": "Прибытие, время и расстояние",
+      "size": {
+        "w": 480,
+        "h": 240
+      },
+      "place": "under",
+      "scenario": "normal",
+      "layers": [
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 172,
+          "y": 159,
+          "w": 260,
+          "h": 25,
+          "size": 25,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "text": "Прибытие 18:42",
+          "visible": true
+        },
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 172,
+          "y": 184,
+          "w": 260,
+          "h": 19,
+          "size": 19,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            0.88
+          ],
+          "text": "12 мин · 8,4 км",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "id": "480x240-under-long",
+      "title": "Длинные показания",
+      "size": {
+        "w": 480,
+        "h": 240
+      },
+      "place": "under",
+      "scenario": "long",
+      "layers": [
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 172,
+          "y": 159,
+          "w": 260,
+          "h": 25,
+          "size": 25,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "text": "Прибытие 09:05",
+          "visible": true
+        },
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 172,
+          "y": 184,
+          "w": 260,
+          "h": 19,
+          "size": 19,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            0.88
+          ],
+          "text": "16 ч 50 мин · 1 234,5 км",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "id": "480x240-under-remaining-only",
+      "title": "Навигатор не передал время прибытия",
+      "size": {
+        "w": 480,
+        "h": 240
+      },
+      "place": "under",
+      "scenario": "remaining-only",
+      "layers": [
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 172,
+          "y": 184,
+          "w": 260,
+          "h": 19,
+          "size": 19,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            0.88
+          ],
+          "text": "< 1 мин · 350 м",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "id": "480x240-under-distance-only",
+      "title": "Доступно только расстояние",
+      "size": {
+        "w": 480,
+        "h": 240
+      },
+      "place": "under",
+      "scenario": "distance-only",
+      "layers": [
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 172,
+          "y": 184,
+          "w": 260,
+          "h": 19,
+          "size": 19,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            0.88
+          ],
+          "text": "8,4 км",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "id": "480x240-under-empty",
+      "title": "Нет доступных показаний — строка скрыта",
+      "size": {
+        "w": 480,
+        "h": 240
+      },
+      "place": "under",
+      "scenario": "empty",
+      "layers": []
+    },
+    {
+      "id": "480x240-over-normal",
+      "title": "Верхнее положение ETA",
+      "size": {
+        "w": 480,
+        "h": 240
+      },
+      "place": "over",
+      "scenario": "normal",
+      "layers": [
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 172,
+          "y": 52,
+          "w": 260,
+          "h": 25,
+          "size": 25,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "text": "Прибытие 18:42",
+          "visible": true
+        },
+        {
+          "target": "hud",
+          "klass": "overlay",
+          "z": 1,
+          "exclusive": false,
+          "contend": false,
+          "yield": true,
+          "guide_hold": false,
+          "prewarm": false,
+          "preload": false,
+          "x": 172,
+          "y": 77,
+          "w": 260,
+          "h": 19,
+          "size": 19,
+          "max": 96,
+          "align": "right",
+          "color": [
+            1,
+            1,
+            1,
+            0.88
+          ],
+          "text": "12 мин · 8,4 км",
+          "visible": true
+        }
+      ]
+    }
+  ],
+  "renderer": "cluster-render native text layout + GLES2 shaders (Mesa host)",
+  "carVerified": false,
+  "sceneContains": "ETA layers only; no simulated navigation map",
+  "pngSHA256": {
+    "800x480-under-normal.png": "39ccecc7fef33e55337996d77cee16ddbe2ef0ee2d76215ef33f162c9f0f4d08",
+    "800x480-under-long.png": "34c85b5df0e7656a4fc81b8d98c7798295db1c75a7a1536559311d2e341f0a72",
+    "800x480-under-remaining-only.png": "915dfe8e0ce0ded9c8aec7f3ca54d7664f797bc94603e6910c2a38b9b2dfa254",
+    "800x480-under-distance-only.png": "628b9e407490131c1b6504bd9a0237ed0507963a5075117ff2489dc3b7712f72",
+    "800x480-under-empty.png": "94ed90ab5cbd201db34230580160c1aa76b41d278162395c11c85959e72f3ed0",
+    "800x480-over-normal.png": "dc587f59b8eecae65f35398413cb66ceb14c5ee43939f9bf98854576f4435a7b",
+    "480x240-under-normal.png": "1020295b9314a1ba070a3e6c7ab321531e940b14bd1da0afe43615865adfcd6e",
+    "480x240-under-long.png": "d3c34f145f4955dcd2f88190e0f758c6a49491fa8a0bb6952d28670df2e18677",
+    "480x240-under-remaining-only.png": "0961f7ccada577f1407cd24e264bb4ffb8fc2916b5f8b3944d91e834ec799d46",
+    "480x240-under-distance-only.png": "c62ad575ac79ea9e840236bf0583774b8b48791b368b86b0084dbd64a088f5f3",
+    "480x240-under-empty.png": "d37f20279ad9d93ec0eb512701238ac7bbc7c29305e078ae933cdc8b8fad5061",
+    "480x240-over-normal.png": "c096d5e0bec52892c82eb3798dc77e71213ac05919daddfc12e9986c7bec2462"
+  },
+  "sourceArchiveSHA256": "46657c27612ad9da9e485f880cafb27eb4a7ebe1120de793619e103a178c4515"
+}

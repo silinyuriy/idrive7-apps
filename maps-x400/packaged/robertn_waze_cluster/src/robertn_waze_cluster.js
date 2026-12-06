@@ -71,6 +71,8 @@ const i18n = require('./i18n.js');
 const { WazeClusterControl, ZOOM_STEP, SHOWN_ON } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
+/* MAPS_X400_HUD_ETA: drawing has its own lifecycle, independent of the control panel. */
+const { HudEtaRuntime, PLACES: ETA_PLACES } = require('./hud_eta_runtime.js');
 
 let qrPngFn = null;
 function getQrPng() {
@@ -110,6 +112,13 @@ const HUD_SIZE_NAME = 'wocHudSize';
 const HUD_POS_NAME = 'wocHudPos';
 const HUD_MOVE_NAMES = { left: 'wocHudLeft', right: 'wocHudRight', up: 'wocHudUp', down: 'wocHudDown' };
 const HUD_CENTRE_NAME = 'wocHudCentre';
+const ETA_HEAD_NAME = 'wocEtaHead';
+const ETA_NAME = 'wocEta';
+const ETA_PLACE_NAME = 'wocEtaPlace';
+const ETA_STATUS_NAME = 'wocEtaStatus';
+const ETA_POS_NAME = 'wocEtaPos';
+const ETA_RESET_NAME = 'wocEtaReset';
+const ETA_MOVE_NAMES = { left: 'wocEtaLeft', right: 'wocEtaRight', up: 'wocEtaUp', down: 'wocEtaDown' };
 const CAPTURE_NAME = 'wocCapture';
 const CAPTURE_STATUS = 'wocCaptureStatus';
 const LOGS_NAME = 'wocLogs';
@@ -155,6 +164,16 @@ class WazeClusterApp extends OnlineApp {
         this._qr = { url: undefined, file: null, chain: Promise.resolve() };
         this._sawForeground = false;
         this._shutdownPromise = null;
+        this._eta = new HudEtaRuntime({ someipBuilders, log: logger });
+        this._eta.on('change', () => this._render());
+        this._eta.on('settings', () => {
+            this._reportVisibilityStatus(this._visible);
+            this._render();
+        });
+        this.on('appStatusProxyReady', () => {
+            if (this._eta.enabled()) Promise.resolve().then(() => this.registerActive())
+                .catch((err) => logger.warn(`HUD ETA active status: ${err && err.message}`));
+        });
         this._control = new WazeClusterControl({ log: logger });
         this._control.on('change', () => this._render());
         this._logs = new LogsControl({ log: logger });
@@ -184,6 +203,8 @@ class WazeClusterApp extends OnlineApp {
     _appInitialized() {
         logger.info(`robertn_waze_cluster ${this.getAppId()} v${this._packageJson.version} starting`);
         this._profiles.start();
+        this._eta.start();
+        if (this._eta.enabled()) this.registerActive();
         if (!this.rhmiApplication) {
             logger.info('no RhmiApplication for this start reason; initializing without a screen');
             return this.initialized();
@@ -230,6 +251,7 @@ class WazeClusterApp extends OnlineApp {
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
+            .concat(Object.values(ETA_MOVE_NAMES), [ETA_HEAD_NAME, ETA_NAME, ETA_PLACE_NAME, ETA_STATUS_NAME, ETA_POS_NAME, ETA_RESET_NAME])
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
@@ -261,6 +283,18 @@ class WazeClusterApp extends OnlineApp {
             this._control.toggleHudKeep();
             this._render();
         });
+        this._bind(ETA_NAME, () => {
+            delete this._written[`selected:${ETA_NAME}`];
+            this._eta.setEnabled(!this._eta.enabled());
+            this._render();
+        });
+        this._components[ETA_PLACE_NAME].on('action', (ev) => this._press(ETA_PLACE_NAME, () => {
+            delete this._written[`cell:${ETA_PLACE_NAME}:SelectedItem`];
+            this._eta.setPlace(ETA_PLACES[ev && ev.row]);
+            this._render();
+        }));
+        Object.keys(ETA_MOVE_NAMES).forEach((dir) => this._bind(ETA_MOVE_NAMES[dir], () => this._eta.move(dir)));
+        this._bind(ETA_RESET_NAME, () => this._eta.reset());
         this._bind(PROFILE_NAME, () => {
             /* as for the turn box: patchd's answer decides the tick */
             delete this._written[`selected:${PROFILE_NAME}`];
@@ -272,7 +306,9 @@ class WazeClusterApp extends OnlineApp {
          * what they show. */
         this._components[SHOW_ON_NAME].on('action', (ev) => this._press(SHOW_ON_NAME, () => {
             delete this._written[`cell:${SHOW_ON_NAME}:SelectedItem`];
-            this._control.showOn(SHOWN_ON[ev && ev.row]);
+            const nextTarget = SHOWN_ON[ev && ev.row];
+            if (nextTarget === 'cluster' || nextTarget === 'off') this._eta.mapMovedAway();
+            this._control.showOn(nextTarget);
             this._render();
         }));
         /* the SDK writes the slider's new step after telling it: the step it
@@ -495,7 +531,7 @@ class WazeClusterApp extends OnlineApp {
         }
         const reports = visible ?
             [this.registerActive(), this.registerHmiVisible()] :
-            [this.unregisterHmiVisible(), this.registerInactive()];
+            [this.unregisterHmiVisible(), this._eta.enabled() ? this.registerActive() : this.registerInactive()];
         reports.forEach((report) => Promise.resolve(report).catch((err) =>
             logger.warn(`app status report failed: ${err && err.message}`)));
     }
@@ -624,6 +660,29 @@ class WazeClusterApp extends OnlineApp {
         this._write(HUD_POS_NAME, c.hudPositionText());
         Object.values(HUD_MOVE_NAMES).forEach((n) => this._setEnabled(n, adjust));
         this._setEnabled(HUD_CENTRE_NAME, c.canCentreHud());
+        const eta = this._eta, etaPos = eta.position();
+        this._write(ETA_HEAD_NAME, t('HUD ETA'));
+        this._write(ETA_NAME, t('Show arrival on HUD'));
+        this._setSelected(ETA_NAME, eta.enabled());
+        this._writeCell(ETA_PLACE_NAME, 'HeaderText', t('ETA placement'), 'Text');
+        [t('Bottom right'), t('Top right')].forEach((text, row) =>
+            this._writeCell(ETA_PLACE_NAME, 'ItemText', text, 'Text', row));
+        this._writeCell(ETA_PLACE_NAME, 'SelectedItem', ETA_PLACES.indexOf(eta.placement()), 'UInt');
+        this._setEnabled(ETA_PLACE_NAME, eta.enabled());
+        this._write(ETA_POS_NAME, t('ETA offset: {0}, {1}', etaPos.x, etaPos.y));
+        const etaStates = { off: t('ETA: Off'), connecting: t('ETA: Connecting to renderer…'),
+            hud: t('ETA: HUD is unavailable'), unsupported: t('ETA: Renderer cannot show text'),
+            route: t('ETA: Waiting for route data'), map: t('ETA: Waiting for the map on HUD'),
+            sending: t('ETA: Sending to HUD…'), shown: t('ETA: Shown on HUD') };
+        this._write(ETA_STATUS_NAME, etaStates[eta.status] || etaStates.route);
+        const etaMoveWords = { left: t('Move ETA left'), right: t('Move ETA right'),
+            up: t('Move ETA up'), down: t('Move ETA down') };
+        Object.keys(ETA_MOVE_NAMES).forEach((dir) => {
+            this._write(ETA_MOVE_NAMES[dir], etaMoveWords[dir]);
+            this._setEnabled(ETA_MOVE_NAMES[dir], eta.enabled());
+        });
+        this._write(ETA_RESET_NAME, t('Reset ETA position'));
+        this._setEnabled(ETA_RESET_NAME, eta.enabled());
     }
 
     _renderLogs() {
@@ -707,6 +766,7 @@ class WazeClusterApp extends OnlineApp {
         }
         logger.info(`robertn_waze_cluster shutdown: ${JSON.stringify(reason)}`);
         clearTimeout(this._hideTimer);
+        this._eta.stop();
         this._control.close();
         this._logs.close();
         this._profiles.stop();

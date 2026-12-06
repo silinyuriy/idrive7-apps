@@ -1,16 +1,51 @@
 {
-  "upstreamCommit": "ac2f081406b5b23180cb8913b15a16a115306643",
-  "upstreamVersions": {
-    "cluster-render": "0.8.24",
-    "waze-on-cluster": "0.14.29",
-    "robertn_waze_cluster": "0.6.21"
+  "componentEpochs": {
+    "cluster-render": 1796425698,
+    "robertn_waze_cluster": 1796409406,
+    "waze-on-cluster": 1796425698
   },
+  "componentRevisions": {
+    "cluster-render": 1,
+    "robertn_waze_cluster": 2,
+    "waze-on-cluster": 1
+  },
+  "geometry": "504x368+400+72",
+  "hudEtaOverlay": {
+    "sha256": "fb7113a6646b831429b07caa8c34bee1ae0c75378de6deff8650c6f47d7fe3e9"
+  },
+  "reviewedUpstream": {
+    "components": {
+      "cluster-render": {
+        "commit": "ac2f081406b5b23180cb8913b15a16a115306643",
+        "tag": "cluster-render@0.8.24",
+        "version": "0.8.24"
+      },
+      "robertn_waze_cluster": {
+        "commit": "aad627b0f4eb2e185971cb8d7adbf7e6b1021a1e",
+        "tag": "robertn_waze_cluster@0.6.21",
+        "version": "0.6.21"
+      },
+      "waze-on-cluster": {
+        "commit": "ac2f081406b5b23180cb8913b15a16a115306643",
+        "tag": "waze-on-cluster@0.14.29",
+        "version": "0.14.29"
+      }
+    },
+    "reason": "HUD ETA is released on the existing verified X400 native stack. New upstream components require a separate geometry and runtime compatibility review.",
+    "schema": 1,
+    "sourceCommit": "ac2f081406b5b23180cb8913b15a16a115306643"
+  },
+  "source": "https://github.com/robertnisipeanu/idrive-apps",
+  "upstreamCommit": "ac2f081406b5b23180cb8913b15a16a115306643",
   "upstreamTags": {
     "cluster-render": "cluster-render@0.8.24",
-    "waze-on-cluster": "waze-on-cluster@0.14.29",
-    "robertn_waze_cluster": "robertn_waze_cluster@0.6.21"
+    "robertn_waze_cluster": "robertn_waze_cluster@0.6.21",
+    "waze-on-cluster": "waze-on-cluster@0.14.29"
   },
-  "x400Revision": 1,
-  "geometry": "504x368+400+72",
-  "source": "https://github.com/robertnisipeanu/idrive-apps"
+  "upstreamVersions": {
+    "cluster-render": "0.8.24",
+    "robertn_waze_cluster": "0.6.21",
+    "waze-on-cluster": "0.14.29"
+  },
+  "x400Revision": 1
 }

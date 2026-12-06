@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "sourceCommit": "ac2f081406b5b23180cb8913b15a16a115306643",
+  "components": {
+    "cluster-render": {
+      "version": "0.8.24",
+      "tag": "cluster-render@0.8.24",
+      "commit": "ac2f081406b5b23180cb8913b15a16a115306643"
+    },
+    "waze-on-cluster": {
+      "version": "0.14.29",
+      "tag": "waze-on-cluster@0.14.29",
+      "commit": "ac2f081406b5b23180cb8913b15a16a115306643"
+    },
+    "robertn_waze_cluster": {
+      "version": "0.6.21",
+      "tag": "robertn_waze_cluster@0.6.21",
+      "commit": "aad627b0f4eb2e185971cb8d7adbf7e6b1021a1e"
+    }
+  },
+  "reason": "HUD ETA is released on the existing verified X400 native stack. New upstream components require a separate geometry and runtime compatibility review."
+}

@@ -74,11 +74,13 @@
       if(!selected){$('screen-title').textContent='Нет подходящих экранов';$('app-title').textContent='';$('position').textContent='';return;}
       $('app-title').textContent=app().title+' '+app().version+' · '+profileLabel(selected.profile);
       $('screen-title').textContent=selected.title;$('position').textContent=(index+1)+' / '+visible.length;
+      $('notice').textContent=selected.notice||data.notice;
       history.replaceState(null,'','#'+selected.key);setImage();
     }
     function followHash(){const key=decodeURIComponent(location.hash.slice(1));const target=data.screens.find(s=>s.key===key)||data.screens.find(s=>s.key==='car_vitals/default/tab-2')||data.screens[0];$('app-filter').value=target.app;updateProfiles(target.profile);$('category-filter').value='';$('search').value='';selected=target;filter();}
     fetch('catalog.json').then(response=>{if(!response.ok)throw Error('Не удалось загрузить список экранов');return response.json();}).then(manifest=>{
       data=manifest;$('app-filter').replaceChildren(...data.apps.map(a=>option(a.id,a.title)));
+      if(data.backupRef)$('backup-link').href='https://github.com/silinyuriy/idrive7-apps/tree/'+data.backupRef;
       $('totals').textContent=data.apps.length+' '+plural(data.apps.length,'приложение','приложения','приложений')+' · '+data.profiles+' '+plural(data.profiles,'профиль','профиля','профилей')+' · '+data.screenCount+' '+plural(data.screenCount,'снимок','снимка','снимков');
       $('commit-link').textContent=(data.draft?'Черновик от ':'')+data.sourceCommit.slice(0,7);$('commit-link').href='https://github.com/silinyuriy/idrive7-apps/commit/'+data.sourceCommit;$('notice').textContent=data.notice;
       $('app-filter').onchange=()=>{updateProfiles();filter();};$('profile-filter').onchange=filter;$('category-filter').onchange=filter;$('search').oninput=filter;

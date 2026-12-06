@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "id": "robertn_waze_cluster",
-  "version": "0.6.1021",
-  "tree": "robertn_waze_cluster@0.6.1021",
+  "version": "0.6.2021",
+  "tree": "robertn_waze_cluster@0.6.2021",
   "modules": [
     "src/robertn_waze_cluster.js",
     "src/i18n.js",
@@ -11,7 +11,12 @@
     "src/logs_control.js",
     "src/qr.js",
     "src/qrcodegen.js",
-    "src/profile_sync.js"
+    "src/profile_sync.js",
+    "src/cluster_render_client.js",
+    "src/cluster_render_text.js",
+    "src/hud_eta_font.js",
+    "src/hud_eta_route.js",
+    "src/hud_eta_runtime.js"
   ],
   "onDemand": [
     "src/qrcodegen.js"

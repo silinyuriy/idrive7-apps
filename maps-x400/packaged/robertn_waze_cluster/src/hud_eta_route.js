@@ -1,0 +1,514 @@
+'use strict';
+
+/* Read-only route data for the Maps HUD. Node 8 compatible.
+ * DestinationInfo schema: arefahmad/idrive7-apps, commit 1f4936ac667b,
+ * apps/aref_eta/eta/route.js. Independently implemented; see tests/README.md.
+ * No navigation/traffic guesses or server-clock ETA. An arrival is shown only
+ * after checking it against the car's own displayed clock and time remaining.
+ */
+const EventEmitter = require('events');
+
+const STALE_MS = 90000;
+const CLOCK_STALE_MS = 30000;
+const NONE = 4294967295;
+const MAX_TRAVEL_SEC = 7 * 86400;
+const UNITS = {
+    KM: 'км', MILE_UK: 'мили', MILE_US: 'мили', METER: 'м', YARD: 'ярд', FEET: 'фут',
+    1: 'км', 2: 'мили', 3: 'мили', 4: 'м', 5: 'ярд', 6: 'фут'
+};
+const PROVIDERS = ['NONE', 'CAR_PLAY', 'ANDROID_AUTO', 'CAR_LIFE', 'OTHER'];
+const SERVICES = [
+    { source: 'projected', iface: 'de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding', instance: 'Main_Instance', fields: ['waypoints'] },
+    { source: 'carplay', iface: 'de.bmw.infotainment.a4a.carplay.CarPlayManager', instance: 'CarPlayManagerInst1', fields: ['projectedGuidanceActive', 'projectedGuidanceMetadataAvailable'] },
+    { source: 'androidauto', iface: 'de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager', instance: 'AndroidAutoProjectedManagerInst1', fields: ['projectedGuidanceActive', 'projectedGuidanceMetadataAvailable'] },
+    { source: 'guidance', iface: 'de.bmw.infotainment.navigation.guiding.Guidance', instance: 'Main_Instance', fields: ['guidingProvider'] },
+    { source: 'clock', iface: 'de.bmw.infotainment.KombiIF', instance: '1', fields: ['statusShowTimeDate'] }
+];
+
+function object(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+function number(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    if (typeof v !== 'string' || !/^\d+(?:\.\d+)?$/.test(v.trim())) return null;
+    const n = Number(v.trim());
+    return isFinite(n) ? n : null;
+}
+function integer(v, min, max) {
+    const n = number(v);
+    return n !== null && n >= min && n <= max && Math.floor(n) === n ? n : null;
+}
+function enumValue(v) {
+    if (!object(v)) return v;
+    if (v.name !== undefined) return v.name;
+    return v.value;
+}
+function provider(v) {
+    const p = enumValue(v);
+    if (typeof p === 'number' && Math.floor(p) === p) return PROVIDERS[p] || 'OTHER';
+    return PROVIDERS.indexOf(p) >= 0 ? p : (p === null || p === undefined ? null : 'OTHER');
+}
+function pad(v) { return (v < 10 ? '0' : '') + v; }
+function isInvalid(v) { return v === true || v === 1 || v === 'true'; }
+
+function arrivalOf(value) {
+    if (!object(value) || !object(value.time)) return null;
+    const t = value.time, d = object(value.date) ? value.date : {};
+    if (isInvalid(d.invalid) || isInvalid(t.invalid)) return null;
+    const h = integer(t.hour === undefined ? t.hours : t.hour, 0, 23);
+    const m = integer(t.minute === undefined ? t.minutes : t.minute, 0, 59);
+    const s = t.seconds === undefined ? 0 : integer(t.seconds, 0, 59);
+    return h === null || m === null || s === null ? null : pad(h) + ':' + pad(m);
+}
+
+/* Verified typed field names/status rule are the same as kit/runtime/carclock.js.
+ * No UTC offset or process.env.TZ is inferred. A false clock status means the
+ * cluster itself shows --:--; it cannot validate an arrival time.
+ */
+function clockSeconds(show) {
+    if (!object(show)) return null;
+    const status = integer(show.statusDisplayClockTimeDate, 0, 14);
+    if (status === null || status % 2 !== 1) return null;
+    const h = integer(show.displayHour, 0, 23), m = integer(show.displayMinute, 0, 59), s = integer(show.displaySecond, 0, 59);
+    return h === null || m === null || s === null ? null : (h * 60 + m) * 60 + s;
+}
+function daySeconds(s) { return ((s % 86400) + 86400) % 86400; }
+function timeText(seconds) { const mins = Math.floor(daySeconds(seconds) / 60); return pad(Math.floor(mins / 60)) + ':' + pad(mins % 60); }
+
+/* FinalDestinationInfo may contain UTC while its includedTimeOffset.valid
+ * remains false, even though its hour/minute are valid. Check a new payload
+ * once against the car's displayed time plus its actual travelTime. A whole
+ * quarter-hour difference can be a time zone; arbitrary differences are not
+ * guessed. Keep duration/distance independently when arrival is unavailable.
+ */
+function arrivalCandidate(info, decoded, at) {
+    if (!decoded || !decoded.arrival) return null;
+    const travel = integer(info.travelTime, 1, MAX_TRAVEL_SEC - 1);
+    if (travel === null) return null;
+    const t = info.estimatedArrivalTime.time;
+    const h = integer(t.hour === undefined ? t.hours : t.hour, 0, 23), m = integer(t.minute === undefined ? t.minutes : t.minute, 0, 59);
+    const s = t.seconds === undefined ? 0 : integer(t.seconds, 0, 59);
+    return { seconds: (h * 60 + m) * 60 + s, text: decoded.arrival, travel: travel, at: at };
+}
+
+/* FormattedDistance.rawDistance is deliberately ignored. In the recorded G21
+ * manoeuvres it stays 1 while the display changes from 1 km to 900 m.
+ * Preserve the navigator's displayed quantity; only localise its unit/decimal.
+ */
+function distanceOf(fd) {
+    if (!object(fd)) return null;
+    const rawUnit = enumValue(fd.unit);
+    const unit = Object.prototype.hasOwnProperty.call(UNITS, rawUnit) ? UNITS[rawUnit] : null;
+    if (!unit || (typeof fd.distance !== 'string' && typeof fd.distance !== 'number')) return null;
+    let s = String(fd.distance).trim().replace(/[\u00a0\u202f]/g, ' ');
+    if (!s || s.length > 24 || /[\u0000-\u001f\u007f]/.test(s)) return null;
+    // Both decimal separators and grouped thousands occur in phone output.
+    // Do not guess whether a comma with three digits is a decimal or thousands.
+    if (!/^\d+(?:[.,]\d+)?$/.test(s) && !/^\d{1,3}(?:[ ,.]\d{3})+(?:[.,]\d{1,2})?$/.test(s)) return null;
+    const digits = s.replace(/[ ,\.]/g, '');
+    if (digits === String(NONE)) return null;
+    const zero = /^0+(?:[.,]0+)?$/.test(s);
+    if (/^\d+\.\d{1,2}$/.test(s)) s = s.replace('.', ',');
+    return { text: s + ' ' + unit, zero: zero };
+}
+
+function durationOf(seconds) {
+    if (seconds === null || seconds <= 0) return null;
+    if (seconds < 60) return '< 1 мин';
+    const mins = Math.ceil(seconds / 60);
+    if (mins < 60) return mins + ' мин';
+    const h = Math.floor(mins / 60), m = mins % 60;
+    return h + ' ч' + (m ? ' ' + m + ' мин' : '');
+}
+
+function decodeDestination(info) {
+    if (!object(info)) return null;
+    const travel = integer(info.travelTime, 0, MAX_TRAVEL_SEC - 1);
+    const d = distanceOf(info.formattedDistance);
+    // Only an explicit zero duration AND explicit zero displayed distance
+    // establishes arrival. Missing fields are not zero, nor is rawDistance.
+    if (travel === 0 && d && d.zero) return null;
+    const out = {
+        arrival: arrivalOf(info.estimatedArrivalTime),
+        duration: durationOf(travel),
+        distance: d ? d.text : null
+    };
+    return out.arrival || out.duration || out.distance ? out : null;
+}
+
+function finalDestination(list) {
+    if (!Array.isArray(list) || !list.length) return null;
+    for (let i = list.length - 1; i >= 0; i--) {
+        if (object(list[i]) && list[i].isCheckeredFlag === true) return list[i];
+    }
+    return list[list.length - 1];
+}
+
+function snapshotKey(value) {
+    try {
+        const key = JSON.stringify(value);
+        return typeof key === 'string' && key.length <= 65536 ? key : null;
+    } catch (e) { return null; }
+}
+
+/* Pure state: no timers or SDK. An epoch changes whenever a reply from before a
+ * reset must no longer be trusted. Values requested in an earlier epoch are
+ * ignored; unchanged callbacks cannot resurrect a cleared route or extend TTL.
+ */
+class RouteTracker {
+    constructor(options) {
+        const o = options || {};
+        this.staleMs = o.staleMs || STALE_MS;
+        this.epoch = 0;
+        this.clear();
+    }
+
+    clear() {
+        this.flags = {
+            carplay: { active: null, metadata: null, available: null },
+            androidauto: { active: null, metadata: null, available: null }
+        };
+        this.projectedAvailable = null;
+        this.provider = null;
+        this.current = null;
+        this.lastKey = null;
+        this.blockedKey = null;
+        this.at = null;
+        this.clock = null;
+        this.blockedClockSeconds = null;
+        this.pendingArrival = null;
+        this.epoch++;
+    }
+
+    _guide() {
+        if (this.projectedAvailable === false) return null;
+        const allowed = (name) => {
+            const f = this.flags[name];
+            return f.available !== false && f.active === true && f.metadata !== false;
+        };
+        if (this.provider === 'CAR_PLAY') return allowed('carplay') ? 'carplay' : null;
+        if (this.provider === 'ANDROID_AUTO') return allowed('androidauto') ? 'androidauto' : null;
+        if (this.provider && this.provider !== 'NONE') return null;
+        const cp = allowed('carplay'), aa = allowed('androidauto');
+        return cp === aa ? null : cp ? 'carplay' : 'androidauto';
+    }
+
+    _reset() {
+        if (this.lastKey !== null) this.blockedKey = this.lastKey;
+        this.current = null;
+        this.at = null;
+        this.lastKey = null;
+        this.pendingArrival = null;
+        this.epoch++;
+    }
+
+    _checkArrival(now) {
+        const c = this.clock, a = this.pendingArrival;
+        if (!c || !a || !this.current) return;
+        const age = now - c.at;
+        if (!isFinite(age) || age < 0 || age > CLOCK_STALE_MS) return;
+        // A first clock sample can follow the route payload: use the car's
+        // clock at that payload's receipt, never today's time on every tick.
+        const expected = daySeconds(c.seconds + (a.at - c.at) / 1000 + a.travel);
+        const gap = daySeconds(a.seconds - expected + 43200) - 43200;
+        const diff = Math.abs(gap), quarters = Math.round(diff / 900);
+        if (diff <= 120) this.current.arrival = a.text;
+        else if (quarters >= 1 && Math.abs(diff - quarters * 900) <= 120) this.current.arrival = timeText(expected);
+        this.pendingArrival = null; // mismatch is also a completed one-time check
+    }
+
+    _clearClock() {
+        if (this.clock) this.blockedClockSeconds = this.clock.seconds;
+        this.clock = null;
+    }
+
+    available(source, on) {
+        const before = this._guide();
+        if (source === 'clock') {
+            if (on === false) this._clearClock();
+        } else if (source === 'projected') {
+            const was = this.projectedAvailable;
+            this.projectedAvailable = on === true;
+            if (on === false && was !== false) this._reset();
+        } else if (this.flags[source]) {
+            const f = this.flags[source];
+            f.available = on === true;
+            if (on === false) { f.active = null; f.metadata = null; }
+        } else if (source === 'guidance' && on === false) {
+            // A missing optional provider service does not invalidate good
+            // phone data, but its last provider must not remain authoritative.
+            if (this.provider !== null) { this.provider = null; this._reset(); }
+        }
+        if (before !== this._guide()) this._reset();
+    }
+
+    field(source, name, value, now, askedEpoch) {
+        if (askedEpoch !== undefined && askedEpoch !== this.epoch) return false;
+        if (source === 'clock' && name === 'statusShowTimeDate') {
+            const seconds = clockSeconds(value);
+            if (seconds === null) this._clearClock();
+            // Repeated getter replies containing a frozen clock are not a
+            // new time sample and cannot postpone its freshness limit, nor
+            // resurrect a clock cleared after a service loss/invalid status.
+            else if ((!this.clock && seconds !== this.blockedClockSeconds) || (this.clock && this.clock.seconds !== seconds)) {
+                this.clock = { seconds: seconds, at: now };
+                this.blockedClockSeconds = null;
+            }
+            this._checkArrival(now);
+            return true;
+        }
+        if (source === 'projected' && name === 'waypoints') {
+            const key = snapshotKey(value);
+            const final = finalDestination(value), decoded = decodeDestination(final);
+            if (key === null || !decoded) {
+                if (this.current !== null || this.lastKey !== null) this._reset();
+                return true;
+            }
+            if (!this._guide()) {
+                // Remember an inactive service's cache so a later true flag
+                // does not turn its identical last route into fresh data.
+                if (this.flags.carplay.active === false || this.flags.androidauto.active === false || this.blockedKey !== null) this.blockedKey = key;
+                return false;
+            }
+            if (key === this.blockedKey || key === this.lastKey) return false;
+            this.blockedKey = null;
+            this.lastKey = key;
+            this.current = decoded;
+            this.at = now;
+            this.pendingArrival = arrivalCandidate(final, decoded, now);
+            this.current.arrival = null;
+            this._checkArrival(now);
+            return true;
+        }
+        const before = this._guide(), oldProvider = this.provider;
+        if (source === 'guidance' && name === 'guidingProvider') this.provider = provider(value);
+        else if (this.flags[source]) {
+            if (name === 'projectedGuidanceActive') this.flags[source].active = value === true;
+            else if (name === 'projectedGuidanceMetadataAvailable') this.flags[source].metadata = value === true ? true : value === false ? false : null;
+        }
+        if (before !== this._guide() || oldProvider !== this.provider) this._reset();
+        return true;
+    }
+
+    snapshot(now) {
+        if (!this._guide() || this.current === null || this.at === null) return null;
+        const age = now - this.at;
+        if (!isFinite(age) || age < 0 || age >= this.staleMs) return null;
+        return this.current.arrival || this.current.duration || this.current.distance ? Object.assign({}, this.current) : null;
+    }
+}
+
+/* SDK adapter follows the typed-proxy API already used by profile_sync.js.
+ * Fields are subscribed and read, never written. Getter errors clear the route
+ * and rebuild that service; explicit stop signals arrive without waiting for
+ * the poll. Timers / clock are injectable for off-car tests.
+ */
+class HudEtaRoute extends EventEmitter {
+    constructor(someipBuilders, logger, options) {
+        super();
+        const o = options || {};
+        this.builders = someipBuilders;
+        this.log = logger || {};
+        this.now = o.now || Date.now;
+        this.later = o.setTimeout || setTimeout;
+        this.cancel = o.clearTimeout || clearTimeout;
+        this.pollMs = o.pollMs || 15000;
+        this.readMs = o.readMs || 3000;
+        this.retryMs = o.retryMs || 15000;
+        this.tracker = new RouteTracker(o);
+        this.running = false;
+        this.generation = 0;
+        this.records = [];
+        this.timer = null;
+        this.published = 'null';
+        this.nativeQueue = Promise.resolve();
+    }
+
+    _within(promise) {
+        return new Promise((resolve, reject) => {
+            const timer = this.later(() => reject(new Error('navigation read timeout')), this.readMs);
+            Promise.resolve(promise).then((v) => { this.cancel(timer); resolve(v); }, (e) => { this.cancel(timer); reject(e); });
+        });
+    }
+
+    _native(fn) {
+        // Fresh native tick, one build/init at a time (as in the shared kit).
+        const call = () => new Promise((resolve, reject) => {
+            setImmediate(() => { try { Promise.resolve(fn()).then(resolve, reject); } catch (e) { reject(e); } });
+        });
+        // The timeout starts when the queued native call actually begins;
+        // one unavailable optional service must not time out all later ones.
+        const run = () => this._within(call());
+        const p = this.nativeQueue.then(run, run);
+        this.nativeQueue = p.catch(() => {});
+        return p;
+    }
+
+    _valid(rec, gen) { return this.running && rec.generation === gen; }
+
+    _publish() {
+        const value = this.snapshot(), key = JSON.stringify(value);
+        if (key === this.published) return;
+        this.published = key;
+        this.emit('change', value);
+    }
+
+    _receive(rec, name, value, askedEpoch) {
+        const before = this.tracker.epoch;
+        this.tracker.field(rec.service.source, name, value, this.now(), askedEpoch);
+        this._publish();
+        if (before !== this.tracker.epoch) {
+            const projected = this.records.filter((r) => r.service.source === 'projected')[0];
+            if (projected) { projected.due = 0; projected.again = true; }
+        }
+    }
+
+    _dispose(rec) {
+        const p = rec.proxy, subs = rec.subscriptions || [];
+        rec.generation++;
+        rec.proxy = null;
+        rec.subscriptions = [];
+        rec.busy = false;
+        const jobs = subs.map((sub) => this._within(Promise.resolve().then(() => {
+            if (sub.id !== undefined && sub.id !== null && sub.field && typeof sub.field.unsubscribe === 'function') return sub.field.unsubscribe(sub.id);
+        })).catch(() => {}));
+        return Promise.all(jobs).then(() => {
+            if (p && typeof p.shutdown === 'function') return this._within(Promise.resolve().then(() => p.shutdown())).catch(() => {});
+        });
+    }
+
+    _lost(rec) {
+        this.tracker.available(rec.service.source, false);
+        this._publish();
+        if (!rec.warned && this.log.warn) this.log.warn('HUD ETA: navigation service unavailable: ' + rec.service.source);
+        rec.warned = true;
+        rec.due = this.now() + this.retryMs;
+        return this._dispose(rec);
+    }
+
+    _setup(rec) {
+        if (!this.running || rec.busy || rec.proxy) return Promise.resolve();
+        rec.busy = true;
+        const gen = rec.generation;
+        let built = null;
+        return this._native(() => {
+            if (!this._valid(rec, gen)) return null;
+            return Promise.resolve(this.builders.buildTypedProxy(rec.service.iface, rec.service.instance)).then((p) => {
+                // A timed-out builder may still finish after this service was
+                // disposed. Release that late proxy without ever subscribing.
+                if (!this._valid(rec, gen) && p && typeof p.shutdown === 'function') {
+                    return Promise.resolve(p.shutdown()).catch(() => {}).then(() => null);
+                }
+                return p;
+            });
+        })
+            .then((p) => {
+                built = p;
+                if (!this._valid(rec, gen)) return null;
+                rec.proxy = p;
+                if (!p || typeof p.init !== 'function') throw new Error('no typed navigation proxy');
+                return this._native(() => this._valid(rec, gen) ? p.init() : undefined).then(() => p);
+            })
+            .then((p) => {
+                if (!p || !this._valid(rec, gen)) return null;
+                if (typeof p.waitUntilAvailable !== 'function') throw new Error('no navigation availability');
+                return this._within(p.waitUntilAvailable(this.readMs)).then(() => p);
+            })
+            .then((p) => {
+                if (!p || !this._valid(rec, gen)) return;
+                const required = rec.service.fields[0];
+                if (!p[required] || (typeof p[required].getValue !== 'function' && typeof p[required].subscribe !== 'function')) throw new Error('no navigation field');
+                this.tracker.available(rec.service.source, true);
+                return rec.service.fields.reduce((chain, name) => chain.then(() => {
+                    if (!this._valid(rec, gen)) return;
+                    const f = p[name];
+                    if (!f || typeof f.subscribe !== 'function') return;
+                    return this._within(Promise.resolve().then(() => f.subscribe((value) => {
+                        if (this._valid(rec, gen)) {
+                            rec.revisions[name] = (rec.revisions[name] || 0) + 1;
+                            this._receive(rec, name, value);
+                        }
+                    })).then((id) => {
+                        if (this._valid(rec, gen)) rec.subscriptions.push({ field: f, id: id });
+                        else if (id !== undefined && typeof f.unsubscribe === 'function') return Promise.resolve(f.unsubscribe(id)).catch(() => {});
+                    })).catch(() => {}); // getValue remains a valid read-only fallback
+                }), Promise.resolve());
+            })
+            .then(() => {
+                if (!this._valid(rec, gen)) {
+                    if (built && built !== rec.proxy && typeof built.shutdown === 'function') return Promise.resolve(built.shutdown()).catch(() => {});
+                    return;
+                }
+                rec.busy = false;
+                rec.warned = false;
+                return this._read(rec);
+            }, () => {
+                if (this._valid(rec, gen)) return this._lost(rec);
+            });
+    }
+
+    _read(rec) {
+        if (!this.running || rec.busy || !rec.proxy) return Promise.resolve();
+        rec.busy = true;
+        rec.again = false;
+        const gen = rec.generation, p = rec.proxy;
+        rec.due = this.now() + this.pollMs;
+        return this._within(Promise.resolve().then(() => p.waitUntilAvailable(this.readMs)))
+            .then(() => {
+                if (!this._valid(rec, gen)) return;
+                this.tracker.available(rec.service.source, true);
+                return Promise.all(rec.service.fields.map((name) => {
+                    const f = p[name];
+                    if (!f || typeof f.getValue !== 'function') return Promise.resolve();
+                    const epoch = this.tracker.epoch, revision = rec.revisions[name] || 0;
+                    return this._within(Promise.resolve().then(() => f.getValue())).then((value) => {
+                        if (this._valid(rec, gen) && (rec.revisions[name] || 0) === revision) this._receive(rec, name, value, rec.service.source === 'projected' ? epoch : undefined);
+                    });
+                }));
+            })
+            .then(() => {
+                if (!this._valid(rec, gen)) return;
+                rec.busy = false;
+                if (rec.again) rec.due = 0;
+                this._publish();
+            }, () => {
+                if (this._valid(rec, gen)) return this._lost(rec);
+            });
+    }
+
+    _tick() {
+        if (!this.running) return;
+        this._publish();
+        this.records.forEach((rec) => {
+            if (!rec.busy && this.now() >= rec.due) {
+                if (rec.proxy) this._read(rec);
+                else this._setup(rec);
+            }
+        });
+        this.timer = this.later(() => this._tick(), 1000);
+    }
+
+    start() {
+        if (this.running) return this.ready || Promise.resolve();
+        this.running = true;
+        this.generation++;
+        this.tracker.clear();
+        this.records = SERVICES.map((service) => ({ service: service, proxy: null, subscriptions: [], revisions: {}, generation: this.generation, due: 0, busy: false, warned: false, again: false }));
+        this.ready = Promise.all(this.records.map((rec) => this._setup(rec))).then(() => { this._publish(); });
+        this.timer = this.later(() => this._tick(), 1000);
+        return this.ready;
+    }
+
+    stop() {
+        this.running = false;
+        this.generation++;
+        if (this.timer !== null) { this.cancel(this.timer); this.timer = null; }
+        this.tracker.clear();
+        this._publish();
+        const records = this.records;
+        this.records = [];
+        return Promise.all(records.map((rec) => this._dispose(rec))).then(() => {});
+    }
+
+    snapshot(now) { return this.running ? this.tracker.snapshot(now === undefined ? this.now() : now) : null; }
+}
+
+module.exports = { HudEtaRoute, RouteTracker, decodeDestination, finalDestination, distanceOf, clockSeconds, SERVICES, STALE_MS, CLOCK_STALE_MS };

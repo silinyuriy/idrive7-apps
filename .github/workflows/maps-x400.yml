@@ -8,9 +8,9 @@ on:
   push:
     branches: [main]
     paths:
-      - 'maps-x400/prepare.py'
-      - 'maps-x400/finalize.py'
-      - 'maps-x400/publish.py'
+      - 'maps-x400/*.py'
+      - 'maps-x400/reviewed-upstream.json'
+      - 'maps-x400/overlays/**'
       - '.github/workflows/maps-x400.yml'
   schedule:
     - cron: '27 2 * * *'
@@ -36,6 +36,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22.12.0'
+      - name: Test X400 source and release safeguards
+        run: python3 maps-x400/test_pipeline.py
+      - name: Test HUD ETA overlay
+        run: python3 maps-x400/test_overlay.py
       - name: Fetch released upstream versions
         env:
           GH_TOKEN: ${{ github.token }}
@@ -58,6 +62,7 @@ jobs:
           for name in control page profiles i18n; do
             node "apps/robertn_waze_cluster/tools/test_${name}.js"
           done
+          python3 "$GITHUB_WORKSPACE/maps-x400/test_overlay.py" --app "$PWD/apps/robertn_waze_cluster"
           node release/test/release_test.js
       - name: Verify reproducible native builds and package
         working-directory: ${{ runner.temp }}/maps-upstream

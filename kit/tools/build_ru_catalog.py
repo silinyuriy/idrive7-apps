@@ -5,6 +5,7 @@ Run test_ru_all_apps.py first. This tool copies its existing output; it never
 draws replacement screens or marks a failed audit as verified.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -88,12 +89,14 @@ def main():
     parser.add_argument('--audit', type=Path, default=ROOT / 'dist/ru-audit')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--commit')
+    parser.add_argument('--backup-ref', help='Existing repository backup branch for this release')
     parser.add_argument('--draft', action='store_true', help='Label an uncommitted local preview explicitly')
     parser.add_argument('--comparison', type=Path, help='Exact M Vitals tab-2 PNG from baseline 09b8d32')
     parser.add_argument('--diagnostic-examples', type=Path, help='Directory with verified demo PNGs and evidence.json')
     parser.add_argument('--service-examples', type=Path, help='Verified personal service journal scenarios and evidence.json')
     parser.add_argument('--service-comparison', type=Path, help='Service empty interval cards before this fix (9e5cba2)')
     parser.add_argument('--system-monitor-examples', type=Path, help='Verified synthetic System Monitor scenarios and evidence.json')
+    parser.add_argument('--maps-hud-examples', type=Path, help='Native GLES HUD ETA scenes and evidence.json')
     args = parser.parse_args()
     summary = json.loads((args.audit / 'summary.json').read_text(encoding='utf-8'))
     if summary.get('common_source_candidates'):
@@ -227,6 +230,38 @@ def main():
                             'title': monitor_title(screen['scenario']), 'category': 'screens',
                             'src': target.relative_to(args.out).as_posix()})
         profiles += len(monitor_profiles)
+    if args.maps_hud_examples:
+        evidence = json.loads((args.maps_hud_examples / 'evidence.json').read_text(encoding='utf-8'))
+        if (evidence.get('demo') is not True or evidence.get('carVerified') is not False
+                or evidence.get('app') != 'robertn_waze_cluster' or not evidence.get('cases')
+                or evidence.get('renderer') != 'cluster-render native text layout + GLES2 shaders (Mesa host)'):
+            raise ValueError('Maps HUD evidence must identify native rendering and synthetic data')
+        maps = ROOT / 'maps-x400/packaged/robertn_waze_cluster'
+        for filename, digest in evidence['sourceSHA256'].items():
+            if not re.fullmatch(r'[a-z_]+\.js', filename):
+                raise ValueError('Unexpected HUD source file')
+            if hashlib.sha256((maps / 'src' / filename).read_bytes()).hexdigest() != digest:
+                raise ValueError('HUD preview differs from the packaged source: ' + filename)
+        version = json.loads((maps / 'mgu-app.json').read_text())['version']
+        apps.append({'id': 'robertn_waze_cluster', 'title': 'Карты на приборках · ETA на проекции', 'version': version})
+        map_profiles = set()
+        for case in evidence['cases']:
+            name = case['id']
+            if not re.fullmatch(r'(800x480|480x240)-(under|over)-(normal|long|remaining-only|distance-only|empty)', name):
+                raise ValueError('Unexpected HUD screenshot name')
+            source = args.maps_hud_examples / (name + '.png')
+            if hashlib.sha256(source.read_bytes()).hexdigest() != evidence['pngSHA256'].get(source.name):
+                raise ValueError('HUD image differs from the native render output')
+            profile = name.split('-')[0]
+            map_profiles.add(profile)
+            target = args.out / 'screens/robertn_waze_cluster' / profile / source.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            records.append({'key': 'robertn_waze_cluster/' + profile + '/' + name,
+                            'app': 'robertn_waze_cluster', 'profile': profile, 'title': case['title'],
+                            'category': 'screens', 'src': target.relative_to(args.out).as_posix(),
+                            'notice': 'Нативная отрисовка слоя ETA через GLES на стенде. Показаны только новые текстовые слои с демонстрационными данными. Видимая область проекции G30 требует проверки в автомобиле.'})
+        profiles += len(map_profiles)
     comparison = None
     comparisons = {}
     if args.comparison:
@@ -243,6 +278,10 @@ def main():
                 'apps': apps, 'profiles': profiles, 'screenCount': len(records), 'auditScreenCount': audit_screen_count, 'screens': records,
                 'comparison': comparison, 'comparisons': comparisons,
                 'notice': 'Стендовые снимки с демонстрационными данными. Проверка не заменяет проверку на автомобиле.'}
+    if args.backup_ref:
+        if not re.fullmatch(r'backup/[A-Za-z0-9._/-]+', args.backup_ref):
+            raise ValueError('Invalid backup branch')
+        manifest['backupRef'] = args.backup_ref
     (args.out / 'catalog.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     shutil.copy2(ROOT / 'kit/tools/ru-catalog.html', args.out / 'index.html')
     print(json.dumps({'apps': len(apps), 'profiles': profiles, 'screens': len(records), 'source_commit': commit,

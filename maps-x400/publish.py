@@ -10,6 +10,8 @@ import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
 
+from prepare import APP_ID, COMPONENT_REVISIONS, check_reviewed_metadata, own_version
+
 IDS = ('cluster-render', 'waze-on-cluster', 'robertn_waze_cluster')
 DEST = Path('maps-x400/packaged')
 MAX_FILE = 95 * 1024 * 1024
@@ -92,10 +94,58 @@ def app_manifest(folder,c):
     require(not any(p.name=='oap-sdk' for p in folder.rglob('*')), 'BMW SDK must not be published')
     require(c.get('build')=='unit','Expected source app')
 
+def source_matches_app(source, folder, expected_meta=None):
+    """Verify shipped JS, font, translations and licenses against full source."""
+    with tarfile.open(source, 'r:gz') as tar:
+        members={}
+        total=0
+        for member in tar:
+            name=member.name
+            if name in ('.','./') and member.isdir():
+                continue
+            if name.startswith('./'):
+                name=name[2:]
+            safe(name)
+            require(member.isfile() or member.isdir(), 'Unexpected source archive member: '+name)
+            require(name not in members, 'Duplicate source archive member: '+name)
+            total+=member.size
+            require(member.size<=MAX_FILE and total<200*1024*1024, 'Source archive exceeds size limit')
+            members[name]=member
+        if expected_meta is not None:
+            for name,expected in [('x400-build/upstream.json',expected_meta),
+                                  ('x400-build/reviewed-upstream.json',expected_meta['reviewedUpstream'])]:
+                member=members.get(name)
+                require(member is not None and member.isfile(), 'Missing source provenance: '+name)
+                require(json.load(tar.extractfile(member))==expected, 'Source provenance mismatch: '+name)
+        base='apps/'+APP_ID+'/'
+        def contents(name):
+            member=members.get(base+name)
+            require(member is not None and member.isfile(), 'Missing corresponding source: '+name)
+            return tar.extractfile(member).read()
+        shipped=read(folder/'mgu-app.json')
+        original=json.loads(contents('mgu-app.json'))
+        tree=shipped['tree']
+        shipped['tree']=original['tree']
+        require(shipped==original, 'Corresponding source manifest does not match app')
+        for p in folder.rglob('*'):
+            if not p.is_file() or p.name=='mgu-app.json':
+                continue
+            rel=p.relative_to(folder).as_posix()
+            if rel.startswith(tree+'/'):
+                rel=original['tree']+rel[len(tree):]
+            require(digest(p)==hashlib.sha256(contents(rel)).hexdigest(),
+                    'Corresponding source differs from app: '+rel)
+
 def stage(out,repo,staged):
     cat=read(out/'catalog.json')
     require(cat['schema']==2 and len(cat['components'])==3 and {c['id'] for c in cat['components']}==set(IDS),'Wrong catalog')
     require(cat['geometry']=='504x368+400+72','Wrong X400 calibration')
+    meta=read(out/'upstream.json')
+    check_reviewed_metadata(meta)
+    require(cat.get('componentRevisions')==COMPONENT_REVISIONS, 'Wrong component revision policy')
+    require(re.fullmatch(r'[0-9a-f]{64}',cat.get('hudEtaOverlay',{}).get('sha256','')),
+            'Missing permanent HUD ETA overlay fingerprint')
+    require(all(cat.get(k)==v for k,v in meta.items()), 'Catalog/upstream metadata mismatch')
     config=read(repo/'mgu-repo.json')
     require(config['apps']['build']['args']==['{id}','--language','ru'],'Existing Russian build config changed')
     prev_file=repo/DEST/'catalog.json'
@@ -107,6 +157,7 @@ def stage(out,repo,staged):
     versions={c['id']:semver(c['version']) for c in cat['components']}
     for c in cat['components']:
         i=c['id']; a=c['artifact']
+        require(c['version']==own_version(cat['upstreamVersions'][i],i), 'Wrong channel version: '+i)
         require(a['name']==i+'@'+c['version']+'.tgz','Wrong artifact name')
         f=out/safe(a['name'])
         require(f.stat().st_size==a['size'] and digest(f)==a['sha256'],'Artifact hash/size mismatch: '+i)
@@ -143,6 +194,10 @@ def stage(out,repo,staged):
     write(staged/'catalog.json',cat)
     source=out/'x400-source.tar.gz'
     require(source.is_file() and 0<source.stat().st_size<=MAX_FILE,'Missing or oversized corresponding source archive')
+    descriptor=cat.get('correspondingSource',{})
+    require(descriptor.get('name')==source.name and descriptor.get('size')==source.stat().st_size
+            and descriptor.get('sha256')==digest(source), 'Corresponding source hash/size mismatch')
+    source_matches_app(source,staged/APP_ID,meta)
     shutil.copyfile(source,staged/source.name)
     shutil.copyfile(out/'upstream.json',staged/'upstream.json')
     return config, bool(prior) and all(versions[i]==semver(prior[i]['version']) for i in IDS)
@@ -161,7 +216,7 @@ def main():
             return
         if unchanged:
             require(read(repo/'mgu-repo.json')==config,'Existing main catalog differs from validated entries')
-            print('No newer upstream releases; existing main packages retained')
+            print('Verified component versions are unchanged; existing main packages retained')
             return
         dst=repo/DEST
         if dst.exists():

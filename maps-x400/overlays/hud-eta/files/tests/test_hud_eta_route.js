@@ -1,0 +1,419 @@
+'use strict';
+
+const assert = require('assert');
+const R = require('../src/hud_eta_route');
+const recorded = require('./fixtures/recorded-formatted-distance.json');
+const schema = require('./fixtures/schema-destination-info.json');
+const copy = (v) => JSON.parse(JSON.stringify(v));
+const sample = () => copy(schema.waypoints);
+const destination = () => sample()[1];
+const expected = { arrival: '18:42', duration: '12 мин', distance: '8,4 км' };
+const withoutArrival = { arrival: null, duration: '12 мин', distance: '8,4 км' };
+function showClock(h, m, s) { return { statusDisplayClockTimeDate: 1, displayHour: h, displayMinute: m, displaySecond: s === undefined ? 0 : s }; }
+function advancingClock(clock) {
+    const secs = (18 * 3600 + 30 * 60 + Math.floor(clock.time / 1000)) % 86400;
+    return showClock(Math.floor(secs / 3600), Math.floor(secs / 60) % 60, secs % 60);
+}
+let assertions = 0;
+function eq(actual, wanted, label) { assert.deepStrictEqual(actual, wanted, label); assertions++; }
+function ok(value, label) { assert.ok(value, label); assertions++; }
+
+function parserTests() {
+    eq(R.decodeDestination(destination()), expected, 'published DestinationInfo shape');
+    const list = sample();
+    list.push({ isCheckeredFlag: false, travelTime: 30 });
+    eq(R.decodeDestination(R.finalDestination(list)), expected, 'final flag wins over a later non-final item');
+    eq(R.finalDestination([{ isCheckeredFlag: 'false' }, { travelTime: 60 }]), { travelTime: 60 }, 'string false is not a flag');
+    eq(R.finalDestination([]), null, 'empty route');
+    eq(R.finalDestination({}), null, 'non-array is not a route');
+    recorded.samples.forEach((v, i) => eq(R.distanceOf(v.formattedDistance).text, i ? '900 м' : '1 км', 'recorded display distance, not rawDistance'));
+    [0, 1, 900, 4294967295, -1].forEach((raw) => {
+        const d = destination(); d.formattedDistance.rawDistance = raw;
+        eq(R.decodeDestination(d), expected, 'rawDistance never changes or clears display');
+    });
+    eq(R.distanceOf({ distance: '1.2', unit: 1 }), { text: '1,2 км', zero: false }, 'numeric unit');
+    eq(R.distanceOf({ distance: '450', unit: { name: 'FEET' } }).text, '450 фут', 'named enum wrapper');
+    eq(R.distanceOf({ distance: '1,234', unit: 'MILE_US' }).text, '1,234 мили', 'ambiguous separator preserved');
+    eq(R.distanceOf({ distance: '1\u202f234', unit: 'METER' }).text, '1 234 м', 'thin grouping space');
+    ['NONE', 0, 'UNKNOWN', 'toString', '__proto__', null].forEach((u) => eq(R.distanceOf({ distance: '12', unit: u }), null, 'unknown unit'));
+    ['-1', 'Infinity', 'NaN', '4294967295', '12<script>', '12\n3', '', '1e3'].forEach((d) => eq(R.distanceOf({ distance: d, unit: 'KM' }), null, 'invalid distance'));
+    eq(R.decodeDestination({ travelTime: 60, formattedDistance: { distance: '12', unit: 'NONE' } }), { arrival: null, duration: '1 мин', distance: null }, 'invalid distance does not hide duration');
+    [undefined, null, NaN, Infinity, -1, 4294967295, 604800, true, ''].forEach((n) => eq(R.decodeDestination({ travelTime: n }), null, 'absent or invalid duration'));
+    eq(R.decodeDestination({ travelTime: 59 }), { arrival: null, duration: '< 1 мин', distance: null }, 'positive seconds do not become zero minutes');
+    eq(R.decodeDestination({ travelTime: 61 }).duration, '2 мин', 'minutes rounded up');
+    eq(R.decodeDestination({ travelTime: 3600 }).duration, '1 ч', 'whole hour');
+    eq(R.decodeDestination({ travelTime: 3660 }).duration, '1 ч 1 мин', 'hours and minutes');
+    [-1, 24, 1.5, 4294967295].forEach((h) => {
+        const d = destination(); d.estimatedArrivalTime.time.hour = h;
+        eq(R.decodeDestination(d).arrival, null, 'invalid arrival hour');
+    });
+    [-1, 60, 0.5].forEach((m) => {
+        const d = destination(); d.estimatedArrivalTime.time.minute = m;
+        eq(R.decodeDestination(d).arrival, null, 'invalid arrival minute');
+    });
+    ['date', 'time'].forEach((part) => {
+        const d = destination(); d.estimatedArrivalTime[part].invalid = true;
+        eq(R.decodeDestination(d).arrival, null, 'explicit invalid time/date');
+    });
+    eq(R.decodeDestination({ estimatedArrivalTime: { time: { hours: 0, minutes: 5 }, includedTimeOffset: 12345 } }), { arrival: '00:05', duration: null, distance: null }, 'midnight alias; unknown offset not interpreted');
+    const done = destination(); done.travelTime = 0; done.formattedDistance.distance = '0';
+    eq(R.decodeDestination(done), null, 'explicit zero seconds and distance ends route');
+    eq(R.decodeDestination({ formattedDistance: { distance: '0', unit: 'METER' } }), { arrival: null, duration: null, distance: '0 м' }, 'missing time is not zero time');
+    eq(R.decodeDestination({ travelTime: 720 }), { arrival: null, duration: '12 мин', distance: null }, 'no wall-clock arrival fabricated');
+}
+
+function activeTracker() {
+    const t = new R.RouteTracker();
+    t.available('projected', true);
+    t.available('carplay', true);
+    t.field('guidance', 'guidingProvider', 'CAR_PLAY', 0);
+    t.field('carplay', 'projectedGuidanceActive', true, 0);
+    t.field('clock', 'statusShowTimeDate', showClock(18, 30), 0);
+    return t;
+}
+
+function trackerTests() {
+    let t = new R.RouteTracker();
+    t.field('clock', 'statusShowTimeDate', showClock(18, 30), 0);
+    t.field('projected', 'waypoints', sample(), 0);
+    eq(t.snapshot(0), null, 'route data alone cannot enable HUD');
+    t.field('carplay', 'projectedGuidanceActive', true, 1);
+    t.field('projected', 'waypoints', sample(), 2);
+    eq(t.snapshot(2), expected, 'fresh getter after initial active flag');
+    eq(t.snapshot(50000), expected, 'reported arrival stays fixed as wall time passes');
+    [15000, 30000, 89000].forEach((now) => t.field('projected', 'waypoints', sample(), now));
+    eq(t.snapshot(90001), expected, 'strictly before TTL boundary');
+    eq(t.snapshot(90002), null, 'unchanged getter snapshots do not prolong TTL');
+    const update = sample(); update[1].travelTime = 660;
+    t.field('projected', 'waypoints', update, 90003);
+    eq(t.snapshot(90003).duration, '11 мин', 'changed data resumes freshness');
+    eq(t.snapshot(90000), null, 'clock moving backwards never extends TTL');
+
+    t = activeTracker(); t.field('projected', 'waypoints', sample(), 10);
+    const beforeStop = t.epoch;
+    t.field('carplay', 'projectedGuidanceActive', false, 20);
+    eq(t.snapshot(20), null, 'stop is immediate');
+    t.field('carplay', 'projectedGuidanceActive', true, 21);
+    t.field('projected', 'waypoints', update, 22, beforeStop);
+    eq(t.snapshot(22), null, 'late getter from cancelled route is dropped');
+    t.field('projected', 'waypoints', sample(), 23);
+    eq(t.snapshot(23), null, 'old identical event cannot resurrect cache');
+    t.field('projected', 'waypoints', update, 24);
+    eq(t.snapshot(24).duration, '11 мин', 'new route data accepted');
+    t.field('carplay', 'projectedGuidanceMetadataAvailable', false, 25);
+    eq(t.snapshot(25), null, 'metadata false hides immediately');
+    t.field('carplay', 'projectedGuidanceMetadataAvailable', true, 26);
+    t.field('projected', 'waypoints', update, 27);
+    eq(t.snapshot(27), null, 'restored metadata does not restore old cache');
+    t.field('projected', 'waypoints', sample(), 28);
+    eq(t.snapshot(28), expected, 'changed metadata payload accepted');
+    t.available('androidauto', false);
+    eq(t.snapshot(29), expected, 'missing optional Android Auto does not hide CarPlay');
+    t.available('projected', false);
+    eq(t.snapshot(30), null, 'projection service lost');
+    t.available('projected', true);
+    t.field('projected', 'waypoints', sample(), 31);
+    eq(t.snapshot(31), null, 'reconnect does not renew identical old route');
+    t.field('projected', 'waypoints', update, 32);
+    ok(t.snapshot(32), 'fresh route after reconnect');
+
+    t = activeTracker(); t.field('projected', 'waypoints', sample(), 0);
+    const beforeSwitch = t.epoch;
+    t.available('androidauto', true);
+    t.field('androidauto', 'projectedGuidanceActive', true, 1);
+    t.field('guidance', 'guidingProvider', 2, 2);
+    eq(t.snapshot(2), null, 'provider change clears route');
+    t.field('projected', 'waypoints', update, 3, beforeSwitch);
+    eq(t.snapshot(3), null, 'old provider getter discarded');
+    t.field('projected', 'waypoints', update, 4);
+    eq(t.snapshot(4).duration, '11 мин', 'optional AA schema accepted with explicit active flag');
+    t.field('androidauto', 'projectedGuidanceActive', false, 5);
+    eq(t.snapshot(5), null, 'stale CarPlay true cannot override explicit AA provider');
+    t.field('guidance', 'guidingProvider', 'OTHER', 6);
+    t.field('projected', 'waypoints', sample(), 7);
+    eq(t.snapshot(7), null, 'unknown provider not guessed');
+
+    t = activeTracker(); t.field('projected', 'waypoints', sample(), 0);
+    t.field('projected', 'waypoints', [], 1);
+    eq(t.snapshot(1), null, 'empty waypoints clear immediately');
+    t.field('projected', 'waypoints', sample(), 2);
+    eq(t.snapshot(2), null, 'old reply after empty route is blocked');
+    const circular = []; circular.push(circular);
+    t.field('projected', 'waypoints', circular, 3);
+    eq(t.snapshot(3), null, 'malformed payload does not crash tracker');
+}
+
+function clockTests() {
+    eq(R.clockSeconds(showClock(18, 30, 45)), 66645, 'typed KombiIF display fields');
+    [0, 2, 14, 15, 255, -1].forEach((status) => {
+        const c = showClock(18, 30); c.statusDisplayClockTimeDate = status;
+        eq(R.clockSeconds(c), null, 'clock status does not show valid time');
+    });
+    [['displayHour', -1], ['displayHour', 24], ['displayMinute', 60], ['displaySecond', 60], ['displaySecond', null]].forEach((bad) => {
+        const c = showClock(18, 30); c[bad[0]] = bad[1];
+        eq(R.clockSeconds(c), null, 'invalid car clock field');
+    });
+    function routeAt(h, m, sec, travel) {
+        const w = sample(); w[1].estimatedArrivalTime.time.hour = h; w[1].estimatedArrivalTime.time.minute = m;
+        w[1].estimatedArrivalTime.time.seconds = sec || 0;
+        if (travel !== undefined) w[1].travelTime = travel;
+        return w;
+    }
+    let t = activeTracker();
+    const utc = routeAt(15, 42);
+    utc[1].estimatedArrivalTime.includedTimeOffset = { valid: false, timeZoneOffset: 0, daylightSavingOffset: 0 };
+    t.field('projected', 'waypoints', utc, 0);
+    eq(t.snapshot(0), expected, 'UTC payload corrected against car UTC+3 clock');
+    t.field('clock', 'statusShowTimeDate', showClock(18, 40), 20000);
+    eq(t.snapshot(20000), expected, 'later clock change never slides an already checked ETA');
+    t.field('projected', 'waypoints', utc, 21000);
+    eq(t.snapshot(21000), expected, 'same snapshot is not checked again on poll');
+    t.field('projected', 'waypoints', routeAt(15, 42, 0, 660), 21001);
+    eq(t.snapshot(21001).arrival, null, 'changed snapshot is checked against the new clock; arbitrary mismatch hidden');
+
+    t = activeTracker(); t.field('projected', 'waypoints', routeAt(13, 12), 0);
+    eq(t.snapshot(0).arrival, '18:42', 'half-hour timezone difference');
+    t = activeTracker(); t.field('projected', 'waypoints', routeAt(18, 27), 0);
+    eq(t.snapshot(0).arrival, '18:42', 'quarter-hour timezone difference');
+    t = activeTracker(); t.field('projected', 'waypoints', routeAt(18, 29), 0);
+    eq(t.snapshot(0).arrival, '18:42', '13-minute difference: quarter-hour minus 120 seconds');
+    t = activeTracker(); t.field('projected', 'waypoints', routeAt(18, 25), 0);
+    eq(t.snapshot(0).arrival, '18:42', '17-minute difference: quarter-hour plus 120 seconds');
+    t = activeTracker(); t.field('projected', 'waypoints', routeAt(18, 29, 1), 0);
+    eq(t.snapshot(0).arrival, null, 'quarter-hour minus 121 seconds is rejected');
+    t = activeTracker(); t.field('projected', 'waypoints', routeAt(18, 24, 59), 0);
+    eq(t.snapshot(0).arrival, null, 'quarter-hour plus 121 seconds is rejected');
+    t = activeTracker(); t.field('projected', 'waypoints', routeAt(18, 35), 0);
+    eq(t.snapshot(0), withoutArrival, 'seven-minute mismatch keeps real duration and distance');
+    t = activeTracker(); t.field('projected', 'waypoints', routeAt(18, 40), 0);
+    eq(t.snapshot(0).arrival, '18:40', 'two-minute inclusive tolerance');
+    t = activeTracker(); t.field('projected', 'waypoints', routeAt(18, 39, 59), 0);
+    eq(t.snapshot(0).arrival, null, 'two minutes one second is not accepted');
+
+    t = activeTracker(); t.available('clock', false);
+    t.field('projected', 'waypoints', sample(), 0);
+    eq(t.snapshot(0), withoutArrival, 'no clock: arrival withheld, duration and distance kept');
+    t.field('clock', 'statusShowTimeDate', showClock(18, 30, 15), 15000);
+    eq(t.snapshot(15000), expected, 'late clock validates once against route receipt time');
+    t.field('clock', 'statusShowTimeDate', showClock(19, 30), 16000);
+    eq(t.snapshot(16000), expected, 'subsequent clock does not recompute the prior payload');
+    t = activeTracker(); t.field('projected', 'waypoints', sample(), 30000);
+    eq(t.snapshot(30000).arrival, '18:42', 'clock exactly 30 seconds old accepted');
+    t = activeTracker(); t.field('clock', 'statusShowTimeDate', showClock(18, 30), 25000);
+    t.field('projected', 'waypoints', sample(), 30001);
+    eq(t.snapshot(30001), withoutArrival, 'identical frozen clock getter cannot renew clock freshness');
+    t.field('clock', 'statusShowTimeDate', showClock(18, 30, 32), 32000);
+    eq(t.snapshot(32000), expected, 'pending payload accepted after a fresh clock');
+    t = activeTracker(); t.available('clock', false);
+    t.field('projected', 'waypoints', sample(), 1000);
+    t.available('clock', true);
+    t.field('clock', 'statusShowTimeDate', showClock(18, 30), 2000);
+    eq(t.snapshot(2000), withoutArrival, 'same frozen clock cannot resurrect after service loss');
+    t.field('clock', 'statusShowTimeDate', showClock(18, 30, 3), 3000);
+    eq(t.snapshot(3000), expected, 'changed clock after loss validates pending route');
+    t = activeTracker(); t.field('clock', 'statusShowTimeDate', { statusDisplayClockTimeDate: 15 }, 1000);
+    t.field('projected', 'waypoints', sample(), 1001);
+    t.field('clock', 'statusShowTimeDate', showClock(18, 30), 1002);
+    eq(t.snapshot(1002), withoutArrival, 'invalid status cannot make identical cached clock fresh');
+    t.field('clock', 'statusShowTimeDate', showClock(18, 30, 2), 2000);
+    eq(t.snapshot(2000), expected, 'fresh tick recovers invalidated clock');
+    t = activeTracker(); t.field('projected', 'waypoints', routeAt(18, 42, 0, 0), 0);
+    eq(t.snapshot(0), { arrival: null, duration: null, distance: '8,4 км' }, 'arrival without positive travelTime is unverified');
+
+    t = activeTracker(); t.field('clock', 'statusShowTimeDate', showClock(23, 50), 0);
+    t.field('projected', 'waypoints', routeAt(0, 10, 0, 1200), 0);
+    eq(t.snapshot(0).arrival, '00:10', 'arrival comparison wraps through midnight');
+    t = activeTracker(); t.field('clock', 'statusShowTimeDate', showClock(23, 50), 0);
+    t.field('projected', 'waypoints', routeAt(21, 10, 0, 1200), 0);
+    eq(t.snapshot(0).arrival, '00:10', 'UTC+3 correction wraps through midnight');
+    t = activeTracker(); t.field('clock', 'statusShowTimeDate', showClock(18, 30, 59), 0);
+    t.field('projected', 'waypoints', routeAt(15, 32, 0, 61), 0);
+    eq(t.snapshot(0).arrival, '18:32', 'seconds are included before formatting corrected arrival');
+}
+
+function deferred() {
+    let resolve, reject;
+    const promise = new Promise((a, b) => { resolve = a; reject = b; });
+    return { promise: promise, resolve: resolve, reject: reject };
+}
+function settle(n) {
+    return new Promise((resolve) => {
+        let left = n || 15;
+        const step = () => { if (--left <= 0) resolve(); else setImmediate(step); };
+        setImmediate(step);
+    });
+}
+
+class Clock {
+    constructor() { this.time = 0; this.next = 1; this.jobs = {}; }
+    later(fn, ms) { const id = this.next++; this.jobs[id] = { at: this.time + ms, fn: fn }; return id; }
+    cancel(id) { delete this.jobs[id]; }
+    advance(ms) {
+        this.time += ms;
+        const ids = Object.keys(this.jobs).filter((id) => this.jobs[id].at <= this.time);
+        ids.forEach((id) => { const job = this.jobs[id]; if (job) { delete this.jobs[id]; job.fn(); } });
+    }
+    options() { return { now: () => this.time, setTimeout: (f, ms) => this.later(f, ms), clearTimeout: (id) => this.cancel(id) }; }
+}
+
+function mockBuilders(options) {
+    const o = options || {}, proxies = {}, calls = [], values = {
+        projected: { waypoints: [] }, carplay: { projectedGuidanceActive: false, projectedGuidanceMetadataAvailable: true },
+        guidance: { guidingProvider: 'CAR_PLAY' }, androidauto: { projectedGuidanceActive: false, projectedGuidanceMetadataAvailable: true },
+        clock: { statusShowTimeDate: o.clock ? () => advancingClock(o.clock) : showClock(18, 30) }
+    };
+    const make = (service) => {
+        const p = { failed: false, closed: 0, unsubscribed: 0, init: () => Promise.resolve(), waitUntilAvailable: () => p.failed ? Promise.reject(new Error('disconnected')) : Promise.resolve(), shutdown: () => { p.closed++; return Promise.resolve(); } };
+        service.fields.forEach((name) => {
+            let id = 0;
+            const f = { callbacks: {}, reads: 0, next: null };
+            f.subscribe = (cb) => { if (o.noSubscribe === name) return Promise.reject(new Error('no subscription')); f.callbacks[++id] = cb; return Promise.resolve(id); };
+            f.unsubscribe = (sid) => { delete f.callbacks[sid]; p.unsubscribed++; return Promise.resolve(); };
+            f.getValue = () => { f.reads++; if (f.next) { const d = f.next; f.next = null; return d.promise; } const v = values[service.source][name]; return Promise.resolve(copy(typeof v === 'function' ? v() : v)); };
+            f.setValue = () => { throw new Error('writes are forbidden'); };
+            f.emit = (value) => { values[service.source][name] = copy(value); Object.keys(f.callbacks).forEach((k) => f.callbacks[k](value)); };
+            p[name] = f;
+        });
+        proxies[service.source] = p;
+        return p;
+    };
+    return {
+        proxies: proxies, calls: calls, values: values,
+        buildTypedProxy: (iface, instance) => {
+            const s = R.SERVICES.filter((v) => v.iface === iface && v.instance === instance)[0];
+            assert.ok(s, 'only documented service instances are requested');
+            calls.push(s.source);
+            if (s.source === 'androidauto' && !o.androidauto) return Promise.reject(new Error('optional Android Auto absent'));
+            return Promise.resolve(make(s));
+        }
+    };
+}
+
+async function adapterTests() {
+    const clock = new Clock(), b = mockBuilders({ clock: clock }), warnings = [];
+    const app = new R.HudEtaRoute(b, { warn: (s) => warnings.push(s) }, clock.options());
+    const changes = []; app.on('change', (s) => changes.push(s));
+    await app.start(); await settle();
+    eq(app.snapshot(), null, 'adapter starts without route');
+    const built = b.calls.length;
+    await app.start(); eq(b.calls.length, built, 'start is idempotent');
+    const cp = b.proxies.carplay, nav = b.proxies.projected;
+    cp.projectedGuidanceActive.emit(true); nav.waypoints.emit(sample());
+    eq(app.snapshot(), expected, 'real subscription path publishes route');
+    ok(changes.length > 0, 'change event reaches runtime');
+    ok(warnings.some((s) => /androidauto/.test(s)), 'optional source unavailable reported without route values');
+
+    // A poll's old true must not undo the newer false subscription event.
+    const oldFlag = deferred(); cp.projectedGuidanceActive.next = oldFlag;
+    clock.advance(15000); await settle();
+    cp.projectedGuidanceActive.emit(false);
+    oldFlag.resolve(true); await settle();
+    const modified = sample(); modified[1].travelTime = 660;
+    nav.waypoints.emit(modified);
+    eq(app.snapshot(), null, 'old flag getter cannot restart a cancelled route');
+    cp.projectedGuidanceActive.emit(true); nav.waypoints.emit(sample());
+    eq(app.snapshot(), expected, 'new session accepts changed route');
+
+    // A route query begun in the previous session may arrive after off/on.
+    const oldRoute = deferred(); nav.waypoints.next = oldRoute;
+    clock.advance(15000); await settle();
+    cp.projectedGuidanceActive.emit(false); cp.projectedGuidanceActive.emit(true);
+    oldRoute.resolve(modified); await settle();
+    eq(app.snapshot(), null, 'route getter from earlier epoch is discarded');
+    nav.waypoints.emit(modified);
+    eq(app.snapshot().duration, '11 мин', 'current subscription recovers after old query');
+
+    // Equal getter responses over 90 seconds never extend the original data.
+    for (let i = 0; i < 6; i++) { clock.advance(15000); await settle(); }
+    eq(app.snapshot(), null, 'adapter hides frozen route despite successful polls');
+    nav.waypoints.emit(sample());
+    eq(app.snapshot(), expected, 'changed data returns; arrival at two-minute tolerance is accepted');
+    nav.failed = true;
+    clock.advance(15000); await settle();
+    eq(app.snapshot(), null, 'service availability/read failure clears route');
+    ok(nav.closed > 0 && nav.unsubscribed > 0, 'failed service disposed and unsubscribed');
+
+    await app.stop(); await settle();
+    eq(app.snapshot(), null, 'stopped adapter is empty');
+    eq(Object.keys(clock.jobs).length, 0, 'all scheduled timers cleaned at stop');
+    ok(cp.closed > 0 && cp.unsubscribed >= 2, 'stop releases phone proxy subscriptions');
+    cp.projectedGuidanceActive.emit(true); nav.waypoints.emit(sample());
+    eq(app.snapshot(), null, 'callbacks after stop cannot revive route');
+
+    // Lack of subscription support still permits safe, epoch-checked getters.
+    const c2 = new Clock(), b2 = mockBuilders({ noSubscribe: 'waypoints' });
+    b2.values.carplay.projectedGuidanceActive = true;
+    b2.values.projected.waypoints = sample();
+    const a2 = new R.HudEtaRoute(b2, {}, c2.options());
+    await a2.start(); await settle(); c2.advance(1000); await settle();
+    eq(a2.snapshot(), expected, 'getter fallback works after flags are established');
+    await a2.stop(); await settle();
+    eq(Object.keys(c2.jobs).length, 0, 'fallback adapter timers cleaned');
+
+    // Stopping while a builder is pending must dispose the late proxy.
+    const c3 = new Clock(), late = deferred();
+    let closed = 0, buildsAfterStop = 0;
+    const a3 = new R.HudEtaRoute({ buildTypedProxy: () => { buildsAfterStop++; return late.promise; } }, {}, c3.options());
+    const start = a3.start(); await settle(); await a3.stop();
+    late.resolve({ shutdown: () => { closed++; return Promise.resolve(); } });
+    await start; await settle();
+    ok(closed > 0, 'late proxy after stop is released');
+    eq(buildsAfterStop, 1, 'queued builders are not invoked after stop');
+    eq(a3.snapshot(), null, 'late builder cannot re-enable stopped adapter');
+    eq(Object.keys(c3.jobs).length, 0, 'pending startup timers settle cleanly');
+
+    // A hung native builder must not prevent later services from starting.
+    const c4 = new Clock(), hung = deferred(), b4 = mockBuilders({ clock: c4 });
+    let firstProjection = true, timedOutClosed = 0;
+    const a4 = new R.HudEtaRoute({ buildTypedProxy: (iface, instance) => {
+        if (/ProjectedModeGuiding$/.test(iface) && firstProjection) { firstProjection = false; return hung.promise; }
+        return b4.buildTypedProxy(iface, instance);
+    } }, {}, c4.options());
+    const initial = a4.start(); await settle(); c4.advance(3000); await settle(); await initial;
+    ok(b4.proxies.carplay, 'CarPlay setup survives another service builder timeout');
+    b4.proxies.carplay.projectedGuidanceActive.emit(true);
+    b4.values.projected.waypoints = sample();
+    hung.resolve({ shutdown: () => { timedOutClosed++; return Promise.resolve(); } });
+    await settle();
+    eq(timedOutClosed, 1, 'late timed-out builder is disposed exactly once');
+    c4.advance(15000); await settle();
+    eq(a4.snapshot(), expected, 'service can recover after a builder timeout');
+    await a4.stop(); await settle();
+    eq(Object.keys(c4.jobs).length, 0, 'recovered service leaves no timers');
+
+    // A subscription id can arrive after its timeout and even after stop.
+    const c5 = new Clock(), b5 = mockBuilders(), subscription = deferred();
+    const build5 = b5.buildTypedProxy;
+    b5.buildTypedProxy = (iface, instance) => build5(iface, instance).then((p) => {
+        if (p.waypoints) p.waypoints.subscribe = (cb) => { p.waypoints.callbacks[77] = cb; return subscription.promise; };
+        return p;
+    });
+    const a5 = new R.HudEtaRoute(b5, {}, c5.options());
+    const waiting = a5.start(); await settle(); c5.advance(3000); await settle(); await waiting;
+    await a5.stop(); subscription.resolve(77); await settle();
+    eq(b5.proxies.projected.waypoints.callbacks, {}, 'late subscription id is unsubscribed after stop');
+    eq(a5.snapshot(), null, 'late subscription does not revive stopped adapter');
+    eq(Object.keys(c5.jobs).length, 0, 'late subscription leaves no timers');
+
+    // A delayed clock getter may not overwrite a newer subscribed car clock.
+    const c6 = new Clock(), b6 = mockBuilders({ clock: c6 }), clockReply = deferred();
+    const a6 = new R.HudEtaRoute(b6, {}, c6.options());
+    await a6.start(); await settle();
+    b6.proxies.carplay.projectedGuidanceActive.emit(true);
+    b6.proxies.projected.waypoints.emit(sample());
+    b6.proxies.clock.statusShowTimeDate.next = clockReply;
+    c6.advance(15000); await settle();
+    b6.proxies.clock.statusShowTimeDate.emit(showClock(18, 30, 15));
+    clockReply.resolve(showClock(15, 30, 15)); await settle();
+    const newer = sample(); newer[1].travelTime = 660; newer[1].estimatedArrivalTime.time.minute = 41;
+    b6.proxies.projected.waypoints.emit(newer);
+    eq(a6.snapshot().arrival, '18:41', 'older clock getter cannot replace the newer clock event');
+    await a6.stop(); await settle();
+    eq(Object.keys(c6.jobs).length, 0, 'clock subscriptions and timers released');
+}
+
+async function main() {
+    parserTests(); trackerTests(); clockTests(); await adapterTests();
+    process.stdout.write('HUD ETA route: ' + assertions + ' assertions passed on ' + process.version + '\n');
+}
+main().catch((e) => { process.stderr.write((e && e.stack || e) + '\n'); process.exitCode = 1; });

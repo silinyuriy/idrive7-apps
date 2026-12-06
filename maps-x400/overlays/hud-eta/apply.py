@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Apply the reviewable HUD ETA overlay to upstream Maps on cluster.
+
+All anchors and JSON structures are checked before any target file is written.
+The upstream locale generator is run by prepare.py after this program.
+"""
+import json
+from pathlib import Path
+import sys
+
+HERE = Path(__file__).resolve().parent
+MARKER = 'MAPS_X400_HUD_ETA'
+
+WORDS = {
+    'HUD ETA': 'ETA на проекции',
+    'Show arrival on HUD': 'Время прибытия на проекции',
+    'ETA placement': 'Расположение ETA',
+    'Bottom right': 'Снизу справа',
+    'Top right': 'Сверху справа',
+    'ETA offset: {0}, {1}': 'Сдвиг ETA: {0}, {1}',
+    'Move ETA left': 'ETA влево',
+    'Move ETA right': 'ETA вправо',
+    'Move ETA up': 'ETA вверх',
+    'Move ETA down': 'ETA вниз',
+    'Reset ETA position': 'Сбросить положение ETA',
+    'ETA: Off': 'ETA: выключено',
+    'ETA: Connecting to renderer…': 'ETA: подключение…',
+    'ETA: HUD is unavailable': 'ETA: проекция недоступна',
+    'ETA: Renderer cannot show text': 'ETA: текст недоступен на проекции',
+    'ETA: Waiting for route data': 'ETA: нет свежих данных маршрута',
+    'ETA: Waiting for the map on HUD': 'ETA: ожидание карты на проекции',
+    'ETA: Sending to HUD…': 'ETA: передача на проекцию…',
+    'ETA: Shown on HUD': 'ETA: показано на проекции',
+}
+
+# No methods or write permissions: all navigation fields are read/subscribe.
+NAV_PROXIES = {
+    'de.bmw.infotainment.KombiIF': {
+        'instances': ['1'], 'attributes': {'statusShowTimeDate': 'rs'}},
+    'de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding': {
+        'instances': ['Main_Instance'], 'attributes': {'waypoints': 'rs'}},
+    'de.bmw.infotainment.navigation.guiding.Guidance': {
+        'instances': ['Main_Instance'], 'attributes': {'guidingProvider': 'rs'}},
+    'de.bmw.infotainment.a4a.carplay.CarPlayManager': {
+        'instances': ['CarPlayManagerInst1'],
+        'attributes': {'projectedGuidanceActive': 'rs', 'projectedGuidanceMetadataAvailable': 'rs'}},
+    'de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager': {
+        'instances': ['AndroidAutoProjectedManagerInst1'],
+        'attributes': {'projectedGuidanceActive': 'rs', 'projectedGuidanceMetadataAvailable': 'rs'}},
+}
+
+
+def encoded(value):
+    return (json.dumps(value, ensure_ascii=False, indent=2) + '\n').encode()
+
+
+def replace_once(text, old, new, name):
+    if text.count(new) == 1:
+        return text  # idempotent on this exact wiring
+    if text.count(old) == 1:
+        return text.replace(old, new, 1)
+    raise ValueError(f'{name}: expected one unchanged anchor (found {text.count(old)})')
+
+
+def wire_entry(text):
+    replacements = [
+        ("const { ProfileSync, sessionReader } = require('./profile_sync.js');",
+         "const { ProfileSync, sessionReader } = require('./profile_sync.js');\n"
+         "/* MAPS_X400_HUD_ETA: drawing has its own lifecycle, independent of the control panel. */\n"
+         "const { HudEtaRuntime, PLACES: ETA_PLACES } = require('./hud_eta_runtime.js');"),
+        ("const HUD_CENTRE_NAME = 'wocHudCentre';",
+         "const HUD_CENTRE_NAME = 'wocHudCentre';\n"
+         "const ETA_HEAD_NAME = 'wocEtaHead';\n"
+         "const ETA_NAME = 'wocEta';\n"
+         "const ETA_PLACE_NAME = 'wocEtaPlace';\n"
+         "const ETA_STATUS_NAME = 'wocEtaStatus';\n"
+         "const ETA_POS_NAME = 'wocEtaPos';\n"
+         "const ETA_RESET_NAME = 'wocEtaReset';\n"
+         "const ETA_MOVE_NAMES = { left: 'wocEtaLeft', right: 'wocEtaRight', up: 'wocEtaUp', down: 'wocEtaDown' };"),
+        ("        this._control = new WazeClusterControl({ log: logger });",
+         "        this._eta = new HudEtaRuntime({ someipBuilders, log: logger });\n"
+         "        this._eta.on('change', () => this._render());\n"
+         "        this._eta.on('settings', () => {\n"
+         "            this._reportVisibilityStatus(this._visible);\n"
+         "            this._render();\n"
+         "        });\n"
+         "        this.on('appStatusProxyReady', () => {\n"
+         "            if (this._eta.enabled()) Promise.resolve().then(() => this.registerActive())\n"
+         "                .catch((err) => logger.warn(`HUD ETA active status: ${err && err.message}`));\n"
+         "        });\n"
+         "        this._control = new WazeClusterControl({ log: logger });"),
+        ("        this._profiles.start();\n        if (!this.rhmiApplication) {",
+         "        this._profiles.start();\n"
+         "        this._eta.start();\n"
+         "        if (this._eta.enabled()) this.registerActive();\n"
+         "        if (!this.rhmiApplication) {"),
+        ("            .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,",
+         "            .concat(Object.values(ETA_MOVE_NAMES), [ETA_HEAD_NAME, ETA_NAME, ETA_PLACE_NAME, ETA_STATUS_NAME, ETA_POS_NAME, ETA_RESET_NAME])\n"
+         "            .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,"),
+        ("        this._bind(PROFILE_NAME, () => {",
+         "        this._bind(ETA_NAME, () => {\n"
+         "            delete this._written[`selected:${ETA_NAME}`];\n"
+         "            this._eta.setEnabled(!this._eta.enabled());\n"
+         "            this._render();\n"
+         "        });\n"
+         "        this._components[ETA_PLACE_NAME].on('action', (ev) => this._press(ETA_PLACE_NAME, () => {\n"
+         "            delete this._written[`cell:${ETA_PLACE_NAME}:SelectedItem`];\n"
+         "            this._eta.setPlace(ETA_PLACES[ev && ev.row]);\n"
+         "            this._render();\n"
+         "        }));\n"
+         "        Object.keys(ETA_MOVE_NAMES).forEach((dir) => this._bind(ETA_MOVE_NAMES[dir], () => this._eta.move(dir)));\n"
+         "        this._bind(ETA_RESET_NAME, () => this._eta.reset());\n"
+         "        this._bind(PROFILE_NAME, () => {"),
+        ("            this._control.showOn(SHOWN_ON[ev && ev.row]);",
+         "            const nextTarget = SHOWN_ON[ev && ev.row];\n"
+         "            if (nextTarget === 'cluster' || nextTarget === 'off') this._eta.mapMovedAway();\n"
+         "            this._control.showOn(nextTarget);"),
+        ("            [this.unregisterHmiVisible(), this.registerInactive()];",
+         "            [this.unregisterHmiVisible(), this._eta.enabled() ? this.registerActive() : this.registerInactive()];"),
+        ("        this._setEnabled(HUD_CENTRE_NAME, c.canCentreHud());",
+         "        this._setEnabled(HUD_CENTRE_NAME, c.canCentreHud());\n"
+         "        const eta = this._eta, etaPos = eta.position();\n"
+         "        this._write(ETA_HEAD_NAME, t('HUD ETA'));\n"
+         "        this._write(ETA_NAME, t('Show arrival on HUD'));\n"
+         "        this._setSelected(ETA_NAME, eta.enabled());\n"
+         "        this._writeCell(ETA_PLACE_NAME, 'HeaderText', t('ETA placement'), 'Text');\n"
+         "        [t('Bottom right'), t('Top right')].forEach((text, row) =>\n"
+         "            this._writeCell(ETA_PLACE_NAME, 'ItemText', text, 'Text', row));\n"
+         "        this._writeCell(ETA_PLACE_NAME, 'SelectedItem', ETA_PLACES.indexOf(eta.placement()), 'UInt');\n"
+         "        this._setEnabled(ETA_PLACE_NAME, eta.enabled());\n"
+         "        this._write(ETA_POS_NAME, t('ETA offset: {0}, {1}', etaPos.x, etaPos.y));\n"
+         "        const etaStates = { off: t('ETA: Off'), connecting: t('ETA: Connecting to renderer…'),\n"
+         "            hud: t('ETA: HUD is unavailable'), unsupported: t('ETA: Renderer cannot show text'),\n"
+         "            route: t('ETA: Waiting for route data'), map: t('ETA: Waiting for the map on HUD'),\n"
+         "            sending: t('ETA: Sending to HUD…'), shown: t('ETA: Shown on HUD') };\n"
+         "        this._write(ETA_STATUS_NAME, etaStates[eta.status] || etaStates.route);\n"
+         "        const etaMoveWords = { left: t('Move ETA left'), right: t('Move ETA right'),\n"
+         "            up: t('Move ETA up'), down: t('Move ETA down') };\n"
+         "        Object.keys(ETA_MOVE_NAMES).forEach((dir) => {\n"
+         "            this._write(ETA_MOVE_NAMES[dir], etaMoveWords[dir]);\n"
+         "            this._setEnabled(ETA_MOVE_NAMES[dir], eta.enabled());\n"
+         "        });\n"
+         "        this._write(ETA_RESET_NAME, t('Reset ETA position'));\n"
+         "        this._setEnabled(ETA_RESET_NAME, eta.enabled());"),
+        ("        clearTimeout(this._hideTimer);\n        this._control.close();",
+         "        clearTimeout(this._hideTimer);\n        this._eta.stop();\n        this._control.close();"),
+    ]
+    for i, (old, new) in enumerate(replacements):
+        text = replace_once(text, old, new, f'entry hook {i + 1}')
+    return text
+
+
+def component(kind, name, word='', focus=0):
+    value = {'type': kind, 'name': name,
+             'properties': {'Visible': {'value': 1, 'type': 'UInt'}, 'Focusable': {'value': focus, 'type': 'UInt'}},
+             'rows': [{'Text': {'value': word, 'type': 'Text'}}]}
+    if kind == 'checkBox':
+        value['rows'][0]['eParam_RowSelected'] = {'value': True, 'type': 'Bool'}
+    return value
+
+
+def hmi_components():
+    comps = {
+        '94': component('label', 'wocEtaHead', 'HUD ETA'),
+        '65': component('checkBox', 'wocEta', 'Show arrival on HUD', 3),
+        '66': component('dropDownMenu', 'wocEtaPlace', focus=3),
+        '67': component('label', 'wocEtaStatus', 'ETA: Waiting for route data'),
+        '68': component('label', 'wocEtaPos', 'ETA offset: 0, 0'),
+        '69': component('button', 'wocEtaLeft', 'Move ETA left', 3),
+        '70': component('button', 'wocEtaRight', 'Move ETA right', 3),
+        '71': component('button', 'wocEtaUp', 'Move ETA up', 3),
+        '72': component('button', 'wocEtaDown', 'Move ETA down', 3),
+        '73': component('button', 'wocEtaReset', 'Reset ETA position', 3),
+    }
+    comps['66']['cells'] = {'HeaderText': {'value': 'ETA placement', 'type': 'Text'},
+                            'SelectedItem': {'value': 0, 'type': 'UInt'}}
+    comps['66']['rows'] = [{'ItemText': {'value': text, 'type': 'Text'}} for text in ['Bottom right', 'Top right']]
+    return comps
+
+
+def patch_hmi(tree, outputs):
+    desc_path = tree / 'rhmiData/uiDescriptions/ID7/uiDescription.json'
+    desc = json.loads(desc_path.read_text())
+    main = desc['containers']['1']['components']
+    if main.get('50', {}).get('name') != 'wocHud' or main.get('90', {}).get('name') != 'wocHeadCarPlay':
+        raise ValueError('HMI main HUD/CarPlay anchors changed')
+    additions = hmi_components()
+    for key, value in additions.items():
+        if key in main and main[key] != value:
+            raise ValueError(f'HMI component id {key} is already in use')
+    clean = {k: v for k, v in main.items() if k not in additions}
+    reordered = {}
+    for k, v in clean.items():
+        if k == '90':
+            reordered.update(additions)
+        reordered[k] = v
+    desc['containers']['1']['components'] = reordered
+    outputs[desc_path] = encoded(desc)
+
+    xml_path = tree / 'rhmiData/uiDescriptions/ID7/application.xml'
+    xml = xml_path.read_text()
+    markup = '            <!-- MAPS_X400_HUD_ETA -->\n'
+    widgets = {'label': 'LT_Label_1Row', 'checkBox': 'LT_CheckBox_1Row',
+               'dropDownMenu': 'LT_DropDownMenu_1Row_2Col3070', 'button': 'LT_Button_1Row'}
+    for key, value in additions.items():
+        widget = 'LT_Label_Header_1Row' if key == '94' else widgets[value['type']]
+        markup += (f'            <component id="{key}" type="{value["type"]}" widget="{widget}">\n'
+                   '                <property id="2" value="1"/>\n'
+                   f'                <property id="3" value="{value["properties"]["Focusable"]["value"]}"/>\n'
+                   '            </component>\n')
+    anchor = '            <component id="90" type="label" widget="LT_Label_Header_1Row">'
+    if MARKER not in xml:
+        for key in additions:
+            if f'<component id="{key}" ' in xml:
+                raise ValueError(f'application.xml component id {key} is already in use')
+        xml = replace_once(xml, anchor, markup + anchor, 'application.xml')
+    elif markup not in xml:
+        raise ValueError('application.xml has a different HUD ETA overlay')
+    outputs[xml_path] = xml.encode()
+
+
+def apply(root):
+    root = root.resolve()
+    spec_path = root / 'mgu-app.json'
+    spec = json.loads(spec_path.read_text())
+    if spec.get('id') != 'robertn_waze_cluster':
+        raise ValueError('Expected upstream app robertn_waze_cluster')
+    tree = (root / spec['tree']).resolve()
+    if root not in tree.parents:
+        raise ValueError('mgu-app tree must be inside the app')
+    outputs = {}
+    entry = root / 'src/robertn_waze_cluster.js'
+    outputs[entry] = wire_entry(entry.read_text()).encode()
+    patch_hmi(tree, outputs)
+    for source in sorted((HERE / 'files/src').glob('*.js')):
+        outputs[root / 'src' / source.name] = source.read_bytes()
+        module = 'src/' + source.name
+        if module not in spec['modules']:
+            spec['modules'].append(module)
+    outputs[spec_path] = encoded(spec)
+    for source in sorted((HERE / 'files/tests').rglob('*')):
+        if source.is_file():
+            outputs[root / 'tests' / source.relative_to(HERE / 'files/tests')] = source.read_bytes()
+
+    release_path = root / 'release.json'
+    release = json.loads(release_path.read_text())
+    requires = release.setdefault('requires', {})
+    if 'cluster-render' in requires and requires['cluster-render'] not in ('0.8.24', '0.8.1024'):
+        raise ValueError('release.json already has a different cluster-render requirement')
+    requires.setdefault('cluster-render', '0.8.24')
+    outputs[release_path] = encoded(release)
+
+    manifest_path = tree / 'manifest.json'
+    manifest = json.loads(manifest_path.read_text())
+    for name, value in NAV_PROXIES.items():
+        if name in manifest['proxies'] and manifest['proxies'][name] != value:
+            raise ValueError(f'Manifest already has different permissions for {name}')
+        manifest['proxies'][name] = value
+    outputs[manifest_path] = encoded(manifest)
+
+    # Source releases have root/locales (with metadata); staged Store packages
+    # have only tree/locales (word maps). Update both if present.
+    source_locales = list((root / 'locales').glob('*.json'))
+    runtime_locales = list((tree / 'locales').glob('*.json'))
+    if not any(p.stem == 'ru' for p in source_locales + runtime_locales):
+        raise ValueError('Russian locale not found')
+    for locale_path in source_locales + runtime_locales:
+        value = json.loads(locale_path.read_text())
+        words = value['words'] if locale_path.parent == root / 'locales' else value
+        for en, ru in WORDS.items():
+            new = ru if locale_path.stem == 'ru' else en
+            if en in words and words[en] not in (en, new):
+                raise ValueError(f'{locale_path}: different translation for {en}')
+            words[en] = new
+        outputs[locale_path] = encoded(value)
+
+    pkg_path = tree / 'package.json'
+    pkg = json.loads(pkg_path.read_text())
+    # OAP Store uses this metadata to start the ETA reader after ignition,
+    # with no RHMI page required. Existing FOREGROUND HMI settings stay intact.
+    if pkg.get('mguAppStartType') not in (None, 'autostart'):
+        raise ValueError('package.json already has a different app start type')
+    pkg['mguAppStartType'] = 'autostart'
+    for source in sorted((HERE / 'files/licenses').glob('*')):
+        outputs[tree / source.name] = source.read_bytes()
+        if source.name not in pkg['files']:
+            pkg['files'].append(source.name)
+    outputs[pkg_path] = encoded(pkg)
+
+    for destination, content in outputs.items():
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(content)
+    print(json.dumps({'overlay': 'hud-eta', 'files': len(outputs), 'root': str(root)}, ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2:
+        raise SystemExit('usage: apply.py <upstream robertn_waze_cluster directory>')
+    apply(Path(sys.argv[1]))

@@ -1,0 +1,24 @@
+{
+  "origin": "arefahmad/idrive7-apps@1f4936ac667beb6d4fb23c9093f264122fc385f4 apps/aref_eta/eta/route.js",
+  "kind": "Synthetic values in the published DestinationInfo shape; not an on-car recording",
+  "waypoints": [
+    {
+      "isCheckeredFlag": false,
+      "stopOverNumber": 1,
+      "travelTime": 180,
+      "delayTime": 0,
+      "delayStatus": "UNDEFINED",
+      "estimatedArrivalTime": { "date": { "invalid": false, "year": 2026, "month": 12, "day": 7 }, "time": { "invalid": false, "hour": 18, "minute": 33, "seconds": 0 }, "includedTimeOffset": { "valid": false, "timeZoneOffset": 0, "daylightSavingOffset": 0 } },
+      "formattedDistance": { "distance": "1.2", "unit": "KM", "rawDistance": 1 }
+    },
+    {
+      "isCheckeredFlag": true,
+      "stopOverNumber": 0,
+      "travelTime": 720,
+      "delayTime": 0,
+      "delayStatus": "UNDEFINED",
+      "estimatedArrivalTime": { "date": { "invalid": false, "year": 2026, "month": 12, "day": 7 }, "time": { "invalid": false, "hour": 18, "minute": 42, "seconds": 0 }, "includedTimeOffset": { "valid": false, "timeZoneOffset": 0, "daylightSavingOffset": 0 } },
+      "formattedDistance": { "distance": "8.4", "unit": "KM", "rawDistance": 1 }
+    }
+  ]
+}
