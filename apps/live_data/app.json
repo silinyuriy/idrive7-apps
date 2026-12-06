@@ -2,7 +2,7 @@
   "id": "live_data",
   "title": "Live Data",
   "description": "Read-only live values from the car and its control units, a trip computer with fuel cost, and gauge screens of your own, one of them as the home-screen widget",
-  "version": "1.2.20",
+  "version": "1.2.21",
   "vendor": "custom",
   "loggingId": "OA9D",
   "iconGlyph": "gauge",
@@ -341,7 +341,7 @@
       "key": "currency",
       "label": "Currency",
       "type": "choice",
-      "default": "EUR",
+      "default": "RUB",
       "options": [
         [
           "RUB",
@@ -497,7 +497,7 @@
       "key": "powerUnit",
       "label": "Power unit",
       "type": "choice",
-      "default": "kw",
+      "default": "ps",
       "options": [
         [
           "kw",
@@ -638,7 +638,7 @@
       "key": "demo",
       "label": "Demo data",
       "type": "choice",
-      "default": "auto",
+      "default": "off",
       "options": [
         [
           "auto",

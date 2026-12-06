@@ -2,7 +2,7 @@
   "id": "dtc_scanner",
   "title": "Fault Scanner",
   "description": "Read and clear fault memory of every control unit, what each unit kept about a fault, how fast units answer, plus active Check Control messages and values that do not fit together or arrive late",
-  "version": "2.15.13",
+  "version": "2.15.14",
   "vendor": "custom",
   "loggingId": "OA95",
   "iconGlyph": "engine",
@@ -67,7 +67,7 @@
      "options": [["full", "Full screen"], ["standard", "Standard"]]},
     {"key": "renderer", "label": "Renderer", "type": "choice", "default": "auto",
      "options": [["auto", "GPU 60 fps (default)"], ["software", "Software"]]},
-    {"key": "demo", "label": "Demo data", "type": "choice", "default": "auto",
+    {"key": "demo", "label": "Demo data", "type": "choice", "default": "off",
      "options": [["auto", "Auto"], ["on", "Always"], ["off", "Never"]]}
   ]
 }

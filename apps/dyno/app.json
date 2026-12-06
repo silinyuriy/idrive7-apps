@@ -2,7 +2,7 @@
   "id": "dyno",
   "title": "Virtual Dyno",
   "description": "Power and torque curves from a full-throttle pull, saved and compared",
-  "version": "1.6.20",
+  "version": "1.6.21",
   "vendor": "custom",
   "loggingId": "OA98",
   "iconGlyph": "dyno",
@@ -42,7 +42,7 @@
     {"key": "body", "label": "Body shape (air drag)", "type": "choice", "default": "coupe",
      "options": [["coupe", "Coupe / sedan"], ["wagon", "Touring / hatch"], ["suv", "SUV"]]},
     {"key": "loss", "label": "Drivetrain loss", "type": "number", "unit": "%", "default": 15, "steps": [0, 10, 12, 15, 18, 20, 25]},
-    {"key": "powerUnit", "label": "Power unit", "type": "choice", "default": "hp",
+    {"key": "powerUnit", "label": "Power unit", "type": "choice", "default": "ps",
      "options": [["hp", "hp"], ["ps", "PS"], ["kw", "kW"]]},
     {"key": "torqueUnit", "label": "Torque unit", "type": "choice", "default": "nm",
      "options": [["nm", "Nm"], ["lbft", "lb-ft"], ["kgm", "kgm"]]},
@@ -57,7 +57,7 @@
      "options": [["full", "Full screen"], ["standard", "Standard"]]},
     {"key": "renderer", "label": "Renderer", "type": "choice", "default": "auto",
      "options": [["auto", "GPU 60 fps (default)"], ["software", "Software"]]},
-    {"key": "demo", "label": "Demo data", "type": "choice", "default": "auto",
+    {"key": "demo", "label": "Demo data", "type": "choice", "default": "off",
      "options": [["auto", "Auto"], ["on", "Always"], ["off", "Never"]]}
   ]
 }

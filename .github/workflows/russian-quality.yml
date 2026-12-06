@@ -24,6 +24,9 @@ jobs:
           python3 kit/tools/test_ru_quality.py --preview
           node kit/tools/test_ru_quality.js
           node kit/tools/test_ru_app_states.js
+          node kit/tools/test_live_data.js
+          node kit/tools/test_sys_monitor.js
+          node kit/tools/test_sys_monitor_layout.js dist/ru-audit/sys_monitor-layout
           node kit/tools/test_redline_shiftlayout.js dist/redline/source/javascript
           node kit/tools/test_warmup.js --ru-layout
           python3 kit/tools/test_ru_store_subset.py
@@ -42,4 +45,6 @@ jobs:
         with:
           node-version: '8.16.2'
       - name: Russian translation regression on MGU Node version
-        run: node kit/tools/test_ru_quality.js
+        run: |
+          node kit/tools/test_ru_quality.js
+          node kit/tools/test_sys_monitor.js

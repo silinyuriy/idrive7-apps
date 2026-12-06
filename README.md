@@ -187,7 +187,14 @@ See also the [privacy audit of the stock head unit](https://github.com/cauliflow
 
 ## 1. The apps
 
-Every app has a settings screen in the HMI's own style: four colour themes (M Tricolour, the
+This Russian edition also includes **Engine Vitals** (`adam_vitals`, MIT) and
+**System Monitor** (`sys_monitor`, GPL-3.0-or-later). System Monitor shows the head
+unit's memory, processor and processes, with no vehicle-module access or process
+control. Its original license and MIT dependency notice ship in the package.
+See the [Russian release status](PROJECT_STATUS.md) and
+[screen catalog](https://idrive7-ru-catalog-yuriy.wryjive6.chatgpt.site/).
+
+Apps have settings screens in the HMI's own style: four colour themes (M Tricolour, the
 default, M Red, Ice White, Night Amber), units, how often the speed readout changes (5 times a
 second like BMW's cluster, up to 60), and a demo mode. Results and records are saved on
 the unit and kept across reboots.
@@ -1018,14 +1025,14 @@ firmware** by `kit/tools/oapgen/gen.js`, so no BMW code is shipped here.
 
 ### Doom and renderer licences
 
-The repository is MIT-licensed, except two parts. The GPU renderer, `kit/renderd`, is
+The repository is MIT-licensed, except the components described below. The GPU renderer, `kit/renderd`, is
 [mgu-render](https://github.com/robertnisipeanu/mgu-store) by Robert Nisipeanu and IterioDev,
 GPL-3.0-or-later (`kit/renderd/LICENSE`); the parts it took from this repository's first renderer
 stay MIT too (`kit/renderd/LICENSE.mgu-renderd`), and the controller gate in
 `kit/renderd/inputgate` is MIT. It runs as its own program, so the apps that talk to it over its
-socket stay MIT. The emulator's build of its draw engine, `kit/emu/wasm` and `kit/emu/web/gfx`
+socket retain their own licences. The emulator's build of its draw engine, `kit/emu/wasm` and `kit/emu/web/gfx`
 (WebAssembly, section 6.4), contains its code, so it is GPL-3.0-or-later too; the rest of the
-emulator, which only feeds it the socket's bytes, stays MIT. The other is the Doom app: `apps/doom` contains `doom.wasm`, the
+emulator, which only feeds it the socket's bytes, stays MIT. The Doom app, `apps/doom`, contains `doom.wasm`, the
 [doomgeneric](https://github.com/ozkl/doomgeneric) engine (GPL-2.0) compiled to WebAssembly, so
 the app as a whole is distributed under the GPL-2.0 (`apps/doom/LICENSE`, `apps/doom/NOTICE`).
 Its complete source, with the changes made for the app, is in `third_party/doomgeneric`;
@@ -1034,3 +1041,10 @@ binaryen 119). The game data, [Freedoom: Phase 1](https://freedoom.github.io) 0.
 licence, included in `NOTICE`), is not in the repository: `build.py` downloads it and checks its
 SHA-256. Doom is a trademark of id Software; Freedoom and this app are not affiliated with id
 Software.
+
+System Monitor (`apps/sys_monitor`) and its imported tests
+`kit/tools/test_sys_monitor.js` and `kit/tools/test_sys_monitor_layout.js` are
+GPL-3.0-or-later, from hexlay/idrive7-system-monitor. See
+[`apps/sys_monitor/LICENSE`](apps/sys_monitor/LICENSE) and
+[`NOTICE`](apps/sys_monitor/NOTICE), which also retains the MIT notice for the
+shared app runtime. This does not change the licences of the other apps.

@@ -2,7 +2,7 @@
   "id": "gforce",
   "title": "G-Force",
   "description": "Friction circle with grip envelope, peak g per direction and session records, and the last minute of driving saved when it matters, with replay",
-  "version": "1.7.14",
+  "version": "1.7.15",
   "vendor": "custom",
   "loggingId": "OA9B",
   "iconGlyph": "gforce",
@@ -64,7 +64,7 @@
      "options": [["full", "Full screen"], ["standard", "Standard"]]},
     {"key": "renderer", "label": "Renderer", "type": "choice", "default": "auto",
      "options": [["auto", "GPU 60 fps (default)"], ["software", "Software"]]},
-    {"key": "demo", "label": "Demo data", "type": "choice", "default": "auto",
+    {"key": "demo", "label": "Demo data", "type": "choice", "default": "off",
      "options": [["auto", "Auto"], ["on", "Always"], ["off", "Never"]]}
   ]
 }

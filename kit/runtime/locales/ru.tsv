@@ -3933,3 +3933,102 @@ Wear since service	Износ после ТО
 Last service mileage: {0} km.	Последнее ТО: {0} км.
 Mark done records today. Use Record previous service for an earlier date and mileage.	«Отметить ТО» — сегодня. Для прежних работ выберите «Ранее выполненное ТО».
 Low	Низкое
+Price not set	Не задана
+
+# System Monitor 1.0.10 — UI text only; process names, PID/UID and command lines are literal.
+System Monitor	Монитор системы
+This application	Это приложение
+No access	Нет доступа
+Memory in use, Available and Processor are system totals.	«Занято памяти», «Доступно» и CPU — по всему MGU.
+System memory is unavailable; only this app's processes are listed.	Общая память недоступна; список — только свои процессы.
+What uses the head unit's memory and processor: free RAM, a live history, and every app and program with the memory it takes. Read only.	Нагрузка процессора и расход памяти головного устройства: доступная ОЗУ, история показателей и список приложений и процессов. Только просмотр.
+Group processes by app	Объединять процессы приложений
+Update every	Обновлять каждые
+Processor	Процессор
+Processes	Процессы
+Memory in use	Занято памяти
+iDrive apps	Приложения iDrive
+Other programs	Другие программы
+Available	Доступно
+Memory	Память
+and MainApp	включая MainApp
+no swap	подкачка выключена
+swap {0}	Подкачка: {0}
+not reported	нет данных
+Using the most memory	Больше всего памяти
+Last {0} minutes	За последние {0} минуты
+Collecting...	Сбор данных…
+Sample data	Пример данных
+Memory: {0}	Память: {0}
+Processor: {0}	Процессор: {0}
+{0} of {1} memory	{0} из {1}
+process|processes	процесс|процесса|процессов
+core|cores	ядро|ядра|ядер
+up {0}	С запуска: {0}
+load {0}	Нагрузка: {0}
+Load (1 min)	Нагрузка (1 мин)
+15 min: {0}	За 15 мин: {0}
+board	плата
+Head unit temperature	Температура MGU
+CPU clock	Частота CPU
+Threads	Потоки
+Running: {0}	Активно: {0}
+Cores	Ядра процессора
+Core {0}	Ядро {0}
+This head unit doesn't say how busy each core is.	Нагрузка по отдельным ядрам недоступна.
+Measuring...	Измерение…
+Programs	Программы
+System	Система
+Waiting on storage	Ожидание диска
+Using the most processor	Больше всего нагрузки на CPU
+Nothing is busy right now.	Сейчас нет активных процессов.
+Apps and programs	Приложения и программы
+Memory: each one's own, without shared files	Память без общих файлов
+Not readable: {0}	Недоступно: {0}
+Name	Название
+% of RAM	% ОЗУ
+Last 3 min	За 3 мин
+No processes could be read.	Сведения о процессах недоступны.
+This head unit lets an app see only its own processes.	Видны только процессы этого приложения.
+The memory and processor figures on Overview are the whole head unit's.	Общая память и CPU показаны на вкладке «Обзор».
+The figures above are the whole head unit's.	Выше — показатели всего головного устройства.
+this app	это приложение
+iDrive app {0}	Приложение iDrive {0}
+a program of the MGU Store	Служба MGU Store
+a program of the head unit	Программа головного устройства
+the app manager, which runs the iDrive apps	Менеджер приложений iDrive
+an iDrive app installed by the MGU Store	Приложение iDrive из MGU Store
+an iDrive app (BMW's own, or installed without the MGU Store): its name can't be read from another app	Приложение iDrive с недоступным именем
+an iDrive app	Приложение iDrive
+This process has ended.	Этот процесс завершён.
+This program has ended.	Эта программа завершена.
+Own memory	Собств. память
+Share of RAM	Доля ОЗУ
+Last 3 minutes	За 3 минуты
+What it is	Назначение
+With shared files	С файлами
+{0} · swapped out {1}	{0} · в подкачке {1}
+Process	Процесс
+parent {0}	родитель {0}
+running for {0}	запущен {0} назад
+sleeping	ожидание
+waiting on a device	ожидание устройства
+stopped	остановлен
+ended (zombie)	завершён (зомби)
+idle	бездействует
+Files, shared	Файлы / общая
+{0} · shared memory {1}	{0} · общая память {1}
+Command	Команда
+OWN MEMORY, LAST {0} MIN	СВОЯ ПАМЯТЬ ЗА {0} МИН
+Reading memory...	Чтение данных памяти…
+{0} B	{0} Б
+{0} KB	{0} КБ
+{0} MB	{0} МБ
+{0} GB	{0} ГБ
+{0} GHz	{0} ГГц
+max {0} GHz	Макс. {0} ГГц
+{0} d	{0} д
+{0} h	{0} ч
+{0} min	{0} мин
+{0:text}: {1}	{0:text}: {1}
+{0:text}: {1} %	{0:text}: {1} %

@@ -2,7 +2,7 @@
   "id": "car_vitals",
   "title": "M Vitals",
   "description": "Live engine, thermal, intake / fuel / ignition, tyre and chassis gauges",
-  "version": "2.28.11",
+  "version": "2.28.12",
   "vendor": "custom",
   "loggingId": "OA93",
   "iconGlyph": "gauge",
@@ -332,7 +332,7 @@
       "key": "powerUnit",
       "label": "Power unit",
       "type": "choice",
-      "default": "kw",
+      "default": "ps",
       "options": [
         [
           "kw",
@@ -372,7 +372,7 @@
       "key": "powerSource",
       "label": "Power from",
       "type": "choice",
-      "default": "sport",
+      "default": "calc",
       "options": [
         [
           "sport",
@@ -759,7 +759,7 @@
       "key": "demo",
       "label": "Demo data",
       "type": "choice",
-      "default": "auto",
+      "default": "off",
       "options": [
         [
           "auto",

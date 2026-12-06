@@ -122,7 +122,7 @@ function priceSheet(o) {
         draw(r, t) {
             r.clear(t.bg);
             r.text('Fuel price', 800, 104, 24, t.dim, { align: 'center', font: 'bold', spacing: 0.3 });
-            r.text(o.price().toFixed(2), 800, 232, 120, t.text, { align: 'center', font: 'num' });
+            r.text(o.price() ? o.price().toFixed(2) : 'Price not set', 800, 232, o.price() ? 120 : 84, t.text, { align: 'center', font: o.price() ? 'num' : 'bold' });
             r.text(o.currency() + ' a litre', 800, 278, 26, t.dim, { align: 'center' });
             const targets = [], bw = 168, gap = 12, x0 = 800 - (steps.length * bw + (steps.length - 1) * gap) / 2, by = 318;
             steps.forEach(([d, label], i) => {

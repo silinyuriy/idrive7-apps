@@ -459,7 +459,8 @@ assert.strictEqual(SCR.MAX_SLOTS, 6, 'a screen holds up to 6 gauges');
         UNITS.KEYS.forEach((k) => assert.ok(keys.indexOf(k) >= 0, 'a setting for ' + k));
         UNITS.KEYS.filter((k) => k !== 'tempUnit').forEach((k) => {
             const st = aspecU().settings.find((x) => x.key === k);
-            assert.ok(st.default === st.options[0][0] && st.options.slice(1).every((o) => UNITS.RULES[k] ? UNITS.RULES[k][o[0]] : k === 'lambdaAs'), k + ': the car\'s unit by default, each other one converted');
+            const expected = k === 'powerUnit' ? 'ps' : st.options[0][0];
+            assert.ok(st.default === expected && st.options.slice(1).every((o) => UNITS.RULES[k] ? UNITS.RULES[k][o[0]] : k === 'lambdaAs'), k + ': the selected default, each other unit converted');
         });
     }
     // every cylinder's misfires on one gauge: the total and a cell per cylinder, in every layout and the widget
@@ -509,7 +510,7 @@ assert.strictEqual(SCR.MAX_SLOTS, 6, 'a screen holds up to 6 gauges');
         ids.forEach((id) => assert.ok(SIG.ITEMS[id] && !SIG.ITEMS[id].raw, lid + ': ' + id + ' is a car signal with a known scale'));
     });
     const setting = (k) => aspec.settings.find((x) => x.key === k);
-    assert.ok(setting('currency').default === 'EUR' && setting('currency').options.some((o) => o[0] === 'EUR'), 'currency: EUR');
+    assert.ok(setting('currency').default === 'RUB' && setting('currency').options.some((o) => o[0] === 'RUB'), 'new-install currency: RUB');
     assert.strictEqual(setting('details').default, false, 'sources and unverified values: off');
     assert.ok(setting('tempUnit').default === 'c' && setting('tempUnit').options.map((o) => o[0]).join() === 'c,f', 'temperature unit: Celsius by default, or Fahrenheit');
     assert.ok(setting('show').options.some((o) => o[0] === setting('show').default) && setting('show').reset >= 2, 'unit pages: a known default, reset from the old one');
@@ -554,6 +555,11 @@ assert.strictEqual(SCR.MAX_SLOTS, 6, 'a screen holds up to 6 gauges');
     const price = { p: 1.8 }, prs = PICK.priceSheet({ price: () => price.p, nudge: (d) => { price.p = Math.round((price.p + d) * 100) / 100; }, keep() {}, currency: () => 'EUR' });
     prs.move(2);
     assert.ok(Math.abs(price.p - 2.0) < 1e-9 && prs.press() === 'close', 'fuel price: the knob 0.10 a step, press keeps it');
+    const unsetPrice = PICK.priceSheet({ price: () => 0, nudge() {}, keep() {}, currency: () => 'RUB' });
+    const unsetRec = new Recorder(1600, 520), unsetTexts = [], unsetText = unsetRec.text.bind(unsetRec);
+    unsetRec.text = (s, ...args) => { unsetTexts.push(s); return unsetText(s, ...args); };
+    unsetPrice.draw(unsetRec, theme('m_tricolour'));
+    assert.ok(unsetTexts.includes('Not set') && !unsetTexts.includes('0.00'), 'the price editor says unset, not a known zero price');
 
     /* ---------- the demo engine unit answers with values that make sense ---------- */
     const DEMO = require(path.join(ROOT, 'apps', 'live_data', 'demo'));
@@ -595,8 +601,63 @@ assert.strictEqual(SCR.MAX_SLOTS, 6, 'a screen holds up to 6 gauges');
     tq.finish();
     assert.strictEqual(tq.trips.length, 2, 'started, warmed up, stopped: not a trip');
     // the fuel price: a new install starts with the default, a saved one is kept (also none)
-    assert.ok(TR.PRICE === 1.8 && new TR.Trips(null).price === TR.PRICE, 'a new install: 1.80 a litre');
+    assert.ok(TR.PRICE === 0 && new TR.Trips(null).price === 0 && new TR.Trips({}).price === 0, 'a new or empty install has no fuel price');
     assert.ok(new TR.Trips({ price: 2.05 }).price === 2.05 && new TR.Trips({ price: 0 }).price === 0, 'a saved price is kept');
+    const freshTrips = new TR.Trips(null);
+    for (let i = 0; i <= 10; i++) freshTrips.feed(tt0 + i * 1000, { running: 'running', speed: 72, lph: 36 });
+    assert.strictEqual(freshTrips.cost(freshTrips.cur), null, 'a new drive with fuel used has an unknown cost, not zero');
+    assert.strictEqual(freshTrips.total('today', tt0 + 10000).cost, null, 'an unpriced new drive does not look free in totals');
+    const freshTrip = freshTrips.finish();
+    assert.strictEqual(freshTrip.price, null, 'an unpriced finished trip keeps an unknown price');
+    const restoredFresh = new TR.Trips(JSON.parse(JSON.stringify(freshTrips)));
+    assert.strictEqual(restoredFresh.cost(restoredFresh.trips[0]), null, 'unknown cost stays unknown after a restart');
+    assert.strictEqual(restoredFresh.total('all', tt0 + 10000).cost, null, 'unpriced history stays unknown after a restart');
+
+    // The real Settings constructor may save defaults during theme/reset migration, before Live Data starts.
+    // Currency provenance must survive that write; otherwise old EUR costs could silently acquire a RUB label.
+    const settingsClass = fs.readFileSync(path.join(kit, 'mgu.js'), 'utf8').replace(/\r\n/g, '\n').match(/class Settings[\s\S]*?\n}\n/)[0];
+    const currencyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-data-currency-'));
+    try {
+        const makeSettings = (name, values) => {
+            const dd = path.join(currencyDir, name); fs.mkdirSync(dd);
+            const file = path.join(dd, 'settings.json');
+            if (values !== null) fs.writeFileSync(file, JSON.stringify(values));
+            const Settings = new Function('fs', 'path', 'DATA_DIR', 'log', settingsClass + '\nreturn Settings;')(fs, path, dd, quiet);
+            return { file, Settings, settings: new Settings(aspec.settings) };
+        };
+        const totals = { n: 1, km: 10, l: 1, cost: 1.8, lNp: 0 };
+        const legacyTrips = { v: 1, price: 1.8, cur: null, trips: [{ start: tt0, end: tt0 + 600000, km: 10, l: 1, price: 1.8 }],
+            days: { [TR.dayKey(tt0)]: totals }, all: Object.assign({ since: tt0 }, totals) };
+        const legacyBefore = JSON.stringify(legacyTrips);
+        const old = makeSettings('legacy-partial', { theme: 'amber', demo: 'on', powerUnit: 'hp' });
+        assert.strictEqual(old.settings.hasSaved('currency'), false, 'currency was absent before the runtime migration');
+        assert.strictEqual(JSON.parse(fs.readFileSync(old.file, 'utf8')).currency, 'RUB', 'the runtime has already written the new default');
+        TR.ensureCurrency(old.settings, legacyTrips);
+        assert.strictEqual(old.settings.get('currency'), 'EUR', 'existing trips with no saved currency retain their original EUR meaning');
+        assert.strictEqual(new old.Settings(aspec.settings).get('currency'), 'EUR', 'the legacy currency survives another start');
+        assert.strictEqual(old.settings.get('demo'), 'on', 'an explicit saved demo preference is kept');
+        assert.strictEqual(old.settings.get('powerUnit'), 'hp', 'an explicit saved power unit is kept');
+
+        const fresh = makeSettings('fresh', null);
+        TR.ensureCurrency(fresh.settings, null);
+        assert.strictEqual(fresh.settings.get('currency'), 'RUB', 'no settings and no trips: the new RUB default');
+        const nextStart = new fresh.Settings(aspec.settings);
+        TR.ensureCurrency(nextStart, JSON.parse(JSON.stringify(freshTrips)));
+        assert.strictEqual(nextStart.get('currency'), 'RUB', 'a new RUB installation is not reclassified as legacy after its first trip');
+
+        ['EUR', 'USD', 'RUB'].forEach((currency) => {
+            const explicit = makeSettings(currency, { currency, demo: 'auto', powerUnit: 'kw' });
+            assert.strictEqual(explicit.settings.hasSaved('currency'), true, 'explicit ' + currency + ' was saved');
+            TR.ensureCurrency(explicit.settings, legacyTrips);
+            assert.strictEqual(explicit.settings.get('currency'), currency, 'explicit ' + currency + ' is never converted');
+            assert.strictEqual(explicit.settings.get('demo'), 'auto', 'an explicit automatic demo preference remains unchanged');
+            const kept = new TR.Trips(legacyTrips);
+            assert.strictEqual(kept.price, 1.8, 'the saved price remains unchanged with ' + currency);
+            assert.strictEqual(kept.cost(kept.trips[0]), 1.8, 'the historical trip cost remains unchanged with ' + currency);
+            assert.strictEqual(kept.total('all', tt0 + 600000).cost, 1.8, 'historical totals remain unchanged with ' + currency);
+        });
+        assert.strictEqual(JSON.stringify(legacyTrips), legacyBefore, 'currency compatibility never changes the trip data');
+    } finally { fs.rmSync(currencyDir, { recursive: true, force: true }); }
     // costs (no price from the start): a trip without a price takes the one set; one with a price keeps it
     assert.strictEqual(tq.total('today', tnow).cost, null, 'no price: no cost');
     tq.setPrice(60);

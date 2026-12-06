@@ -19,6 +19,43 @@ def natural(value):
     return [int(part) if part.isdigit() else part for part in re.split(r'(\d+)', value)]
 
 
+def monitor_title(scenario):
+    titles = {
+        'overview': 'Обзор', 'overview, first sample': 'Обзор · первое измерение',
+        'overview, processor measured': 'Обзор · измерена загрузка процессора',
+        'overview, back after a while': 'Обзор · возврат после паузы',
+        'overview, no memory figures': 'Обзор · память недоступна',
+        'overview, no processor figures': 'Обзор · процессор недоступен',
+        'overview, own processes only': 'Обзор · только свои процессы',
+        'overview, own processes only and no memory figures': 'Обзор · только свои процессы, память недоступна',
+        'processor': 'Процессор', 'processor, no processor figures': 'Процессор · данные недоступны',
+        'processor, own processes only': 'Процессор · ограниченный доступ',
+        'processes': 'Процессы', 'processes, no memory figures': 'Процессы · память недоступна',
+        'processes, own processes only': 'Процессы · только свои',
+        'processes, scrolled to the end': 'Процессы · конец списка',
+        'processes, not grouped': 'Процессы · без группировки',
+        'processes, not grouped, scrolled to the end': 'Процессы · без группировки, конец списка',
+        'details from the overview': 'Сведения · переход из обзора',
+        'details of a process that ended': 'Сведения · завершённый процесс',
+        'details of one process': 'Сведения · отдельный процесс',
+    }
+    if scenario in titles:
+        return titles[scenario]
+    match = re.fullmatch(r'processes by (name|count|mem|pct|grow|cpu)(, reversed)?', scenario)
+    if match:
+        column = {'name': 'имя', 'count': 'число процессов', 'mem': 'память',
+                  'pct': 'доля памяти', 'grow': 'изменение памяти', 'cpu': 'процессор'}[match[1]]
+        return 'Процессы · сортировка: ' + column + (' · обратный порядок' if match[2] else '')
+    match = re.fullmatch(r'details (app|name):([^,]+)(, scrolled)?', scenario)
+    if match:
+        return 'Сведения · ' + ('приложение ' if match[1] == 'app' else '') + match[2] + (' · прокрутка' if match[3] else '')
+    match = re.fullmatch(r'(m_red|ice|amber), tab ([012])', scenario)
+    if match:
+        return ['Обзор', 'Процессор', 'Процессы'][int(match[2])] + ' · ' + {
+            'm_red': 'M Red', 'ice': 'Ice White', 'amber': 'Night Amber'}[match[1]]
+    raise ValueError('Unreviewed System Monitor scenario: ' + scenario)
+
+
 def screen_title(stem, coverage, spec):
     if stem == 'home':
         return 'Главный экран'
@@ -56,6 +93,7 @@ def main():
     parser.add_argument('--diagnostic-examples', type=Path, help='Directory with verified demo PNGs and evidence.json')
     parser.add_argument('--service-examples', type=Path, help='Verified personal service journal scenarios and evidence.json')
     parser.add_argument('--service-comparison', type=Path, help='Service empty interval cards before this fix (9e5cba2)')
+    parser.add_argument('--system-monitor-examples', type=Path, help='Verified synthetic System Monitor scenarios and evidence.json')
     args = parser.parse_args()
     summary = json.loads((args.audit / 'summary.json').read_text(encoding='utf-8'))
     if summary.get('common_source_candidates'):
@@ -161,6 +199,34 @@ def main():
                             'title': titles.get(name, 'Ранее выполненное ТО · проверка ввода ' + name.rsplit('-', 1)[-1]),
                             'category': 'screens', 'src': target.relative_to(args.out).as_posix()})
         profiles += 1
+    if args.system_monitor_examples:
+        evidence = json.loads((args.system_monitor_examples / 'evidence.json').read_text(encoding='utf-8'))
+        version = next(app['version'] for app in apps if app['id'] == 'sys_monitor')
+        if (evidence.get('synthetic') is not True or evidence.get('app') != 'sys_monitor'
+                or evidence.get('version') != version or evidence.get('errors') or not evidence.get('screens')):
+            raise ValueError('System Monitor scenarios do not match the audited application')
+        seen = set()
+        monitor_profiles = set()
+        for screen in evidence['screens']:
+            name, filename = screen['name'], screen['file']
+            if (not re.fullmatch(r'[A-Za-z0-9_.-]+', name) or filename != name + '.png'
+                    or screen.get('synthetic') is not True or screen.get('problems') or not screen.get('textRuns')):
+                raise ValueError('Invalid System Monitor screenshot evidence')
+            profile = {'emulator': 'layout-emulator', 'full screen': 'layout-full-screen',
+                       '8.8 inch': 'layout-8-8-inch'}[screen['profile']]
+            key = 'sys_monitor/' + profile + '/' + name
+            if key in seen:
+                raise ValueError('Duplicate System Monitor screenshot')
+            seen.add(key)
+            monitor_profiles.add(profile)
+            source = args.system_monitor_examples / filename
+            target = args.out / 'screens/sys_monitor' / profile / filename
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            records.append({'key': key, 'app': 'sys_monitor', 'profile': profile,
+                            'title': monitor_title(screen['scenario']), 'category': 'screens',
+                            'src': target.relative_to(args.out).as_posix()})
+        profiles += len(monitor_profiles)
     comparison = None
     comparisons = {}
     if args.comparison:

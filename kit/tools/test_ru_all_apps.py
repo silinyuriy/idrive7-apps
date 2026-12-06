@@ -79,6 +79,19 @@ PROFILES = {
     'service': {'diagnostics': {'diagPage': True}},
 }
 
+# Reviewed names from System Monitor's fictional SampleSampler, plus its two
+# captions containing those names. Keep the raw audit on disk. These exact
+# strings identify programs, not UI labels; no word-wide exception is allowed.
+REVIEWED_IDENTIFIERS = {
+    'sys_monitor': {
+        'включая MainApp', 'HmiMain3D, mgu-render', 'HmiMain3D', 'MainApp',
+        'Spotify', 'MGU STORE', 'MGU Store', 'M-Copilot', 'mgu-render',
+        'pulseaudio', 'oapcontroller',
+    },
+}
+# The Store badge is a product name; PID is the process identifier column.
+REVIEWED_SOURCE_IDENTIFIERS = {'sys_monitor': {'MGU STORE', 'PID'}}
+
 
 def main():
     ap=argparse.ArgumentParser()
@@ -111,15 +124,24 @@ def main():
                 error='preview timed out'
             observed=json.loads(target.read_text()) if target.exists() else []
             counts=json.loads(coverage.read_text()) if coverage.exists() else {}
+            reviewed = [item for item in observed
+                        if item.get('source') == item.get('output')
+                        and item.get('output') in REVIEWED_IDENTIFIERS.get(i, set())]
+            observed = [item for item in observed if item not in reviewed]
             for item in observed:
                 print('REVIEW '+tag+' '+json.dumps(item,ensure_ascii=False),flush=True)
-            runs.append({'profile': profile, 'rendered_unresolved': len(observed), 'coverage': counts, 'error': error})
+            runs.append({'profile': profile, 'rendered_unresolved': len(observed),
+                         'reviewed_identifiers': reviewed, 'coverage': counts, 'error': error})
         source=candidates(p.parent.rglob('*.js'))
+        reviewed_source = [item for item in source
+                           if item['source'] in REVIEWED_SOURCE_IDENTIFIERS.get(i, set())]
+        source = [item for item in source if item not in reviewed_source]
         for item in source:
             print('SOURCE '+i+' '+json.dumps(item,ensure_ascii=False),flush=True)
         (REPORT/(i+'.source.json')).write_text(json.dumps(source,ensure_ascii=False,indent=2),encoding='utf-8')
         row={'app': i, 'rendered_unresolved': sum(r['rendered_unresolved'] for r in runs),
              'source_candidates': len(source), 'profiles': runs,
+             'reviewed_source_identifiers': reviewed_source,
              'coverage': runs[0]['coverage'], 'error': runs[0]['error']}
         total.append(row)
         print(json.dumps(row,ensure_ascii=False),flush=True)

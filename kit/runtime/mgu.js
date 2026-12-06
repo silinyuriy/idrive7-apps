@@ -150,10 +150,15 @@ class Settings {
         this.histFile = path.join(DATA_DIR, 'settings-history.json');
         this.memoryOnly = !!(opts && opts.memoryOnly);
         this.values = {};
+        this._savedKeys = [];       // provenance before defaults and one-time migrations are written
         this.listeners = [];
         for (const s of this.schema) this.values[s.key] = s.default;
         if (this.memoryOnly) return;
-        try { Object.assign(this.values, JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch (e) {}
+        try {
+            const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+            this._savedKeys = Object.keys(saved || {});
+            Object.assign(this.values, saved);
+        } catch (e) {}
         // "aliases": { old value: new value } - a value saved before the setting's values were renamed
         for (const s of this.schema) {
             if (s.aliases && Object.prototype.hasOwnProperty.call(s.aliases, this.values[s.key])) this.values[s.key] = s.aliases[this.values[s.key]];
@@ -178,10 +183,17 @@ class Settings {
         if (changed && fs.existsSync(this.file)) try { Settings.writeWhole(this.file, JSON.stringify(this.values, null, 1)); } catch (e) { /* read-only */ }
     }
     get(key) { return this.values[key]; }
+    /** Was this key on disk at the last load, before defaults and migrations were overlaid? */
+    hasSaved(key) { return this._savedKeys.indexOf(key) >= 0; }
     /** Leave memory-only (safe mode, started normally again): the saved settings back. */
     load() {
         this.memoryOnly = false;
-        try { Object.assign(this.values, JSON.parse(fs.readFileSync(this.file, 'utf8'))); } catch (e) {}
+        this._savedKeys = [];
+        try {
+            const saved = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+            this._savedKeys = Object.keys(saved || {});
+            Object.assign(this.values, saved);
+        } catch (e) {}
     }
     /**
      * by: who made the change, for Settings history: 'user' (a settings screen), 'app' (the app itself, e.g. a value

@@ -704,7 +704,9 @@ mgu.run({
         // flow - the fuel signal once its scaling is learned, until then the engine unit's own figure (asked once a
         // second while the engine runs). data/trips.json: at a trip's start and end, every minute during one.
         const TRIPS_FILE = path.join(ctx.dataDir, 'trips.json');
-        const tc = new TRIPS.Trips(readJson(TRIPS_FILE, null));
+        const savedTrips = readJson(TRIPS_FILE, null);
+        TRIPS.ensureCurrency(settings, savedTrips);
+        const tc = new TRIPS.Trips(savedTrips);
         let tcSaved = tc.ver, tcSavedAt = 0, tcDrawn = -1, tcErrs = 0;
         const tripsOn = () => settings.get('trips') !== false;
         const currency = () => settings.get('currency') || 'EUR';
@@ -954,7 +956,7 @@ mgu.run({
         });
         function openPrice() { openSheet(priceSheet()); }
         // also in Settings (#204: the Trips page's button was easy to miss)
-        if (ctx.settingsRow) ctx.settingsRow({ label: 'Fuel price', value: () => (tc.price ? tc.price.toFixed(2) + ' ' + currency() + ' a litre' : 'Not set'), open: priceSheet });
+        if (ctx.settingsRow) ctx.settingsRow({ label: 'Fuel price', value: () => (tc.price ? tc.price.toFixed(2) + ' ' + currency() + ' a litre' : 'Price not set'), open: priceSheet });
         // a sheet the kit doesn't draw (no renderer that runs the screen): on the page, the knob drives it
         let inline = null, picker = null;
         // the Signal Hunter tab (a developer tool, Settings > Advanced settings): listening only while it is turned on,

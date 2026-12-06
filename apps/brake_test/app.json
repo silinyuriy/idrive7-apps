@@ -2,7 +2,7 @@
   "id": "brake_test",
   "title": "Brake Test",
   "description": "100-0 and 200-0 braking distance, peak decel and brake-fade tracking",
-  "version": "1.5.39",
+  "version": "1.5.40",
   "vendor": "custom",
   "loggingId": "OA99",
   "iconGlyph": "brake",
@@ -43,7 +43,7 @@
      "options": [["full", "Full screen"], ["standard", "Standard"]]},
     {"key": "renderer", "label": "Renderer", "type": "choice", "default": "auto",
      "options": [["auto", "GPU 60 fps (default)"], ["software", "Software"]]},
-    {"key": "demo", "label": "Demo data", "type": "choice", "default": "auto",
+    {"key": "demo", "label": "Demo data", "type": "choice", "default": "off",
      "options": [["auto", "Auto"], ["on", "Always"], ["off", "Never"]]}
   ]
 }

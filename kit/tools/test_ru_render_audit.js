@@ -11,6 +11,13 @@ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'ru-preview-'));
 process.env.MGU_RENDERD_FILE=path.join(temp,'render.bin');
 const errors=[];
 const profile = JSON.parse(headersOnly ? '{}' : process.argv[4] || '{}');
+// System Monitor normally reads the host's /proc on Linux. Route this audit
+// through its own fictional SampleSampler before main.js imports Sampler.
+// The installed application and its production defaults are not changed.
+if (spec.id === 'sys_monitor') {
+    const procs = require(path.join(stage, 'source/javascript/procs'));
+    procs.Sampler = class { available() { return false; } };
+}
 // Host-only state selection: exercise the application's own demo curve after
 // warm-up without changing installed defaults, timekeeping or vehicle reads.
 if (Object.prototype.hasOwnProperty.call(profile, '_demoSeconds')) {

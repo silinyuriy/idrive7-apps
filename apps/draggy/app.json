@@ -2,7 +2,7 @@
   "id": "draggy",
   "title": "Drag Timer",
   "description": "Standing 0-100 and 1/4 mile, rolling 100-200, valid runs, slope, air and shifts per run, best times",
-  "version": "2.7.19",
+  "version": "2.7.20",
   "vendor": "custom",
   "loggingId": "OA94",
   "iconGlyph": "flag",
@@ -76,7 +76,7 @@
      "options": [["full", "Full screen"], ["standard", "Standard"]]},
     {"key": "renderer", "label": "Renderer", "type": "choice", "default": "auto",
      "options": [["auto", "GPU 60 fps (default)"], ["software", "Software"]]},
-    {"key": "demo", "label": "Demo data", "type": "choice", "default": "auto",
+    {"key": "demo", "label": "Demo data", "type": "choice", "default": "off",
      "options": [["auto", "Auto"], ["on", "Always"], ["off", "Never"]]}
   ],
   "config": {

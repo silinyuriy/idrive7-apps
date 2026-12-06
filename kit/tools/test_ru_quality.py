@@ -120,6 +120,12 @@ def main():
             locale = load(src / 'javascript/kit/locale.json')
             require(all(x['version'] == spec['version'] for x in (pkg,lock,runtime)),key + ': staged version mismatch')
             require(pkg['name'] == lock['name'] == runtime['id'] == key,key + ': staged identity mismatch')
+            require(pkg.get('license') == spec.get('license', 'UNLICENSED'),
+                    key + ': package license differs from the app manifest')
+            if key == 'sys_monitor':
+                require(spec.get('license') == 'GPL-3.0-or-later', 'System Monitor license changed')
+                require((src / 'javascript/LICENSE').is_file() and (src / 'javascript/NOTICE').is_file(),
+                        'System Monitor distribution is missing its license notices')
             require(locale['language'] == 'ru', key + ': wrong staged language')
             for setting in runtime.get('settings', []):
                 for field in ('label', 'group'):

@@ -17,7 +17,7 @@
  */
 const END_MS = 10 * 60000;          // engine off and standing this long: the trip is over
 const KEEP = 5, DAYS = 31;
-const PRICE = 1.8;                  // the fuel price a new install starts with (a litre, in Settings' currency)
+const PRICE = 0;                    // unset on a new install; saved prices and historical costs are kept
 const MAX_DT = 5000;                // a longer gap between two samples isn't counted (the app was held up)
 const DAY = 86400000;
 
@@ -30,6 +30,19 @@ const round = (x, d) => Math.round(x * Math.pow(10, d)) / Math.pow(10, d);
 const blank = () => ({ n: 0, km: 0, l: 0, cost: 0, lNp: 0 });
 const SUMS = ['n', 'km', 'l', 'cost', 'lNp'];
 const valid = (tr) => tr && isNum(tr.start) && isNum(tr.end) && isNum(tr.km) && isNum(tr.l);
+
+/**
+ * Older trip files have no currency of their own: a missing setting meant EUR. Keep that meaning when the
+ * new-install default changes. Pin the fresh default too, so its first saved trip is not mistaken for old data
+ * on the next start. hasSaved() sees keys before the runtime's theme/reset migrations can write the new defaults.
+ * Existing currency choices, prices and trip records are never rewritten here.
+ */
+function ensureCurrency(settings, saved) {
+    if (!settings || typeof settings.hasSaved !== 'function' || settings.hasSaved('currency')) return;
+    const old = saved && typeof saved === 'object' && !Array.isArray(saved);
+    settings.set('currency', old ? 'EUR' : settings.get('currency') || 'RUB');
+}
+
 function add(a, tr) {
     a.n++; a.km += tr.km; a.l += tr.l;
     if (tr.price) a.cost += tr.l * tr.price; else a.lNp += tr.l;
@@ -134,4 +147,4 @@ class Trips {
 /** l/100 km of a distance and its fuel, null below 1 km */
 const per100 = (km, l) => (km >= 1 ? l / km * 100 : null);
 
-module.exports = { Trips, END_MS, KEEP, DAYS, PRICE, dayKey, per100 };
+module.exports = { Trips, END_MS, KEEP, DAYS, PRICE, dayKey, per100, ensureCurrency };
