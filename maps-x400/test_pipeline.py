@@ -13,6 +13,7 @@ from pathlib import Path
 
 import finalize
 import local_app
+import local_native
 import prepare
 import publish
 
@@ -32,16 +33,16 @@ class PipelineTests(unittest.TestCase):
         self.root=Path(self.tmp.name)
 
     def test_component_revision_and_dependencies(self):
-        self.assertEqual(prepare.own_version('0.8.24','cluster-render'),'0.8.1024')
+        self.assertEqual(prepare.own_version('0.8.24','cluster-render'),'0.8.2024')
         self.assertEqual(prepare.own_version('0.14.29','waze-on-cluster'),'0.14.1029')
-        self.assertEqual(prepare.own_version('0.6.21',prepare.APP_ID),'0.6.2021')
+        self.assertEqual(prepare.own_version('0.6.21',prepare.APP_ID),'0.6.3021')
         app=self.root/'apps'/prepare.APP_ID; (app/'package').mkdir(parents=True)
         publish.write(app/'mgu-app.json',{'version':'0.6.21','tree':'package'})
         publish.write(app/'package/package.json',{'version':'0.6.21'})
         publish.write(app/'release.json',{'requires':{'cluster-render':'0.8.24','waze-on-cluster':'0.14.19'}})
-        prepare.version_component(self.root,prepare.APP_ID,'0.6.21','0.6.2021')
+        prepare.version_component(self.root,prepare.APP_ID,'0.6.21','0.6.3021')
         self.assertEqual(publish.read(app/'release.json')['requires'],
-                         {'cluster-render':'0.8.1024','waze-on-cluster':'0.14.1019'})
+                         {'cluster-render':'0.8.2024','waze-on-cluster':'0.14.1019'})
         with self.assertRaises(SystemExit):
             prepare.own_version('0.6.1000',prepare.APP_ID)
 
@@ -110,16 +111,16 @@ class PipelineTests(unittest.TestCase):
         source=self.root/'source'; source.mkdir()
         app=source/'apps'/prepare.APP_ID
         (app/'src').mkdir(parents=True); (app/'package').mkdir()
-        manifest={'schema':1,'id':prepare.APP_ID,'version':'0.6.2021','tree':'package',
+        manifest={'schema':1,'id':prepare.APP_ID,'version':'0.6.3021','tree':'package',
                   'modules':['src/entry.js','src/hud.js'],'sdk':[]}
         publish.write(app/'mgu-app.json',manifest)
         (app/'src/entry.js').write_text('entry\n'); (app/'src/hud.js').write_text('HUD\n')
-        publish.write(app/'package/package.json',{'name':prepare.APP_ID,'version':'0.6.2021'})
+        publish.write(app/'package/package.json',{'name':prepare.APP_ID,'version':'0.6.3021'})
         (app/'package/rhmiData').mkdir()
-        publish.write(app/'package/rhmiData/application.json',{'application':{'version':'0.6.2021'}})
+        publish.write(app/'package/rhmiData/application.json',{'application':{'version':'0.6.3021'}})
         (app/'package/LICENSE-font.txt').write_text('Complete font license\n')
         app_manifest=copy.deepcopy(manifest)
-        app_manifest['tree']=prepare.APP_ID+'@0.6.2021'
+        app_manifest['tree']=prepare.APP_ID+'@0.6.3021'
         entries={'mgu-app.json':app_manifest}
         for p in app.rglob('*'):
             if p.is_file() and p.name!='mgu-app.json':
@@ -131,8 +132,12 @@ class PipelineTests(unittest.TestCase):
             version=prepare.own_version(versions[i],i)
             kind='app' if i==prepare.APP_ID else 'tool'
             artifact=out/(i+'@'+version+'.tgz')
-            tgz(artifact,entries if kind=='app' else {'component.json':
-                {'id':i,'kind':'tool','version':version,'files':[],'units':[]}})
+            native_manifest={'id':i,'kind':'tool','version':version,'files':[],'units':[]}
+            if kind=='tool':
+                native=source/'native'/i
+                native.mkdir(parents=True)
+                publish.write(native/'component.json',native_manifest)
+            tgz(artifact,entries if kind=='app' else {'component.json':native_manifest})
             component={'id':i,'kind':kind,'version':version,'artifact':
                        {'name':artifact.name,'size':artifact.stat().st_size,'sha256':publish.digest(artifact)}}
             if kind=='app': component['build']='unit'
@@ -141,7 +146,8 @@ class PipelineTests(unittest.TestCase):
         lock=prepare.reviewed_upstream()
         meta={'upstreamVersions':versions,'componentRevisions':prepare.COMPONENT_REVISIONS,
               'componentEpochs':{i:1700000000 for i in prepare.IDS},'geometry':prepare.GEOMETRY,
-              'hudEtaOverlay':{'sha256':'0'*64},'upstreamCommit':lock['sourceCommit'],
+              'hudEtaOverlay':{'sha256':'0'*64},'hudCollisionOverlay':{'sha256':'1'*64},
+              'upstreamCommit':lock['sourceCommit'],
               'upstreamTags':{i:c['tag'] for i,c in lock['components'].items()},'reviewedUpstream':lock}
         (source/'x400-build').mkdir()
         publish.write(source/'x400-build/upstream.json',meta)
@@ -197,9 +203,59 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Same version has different bytes'):
             publish.stage(out,repo,staged)
 
+    def test_native_revision_cannot_relabel_an_old_binary(self):
+        versions={i:c['version'] for i,c in prepare.reviewed_upstream()['components'].items()}
+        prior={i:{'version':prepare.own_version(v,i)} for i,v in versions.items()}
+        local_app.require_native_reuse(prior,{'upstreamVersions':versions})
+        prior['cluster-render']['version']='0.8.1024'
+        with self.assertRaisesRegex(ValueError,'Native component revision changed: cluster-render'):
+            local_app.require_native_reuse(prior,{'upstreamVersions':versions})
+
+    def test_local_native_packing_preserves_the_rebuildable_source_manifest(self):
+        source=self.root/'renderer'; source.mkdir()
+        (source/'build/target').mkdir(parents=True)
+        (source/'build/target/cluster-render').write_bytes(b'verified target fixture')
+        manifest={'id':'cluster-render','kind':'tool','version':'0.8.2024','build':['make','target'],
+                  'files':[{'path':'cluster-render','from':'build/target/cluster-render','mode':'0755'}]}
+        publish.write(source/'component.json',manifest)
+        before=(source/'component.json').read_bytes()
+        packed=self.root/'packed'; packed.mkdir()
+        local_native.stage_built_tool(source,packed)
+        self.assertEqual((source/'component.json').read_bytes(),before)
+        self.assertNotIn('build',publish.read(packed/'component.json'))
+        self.assertEqual((packed/'build/target/cluster-render').read_bytes(),b'verified target fixture')
+
+    def test_socket_exception_never_skips_page_assertions(self):
+        blocked="Error: listen EPERM: operation not permitted /tmp/woc-r-6.sock\ncode: 'EPERM',\nsyscall: 'listen'\n"
+        self.assertTrue(local_app.socket_bind_failure('page',blocked))
+        self.assertFalse(local_app.socket_bind_failure('page','FAIL AssertionError: unexpected rows\n'+blocked))
+        self.assertFalse(local_app.socket_bind_failure('page','FAIL TypeError: wrong lifecycle\n'+blocked))
+        self.assertFalse(local_app.socket_bind_failure('page','FAIL another broken scenario\n'+blocked))
+        self.assertFalse(local_app.socket_bind_failure('page','FAIL AssertionError: unexpected rows'))
+
+    def test_collision_overlay_provenance_is_required(self):
+        out,repo,source,staged=self.fixture()
+        cat=publish.read(out/'catalog.json')
+        del cat['hudCollisionOverlay']
+        publish.write(out/'catalog.json',cat)
+        with self.assertRaisesRegex(ValueError,'HUD collision overlay fingerprint'):
+            publish.stage(out,repo,staged)
+
+    def test_native_corresponding_source_cannot_claim_a_previous_version(self):
+        out,repo,source,staged=self.fixture()
+        file=source/'native/cluster-render/component.json'
+        native=publish.read(file); native['version']='0.8.1024'; publish.write(file,native)
+        archive=out/'x400-source.tar.gz'
+        finalize.archive_source(source,archive,1700000000)
+        cat=publish.read(out/'catalog.json')
+        cat['correspondingSource'].update(size=archive.stat().st_size,sha256=publish.digest(archive))
+        publish.write(out/'catalog.json',cat)
+        with self.assertRaisesRegex(ValueError,'Native source/package version mismatch: cluster-render'):
+            publish.stage(out,repo,staged)
+
     def test_missing_license_is_refused_before_source_publication(self):
         out,repo,source,staged=self.fixture()
-        artifact=out/(prepare.APP_ID+'@0.6.2021.tgz')
+        artifact=out/(prepare.APP_ID+'@0.6.3021.tgz')
         finalize.check_exported_app(source,artifact)
         (source/'apps'/prepare.APP_ID/'package/LICENSE-font.txt').unlink()
         with self.assertRaisesRegex(ValueError,'absent from committed source'):

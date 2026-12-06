@@ -234,20 +234,29 @@ def main():
         evidence = json.loads((args.maps_hud_examples / 'evidence.json').read_text(encoding='utf-8'))
         if (evidence.get('demo') is not True or evidence.get('carVerified') is not False
                 or evidence.get('app') != 'robertn_waze_cluster' or not evidence.get('cases')
-                or evidence.get('renderer') != 'cluster-render native text layout + GLES2 shaders (Mesa host)'):
+                or evidence.get('renderer') != 'cluster-render native text layout + GLES2 shaders (Mesa host)'
+                or evidence.get('videoPixelsUnchanged') is not True):
             raise ValueError('Maps HUD evidence must identify native rendering and synthetic data')
+        archive = ROOT / 'maps-x400/packaged/x400-source.tar.gz'
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != evidence.get('sourceArchiveSHA256'):
+            raise ValueError('HUD preview differs from the packaged native source')
         maps = ROOT / 'maps-x400/packaged/robertn_waze_cluster'
+        expected_sources = {'hud_eta_runtime.js', 'hud_eta_font.js', 'hud_eta_route.js',
+                            'hud_nav_route.js', 'cluster_render_client.js',
+                            'cluster_render_text.js', 'vendor/redline_nav.js'}
+        if set(evidence.get('sourceSHA256', {})) != expected_sources:
+            raise ValueError('HUD preview must identify all navigation and renderer sources')
         for filename, digest in evidence['sourceSHA256'].items():
-            if not re.fullmatch(r'[a-z_]+\.js', filename):
+            if not re.fullmatch(r'(?:vendor/)?[a-z_]+\.js', filename):
                 raise ValueError('Unexpected HUD source file')
             if hashlib.sha256((maps / 'src' / filename).read_bytes()).hexdigest() != digest:
                 raise ValueError('HUD preview differs from the packaged source: ' + filename)
         version = json.loads((maps / 'mgu-app.json').read_text())['version']
-        apps.append({'id': 'robertn_waze_cluster', 'title': 'Карты на приборках · ETA на проекции', 'version': version})
+        apps.append({'id': 'robertn_waze_cluster', 'title': 'Карты на панели и проекции', 'version': version})
         map_profiles = set()
         for case in evidence['cases']:
             name = case['id']
-            if not re.fullmatch(r'(800x480|480x240)-(under|over)-(normal|long|remaining-only|distance-only|empty)', name):
+            if not re.fullmatch(r'(800x480|480x240)-[a-z0-9]+(?:-[a-z0-9]+)*', name):
                 raise ValueError('Unexpected HUD screenshot name')
             source = args.maps_hud_examples / (name + '.png')
             if hashlib.sha256(source.read_bytes()).hexdigest() != evidence['pngSHA256'].get(source.name):
@@ -260,7 +269,7 @@ def main():
             records.append({'key': 'robertn_waze_cluster/' + profile + '/' + name,
                             'app': 'robertn_waze_cluster', 'profile': profile, 'title': case['title'],
                             'category': 'screens', 'src': target.relative_to(args.out).as_posix(),
-                            'notice': 'Нативная отрисовка слоя ETA через GLES на стенде. Показаны только новые текстовые слои с демонстрационными данными. Видимая область проекции G30 требует проверки в автомобиле.'})
+                            'notice': 'Стендовая отрисовка навигационных подсказок через нативный GLES. Сетка обозначает защищённую область видеопотока; это не изображение Яндекс Карт. Пиксели видеозоны после добавления текста проверены на неизменность. Видимая область проекции G30 требует проверки в автомобиле.'})
         profiles += len(map_profiles)
     comparison = None
     comparisons = {}

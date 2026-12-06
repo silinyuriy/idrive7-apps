@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run HUD tests either beside overlay sources or in the prepared upstream app."""
+"""Run HUD app/native overlay tests or tests in the prepared upstream app."""
 import argparse
 import subprocess
 import sys
@@ -17,11 +17,12 @@ def run(app=None):
     for test in tests:
         subprocess.run(['node',str(test)],check=True)
     if app is None:
-        python_tests=sorted((OVERLAY/'tests').glob('test_*.py'))
-        if not python_tests:
-            raise SystemExit('No HUD ETA overlay application tests found')
-        subprocess.run([sys.executable,'-m','unittest','discover','-s',str(OVERLAY/'tests'),
-                        '-p','test_*.py','-v'],check=True)
+        for overlay in (OVERLAY,HERE/'overlays/hud-collision'):
+            python_tests=sorted((overlay/'tests').glob('test_*.py'))
+            if not python_tests:
+                raise SystemExit('No overlay application tests found in '+str(overlay/'tests'))
+            subprocess.run([sys.executable,'-m','unittest','discover','-s',str(overlay/'tests'),
+                            '-p','test_*.py','-v'],check=True)
     print('PASS: HUD ETA tests against '+str(root))
 
 

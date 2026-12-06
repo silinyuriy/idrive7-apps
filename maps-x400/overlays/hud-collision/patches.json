@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "replacements": [
+    {
+      "file": "src/layer.h",
+      "old": "    bool yield = true;        /* false: its target gives way to no stock pop-up while it wants it (slots.h) */",
+      "new": "    bool yield = true;        /* false: its target gives way to no stock pop-up while it wants it (slots.h) */\n    /* A HUD annotation must not paint into any live video, including its\n     * pending and last-flushed rectangles. Unknown geometry hides it. */\n    bool avoid_video = false;"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "{\"contend\", &n.contend}, {\"guide_hold\", &n.guide_hold}, {\"yield\", &n.yield}};",
+      "new": "{\"contend\", &n.contend}, {\"guide_hold\", &n.guide_hold}, {\"yield\", &n.yield},\n        {\"avoid_video\", &n.avoid_video}};"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "                                 {\"text\", comp_->texts() ? \"1\" : \"0\"},",
+      "new": "                                 {\"text\", comp_->texts() ? \"1\" : \"0\"},\n                                 {\"avoid_video\", \"1\"},\n                                 {\"video_geometry\", \"1\"},"
+    },
+    {
+      "file": "src/compositor.h",
+      "old": "    uint64_t owner_of(uint32_t id) const;",
+      "new": "    uint64_t owner_of(uint32_t id) const;\n    struct VideoBounds {\n        Rect pending, shown;\n        bool pending_visible = false, shown_visible = false, known = false;\n    };\n    /* Last successful scene flush and the client's pending placement. */\n    bool video_bounds(uint32_t id, VideoBounds *out) const;"
+    },
+    {
+      "file": "src/compositor.h",
+      "old": "        std::string error;     /* the renderer refused the layer's objects */\n        bool drawn = false;",
+      "new": "        std::string error;     /* the renderer refused the layer's objects */\n        bool drawn = false;\n        bool video_blocked = false;"
+    },
+    {
+      "file": "src/compositor.h",
+      "old": "    bool arrangement_needed(int64_t now_ms) const;",
+      "new": "    bool arrangement_needed(int64_t now_ms) const;\n    bool video_blocked(const Entry &e) const;"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "bool Compositor::arrangement_needed(int64_t now_ms) const\n{",
+      "new": "/* Neither fading nor low upload budget may let an annotation appear over\n * a video. Compare both placements: the last flush may still be on screen\n * while a move waits to uncover tiles. A transformed/animated/composited\n * video has no proven rectangular footprint here, so fail closed. */\nbool Compositor::video_bounds(uint32_t id, VideoBounds *out) const\n{\n    auto it = layers_.find(id);\n    if (it == layers_.end() || it->second.layer->layer_kind() != LayerKind::Video)\n        return false;\n    const Entry &e = it->second;\n    const Layer &l = *e.layer;\n    const LayerParams &p = l.params;\n    const Look &f = e.flushed;\n    out->pending = p.rect;\n    out->shown = f.rect;\n    out->pending_visible = p.visible || e.drawn || (l.attached() && f.drawn);\n    out->shown_visible = l.attached() && f.drawn;\n    out->known = !e.composited && !l.animating() &&\n        p.rotate == 0 && p.sx == 1 && p.sy == 1 &&\n        (!out->shown_visible || (!f.animating && f.rotate == 0 && f.sx == 1 && f.sy == 1)) &&\n        (!out->pending_visible || (p.rect.w && p.rect.h)) &&\n        (!out->shown_visible || (f.rect.w && f.rect.h));\n    return true;\n}\n\nbool Compositor::video_blocked(const Entry &e) const\n{\n    const Layer &l = *e.layer;\n    const LayerParams &p = l.params;\n    if (!p.avoid_video)\n        return false;\n    /* Protected layers themselves must have a proven rectangular footprint. */\n    if (l.animating() || p.rotate != 0 || p.sx != 1 || p.sy != 1 || !p.rect.w || !p.rect.h ||\n        (e.flushed.drawn && (e.flushed.animating || e.flushed.rotate != 0 || e.flushed.sx != 1 || e.flushed.sy != 1)))\n        return true;\n    const auto overlaps = [](const Rect &a, const Rect &b) {\n        return !intersect(box_of(a), box_of(b)).empty();\n    };\n    for (const auto &kv : layers_) {\n        if (kv.first == l.id() || kv.second.layer->target() != l.target())\n            continue;\n        VideoBounds b;\n        if (!video_bounds(kv.first, &b) || (!b.pending_visible && !b.shown_visible))\n            continue;\n        if (!b.known)\n            return true;\n        const auto covered = [&](const Rect &r) {\n            return (b.pending_visible && overlaps(r, b.pending)) ||\n                   (b.shown_visible && overlaps(r, b.shown));\n        };\n        if (covered(p.rect) || (e.flushed.drawn && covered(e.flushed.rect)))\n            return true;\n    }\n    return false;\n}\n\nbool Compositor::arrangement_needed(int64_t now_ms) const\n{"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "        const Entry::ArrSnap &s = e.arr_snap;\n        if (p.klass != s.klass",
+      "new": "        const Entry::ArrSnap &s = e.arr_snap;\n        if (e.video_blocked != video_blocked(e))\n            return true;\n        if (p.klass != s.klass"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "        fade((int)ti, t, now_ms);\n        slots_->want",
+      "new": "        fade((int)ti, t, now_ms);\n        /* After fade(): it may retain the previous stack while fading out.\n         * Remove protected layers in the same scene transaction as video\n         * placement, never waiting for an application-side status poll. */\n        for (auto &kv : layers_) {\n            Entry &e = kv.second;\n            if (e.layer->target() != (int)ti)\n                continue;\n            e.video_blocked = video_blocked(e);\n            if (e.video_blocked)\n                t.arr.drawn.erase(std::remove(t.arr.drawn.begin(), t.arr.drawn.end(), kv.first), t.arr.drawn.end());\n        }\n        slots_->want"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "            units.back().layers.push_back(&e);\n        }\n    }\n    /* An exclusive layer",
+      "new": "            units.back().layers.push_back(&e);\n            units.back().goes = e.video_blocked;\n        }\n    }\n    /* An exclusive layer"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "            drawn_changes.layers.push_back(&e);",
+      "new": "            drawn_changes.layers.push_back(&e);\n            drawn_changes.goes = drawn_changes.goes || e.video_blocked;"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "        drawn_changes.goes = t.exclusive_gone;",
+      "new": "        drawn_changes.goes = drawn_changes.goes || t.exclusive_gone;"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "            merged.back().layers.push_back(e);",
+      "new": "            merged.back().layers.push_back(e);\n            merged.back().goes = e->video_blocked;"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "    const Target &t = targets_[l.target()];\n    if (t.graph && l.layer_kind() == LayerKind::Video",
+      "new": "    if (e.video_blocked) {\n        *reason = \"video overlap or unknown video geometry\";\n        return LayerState::Suspended;\n    }\n    const Target &t = targets_[l.target()];\n    if (t.graph && l.layer_kind() == LayerKind::Video"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "            s += line;\n            const std::string stats = l->stats();",
+      "new": "            s += line;\n            Compositor::VideoBounds bounds;\n            if (comp_->video_bounds(l->id(), &bounds)) {\n                /* A distinct, versioned flat-JSON line: consumers must not\n                 * infer geometry from the human-readable status wording. */\n                s += \"video_geometry \" + cr::json_object({\n                    {\"v\", \"1\"}, {\"id\", std::to_string(l->id())},\n                    {\"app\", cr::json_quote(c.app)},\n                    {\"target\", cr::json_quote(slots_->targets()[l->target()].name)},\n                    {\"state\", cr::json_quote(layer_state_name(st))},\n                    {\"known\", bounds.known ? \"1\" : \"0\"},\n                    {\"px\", std::to_string(bounds.pending.x)}, {\"py\", std::to_string(bounds.pending.y)},\n                    {\"pw\", std::to_string(bounds.pending.w)}, {\"ph\", std::to_string(bounds.pending.h)},\n                    {\"pv\", bounds.pending_visible ? \"1\" : \"0\"},\n                    {\"sx\", std::to_string(bounds.shown.x)}, {\"sy\", std::to_string(bounds.shown.y)},\n                    {\"sw\", std::to_string(bounds.shown.w)}, {\"sh\", std::to_string(bounds.shown.h)},\n                    {\"sv\", bounds.shown_visible ? \"1\" : \"0\"}}) + \"\\n\";\n            }\n            const std::string stats = l->stats();"
+    },
+    {
+      "file": "js/cluster_render_client.js",
+      "old": "    'guide_hold', 'yield', 'others_fps', 'hosted', 'opacity', 'rotate', 'sx', 'sy', 'px', 'py'];",
+      "new": "    'guide_hold', 'yield', 'avoid_video', 'others_fps', 'hosted', 'opacity', 'rotate', 'sx', 'sy', 'px', 'py'];"
+    },
+    {
+      "file": "js/cluster_render_client.js",
+      "old": "            this.texts = ev.text === 1;   /* takes fonts and text layers (font(), text()) */",
+      "new": "            this.texts = ev.text === 1;   /* takes fonts and text layers (font(), text()) */\n            this.avoidVideo = ev.avoid_video === 1 && ev.video_geometry === 1;"
+    },
+    {
+      "file": "Makefile",
+      "old": "CPP_TESTS = $(H)/log_test $(H)/slots_test",
+      "new": "CPP_TESTS = $(H)/avoid_video_test $(H)/log_test $(H)/slots_test"
+    },
+    {
+      "file": "Makefile",
+      "old": "$(H)/compositor_test: $(O)/test/compositor_test.o $(CORE_OBJ)",
+      "new": "$(H)/avoid_video_test: $(O)/test/avoid_video_test.o $(CORE_OBJ)\n\t$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread\n\n$(H)/compositor_test: $(O)/test/compositor_test.o $(CORE_OBJ)"
+    },
+    {
+      "file": "PROTOCOL.md",
+      "old": "## Service to client",
+      "new": "## HUD annotations that avoid video\n\nA service advertising both `avoid_video: 1` and `video_geometry: 1` in its\n`hello` accepts the optional layer flag `avoid_video` (default 0). With 1, it\nhides that layer whenever its rectangle intersects a video on the same target.\nIt checks the video's pending placement AND its last successful scene flush;\nunknown transforms, animations or composite geometry hide the annotation.\nThis happens in the same scene transaction as video movement, including\nlow-budget deferral and flush retry. The layer reports `suspended` with reason\n`video overlap or unknown video geometry`. No class, target claim, guidance\nhold, map position, video opacity or fade behavior is changed.\n\nEach video also has one `video_geometry ` line in `status.text`, followed by a\nflat JSON object: `v:1`, `id`, `app`, `target`, `state`, `known`, `px/py/pw/ph`\n(pending rectangle), `pv` (pending placement may draw, including fade-out), `sx/sy/sw/sh` (last-flushed\nrectangle) and `sv` (last-flushed visible). Unknown geometry is never safe.\nThe JSON is for layout; polling it alone does not provide collision protection.\nA client must also set `avoid_video:1`. Older services advertise neither field.\n\n## Service to client"
+    }
+  ]
+}

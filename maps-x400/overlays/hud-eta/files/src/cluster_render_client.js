@@ -60,7 +60,7 @@ const MESH_T = 0x4d;    /* 'M' */
 const MAX_DIRTY = 16;
 const BACKOFF_MS = [250, 500, 1000, 2000];
 const SET_KEYS = ['klass', 'z', 'x', 'y', 'w', 'h', 'visible', 'exclusive', 'prewarm', 'preload', 'contend',
-    'guide_hold', 'yield', 'others_fps', 'hosted', 'opacity', 'rotate', 'sx', 'sy', 'px', 'py'];
+    'guide_hold', 'yield', 'avoid_video', 'others_fps', 'hosted', 'opacity', 'rotate', 'sx', 'sy', 'px', 'py'];
 const MESH_KEYS = ['projection', 'fov', 'ortho_h', 'near', 'far', 'cx', 'cy', 'cz', 'crx', 'cry', 'crz'];
 /* An effect layer's or mesh part's render state (PROTOCOL.md "Render
  * state"); a part's also takes PART_LOOK_KEYS. */
@@ -341,6 +341,7 @@ class ClusterRender extends EventEmitter {
             this.values = ev.values === 1;   /* takes shared values (value(), link()) */
             this.sceneAnim = ev.scene_anim === 1;   /* takes --play and --skip edit lines */
             this.texts = ev.text === 1;   /* takes fonts and text layers (font(), text()) */
+            this.avoidVideo = ev.avoid_video === 1 && ev.video_geometry === 1;
             this.overOrder = ev.over_order === 1;   /* takes a scene's over_order */
             this.cuts = ev.cutout === 1;   /* takes cut-outs (cutout()) */
             this.ready = true;

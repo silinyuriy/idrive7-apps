@@ -672,6 +672,8 @@ class WazeClusterApp extends OnlineApp {
         this._write(ETA_POS_NAME, t('ETA offset: {0}, {1}', etaPos.x, etaPos.y));
         const etaStates = { off: t('ETA: Off'), connecting: t('ETA: Connecting to renderer…'),
             hud: t('ETA: HUD is unavailable'), unsupported: t('ETA: Renderer cannot show text'),
+            update: t('ETA: Renderer update required'), geometry: t('ETA: Map geometry unavailable'),
+            space: t('ETA: No room outside the map'),
             route: t('ETA: Waiting for route data'), map: t('ETA: Waiting for the map on HUD'),
             sending: t('ETA: Sending to HUD…'), shown: t('ETA: Shown on HUD') };
         this._write(ETA_STATUS_NAME, etaStates[eta.status] || etaStates.route);

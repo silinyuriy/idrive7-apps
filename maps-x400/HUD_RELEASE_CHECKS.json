@@ -1,0 +1,260 @@
+{
+  "schema": 1,
+  "releaseDateMoscow": "2026-12-07",
+  "baseCommit": "67bbf1aac6a1c5e5a1095c59621921efd3c2084c",
+  "application": {
+    "id": "robertn_waze_cluster",
+    "title": "Карты на панели и проекции",
+    "version": "0.6.3021"
+  },
+  "rendererVersion": "0.8.2024",
+  "captureDaemonVersion": "0.14.1029",
+  "toolchainImage": {
+    "base": "ubuntu:18.04@sha256:dca176c9663a7ba4c1f0e710986f5a25e672842963d95b960191e2d9f7185ebe",
+    "layerSHA256": "7c457f213c7634afb95a0fb2410a74b7b5bc0ba527033362c240c7a11bef4331"
+  },
+  "baselineReproduction": [
+    {
+      "name": "cluster-render",
+      "built_size": 112792,
+      "published_size": 112792,
+      "built_sha256": "dffe597bf6e897573a82fdb90ee8e3f581ed0443df5eebd4a769279a0c6f0164",
+      "published_sha256": "dffe597bf6e897573a82fdb90ee8e3f581ed0443df5eebd4a769279a0c6f0164",
+      "identical": true
+    },
+    {
+      "name": "cluster-render-idrive7",
+      "built_size": 1100008,
+      "published_size": 1100008,
+      "built_sha256": "e45f72be1ae33ef12d9fe5ce89cea11b52624918dd7a057377e80f7f44810e41",
+      "published_sha256": "e45f72be1ae33ef12d9fe5ce89cea11b52624918dd7a057377e80f7f44810e41",
+      "identical": true
+    },
+    {
+      "name": "cluster-render-idrive8",
+      "built_size": 952560,
+      "published_size": 952560,
+      "built_sha256": "51112ba63fa3196ea2271842bd67b9119fb5c7ce78c38e587835277e3a31836b",
+      "published_sha256": "51112ba63fa3196ea2271842bd67b9119fb5c7ce78c38e587835277e3a31836b",
+      "identical": true
+    }
+  ],
+  "newNativeReproduction": {
+    "toolchain": "Ubuntu 18.04 sysroot, GCC 7.5.0, GNU binutils 2.30; ordinary rootless programs, no Docker",
+    "builds": [
+      "build/repro-a",
+      "build/repro-b"
+    ],
+    "files": [
+      {
+        "name": "cluster-render",
+        "sha256": "1bfb26e70b77a5ac4b6736d95d925d2f1e61c094502132b760353ac6748dc446",
+        "size": 112792,
+        "identical": true,
+        "abi": "PASS: unit RAMSES, vsomeip, GLIBC/GLIBCXX/CXXABI ceilings, ELF64 x86-64 interpreter",
+        "packagedELFMatches": true
+      },
+      {
+        "name": "cluster-render-idrive7",
+        "sha256": "b73115771f4279257fe9b1301a0c396d2e196b8c7ce7b3b254e56401c16b8bc7",
+        "size": 1108200,
+        "identical": true,
+        "abi": "PASS: unit RAMSES, vsomeip, GLIBC/GLIBCXX/CXXABI ceilings, ELF64 x86-64 interpreter",
+        "packagedELFMatches": true
+      },
+      {
+        "name": "cluster-render-idrive8",
+        "sha256": "714d96efe2eca1bfba11746bafb78130c875a15ff2be4d997da0ca0a12ff4fd5",
+        "size": 960752,
+        "identical": true,
+        "abi": "PASS: unit RAMSES, vsomeip, GLIBC/GLIBCXX/CXXABI ceilings, ELF64 x86-64 interpreter",
+        "packagedELFMatches": true
+      },
+      {
+        "name": "libcluster_render_client.a",
+        "sha256": "15293c4674f5ba3f778358cc35910482cbde144536156236e4dcf37f1286a544",
+        "size": 553972,
+        "identical": true
+      }
+    ],
+    "canonicalCopiedAfterVerification": true,
+    "rendererVersion": "0.8.2024",
+    "reviewedSourceCommit": "ac2f081406b5b23180cb8913b15a16a115306643",
+    "nativeOverlaySha256": "f9444130b7b20db4b74413d2a27c4f5f81871e89bb7602e9c1366f296e95378f",
+    "nativeSourceTree": "04de4c036da66b7c1007165bf0bd85d58448e9cb",
+    "toolchainPackagesSHA256": "d5b4effcd5735d4546d38ae340c2be1f25da4f2a624ad89c40de21645576e360"
+  },
+  "abiCeilings": {
+    "GLIBC": "2.27",
+    "GLIBCXX": "3.4.24",
+    "CXXABI": "1.3.11"
+  },
+  "sourceArchiveSHA256": "efe3f8de3c5aae1d7e58ea0c6618d80f62711bc256cb3f28821bf386a6b684cd",
+  "artifacts": [
+    {
+      "id": "cluster-render",
+      "version": "0.8.2024",
+      "artifact": {
+        "name": "cluster-render@0.8.2024.tgz",
+        "size": 1083398,
+        "sha256": "1d319db29228596f854aed437876829fcb7f78df1a141f75393801fd2abd631f"
+      }
+    },
+    {
+      "id": "robertn_waze_cluster",
+      "version": "0.6.3021",
+      "artifact": {
+        "name": "robertn_waze_cluster@0.6.3021.tgz",
+        "size": 195275,
+        "sha256": "c0590a8ad2d8b2552316b587ee29b57d19032231ede685d2f14be229a2534e38"
+      }
+    },
+    {
+      "id": "waze-on-cluster",
+      "version": "0.14.1029",
+      "artifact": {
+        "name": "waze-on-cluster@0.14.1029.tgz",
+        "size": 460737,
+        "sha256": "f048baeaee9e7966affe9872ec9e4a6bd855cfa7889ce6d4419c69bc1c9bb10b"
+      }
+    }
+  ],
+  "upstreamAppTests": [
+    {
+      "test": "control",
+      "status": "blocked-listen-EPERM",
+      "exitCode": 1
+    },
+    {
+      "test": "page",
+      "status": "blocked-listen-EPERM",
+      "exitCode": 1
+    },
+    {
+      "test": "profiles",
+      "status": "blocked-listen-EPERM",
+      "exitCode": 1
+    },
+    {
+      "test": "i18n",
+      "status": "pass",
+      "exitCode": 0
+    }
+  ],
+  "nativeCollisionTests": {
+    "assertions": 102,
+    "failures": 0,
+    "consecutiveFadeOutFlushes": 60
+  },
+  "recordedCarPlayManeuverFixtures": {
+    "count": 149,
+    "provider": "Apple Maps",
+    "vehicle": "BMW G21",
+    "yandexG30Verified": false
+  },
+  "githubActions": {
+    "status": "blocked",
+    "reason": "GitHub paused workflows on this fork due to the scale of Actions usage; local checks are not a successful CI run."
+  },
+  "vehicleVerified": false,
+  "limits": [
+    "The G30 physical HUD viewport is not verified.",
+    "Yandex Maps route fields and native queryContent access require verification on the owner vehicle.",
+    "Socket-dependent upstream tests reached listen EPERM locally; complete tests remain required by the workflow."
+  ],
+  "finalPackageAudit": {
+    "productName": "Карты на панели и проекции",
+    "serviceName": "Служба карт",
+    "sameAppIdAndUUIDs": true,
+    "unrelatedAppRuntimeSettingsFilesChanged": false,
+    "licensesInApp": [
+      "robertn_waze_cluster@0.6.3021/LICENSE-ETA.txt",
+      "robertn_waze_cluster@0.6.3021/LICENSE-MPL-2.0.txt",
+      "robertn_waze_cluster@0.6.3021/LICENSE-Redline-nav.txt",
+      "robertn_waze_cluster@0.6.3021/LICENSE-Ubuntu-font.txt",
+      "robertn_waze_cluster@0.6.3021/LICENSE-qrcodegen.txt",
+      "robertn_waze_cluster@0.6.3021/NOTICE-HUD-ETA.txt"
+    ],
+    "modules": [
+      "src/robertn_waze_cluster.js",
+      "src/i18n.js",
+      "src/locales.js",
+      "src/waze_cluster_control.js",
+      "src/logs_control.js",
+      "src/qr.js",
+      "src/qrcodegen.js",
+      "src/profile_sync.js",
+      "src/cluster_render_client.js",
+      "src/cluster_render_text.js",
+      "src/hud_eta_font.js",
+      "src/hud_eta_route.js",
+      "src/hud_eta_runtime.js",
+      "src/hud_nav_route.js",
+      "src/vendor/redline_nav.js"
+    ],
+    "components": [
+      {
+        "id": "cluster-render",
+        "version": "0.8.2024",
+        "name": "cluster-render@0.8.2024.tgz",
+        "size": 1083398,
+        "sha256": "1d319db29228596f854aed437876829fcb7f78df1a141f75393801fd2abd631f"
+      },
+      {
+        "id": "robertn_waze_cluster",
+        "version": "0.6.3021",
+        "name": "robertn_waze_cluster@0.6.3021.tgz",
+        "size": 195275,
+        "sha256": "c0590a8ad2d8b2552316b587ee29b57d19032231ede685d2f14be229a2534e38"
+      },
+      {
+        "id": "waze-on-cluster",
+        "version": "0.14.1029",
+        "name": "waze-on-cluster@0.14.1029.tgz",
+        "size": 460737,
+        "sha256": "f048baeaee9e7966affe9872ec9e4a6bd855cfa7889ce6d4419c69bc1c9bb10b"
+      }
+    ],
+    "source": {
+      "name": "x400-source.tar.gz",
+      "size": 3491888,
+      "sha256": "efe3f8de3c5aae1d7e58ea0c6618d80f62711bc256cb3f28821bf386a6b684cd"
+    },
+    "checkedTitles": [
+      "catalog.title",
+      "catalog.texts.ru.title",
+      "runtime ru Maps on cluster",
+      "RHMI ru SID_WOC_TITLE",
+      "source release/texts/ru.json"
+    ],
+    "nativeSourceRebuildCommand": [
+      "make",
+      "target"
+    ]
+  },
+  "javascriptTests": {
+    "nodeVersion": "8.16.2",
+    "etaAssertions": 154,
+    "runtimeAssertions": 1252,
+    "appWiringAssertions": 12,
+    "maneuverAssertions": 392,
+    "status": "pass"
+  },
+  "pipelineTests": {
+    "count": 17,
+    "status": "pass"
+  },
+  "i18nTests": {
+    "locales": 32,
+    "keys": 119,
+    "assertions": 15499,
+    "status": "pass"
+  },
+  "screens": {
+    "count": 16,
+    "nativeGLESText": true,
+    "videoPixelsUnchanged": true,
+    "evidenceFile": "../docs/screens/maps-hud-eta/evidence.json",
+    "evidenceSHA256": "a0bc723b2a301903a46a9f203198dedeb2473bdd274a906ceb94293d19c7c7fe"
+  }
+}

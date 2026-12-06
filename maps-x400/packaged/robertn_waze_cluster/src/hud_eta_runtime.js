@@ -10,12 +10,14 @@ const path = require('path');
 const { ClusterRender } = require('./cluster_render_client.js');
 const { createFont } = require('./hud_eta_font.js');
 const { HudEtaRoute } = require('./hud_eta_route.js');
+const { HudNavRoute } = require('./hud_nav_route.js');
 
 const MAP_FRESH_MS = 3000;
 const STATUS_EVERY_MS = 1000;
 const PLACES = ['under', 'over'];
 const LAYER_POLICY = Object.freeze({ target: 'hud', klass: 'overlay', z: 1,
-    exclusive: false, contend: false, yield: true, guide_hold: false, prewarm: false, preload: false });
+    exclusive: false, contend: false, yield: true, guide_hold: false, prewarm: false, preload: false,
+    avoid_video: true });
 const noop = () => {};
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -30,40 +32,127 @@ function mapShown(text) {
     return /^layer \d+ \w+ of waze-on-cluster\S* on hud, [^\n]*: shown(?:\s|$)/m.test(String(text || ''));
 }
 
-/* Presets describe the target, not the live map rectangle: the renderer's
- * status does not expose that rectangle. Offsets move ETA alone. The visible
- * windshield crop differs by car and is not inferred from these dimensions. */
-function layoutFor(size, place, offsets) {
-    const small = size.w <= 480 || size.h <= 240;
-    const w = Math.min(size.w - 24, small ? 260 : 296);
-    const topH = small ? 25 : 31, subH = small ? 19 : 23;
-    const h = topH + subH;
-    const x = small ? Math.round(size.w * 0.9 - w) : Math.round(size.w * 0.845 - w);
-    const y = Math.round(size.h * (place === 'over' ? 0.217 : 0.6625));
-    const dx = offsets && Number.isFinite(offsets.x) ? offsets.x : 0;
-    const dy = offsets && Number.isFinite(offsets.y) ? offsets.y : 0;
-    return { x: clamp(x + dx, 0, size.w - w), y: clamp(y + dy, 0, size.h - h), w, h, topH, subH };
+function overlaps(a, b, gap) {
+    const pad = gap || 0;
+    return a.x < b.x + b.w + pad && a.x + a.w > b.x - pad &&
+        a.y < b.y + b.h + pad && a.y + a.h > b.y - pad;
 }
 
-function formatLines(snapshot) {
-    if (!snapshot) return ['', ''];
-    return [snapshot.arrival ? 'Прибытие ' + snapshot.arrival : '',
-        [snapshot.duration, snapshot.distance].filter((v) => typeof v === 'string' && v.length).join(' · ')];
+function clipRect(r, size) {
+    const x = Math.max(0, r.x), y = Math.max(0, r.y);
+    const right = Math.min(size.w, r.x + r.w), bottom = Math.min(size.h, r.y + r.h);
+    return right > x && bottom > y ? { x, y, w: right - x, h: bottom - y } : null;
+}
+
+/* A versioned machine-readable renderer extension, not a reconstruction from
+ * a user's saved map scale. Both last-flushed and pending video rectangles
+ * matter while low upload budget holds a change. Every HUD video must have
+ * known geometry; incomplete/old status cannot prove that text is safe. */
+function videoGeometry(text, size) {
+    const result = { map: false, known: false, rects: [], videos: [] };
+    if (!size) return result;
+    const hudIds = [], records = new Map();
+    const lines = String(text || '').split('\n');
+    let bad = false;
+    lines.forEach((line) => {
+        const layer = /^layer (\d+) video of (\S+) on hud, [^\n]*: (\w+)/.exec(line);
+        if (layer) hudIds.push(Number(layer[1]));
+        if (line.indexOf('video_geometry ') !== 0) return;
+        let v;
+        try { v = JSON.parse(line.slice(15)); } catch (e) { bad = true; return; }
+        if (!v || v.target !== 'hud') return;
+        if (v.v !== 1 || !Number.isInteger(v.id) || records.has(v.id) ||
+            typeof v.app !== 'string' || typeof v.state !== 'string' ||
+            [v.known, v.pv, v.sv].some((x) => x !== 0 && x !== 1) ||
+            ['px', 'py', 'pw', 'ph', 'sx', 'sy', 'sw', 'sh'].some((k) =>
+                !Number.isInteger(v[k]) || Math.abs(v[k]) > 8192) ||
+            (v.pv && (v.pw <= 0 || v.ph <= 0)) || (v.sv && (v.sw <= 0 || v.sh <= 0))) {
+            bad = true; return;
+        }
+        records.set(v.id, v);
+    });
+    if (bad || !hudIds.length || hudIds.some((id) => !records.has(id))) return result;
+    records.forEach((v) => {
+        if (!v.pv && !v.sv) return;
+        if (!v.known) { bad = true; return; }
+        const p = v.pv ? clipRect({ x: v.px, y: v.py, w: v.pw, h: v.ph }, size) : null;
+        const s = v.sv ? clipRect({ x: v.sx, y: v.sy, w: v.sw, h: v.sh }, size) : null;
+        if (p) result.rects.push(p);
+        if (s && (!p || ['x', 'y', 'w', 'h'].some((k) => s[k] !== p[k]))) result.rects.push(s);
+        result.videos.push({ id: v.id, app: v.app, pending: p, shown: s });
+        if (/^waze-on-cluster(?:[-_.][\w.-]+)?$/.test(v.app) && v.state === 'shown' && v.pv && s)
+            result.map = true;
+    });
+    result.known = !bad && result.map && result.rects.length > 0;
+    return result;
+}
+
+function formatLines(snapshot, navigation) {
+    return [navigation && navigation.label ?
+        [navigation.label, navigation.distance].filter((v) => typeof v === 'string' && v.length).join(' · ') : '',
+        snapshot && snapshot.arrival ? 'Прибытие ' + snapshot.arrival : '',
+        snapshot ? [snapshot.duration, snapshot.distance].filter((v) => typeof v === 'string' && v.length).join(' · ') : ''];
+}
+
+/* Choose a proven empty rectangle from the real video edges. The two presets
+ * are preferences, not reserved HUD coordinates. Manual offsets are accepted
+ * only if the resulting whole card remains outside every video. A renderer
+ * guard enforces the same rule atomically between status polls. */
+function layoutFor(size, place, offsets, geometry, lines) {
+    if (!geometry || !geometry.known || !geometry.map || !geometry.rects.length) return null;
+    const small = size.w <= 480 || size.h <= 240;
+    lines = lines || ['', 'Прибытие', 'остаток'];
+    const heights = [small ? 25 : 31, small ? 25 : 31, small ? 19 : 23];
+    const w = Math.min(size.w - 24, lines[0] ? (small ? 360 : 480) : (small ? 260 : 296));
+    const h = lines.reduce((sum, line, i) => sum + (line ? heights[i] : 0), 0);
+    if (!h) return null;
+    const margin = 12, gap = small ? 6 : 10;
+    const preferredX = clamp(Math.round(size.w * (small ? 0.9 : 0.845) - w), margin, size.w - margin - w);
+    const preferredY = Math.round(size.h * (place === 'over' ? 0.217 : 0.6625));
+    const xs = [preferredX, size.w - margin - w, margin], ys = [margin, size.h - margin - h];
+    geometry.rects.forEach((r) => {
+        xs.push(r.x - gap - w, r.x + r.w + gap);
+        ys.push(r.y - gap - h, r.y + r.h + gap);
+    });
+    const candidates = [];
+    xs.forEach((x) => ys.forEach((y) => {
+        const box = { x, y, w, h };
+        if (x < margin || y < margin || x + w > size.w - margin || y + h > size.h - margin ||
+            geometry.rects.some((r) => overlaps(box, r, gap))) return;
+        const scoreY = Math.abs(y - preferredY);
+        candidates.push({ x, y, w, h, heights, gap, score: scoreY * 10000 + Math.abs(x - preferredX) });
+    }));
+    candidates.sort((a, b) => a.score - b.score);
+    if (!candidates.length) return null;
+    const box = candidates[0];
+    const dx = offsets && Number.isFinite(offsets.x) ? offsets.x : 0;
+    const dy = offsets && Number.isFinite(offsets.y) ? offsets.y : 0;
+    box.x += dx; box.y += dy;
+    if (box.x < 0 || box.y < 0 || box.x + w > size.w || box.y + h > size.h ||
+        geometry.rects.some((r) => overlaps(box, r, gap))) return null;
+    return box;
 }
 
 /* Pure scene description: used unchanged by runtime and native-renderer
  * visual tests. Text size is fitted by the actual bundled font, never by
  * shortening a number or dropping its unit. Missing fields are empty. */
-function sceneFor(size, place, snapshot, offsets) {
-    const box = layoutFor(size, place, offsets), lines = formatLines(snapshot), font = createFont();
-    return lines.map((text, i) => {
-        const h = i ? box.subH : box.topH;
+function sceneFor(size, place, snapshot, offsets, geometry, navigation) {
+    const lines = formatLines(snapshot, navigation);
+    const box = layoutFor(size, place, offsets, geometry, lines), font = createFont();
+    if (!box) return [];
+    let y = box.y, fits = true;
+    const rows = lines.map((text, i) => {
+        const h = box.heights[i];
         const width = font.measure(text, h, 0).width;
         const textSize = width > box.w ? Math.max(1, h * (box.w - 2) / width) : h;
-        return Object.assign({}, LAYER_POLICY, { x: box.x, y: box.y + (i ? box.topH : 0), w: box.w, h,
-            size: textSize, max: 96, align: 'right', color: [1, 1, 1, i ? 0.88 : 1], text,
+        if (text && textSize < (size.w <= 480 ? 17 : 20)) fits = false;
+        const row = Object.assign({}, LAYER_POLICY, { x: box.x, y, w: box.w, h,
+            size: textSize, max: 96, align: 'right', color: [1, 1, 1, i === 2 ? 0.88 : 1], text,
             visible: !!text });
+        if (text) y += h;
+        return row;
     });
+    return fits ? rows : [];
 }
 
 function cleanSettings(raw) {
@@ -88,24 +177,29 @@ class HudEtaRuntime extends EventEmitter {
         this.settings = cleanSettings(saved);
         this.cr = o.client || new ClusterRender('maps_x400_eta');
         this.route = o.route || new HudEtaRoute(o.someipBuilders, this.log);
+        this.navigation = o.navigation || new HudNavRoute(o.someipBuilders, this.log, { route: this.route });
         this.started = false;
         this.connected = false;
         this.size = null;
         this.mapAt = null;
         this.mapOnHud = false;
+        this.geometry = null;
         this.lastAsk = -Infinity;
         this.refs = [];
         this.fontRef = null;
         this.renderShown = new Set();
+        this.renderBlocked = new Set();
         this.refused = false;
         this.status = 'off';
         this.lastRows = [];
         this.route.on('change', () => this.refresh());
+        this.navigation.on('change', () => this.refresh());
         this.cr.on('ready', () => {
             this.connected = true;
             this.size = hudSize(this.cr.targets);
             this.mapAt = null;
             this.mapOnHud = false;
+            this.geometry = null;
             this.refused = false;
             this._dropScene();
             this.lastAsk = -Infinity;
@@ -115,6 +209,7 @@ class HudEtaRuntime extends EventEmitter {
             this.connected = false;
             this.mapAt = null;
             this.mapOnHud = false;
+            this.geometry = null;
             /* Remove retained layers too: a reconnect cannot replay stale ETA. */
             this._dropScene();
             this.refresh();
@@ -123,6 +218,7 @@ class HudEtaRuntime extends EventEmitter {
             if (name === 'hud' && state !== 'shown') {
                 this.mapAt = null;
                 this.mapOnHud = false;
+                this.geometry = null;
                 this._hide();
                 this._status('map');
             }
@@ -130,12 +226,15 @@ class HudEtaRuntime extends EventEmitter {
         this.cr.on('status', (text) => {
             this.mapAt = this.now();
             this.mapOnHud = mapShown(text);
+            this.geometry = videoGeometry(text, this.size);
             this.refresh();
         });
-        this.cr.on('layer', (ref, state) => {
+        this.cr.on('layer', (ref, state, reason) => {
             if (this.refs.indexOf(ref) < 0) return;
             if (state === 'shown') this.renderShown.add(ref);
             else this.renderShown.delete(ref);
+            if (state === 'suspended' && /video/.test(reason || '')) this.renderBlocked.add(ref);
+            else this.renderBlocked.delete(ref);
             this.refresh();
         });
         this.cr.on('refused', (op, ref, reason) => {
@@ -155,6 +254,7 @@ class HudEtaRuntime extends EventEmitter {
     mapMovedAway() {
         this.mapAt = null;
         this.mapOnHud = false;
+        this.geometry = null;
         this._hide();
         this._status('map');
     }
@@ -222,6 +322,7 @@ class HudEtaRuntime extends EventEmitter {
 
     _startWork() {
         Promise.resolve(this.route.start()).catch((e) => this.log.warn('HUD ETA navigation: ' + e.message));
+        Promise.resolve(this.navigation.start()).catch((e) => this.log.warn('HUD maneuver: ' + e.message));
         this.cr.connect();
     }
 
@@ -230,9 +331,11 @@ class HudEtaRuntime extends EventEmitter {
         this.connected = false;
         this.mapAt = null;
         this.mapOnHud = false;
+        this.geometry = null;
         this.size = null;
         this.refused = false;
         this.cr.close();
+        Promise.resolve(this.navigation.stop()).catch((e) => this.log.warn('HUD maneuver stop: ' + e.message));
         Promise.resolve(this.route.stop()).catch((e) => this.log.warn('HUD ETA stop: ' + e.message));
     }
 
@@ -257,6 +360,7 @@ class HudEtaRuntime extends EventEmitter {
         });
         this.lastRows = [];
         this.renderShown.clear();
+        this.renderBlocked.clear();
     }
 
     _dropScene() {
@@ -266,12 +370,14 @@ class HudEtaRuntime extends EventEmitter {
         this.fontRef = null;
         this.lastRows = [];
         this.renderShown.clear();
+        this.renderBlocked.clear();
     }
 
     refresh() {
         const now = this.now();
         const data = this.started && this.enabled() ? this.route.snapshot(now) : null;
-        if (this.connected && data && now - this.lastAsk >= STATUS_EVERY_MS) {
+        const navigation = this.started && this.enabled() ? this.navigation.snapshot() : null;
+        if (this.connected && (data || navigation) && now - this.lastAsk >= STATUS_EVERY_MS) {
             this.lastAsk = now;
             this.cr.status();
         }
@@ -280,14 +386,17 @@ class HudEtaRuntime extends EventEmitter {
         else if (!this.connected) reason = 'connecting';
         else if (!this.size) reason = 'hud';
         else if (!this.cr.texts || this.refused) reason = 'unsupported';
-        else if (!data || !formatLines(data).some(Boolean)) reason = 'route';
+        else if (!this.cr.avoidVideo) reason = 'update';
+        else if (!formatLines(data, navigation).some(Boolean)) reason = 'route';
         else if (!this.mapOnHud || this.mapAt === null || now < this.mapAt || now - this.mapAt >= MAP_FRESH_MS) reason = 'map';
+        else if (!this.geometry || !this.geometry.known) reason = 'geometry';
         if (reason) {
             this._hide();
             this._status(reason);
             return;
         }
-        const rows = sceneFor(this.size, this.placement(), data, this.position());
+        const rows = sceneFor(this.size, this.placement(), data, this.position(), this.geometry, navigation);
+        if (!rows.length) { this._hide(); this._status('space'); return; }
         if (!this.fontRef) this.fontRef = createFont().asset(this.cr, 'hud');
         if (!this.fontRef) { this._status('unsupported'); return; }
         rows.forEach((row, i) => {
@@ -303,10 +412,11 @@ class HudEtaRuntime extends EventEmitter {
             if (!previous || previous.visible !== row.visible) this.cr.set(ref, { visible: row.visible });
         });
         this.lastRows = rows;
-        if (!this.refs.every(Boolean) || this.refs.length !== 2) this._status('unsupported');
-        else this._status(rows.every((row, i) => !row.visible || this.renderShown.has(this.refs[i])) ? 'shown' : 'sending');
+        if (!this.refs.every(Boolean) || this.refs.length !== 3) this._status('unsupported');
+        else this._status(rows.every((row, i) => !row.visible || this.renderShown.has(this.refs[i])) ? 'shown' :
+            this.renderBlocked.size ? 'space' : 'sending');
     }
 }
 
 module.exports = { HudEtaRuntime, MAP_FRESH_MS, STATUS_EVERY_MS, PLACES, LAYER_POLICY,
-    hudSize, mapShown, layoutFor, formatLines, sceneFor, cleanSettings };
+    hudSize, mapShown, videoGeometry, overlaps, layoutFor, formatLines, sceneFor, cleanSettings };

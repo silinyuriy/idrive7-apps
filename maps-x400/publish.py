@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from prepare import APP_ID, COMPONENT_REVISIONS, check_reviewed_metadata, own_version
+from prepare import APP_ID, COMPONENT_REVISIONS, check_reviewed_metadata, localize_component_name, own_version
 
 IDS = ('cluster-render', 'waze-on-cluster', 'robertn_waze_cluster')
 DEST = Path('maps-x400/packaged')
@@ -136,6 +136,52 @@ def source_matches_app(source, folder, expected_meta=None):
             require(digest(p)==hashlib.sha256(contents(rel)).hexdigest(),
                     'Corresponding source differs from app: '+rel)
 
+def source_matches_tools(source, staged, components):
+    """Keep native versions and shipped non-generated files tied to full source.
+
+    Compiled build/* files are verified by the native ABI/reproducibility gates;
+    they are not expected in an archive exported from committed source.
+    """
+    with tarfile.open(source, 'r:gz') as tar:
+        members={m.name[2:] if m.name.startswith('./') else m.name:m for m in tar if m.isfile()}
+        for component in components:
+            if component['kind']!='tool':
+                continue
+            ident=component['id']
+            base='native/'+ident+'/'
+            original_member=members.get(base+'component.json')
+            require(original_member is not None, 'Missing native corresponding source: '+ident)
+            original=json.load(tar.extractfile(original_member))
+            require(original.get('id')==ident and original.get('kind')=='tool'
+                    and original.get('version')==component['version'],
+                    'Native source/package version mismatch: '+ident)
+            folder=staged/ident
+            shipped=read(folder/'component.json')
+            for field,key in (('files','path'),('units','name')):
+                items=original.get(field,[])
+                require({f[key] for f in items}=={f[key] for f in shipped.get(field,[])},
+                        'Native source/package member mismatch: '+ident+'/'+field)
+                for item in items:
+                    rel=safe(item.get('from',item[key]))
+                    member=members.get(base+rel.as_posix())
+                    if member is None and field=='files' and rel.parts[0]=='build':
+                        continue
+                    require(member is not None, 'Missing native static source: '+base+rel.as_posix())
+                    packed=folder/field/safe(item[key])
+                    require(digest(packed)==hashlib.sha256(tar.extractfile(member).read()).hexdigest(),
+                            'Native static source differs from package: '+ident+'/'+item[key])
+            dropins=original.get('dropins',[])
+            require({(d['unit'],d['name']) for d in dropins}==
+                    {(d['unit'],d['name']) for d in shipped.get('dropins',[])},
+                    'Native source/package drop-in mismatch: '+ident)
+            for item in dropins:
+                rel=safe(item.get('from',item['name']))
+                member=members.get(base+rel.as_posix())
+                require(member is not None, 'Missing native drop-in source: '+base+rel.as_posix())
+                packed=folder/'dropins'/safe(item['unit']+'.d/'+item['name'])
+                require(digest(packed)==hashlib.sha256(tar.extractfile(member).read()).hexdigest(),
+                        'Native drop-in source differs from package: '+ident+'/'+item['name'])
+
 def stage(out,repo,staged):
     cat=read(out/'catalog.json')
     require(cat['schema']==2 and len(cat['components'])==3 and {c['id'] for c in cat['components']}==set(IDS),'Wrong catalog')
@@ -145,6 +191,8 @@ def stage(out,repo,staged):
     require(cat.get('componentRevisions')==COMPONENT_REVISIONS, 'Wrong component revision policy')
     require(re.fullmatch(r'[0-9a-f]{64}',cat.get('hudEtaOverlay',{}).get('sha256','')),
             'Missing permanent HUD ETA overlay fingerprint')
+    require(re.fullmatch(r'[0-9a-f]{64}',cat.get('hudCollisionOverlay',{}).get('sha256','')),
+            'Missing permanent HUD collision overlay fingerprint')
     require(all(cat.get(k)==v for k,v in meta.items()), 'Catalog/upstream metadata mismatch')
     config=read(repo/'mgu-repo.json')
     require(config['apps']['build']['args']==['{id}','--language','ru'],'Existing Russian build config changed')
@@ -156,6 +204,7 @@ def stage(out,repo,staged):
     entries=[]
     versions={c['id']:semver(c['version']) for c in cat['components']}
     for c in cat['components']:
+        localize_component_name(c)
         i=c['id']; a=c['artifact']
         require(c['version']==own_version(cat['upstreamVersions'][i],i), 'Wrong channel version: '+i)
         require(a['name']==i+'@'+c['version']+'.tgz','Wrong artifact name')
@@ -181,8 +230,6 @@ def stage(out,repo,staged):
         entry['path']=(DEST/i).as_posix()
         if c['kind']=='app':
             entry['build']='unit'
-            entry.setdefault('texts',{}).setdefault('ru',{})['title']='Карты на приборках X400'
-            entry['title']='Карты на приборках X400'
         entries.append(entry)
     # Keep all previous entries outside our own managed namespace.
     old=config.get('components',[])
@@ -198,6 +245,7 @@ def stage(out,repo,staged):
     require(descriptor.get('name')==source.name and descriptor.get('size')==source.stat().st_size
             and descriptor.get('sha256')==digest(source), 'Corresponding source hash/size mismatch')
     source_matches_app(source,staged/APP_ID,meta)
+    source_matches_tools(source,staged,cat['components'])
     shutil.copyfile(source,staged/source.name)
     shutil.copyfile(out/'upstream.json',staged/'upstream.json')
     return config, bool(prior) and all(versions[i]==semver(prior[i]['version']) for i in IDS)

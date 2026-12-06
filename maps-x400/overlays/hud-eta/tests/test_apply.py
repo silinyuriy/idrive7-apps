@@ -47,19 +47,24 @@ class ApplyTests(unittest.TestCase):
         app = json.loads((self.root / 'mgu-app.json').read_text())
         tree = self.root / app['tree']
         modules = set(app['modules'])
-        for source in (HERE / 'files/src').glob('*.js'):
-            self.assertIn('src/' + source.name, modules)
-            self.assertEqual((self.root / 'src' / source.name).read_bytes(), source.read_bytes())
+        for source in (HERE / 'files/src').rglob('*.js'):
+            relative = source.relative_to(HERE / 'files/src')
+            self.assertIn('src/' + str(relative), modules)
+            self.assertEqual((self.root / 'src' / relative).read_bytes(), source.read_bytes())
         release = json.loads((self.root / 'release.json').read_text())
-        self.assertIn(release['requires']['cluster-render'], ('0.8.24', '0.8.1024'))
+        self.assertEqual(release['requires']['cluster-render'], '0.8.24')
         package = json.loads((tree / 'package.json').read_text())
         self.assertEqual(package['mguAppStartType'], 'autostart')
         self.assertEqual(package['oapAppSettings']['visibility'], 'FOREGROUND')
         manifest = json.loads((tree / 'manifest.json').read_text())
         for iface, permissions in overlay.NAV_PROXIES.items():
             self.assertEqual(manifest['proxies'][iface], permissions)
-            self.assertNotIn('methods', permissions)
-            self.assertEqual(set(permissions['attributes'].values()), {'rs'})
+            if iface.endswith('.GuidanceEventList'):
+                self.assertEqual(permissions['methods'], ['queryContent'])
+                self.assertNotIn('attributes', permissions)
+            else:
+                self.assertNotIn('methods', permissions)
+                self.assertEqual(set(permissions['attributes'].values()), {'rs'})
         # The upstream generator must preserve every new Russian label.
         subprocess.run(['node', str(self.root / 'tools/gen_locales.js')], cwd=self.root, check=True, capture_output=True)
         words = json.loads((tree / 'locales/ru.json').read_text())
@@ -68,7 +73,7 @@ class ApplyTests(unittest.TestCase):
         hmi = json.loads((tree / 'rhmiData/uiDescriptions/ID7/uiDescription.json').read_text())
         names = {c['name'] for c in hmi['containers']['1']['components'].values()}
         self.assertTrue({'wocEta', 'wocEtaPlace', 'wocEtaStatus', 'wocEtaReset'}.issubset(names))
-        for path in (self.root / 'src').glob('*.js'):
+        for path in (self.root / 'src').rglob('*.js'):
             subprocess.run(['node', '--check', str(path)], check=True, capture_output=True)
         for script in sorted((self.root / 'tests').glob('test_*.js')):
             subprocess.run(['node', str(script)], cwd=self.root, check=True, capture_output=True)
@@ -83,10 +88,17 @@ class ApplyTests(unittest.TestCase):
             overlay.apply(self.root)
         self.assertEqual(tree_digest(self.root), before)
 
-    def test_native_layer_client_is_vendored_unchanged(self):
+    def test_native_layer_client_matches_reviewed_native_overlay(self):
         for filename in ['cluster_render_client.js', 'cluster_render_text.js']:
+            expected = (REPO / 'maps-x400/packaged/cluster-render/files' / filename).read_text()
+            patches = json.loads((HERE.parent / 'hud-collision/patches.json').read_text())['replacements']
+            for patch in patches:
+                if patch['file'] != 'js/' + filename or patch['new'] in expected:
+                    continue
+                self.assertEqual(expected.count(patch['old']), 1)
+                expected = expected.replace(patch['old'], patch['new'], 1)
             self.assertEqual((HERE / 'files/src' / filename).read_bytes(),
-                             (REPO / 'maps-x400/packaged/cluster-render/files' / filename).read_bytes())
+                             expected.encode())
 
 
 if __name__ == '__main__':

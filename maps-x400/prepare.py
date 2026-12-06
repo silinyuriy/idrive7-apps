@@ -14,7 +14,10 @@ APP_ID = 'robertn_waze_cluster'
 IDS = ('cluster-render', 'waze-on-cluster', 'robertn_waze_cluster')
 GEOMETRY = '504x368+400+72'
 REV = 1
-COMPONENT_REVISIONS = {'cluster-render': 1, 'waze-on-cluster': 1, APP_ID: 2}
+COMPONENT_REVISIONS = {'cluster-render': 2, 'waze-on-cluster': 1, APP_ID: 3}
+APP_NAMES=json.loads((HERE/'overlays/hud-eta/names.json').read_text(encoding='utf-8'))
+APP_TITLE=APP_NAMES['appTitle']
+SERVICE_TITLE=APP_NAMES['serviceTitle']
 
 def git(root, *args):
     return subprocess.check_output(['git', '-C', str(root), *args], text=True).strip()
@@ -31,6 +34,16 @@ def read(p):
 
 def write(p, data):
     p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+def localize_component_name(component):
+    if component['id']==APP_ID:
+        component['title']=APP_TITLE
+        component.setdefault('texts',{}).setdefault('ru',{})['title']=APP_TITLE
+    elif component['id']=='waze-on-cluster':
+        component['title']=SERVICE_TITLE
+        words=component.setdefault('texts',{}).setdefault('ru',{})
+        words['title']=SERVICE_TITLE
+        words['description']=APP_NAMES['serviceDescription']
 
 def change(p, old, new):
     s = p.read_text(encoding='utf-8')
@@ -101,7 +114,7 @@ def overlay_digest(overlay):
     inputs = [p for p in overlay.rglob('*') if p.is_file()
               and not any(part in ('tests', '__pycache__') for part in p.relative_to(overlay).parts)
               and (p.relative_to(overlay).parts[0] == 'files' or p.suffix in ('.py', '.json'))]
-    need((overlay/'apply.py') in inputs, 'Missing permanent HUD ETA overlay')
+    need((overlay/'apply.py') in inputs, 'Missing permanent source overlay: '+str(overlay))
     h = hashlib.sha256()
     for p in sorted(inputs):
         need(not p.is_symlink(), 'Overlay inputs must be regular files: ' + str(p))
@@ -114,9 +127,16 @@ def apply_overlay(root, overlay=None):
     fingerprint = overlay_digest(overlay)
     app = root/'apps'/APP_ID
     run(root, sys.executable, str(overlay/'apply.py'), str(app))
+    run(root, sys.executable, str(overlay/'rename.py'), str(app))
     # Commit the generator's outputs too: release.js rejects a build which
     # rewrites shipped locale files after the source has been exported.
     run(root, 'node', str(app/'tools/gen_locales.js'))
+    return {'sha256': fingerprint}
+
+def apply_native_overlay(root, overlay=None):
+    overlay = overlay or HERE/'overlays/hud-collision'
+    fingerprint = overlay_digest(overlay)
+    run(root, sys.executable, str(overlay/'apply.py'), str(root/'native/cluster-render'))
     return {'sha256': fingerprint}
 
 def version_component(root, component, old, new, dependencies=True):
@@ -149,7 +169,8 @@ def version_component(root, component, old, new, dependencies=True):
     for dep,v in obj.get('requires',{}).items():
         if dep in IDS and dependencies:
             # A requirement follows the dependency's channel revision, never
-            # the app's (the HUD extension does not rebuild native tools).
+            # the app's. Renderer collision support and the app have separate
+            # revisions; the unchanged capture daemon keeps its own revision.
             obj['requires'][dep]=own_version(v,dep)
     write(p,obj)
 
@@ -217,21 +238,24 @@ function planArgs(panel, mode) {""")
     # keeps its version and source epoch while its upstream release is unchanged.
     component_commit(root,tags['waze-on-cluster'],'X400: explicit default IC_HIGH guidance area', ['native/waze-on-cluster'])
     overlay = None
+    native_overlay = None
     for i in IDS:
+        if i == 'cluster-render':
+            native_overlay = apply_native_overlay(root)
         if i == APP_ID:
             overlay = apply_overlay(root)
         old = versions[i]
         new = own_version(old,i)
         version_component(root,i,old,new)
         component_commit(root,tags[i],'X400 channel: '+i+' '+new+' (upstream '+old+')',
-                         [dirs[i].relative_to(root).as_posix()])
+                         [dirs[i].relative_to(root).as_posix()]+(['release/texts/ru.json'] if i==APP_ID else []))
     out.mkdir(parents=True,exist_ok=True)
     write(out/'upstream.json',{
         'upstreamCommit':upstream, 'upstreamVersions':versions, 'upstreamTags':tags,
         'x400Revision':REV, 'componentRevisions':COMPONENT_REVISIONS,
         'componentEpochs':{i:int(git(root,'show','-s','--format=%ct',tags[i])) for i in IDS},
         'reviewedUpstream':lock,
-        'hudEtaOverlay':overlay, 'geometry':GEOMETRY,
+        'hudEtaOverlay':overlay, 'hudCollisionOverlay':native_overlay, 'geometry':GEOMETRY,
         'source':'https://github.com/robertnisipeanu/idrive-apps'})
     print('Prepared released source',upstream,flush=True)
 

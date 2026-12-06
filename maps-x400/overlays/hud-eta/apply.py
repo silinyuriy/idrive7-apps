@@ -11,7 +11,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 MARKER = 'MAPS_X400_HUD_ETA'
 
-WORDS = {
+PREVIOUS_WORDS = {
     'HUD ETA': 'ETA на проекции',
     'Show arrival on HUD': 'Время прибытия на проекции',
     'ETA placement': 'Расположение ETA',
@@ -32,9 +32,33 @@ WORDS = {
     'ETA: Sending to HUD…': 'ETA: передача на проекцию…',
     'ETA: Shown on HUD': 'ETA: показано на проекции',
 }
+WORDS = dict(PREVIOUS_WORDS)
+WORDS.update({
+    'HUD ETA': 'Навигация на проекции',
+    'Show arrival on HUD': 'Подсказки на проекции',
+    'ETA placement': 'Расположение подсказок',
+    'ETA offset: {0}, {1}': 'Сдвиг подсказок: {0}, {1}',
+    'Move ETA left': 'Подсказки влево', 'Move ETA right': 'Подсказки вправо',
+    'Move ETA up': 'Подсказки вверх', 'Move ETA down': 'Подсказки вниз',
+    'Reset ETA position': 'Сбросить положение подсказок',
+    'ETA: Off': 'Подсказки выключены',
+    'ETA: Connecting to renderer…': 'Подключение…',
+    'ETA: HUD is unavailable': 'Проекция недоступна',
+    'ETA: Renderer cannot show text': 'Текст недоступен на проекции',
+    'ETA: Waiting for route data': 'Нет свежих данных маршрута',
+    'ETA: Waiting for the map on HUD': 'Ожидание карты на проекции',
+    'ETA: Sending to HUD…': 'Передача подсказок на проекцию…',
+    'ETA: Shown on HUD': 'Подсказки показаны на проекции',
+    'ETA: Renderer update required': 'Требуется обновление службы',
+    'ETA: Map geometry unavailable': 'Геометрия карты недоступна',
+    'ETA: No room outside the map': 'Нет свободного места вне карты',
+})
 
-# No methods or write permissions: all navigation fields are read/subscribe.
+# Attributes are read/subscribe. queryContent is the schema's read-only
+# request for the next navigation events; no route/control writes are added.
 NAV_PROXIES = {
+    'de.bmw.infotainment.navigation.guiding.GuidanceEventList': {
+        'instances': ['Main_Instance'], 'methods': ['queryContent']},
     'de.bmw.infotainment.KombiIF': {
         'instances': ['1'], 'attributes': {'statusShowTimeDate': 'rs'}},
     'de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding': {
@@ -63,6 +87,17 @@ def replace_once(text, old, new, name):
 
 
 def wire_entry(text):
+    # Normalize our previous release's exact status block, then apply the
+    # same anchored baseline wiring. This permits an archive from either
+    # release to be rebuilt without duplicated RHMI bindings.
+    old_status = "            hud: t('ETA: HUD is unavailable'), unsupported: t('ETA: Renderer cannot show text'),\n"
+    new_status = old_status + (
+        "            update: t('ETA: Renderer update required'), geometry: t('ETA: Map geometry unavailable'),\n"
+        "            space: t('ETA: No room outside the map'),\n")
+    if new_status in text:
+        if text.count(new_status) != 1:
+            raise ValueError('status upgrade normalization: ambiguous block')
+        text = text.replace(new_status, old_status, 1)
     replacements = [
         ("const { ProfileSync, sessionReader } = require('./profile_sync.js');",
          "const { ProfileSync, sessionReader } = require('./profile_sync.js');\n"
@@ -147,7 +182,7 @@ def wire_entry(text):
     ]
     for i, (old, new) in enumerate(replacements):
         text = replace_once(text, old, new, f'entry hook {i + 1}')
-    return text
+    return replace_once(text, old_status, new_status, 'status upgrade')
 
 
 def component(kind, name, word='', focus=0):
@@ -157,6 +192,49 @@ def component(kind, name, word='', focus=0):
     if kind == 'checkBox':
         value['rows'][0]['eParam_RowSelected'] = {'value': True, 'type': 'Bool'}
     return value
+
+
+def wire_page_test(text):
+    """Keep the upstream exact UI assertions, including the new fifth section."""
+    replacements = [
+        ("the main page's four sections in order (General, HUD, CarPlay,",
+         "the main page's five sections in order (General, HUD, HUD ETA, CarPlay,"),
+        ("        'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…',",
+         "        'wocEtaHead HUD ETA', 'wocEta Show arrival on HUD', 'wocEtaPlace ETA placement: Bottom right',\n"
+         "        'wocEtaStatus ETA: Waiting for route data', 'wocEtaPos ETA offset: 0, 0',\n"
+         "        'wocEtaLeft Move ETA left', 'wocEtaRight Move ETA right', 'wocEtaUp Move ETA up',\n"
+         "        'wocEtaDown Move ETA down', 'wocEtaReset Reset ETA position',\n"
+         "        'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…',"),
+        ("'the main page: four sections, in order'", "'the main page: five sections, in order'"),
+        ("['wocHeadGeneral', 'wocHeadHud', 'wocHeadCarPlay', 'wocHeadAa'].map((n) => widgets[n]), Array(4)",
+         "['wocHeadGeneral', 'wocHeadHud', 'wocEtaHead', 'wocHeadCarPlay', 'wocHeadAa'].map((n) => widgets[n]), Array(5)"),
+        ("['wocHeadGeneral', 'wocHeadHud', 'wocHeadCarPlay', 'wocHeadAa'].map((n) => [focus[n]",
+         "['wocHeadGeneral', 'wocHeadHud', 'wocEtaHead', 'wocHeadCarPlay', 'wocHeadAa'].map((n) => [focus[n]"),
+        ("Array(4).fill(['0', 0]), 'the section headers take no focus'",
+         "Array(5).fill(['0', 0]), 'the section headers take no focus'"),
+        ("['wocAaCard', 'wocGuide', 'wocProfile', 'wocHudKeep'].map((n) => widgets[n]), Array(4)",
+         "['wocAaCard', 'wocGuide', 'wocProfile', 'wocHudKeep', 'wocEta'].map((n) => widgets[n]), Array(5)"),
+        ("        'where the map shows: a drop-down of four; the HUD\\'s size: a slider');",
+         "        'where the map shows: a drop-down of four; the HUD\\'s size: a slider');\n"
+         "    assert.strictEqual(widgets.wocEtaPlace, 'LT_DropDownMenu_1Row_2Col3070', 'ETA placement is a drop-down');\n"
+         "    assert.deepStrictEqual(components['66'].rows.map((r) => r.ItemText.value), ['Bottom right', 'Top right']);\n"
+         "    assert.strictEqual(components['65'].rows[0].eParam_RowSelected.value, true, 'HUD hints default on');"),
+        ("!/^wocHead|^(wocProfileStatus|wocRestartStatus|wocWifi|wocWifiHint)$/.test(name)",
+         "!/^wocHead|^(wocEtaHead|wocEtaPos|wocProfileStatus|wocRestartStatus|wocWifi|wocWifiHint)$/.test(name)"),
+        ("'info rows as Name: Value');\n    const hidden",
+         "'info rows as Name: Value');\n"
+         "    assert.strictEqual(shipped(components['68']), 'ETA offset: 0, 0', 'the numeric ETA position stays explicit');\n"
+         "    const hidden"),
+        ("the main page: General, HUD, CarPlay and Android Auto under unfocusable header rows",
+         "the main page: General, HUD, HUD ETA, CarPlay and Android Auto under unfocusable header rows"),
+        ("'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',\n            'wocGuide'",
+         "'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',\n"
+         "            'wocEta', 'wocEtaDown', 'wocEtaLeft', 'wocEtaReset', 'wocEtaRight', 'wocEtaUp',\n"
+         "            'wocGuide'"),
+    ]
+    for i, (old, new) in enumerate(replacements):
+        text = replace_once(text, old, new, f'page test hook {i + 1}')
+    return text
 
 
 def hmi_components():
@@ -231,11 +309,16 @@ def apply(root):
     outputs = {}
     entry = root / 'src/robertn_waze_cluster.js'
     outputs[entry] = wire_entry(entry.read_text()).encode()
+    page_test = root / 'tools/test_page.js'
+    outputs[page_test] = wire_page_test(page_test.read_text()).encode()
     patch_hmi(tree, outputs)
-    for source in sorted((HERE / 'files/src').glob('*.js')):
-        outputs[root / 'src' / source.name] = source.read_bytes()
-        module = 'src/' + source.name
-        if module not in spec['modules']:
+    for source in sorted((HERE / 'files/src').rglob('*')):
+        if not source.is_file():
+            continue
+        relative = source.relative_to(HERE / 'files/src')
+        outputs[root / 'src' / relative] = source.read_bytes()
+        module = 'src/' + str(relative)
+        if source.suffix == '.js' and module not in spec['modules']:
             spec['modules'].append(module)
     outputs[spec_path] = encoded(spec)
     for source in sorted((HERE / 'files/tests').rglob('*')):
@@ -245,9 +328,10 @@ def apply(root):
     release_path = root / 'release.json'
     release = json.loads(release_path.read_text())
     requires = release.setdefault('requires', {})
-    if 'cluster-render' in requires and requires['cluster-render'] not in ('0.8.24', '0.8.1024'):
+    if 'cluster-render' in requires and requires['cluster-render'] not in ('0.8.24', '0.8.1024', '0.8.2024'):
         raise ValueError('release.json already has a different cluster-render requirement')
-    requires.setdefault('cluster-render', '0.8.24')
+    # The release pipeline remaps this reviewed upstream version to REV2.
+    requires['cluster-render'] = '0.8.24'
     outputs[release_path] = encoded(release)
 
     manifest_path = tree / 'manifest.json'
@@ -269,7 +353,7 @@ def apply(root):
         words = value['words'] if locale_path.parent == root / 'locales' else value
         for en, ru in WORDS.items():
             new = ru if locale_path.stem == 'ru' else en
-            if en in words and words[en] not in (en, new):
+            if en in words and words[en] not in (en, new, PREVIOUS_WORDS.get(en)):
                 raise ValueError(f'{locale_path}: different translation for {en}')
             words[en] = new
         outputs[locale_path] = encoded(value)

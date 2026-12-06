@@ -14,7 +14,34 @@ import subprocess
 import tarfile
 import tempfile
 
-from PIL import Image
+from PIL import Image, ImageDraw
+
+
+def video_rectangles(case):
+    rectangles = case.get('videos', [])
+    width, height = case['size']['w'], case['size']['h']
+    for rect in rectangles:
+        if (not all(isinstance(rect.get(k), int) for k in ('x', 'y', 'w', 'h'))
+                or rect['w'] <= 0 or rect['h'] <= 0
+                or rect['x'] < 0 or rect['y'] < 0
+                or rect['x'] + rect['w'] > width or rect['y'] + rect['h'] > height):
+            raise ValueError('Invalid protected video rectangle')
+    return rectangles
+
+
+def diagnostic_background(case):
+    """A test pattern in the video rectangle, never a simulated Yandex map."""
+    image = Image.new('RGBA', (case['size']['w'], case['size']['h']), (0, 0, 0, 255))
+    draw = ImageDraw.Draw(image)
+    for rect in video_rectangles(case):
+        x, y, w, h = (rect[k] for k in ('x', 'y', 'w', 'h'))
+        draw.rectangle((x, y, x + w - 1, y + h - 1), fill=(24, 43, 58, 255))
+        for px in range(x, x + w, 24):
+            draw.line((px, y, px, y + h - 1), fill=(39, 67, 87, 255))
+        for py in range(y, y + h, 24):
+            draw.line((x, py, x + w - 1, py), fill=(39, 67, 87, 255))
+        draw.rectangle((x, y, x + w - 1, y + h - 1), outline=(79, 131, 160, 255))
+    return image
 
 
 def cpp_string(value):
@@ -46,6 +73,8 @@ def render(capture, source_archive, output):
             if not isinstance(width, int) or not isinstance(height, int) or not 1 <= width <= 2048 or not 1 <= height <= 2048:
                 raise ValueError('Invalid scene size')
             for line_index, line in enumerate(case['layers']):
+                if not line.get('visible', True) or not line.get('text'):
+                    continue
                 raw = tmp / ('line-%s-%s.rgba' % (case_index, line_index))
                 raw_files.append((case_index, line, raw))
                 color = line.get('color', [1, 1, 1, 1])
@@ -99,19 +128,31 @@ def render(capture, source_archive, output):
                    '-Wl,--gc-sections', '-ldl', '-o', str(tmp / 'capture')]
         subprocess.run(command, check=True)
         subprocess.run([str(tmp / 'capture')], check=True)
-        scenes = [Image.new('RGBA', (case['size']['w'], case['size']['h']), (0, 0, 0, 255))
-                  for case in data['cases']]
+        scenes = [diagnostic_background(case) for case in data['cases']]
+        video_backgrounds = [scene.copy() for scene in scenes]
         for index, line, raw in raw_files:
-            image = Image.frombytes('RGBA', (line['w'], line['h']), raw.read_bytes())
-            # GLES returns premultiplied white/alpha. On black, RGB already is
-            # the visible result; do not multiply its alpha a second time.
-            image.putalpha(255)
-            scenes[index].paste(image, (line['x'], line['y']))
-        for case, scene in zip(data['cases'], scenes):
+            # GLES produces premultiplied RGBA. Convert to straight alpha
+            # before source-over so transparent parts cannot paint a black
+            # rectangle across the diagnostic video. No manual video mask.
+            image = Image.frombytes('RGBa', (line['w'], line['h']), raw.read_bytes()).convert('RGBA')
+            scenes[index].alpha_composite(image, (line['x'], line['y']))
+        for case, scene, baseline in zip(data['cases'], scenes, video_backgrounds):
+            for rect in video_rectangles(case):
+                x, y, w, h = (rect[k] for k in ('x', 'y', 'w', 'h'))
+                box = (x, y, x + w, y + h)
+                if scene.crop(box).tobytes() != baseline.crop(box).tobytes():
+                    raise ValueError('HUD text modified a video pixel: ' + case['id'])
+                for line in case['layers']:
+                    if (line.get('visible', True) and line.get('text')
+                            and line['x'] < x + w and line['x'] + line['w'] > x
+                            and line['y'] < y + h and line['y'] + line['h'] > y):
+                        raise ValueError('HUD text rectangle overlaps video: ' + case['id'])
             scene.convert('RGB').save(output / (case['id'] + '.png'))
     evidence = {k: v for k, v in data.items() if k != 'font'}
     evidence.update({'demo': True, 'renderer': 'cluster-render native text layout + GLES2 shaders (Mesa host)',
-                     'carVerified': False, 'sceneContains': 'ETA layers only; no simulated navigation map'})
+                     'carVerified': False,
+                     'sceneContains': 'Native navigation text and diagnostic grid inside the protected video rectangles; no Yandex map imagery',
+                     'videoPixelsUnchanged': True})
     evidence['pngSHA256'] = {case['id'] + '.png': hashlib.sha256((output / (case['id'] + '.png')).read_bytes()).hexdigest()
                              for case in data['cases']}
     evidence['sourceArchiveSHA256'] = hashlib.sha256(source_archive.read_bytes()).hexdigest()

@@ -1,17 +1,17 @@
 {
   "schema": 2,
-  "commit": "3c7f64cc49ddc4e4f0778d22d1f83aafb11fa491",
+  "commit": "a2439cc748745dffcf0864a355d89672aa3bd967",
   "components": [
     {
       "id": "cluster-render",
       "kind": "tool",
       "title": "Cluster renderer",
       "description": "Draws every app's layers on the instrument cluster and the HUD, sharing the display slots and one upload budget",
-      "version": "0.8.1024",
+      "version": "0.8.2024",
       "artifact": {
-        "name": "cluster-render@0.8.1024.tgz",
-        "size": 1075335,
-        "sha256": "d38216bb80283d819f90ccffd0e1fb0c66daf165d02890fc09c772a15322a39b"
+        "name": "cluster-render@0.8.2024.tgz",
+        "size": 1083398,
+        "sha256": "1d319db29228596f854aed437876829fcb7f78df1a141f75393801fd2abd631f"
       },
       "requires": {
         "mgu-deploy": "0.4.0"
@@ -155,18 +155,18 @@
     {
       "id": "robertn_waze_cluster",
       "kind": "app",
-      "title": "Maps on cluster",
+      "title": "Карты на панели и проекции",
       "description": "Shows the CarPlay or Android Auto map on the instrument cluster, and on the HUD if you choose. On supported cars it turns on by itself after you install it and restart the head unit.",
-      "version": "0.6.2021",
+      "version": "0.6.3021",
       "artifact": {
-        "name": "robertn_waze_cluster@0.6.2021.tgz",
-        "size": 177006,
-        "sha256": "a443195c89d8d05b3a4a0a482937db901b5d2bfdb533aba9129eeda050476a51"
+        "name": "robertn_waze_cluster@0.6.3021.tgz",
+        "size": 195275,
+        "sha256": "c0590a8ad2d8b2552316b587ee29b57d19032231ede685d2f14be229a2534e38"
       },
       "build": "unit",
       "requires": {
         "waze-on-cluster": "0.14.1019",
-        "cluster-render": "0.8.1024"
+        "cluster-render": "0.8.2024"
       },
       "mguHmi": [
         "ID7"
@@ -262,7 +262,7 @@
           "description": "Afișează harta CarPlay sau Android Auto pe bord și, dacă alegeți, pe HUD. Pe mașinile compatibile pornește singură după instalare și repornirea unității."
         },
         "ru": {
-          "title": "Карты на приборках X400",
+          "title": "Карты на панели и проекции",
           "description": "Показывает карту CarPlay или Android Auto на приборной панели, а по желанию — на HUD. На поддерживаемых автомобилях включается сама после установки и перезапуска головного устройства."
         },
         "sk": {
@@ -308,7 +308,7 @@
     {
       "id": "waze-on-cluster",
       "kind": "tool",
-      "title": "Maps on cluster",
+      "title": "Служба карт",
       "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
       "version": "0.14.1029",
       "artifact": {
@@ -318,7 +318,7 @@
       },
       "requires": {
         "mgu-deploy": "0.8.35",
-        "cluster-render": "0.5.1003"
+        "cluster-render": "0.5.2003"
       },
       "mguHmi": [
         "ID7"
@@ -414,8 +414,8 @@
           "description": "Rulează în fundal harta de pe bord. Se instalează odată cu aplicația Hărți pe bord, din care îl controlați."
         },
         "ru": {
-          "title": "Карты на приборах",
-          "description": "Работает в фоне и выводит карту на приборы. Устанавливается вместе с приложением Карты на приборах, через которое им и управляют."
+          "title": "Служба карт",
+          "description": "Фоновая служба приложения «Карты на панели и проекции». Устанавливается вместе с приложением и выводит карту CarPlay или Android Auto."
         },
         "sk": {
           "title": "Mapy na prístrojovke",
@@ -462,13 +462,16 @@
     "waze-on-cluster": 1796425698
   },
   "componentRevisions": {
-    "cluster-render": 1,
-    "robertn_waze_cluster": 2,
+    "cluster-render": 2,
+    "robertn_waze_cluster": 3,
     "waze-on-cluster": 1
   },
   "geometry": "504x368+400+72",
+  "hudCollisionOverlay": {
+    "sha256": "f9444130b7b20db4b74413d2a27c4f5f81871e89bb7602e9c1366f296e95378f"
+  },
   "hudEtaOverlay": {
-    "sha256": "fb7113a6646b831429b07caa8c34bee1ae0c75378de6deff8650c6f47d7fe3e9"
+    "sha256": "fcbc1b198abaa17b4e3b906120a86fb72fef93470851ffe60b26603fe7dcb5c3"
   },
   "reviewedUpstream": {
     "components": {
@@ -507,7 +510,7 @@
   "x400Revision": 1,
   "correspondingSource": {
     "name": "x400-source.tar.gz",
-    "size": 3455982,
-    "sha256": "46657c27612ad9da9e485f880cafb27eb4a7ebe1120de793619e103a178c4515"
+    "size": 3491888,
+    "sha256": "efe3f8de3c5aae1d7e58ea0c6618d80f62711bc256cb3f28821bf386a6b684cd"
   }
 }

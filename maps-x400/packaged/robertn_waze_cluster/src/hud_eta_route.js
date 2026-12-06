@@ -294,6 +294,16 @@ class RouteTracker {
         if (!isFinite(age) || age < 0 || age >= this.staleMs) return null;
         return this.current.arrival || this.current.duration || this.current.distance ? Object.assign({}, this.current) : null;
     }
+
+    // Maneuvers use a separate service and need not have an ETA/waypoint. They
+    // require an explicit CarPlay provider; the ETA fallback for an unknown
+    // provider must never expose BMW/Android Auto turns as CarPlay guidance.
+    navigationState() {
+        const cp = this.flags.carplay;
+        return { active: this.provider === 'CAR_PLAY' && cp.active === true &&
+            cp.available !== false && cp.metadata !== false && this.flags.androidauto.active !== true,
+        epoch: this.epoch };
+    }
 }
 
 /* SDK adapter follows the typed-proxy API already used by profile_sync.js.
@@ -319,6 +329,7 @@ class HudEtaRoute extends EventEmitter {
         this.records = [];
         this.timer = null;
         this.published = 'null';
+        this.navigationPublished = null;
         this.nativeQueue = Promise.resolve();
     }
 
@@ -345,6 +356,11 @@ class HudEtaRoute extends EventEmitter {
     _valid(rec, gen) { return this.running && rec.generation === gen; }
 
     _publish() {
+        const navigation = this.navigationState(), navigationKey = JSON.stringify(navigation);
+        if (navigationKey !== this.navigationPublished) {
+            this.navigationPublished = navigationKey;
+            this.emit('navigation', navigation);
+        }
         const value = this.snapshot(), key = JSON.stringify(value);
         if (key === this.published) return;
         this.published = key;
@@ -509,6 +525,11 @@ class HudEtaRoute extends EventEmitter {
     }
 
     snapshot(now) { return this.running ? this.tracker.snapshot(now === undefined ? this.now() : now) : null; }
+    navigationState() {
+        const state = this.tracker.navigationState();
+        if (!this.running) state.active = false;
+        return state;
+    }
 }
 
 module.exports = { HudEtaRoute, RouteTracker, decodeDestination, finalDestination, distanceOf, clockSeconds, SERVICES, STALE_MS, CLOCK_STALE_MS };

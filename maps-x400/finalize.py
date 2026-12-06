@@ -9,7 +9,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from prepare import APP_ID, IDS, check_reviewed_metadata, own_version
+from prepare import APP_ID, IDS, check_reviewed_metadata, localize_component_name, own_version
 from publish import require, read, write, digest
 
 
@@ -77,8 +77,8 @@ def finalize(src, out):
             f = build/c['icon']
             require(digest(f) == c['iconSha256'], 'App icon hash mismatch')
             shutil.copyfile(f, out/f.name)
+        localize_component_name(c)
         if c['id'] == APP_ID:
-            c.setdefault('texts', {}).setdefault('ru', {})['title'] = 'Карты на приборках X400'
             app_artifact = build/a['name']
         require(c['version'] == own_version(meta['upstreamVersions'][c['id']], c['id']),
                 'Wrong component channel version: '+c['id'])

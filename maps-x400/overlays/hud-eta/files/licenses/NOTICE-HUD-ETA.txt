@@ -3,9 +3,12 @@ Maps X400 HUD ETA integration
 hud_eta_runtime.js, hud_eta_route.js and the application integration are
 distributed with Maps on cluster under GPL-3.0-or-later (see LICENSE).
 
-cluster_render_client.js is copied unchanged from cluster-render 0.8.24,
+cluster_render_client.js is based on cluster-render 0.8.24,
 Copyright (C) 2026 Robert Nisipeanu, under MPL-2.0. Its source is distributed
 alongside the application and in the corresponding x400-source.tar.gz archive.
+The Maps revision adds the avoid_video flag and video_geometry capability;
+the copy in this app is byte-identical to the modified native component's JS
+client. The MPL licence still applies to the whole modified file.
 
 cluster_render_text.js is copied unchanged from cluster-render 0.8.24,
 Copyright (C) 2026 Robert Nisipeanu, under GPL-3.0-or-later.
@@ -19,3 +22,8 @@ The bitmap font is Ubuntu derivative Maps X400 HUD ETA, generated from
 kit/localization/fonts/cyrillic-ru.json. Its data remains under Ubuntu Font
 Licence 1.0, not under the application's GPL. See LICENSE-Ubuntu-font.txt.
 Rebuild command: python3 maps-x400/overlays/hud-eta/bake_font.py
+
+The nearest-maneuver decoder src/vendor/redline_nav.js is copied unchanged
+from apps/redline/nav.js at 67bbf1aac6a1c5e5a1095c59621921efd3c2084c.
+Its MIT notice is retained in LICENSE-Redline-nav.txt in the installable app
+and in src/vendor/REDLINE_LICENSE in the corresponding source.
