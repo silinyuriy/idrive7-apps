@@ -1071,7 +1071,7 @@ async function runRedline(ctx) {
             const lim = limiter.value(), lead = hud ? hud.learned() : null;
             y += 42;
             cv.fillRect(836, y - 30, 712, 1, withAlpha(t.tick, 0.6));
-            cv.text('Rev limit', 836, y, 20, t.dim, { font: 'bold', spacing: 0.3 });
+            G.boundedText(cv, 'Rev limit', 836, y, 20, t.dim, 138, { font: 'bold', spacing: 0.3 });
             cv.text(format("{0} rpm  ·  {1}", redline(), redlineSource()), 990, y, 20, t.text, { font: 'bold' });
             if (!lim && !manualRedline() && settings.get('learnRedline') !== false) {
                 const p = limiter.waiting();
@@ -1080,14 +1080,14 @@ async function runRedline(ctx) {
             }
             G.button(cv, t, 1576 - 20 - 120, y - 28, 120, 36, 'Reset', () => { limiter.forget(); return render(); }, { key: 'resetRedline', confirm: true, color: t.warn });
             y += 42;
-            cv.text('Reaction', 836, y, 20, t.dim, { font: 'bold', spacing: 0.3 });
+            G.boundedText(cv, 'Reaction', 836, y, 20, t.dim, 138, { font: 'bold', spacing: 0.3 });
             G.boundedText(cv, lead ? format("{0} ms early  ·  {1}", lead.ms, lead.auto ? format("learned from {0} shifts", lead.shifts) : 'set by hand') : '--', 990, y, 20, t.text, 438, { font: 'bold' });
 
             G.button(cv, t, 1576 - 20 - 120, y - 28, 120, 36, 'Reset', () => { if (hud) hud.resetLead(); return render(); }, { key: 'resetLead', confirm: true, color: t.warn });
             // what Redline has found this car to be: its engine (hybrid once it has shown a high-voltage
             // battery) and whether it sends tyre pressures (the HUD's tyre options only appear then)
             y += 42;
-            cv.text('Car', 836, y, 20, t.dim, { font: 'bold', spacing: 0.3 });
+            G.boundedText(cv, 'Car', 836, y, 20, t.dim, 138, { font: 'bold', spacing: 0.3 });
             cv.text(carKind(), 990, y, 20, t.text, { font: 'bold' });
             cv.text(tyres.seen() ? 'Tyre sensors' : 'No tyre sensors', 990, y + 20, 15, tyres.seen() ? t.text : t.dim);
             // what the head-up display is doing (while it is switched on), and frozen learning
