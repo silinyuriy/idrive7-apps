@@ -101,14 +101,28 @@ async function run(demo) {
     const spec = JSON.parse(fs.readFileSync(path.join(APP, 'app.json'), 'utf8'));
     const S = {}; spec.settings.forEach((s) => { if (s.key) S[s.key] = s.default; }); S.autoScan = false; S.demo = demo ? 'on' : 'off';
     const noop = () => {}, clicks = {}, vis = [];
-    let loopFn = null, tab = null, last = null, texts = [];
+    let loopFn = null, tab = null, last = null, texts = [], runs = [], plots = [];
     await impl.start({
         log: { info: noop, warn: noop, error: noop }, dataDir: dir, spec,
         settings: { get: (k) => S[k], onChange: noop },
         signals: { watch: async () => ({ shutdown: async () => {} }) },
         ui: { text: noop, image: async (n, cv) => { last = cv; }, onClick: (b, fn) => { clicks[b] = fn; }, onVisible: (fn) => vis.push(fn), onFocus: noop, isVisible: () => true },
         theme: () => themes.theme('m_tricolour'),
-        canvas: (w, h) => { const cv = new Recorder(w, h); cv.own = true; const tx = cv.text.bind(cv); texts = []; cv.text = (s, ...a) => { texts.push(String(s)); return tx(s, ...a); }; return cv; },
+        canvas: (w, h) => {
+            const cv = new Recorder(w, h), tx = cv.text.bind(cv), clip = cv.clip.bind(cv);
+            cv.own = true;
+            texts = []; runs = []; plots = [];
+            cv.text = (text, x, y, size, color, options) => {
+                texts.push(String(text));
+                const width = tx(text, x, y, size, color, options);
+                const align = options && options.align;
+                const left = align === 'center' ? x - width / 2 : align === 'right' ? x - width : x;
+                runs.push({text: String(text), left, right: left + width, y, size});
+                return width;
+            };
+            cv.clip = (x, y, w, h) => { plots.push({x, y, w, h}); return clip(x, y, w, h); };
+            return cv;
+        },
         hideButton: noop, onLayout: noop, onTab: (fn) => { tab = fn; }, onScroll: noop, loop: (n, f, fn) => { loopFn = fn; return { kick: noop }; },
         settingsRow: noop,
     });
@@ -119,7 +133,7 @@ async function run(demo) {
         const c = new Canvas(last.w, last.h); play(last.words(), c);
         fs.writeFileSync(path.join(process.env.PNG_DIR, name), c.png());
     };
-    return { clicks, tab, draw, png };
+    return { clicks, tab, draw, png, runs: () => runs, plots: () => plots };
 }
 
 (async () => {
@@ -144,6 +158,7 @@ async function run(demo) {
     ok(!sent.some((r) => r[1] === 0x14), 'never a clear (14) in all of this');
 
     const d = await run(true);
+    require(path.join(APP, 'demo')).ecus[0].nrc = 0x12; // longest negative response rendered below the ECU name
     d.clicks.BTN_SCAN(); await tick(6800);         // (the demo scan answers unit by unit, 180 ms each)
     const nd = sent.length;
     d.clicks.BTN_DETAIL(); await tick(40);
@@ -153,6 +168,24 @@ async function run(demo) {
     d.tab(3); t = await d.draw();
     ok(/ms/.test(t) && /in the last minute/.test(t), 'demo: the Bus page with made-up times');
     d.png('fc_bus_demo.png');
+    const minute = d.runs().find(r => /in the last minute/.test(r.text));
+    const axisEnd = d.runs().find(r => r.text === 'now');
+    const busPlot = d.plots()[0];
+    ok(minute && busPlot && minute.y - minute.size >= 90 && minute.y + 4 < busPlot.y,
+        'the one-minute total has its own row between the request chart title and the plot');
+    ok(axisEnd && axisEnd.right <= 1564 && axisEnd.y > busPlot.y + busPlot.h,
+        'the final time tick fits inside the panel with a right margin');
+    d.tab(4); await d.draw();
+    for (const caption of ['oil', 'coolant', 'sent', 'from speed']) {
+        const run = d.runs().find(r => r.text === caption);
+        const plot = run && d.plots().find(p => run.left >= p.x && run.right <= p.x + p.w + 40);
+        ok(run && plot && run.y + 2 < plot.y, caption + ' legend is clear of the signal plot');
+    }
+    d.tab(2); await d.draw();
+    const reason = d.runs().find(r => r.text === 'sub-function not supported');
+    const count = reason && d.runs().find(r => r.text === '2 faults' && r.left > reason.left && r.left < reason.left + 266);
+    ok(reason && count && reason.right <= reason.left + 266 && count.y + 1 <= reason.y - reason.size,
+        'the unit tile reserves its full second line for a diagnostic refusal, below the fault count');
     d.tab(0); t = await d.draw();
     ok(/SCAN AGAIN/i.test(t) && !/Failing at this moment/.test(t), 'the Faults tab again: back to the list');
     d.png('fc_faults_demo.png');

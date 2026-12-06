@@ -488,7 +488,7 @@ function stat(cv, t, x, y, w, h, g) {
     const vw = cv.textWidth(vs, size, { font: 'num' });
     cv.text(vs, x + 18, vy, size, isNum(v) ? vcol : t.dim, { font: 'num' });
     if (g.unit) cv.text(g.unit, x + 26 + vw, vy, 28, t.dim);
-    if (g.sub) cv.text(g.sub, x + 18, y + hb - MARGIN, 22, t.dim, { spacing: 0.5 });
+    if (g.sub) boundedText(cv, g.sub, x + 18, y + hb - MARGIN, 22, t.dim, w - 36, { spacing: 0.5 });
 }
 
 /**
@@ -558,6 +558,12 @@ function gear(cv, t, cx, baseY, g) {
 function chart(cv, t, x, y, w, h, g) {
     const x0 = g.xMin || 0, x1 = g.xMax == null ? 1 : g.xMax, y0 = g.yMin || 0, y1 = g.yMax == null ? 1 : g.yMax;
     const pad = { l: g.padLeft == null ? 44 : g.padLeft, b: g.padBottom == null ? 26 : g.padBottom, r: g.padRight || 8, t: g.padTop || 8 };
+    const marks = (g.marks || []).filter(m => m.y >= y0 && m.y <= y1);
+    const labels = marks.filter(m => m.label).sort((a, b) => b.y - a.y);
+    // Keep threshold values in their own column, outside the sampled data.
+    const labelWidth = labels.reduce((width, m) => Math.max(width, cv.textWidth(m.label, 14)), 0);
+    const gutter = Math.min(labelWidth + 8, (w - pad.l) / 3);
+    if (labels.length) pad.r = Math.max(pad.r, gutter);
     const px = x + pad.l, pw = w - pad.l - pad.r, py = y + pad.t, ph = h - pad.t - pad.b;
     const X = (v) => px + (v - x0) / (x1 - x0) * pw, Y = (v) => py + ph - (v - y0) / (y1 - y0) * ph;
     const ys = g.yStep || niceStep(y1 - y0, 4), xs = g.xStep || niceStep(x1 - x0, 5);
@@ -566,12 +572,25 @@ function chart(cv, t, x, y, w, h, g) {
         cv.fillRect(px, Math.round(Y(v)), pw, 1, withAlpha(t.tick, v === y0 ? 0.6 : 0.25));
         cv.text(yf(v), px - 8, Y(v) + 6, 16, t.dim, { align: 'right' });
     }
-    for (let v = x0; v <= x1 + 1e-9; v += xs) cv.text(xf(v) + (g.xUnit && v + xs > x1 + 1e-9 ? ' ' + g.xUnit : ''), X(v), py + ph + 20, 16, t.dim, { align: g.xUnit && v + xs > x1 + 1e-9 ? 'right' : 'center' });
-    if (g.yUnit) cv.text(g.yUnit, px - 8, py - 13, 14, t.dim, { align: 'right', font: 'bold' });
-    for (const m of g.marks || []) {
-        cv.fillRect(px, Math.round(Y(m.y)), pw, 1, withAlpha(col(t, m.color, t.warn), 0.6));
-        if (m.label) cv.text(m.label, px + pw - 4, Y(m.y) - 5, 14, col(t, m.color, t.warn), { align: 'right' });
+    for (let v = x0; v <= x1 + 1e-9; v += xs) {
+        const withUnit = g.xUnit && v + xs > x1 + 1e-9;
+        const label = xf(v) + (withUnit ? ' ' + g.xUnit : '');
+        const width = cv.textWidth(label, 16);
+        const left = clamp(X(v) - width * (withUnit ? 1 : 0.5), x, x + w - width);
+        cv.text(label, left, py + ph + 20, 16, t.dim);
     }
+    if (g.yUnit) cv.text(g.yUnit, px - 8, py - 13, 14, t.dim, { align: 'right', font: 'bold' });
+    for (const m of marks) {
+        cv.fillRect(px, Math.round(Y(m.y)), pw, 1, withAlpha(col(t, m.color, t.warn), 0.6));
+    }
+    // Reserve room for the remaining labels when several limits are close together.
+    const labelStep = Math.min(18, ph / Math.max(1, labels.length));
+    let nextBase = py + 12;
+    labels.forEach((m, i) => {
+        const base = clamp(Y(m.y) + 4, nextBase, py + ph - (labels.length - i - 1) * labelStep);
+        boundedText(cv, m.label, px + pw + 6, base, 14, col(t, m.color, t.warn), pad.r - 6);
+        nextBase = base + labelStep;
+    });
     let any = false;
     cv.clip(px, py - 4, pw, ph + 8);
     for (const s of g.series || []) {
@@ -1035,9 +1054,10 @@ function picked(cv, t, x, y, w, h, r, busy) {
 function fit(cv, s, size, w, opt) {
     if (getLanguage() === 'ru' && !(opt && opt.literal)) { s = localizeLabel(String(s)); opt = Object.assign({}, opt, {literal: true}); }
     if (cv.textWidth(s, size, opt) <= w) return s;
-    let n = s.length;
-    while (n > 1 && cv.textWidth(s.slice(0, n) + '…', size, opt) > w) n--;
-    return s.slice(0, n) + '…';
+    if (cv.textWidth('…', size, opt) > w) return '';
+    const chars = Array.from(s);
+    while (chars.length && cv.textWidth(chars.join('') + '…', size, opt) > w) chars.pop();
+    return chars.join('') + '…';
 }
 
 /** Accent stripes (M-style) under a header. */

@@ -17,7 +17,8 @@
  */
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
-const { t: translate, getLanguage, format } = require('./kit/i18n');
+const { format } = require('./kit/i18n');
+const { wrapText } = require('./kit/text-layout');
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 const GO = '#2fd27a';
@@ -77,18 +78,6 @@ function verdict(list) {
 const zoneCol = (t, c) => (c === 'go' ? GO : c === 'cold' ? t.cold || '#4aa8ff' : c === 'warn' ? t.warn : t.crit);
 const stateCol = (t, st) => (st === 'ok' ? GO : st === 'cold' ? t.cold || '#4aa8ff' : st === 'check' ? t.warn : st === 'hot' ? t.crit : t.dim);
 
-/** Words wrapped into lines no wider than w. */
-function wrap(cv, text, size, w) {
-    const out = [];
-    let line = '';
-    String(getLanguage() === 'ru' ? translate(text) : text).split(' ').forEach((word) => {
-        const next = line ? line + ' ' + word : word;
-        if (line && cv.textWidth(next, size) > w) { out.push(line); line = word; } else line = next;
-    });
-    if (line) out.push(line);
-    return out;
-}
-
 /** A bar from scale[0] to scale[1] in its bands, a marker at v, the band edges written under it. */
 function band(cv, t, x, y, w, h, c, v, T) {
     const [lo, hi] = c.scale, X = (val) => x + G.clamp((val - lo) / (hi - lo), 0, 1) * w;
@@ -111,26 +100,26 @@ function cooldown(cv, t, x, y, w, s) {
     const c = s.cool, left = Math.max(0, Math.ceil(c.left));
     cv.text('After a hard drive', x, y, 15, t.warn, { font: 'bold', spacing: 0.3 });
     const lw = cv.text(String(left), x, y + 46, 40, left ? t.text : GO, { font: 'num' }) || 40;
-    cv.text(left ? 's of gentle driving before switching off' : 's: cooled, ok to switch off', x + 8 + lw, y + 46, 16, t.dim);
+    G.boundedText(cv, left ? 's of gentle driving before switching off' : 's: cooled, ok to switch off', x + 8 + lw, y + 46, 16, t.dim, w - lw - 8);
     const f = c.need ? G.clamp(c.done / c.need, 0, 1) : 1;
     cv.roundRect(x, y + 58, w, 8, 4, t.track);
     if (f > 0) cv.roundRect(x, y + 58, Math.max(8, w * f), 8, 4, GO);
     const pts = s.power || [], top = Math.max(7000, ...pts.map((p) => p[1] || 0));
-    G.chart(cv, t, x - 36, y + 74, w + 36, 78, { padLeft: 36, padBottom: 18, xMin: -3, xMax: 0, xStep: 1, yMin: 0, yMax: top, yStep: top / 2,
+    G.chart(cv, t, x - 36, y + 92, w + 36, 66, { padLeft: 36, padRight: 30, padBottom: 22, xMin: -3, xMax: 0, xStep: 1, yMin: 0, yMax: top, yStep: top / 2,
         yFmt: (v) => (v ? Math.round(v / 1000) + 'k' : '0'), xFmt: (v) => (v === 0 ? 'now' : v + ' min'),
         marks: [{ y: HARD_RPM, color: t.crit }, { y: GENTLE_RPM, color: GO }],
         series: [{ pts: pts.map((p) => [(p[0] - s.now) / 60000, p[1]]), color: t.accent, width: 2 },
             { pts: pts.map((p) => [(p[0] - s.now) / 60000, (p[2] || 0) / HARD_KW * HARD_RPM]), color: t.warn, width: 1.5 }] });
-    cv.text('rpm (red: hard, green: gentle), power in amber', x + w, y + 74, 13, t.dim, { align: 'right' });
+    G.boundedText(cv, 'rpm (red: hard, green: gentle), power in amber', x + w, y + 84, 13, t.dim, w, { align: 'right' });
 }
 
 function draw(cv, t, s) {
     const vd = s.verdict, col = stateCol(t, vd.state);
-    G.panel(cv, t, 24, 44, 440, 468, null);
+    const panel = G.panel(cv, t, 24, 44, 440, 468, null);
     cv.roundRect(44, 60, 400, 84, 14, withAlpha(col, 0.16));
-    cv.text(vd.word, 244, 120, vd.word.length > 7 ? 46 : 54, col, { align: 'center', font: 'bold', spacing: 0.3 });
+    G.boundedText(cv, vd.word, 244, 120, vd.word.length > 7 ? 46 : 54, col, 378, { align: 'center', font: 'bold', spacing: 0.3 });
     let y = 172;
-    wrap(cv, vd.why, 18, 392).forEach((l) => { cv.text(l, 48, y, 18, t.text); y += 24; });
+    wrapText(cv, vd.why, 18, 392).forEach((l) => { cv.text(l, 48, y, 18, t.text, { literal: true }); y += 22; });
     if (isNum(s.eta) && vd.state === 'cold') {
         cv.text(format("Ready in about {0} min", Math.max(1, Math.round(s.eta))), 48, y + 8, 16, t.text, { font: 'bold', spacing: 0.3 });
         y += 30;
@@ -138,23 +127,31 @@ function draw(cv, t, s) {
     if (vd.notes.length) {
         y += 10;
         cv.text('Also check', 48, y, 14, t.warn, { font: 'bold', spacing: 0.3 });
-        vd.notes.slice(0, 2).forEach((n) => { wrap(cv, n, 16, 392).forEach((l) => { y += 22; cv.text(l, 48, y, 16, t.text); }); });
+        vd.notes.slice(0, 2).forEach((note) => {
+            if (s.cool) {
+                y += 20;
+                G.boundedText(cv, note, 48, y, 16, t.text, 392);
+            } else {
+                wrapText(cv, note, 16, 392).forEach((line) => { y += 22; cv.text(line, 48, y, 16, t.text, { literal: true }); });
+            }
+        });
     }
-    if (s.cool) cooldown(cv, t, 48, Math.max(y + 34, 328), 392, s);
+    if (s.cool) cooldown(cv, t, 48, panel.y + panel.h - 172, 392, s);
     else if (isNum(s.outside)) {
         const o = Math.round(s.T(s.outside)) + s.tU();
-        cv.text('Outside ' + o + (s.outside < 5 ? ': a cold day, warming takes longer' : s.outside > 30 ? ': a hot day, watch the temperatures' : ''), 48, 494, 15, t.dim);
+        G.boundedText(cv, 'Outside ' + o + (s.outside < 5 ? ': a cold day, warming takes longer' : s.outside > 30 ? ': a hot day, watch the temperatures' : ''), 48, panel.y + panel.h - 18, 15, t.dim, 392);
     }
     const W0 = 480, cw = 354, gap = 17, ch = 226;
     s.list.forEach((c, i) => {
         const x = W0 + (i % 3) * (cw + gap), yy = 44 + Math.floor(i / 3) * (ch + 16), sc = stateCol(t, c.state);
-        G.panel(cv, t, x, yy, cw, ch, c.label);
+        G.panel(cv, t, x, yy, cw, ch, null);
+        G.boundedText(cv, c.label, x + 18, yy + 42, 26, t.text, cw - 148, { font: 'bold' });
         const word = c.temp && c.state === 'ok' ? 'Ready' : c.temp && c.state === 'check' ? 'Hot' : PILL[c.state];
         G.pill(cv, t, x + cw - 120, yy + 14, 104, 28, word, { color: sc, size: 15, spacing: 0.3 });
         const val = c.temp ? s.T(c.value) : c.value, unit = c.temp ? s.tU() : c.unit;
         const vw = cv.text(isNum(val) ? String(Math.round(val)) : '--', x + 20, yy + 104, 52, isNum(val) ? t.text : t.dim, { font: 'num' }) || 60;
         cv.text(c.key === 'tyres' && isNum(val) ? format('{0} of target', unit) : unit, x + 28 + vw, yy + 104, 20, t.dim);
-        cv.text(c.text + (c.temp && c.state === 'cold' ? ': ready at ' + Math.round(s.T(c.warm)) + s.tU() : ''), x + 20, yy + 134, 16, c.state === 'none' ? t.dim : t.text);
+        G.boundedText(cv, c.text + (c.temp && c.state === 'cold' ? ': ready at ' + Math.round(s.T(c.warm)) + s.tU() : ''), x + 20, yy + 134, 16, c.state === 'none' ? t.dim : t.text, cw - 40);
         const scale = c.temp ? { scale: [0, 150], zones: c.zones, edges: [c.warm, c.zones[3].from] } : c;
         band(cv, t, x + 20, yy + 166, cw - 40, 14, scale, c.value, c.temp ? s.T : (v) => v);
     });

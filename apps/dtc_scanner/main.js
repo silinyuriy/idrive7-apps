@@ -38,7 +38,7 @@ const path = require('path');
 const mgu = require('./kit/mgu');
 const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
-const { fitText } = require('./kit/text-layout');
+const { fitText, wrapText } = require('./kit/text-layout');
 const { diagnosticText, layoutDescription } = require('./diagnostic-text');
 const { t: translateUI, plural, format, getLanguage } = require('./kit/i18n');
 const { Diag, parseDtcReply, statusInfo, hex, NRC } = require('./kit/diag');
@@ -600,8 +600,8 @@ mgu.run({
         function tile(cv, t, i, label, value, sub, col) {
             const w = (1552 - 3 * 16) / 4, x = 24 + i * (w + 16);
             G.panel(cv, t, x, 44, w, 115, label);
-            cv.text(value, x + 18, 142, 64, col, { font: 'num' });
-            if (sub) cv.text(sub, x + w - 18, 142, 22, t.dim, { align: 'right' });
+            const valueWidth = cv.text(value, x + 18, 142, 64, col, { font: 'num' });
+            if (sub) G.boundedText(cv, sub, x + w - 18, 142, 22, t.dim, w - 48 - valueWidth, { align: 'right' });
         }
 
         /** G20-style frame: tab bar with the page names along the top (fault pages share one tab). */
@@ -642,10 +642,10 @@ mgu.run({
                 cv.roundRect(x, 195, w, 8, 4, t.track);
                 cv.roundRect(x + f * (w - 80), 195, 80, 8, 4, t.accent);
                 if (!msg) right = phase === 'scanning' ? 'Asking every control unit...' : '';
-                cv.text(right, x - 20, 212, 22, t.text, { align: 'right' });
+                G.boundedText(cv, right, x - 20, 212, 22, t.text, x - 20 - bx, { align: 'right' });
             } else if (right) {
                 // (cut to the room the title and its buttons leave; the log has it whole)
-                cv.text(fit(cv, right, 22, Math.max(240, 1552 - bx - 24)), 1552, 212, 22, phase === 'error' || /^Not cleared/.test(right) ? t.crit : t.dim, { align: 'right' });
+                G.boundedText(cv, right, 1552, 212, 22, phase === 'error' || /^Not cleared/.test(right) ? t.crit : t.dim, 1552 - bx, { align: 'right' });
             }
             return p;
         }
@@ -726,8 +726,10 @@ mgu.run({
                 const y = 231 + i * 47 - sy;
                 if (y + 41 < from || y > to) return;
                 cv.circle(66, y + 18, 9, COL[m.color] || t.dim);
-                cv.text(m.name ? checkControlName(m) : translateUI('Message ') + m.id, 92, y + 27, 28, t.text, { font: 'bold', literal: true });
-                if (m.ecu !== undefined) cv.text(fit(cv, ecuName(m.ecu), 22, 420), 1552, y + 27, 22, t.dim, { align: 'right' });
+                const unit = m.ecu === undefined ? '' : fit(cv, ecuName(m.ecu), 22, 420);
+                const room = 1552 - 92 - (unit ? cv.textWidth(unit, 22) + 18 : 0);
+                G.boundedText(cv, m.name ? checkControlName(m) : translateUI('Message ') + m.id, 92, y + 27, 28, t.text, room, { font: 'bold', literal: true });
+                if (unit) cv.text(unit, 1552, y + 27, 22, t.dim, { align: 'right' });
                 if (i < rows.length - 1) cv.fillRect(48, y + 40, 1504, 1, withAlpha(t.tick, 0.25));
             }));
             if (l.length > rows.length) cv.text('+ ' + (l.length - rows.length) + ' more', 1552, 506 + dy, 22, t.dim, { align: 'right' });
@@ -747,9 +749,14 @@ mgu.run({
                 const col = act ? t.crit : n ? t.warn : GO;
                 cv.roundRect(x, y, cw, ch - 6, 6, withAlpha(col, 0.12));
                 cv.fillRect(x, y, 5, ch - 6, col);
-                cv.text(fit(cv, ecuName(e.addr), 22, cw - 120, { font: 'bold' }), x + 18, y + (e.nrc ? 23 : 32), 22, t.text, { font: 'bold' });
-                if (e.nrc) cv.text(NRC[e.nrc] || 'NRC ' + hex(e.nrc), x + 18, y + 44, 20, t.dim);
-                cv.text(n ? n + ' ' + plural(n, 'fault', 'faults') : 'OK', x + cw - 12, y + 32, 22, col, { align: 'right', font: 'bold' });
+                const count = n ? n + ' ' + plural(n, 'fault', 'faults') : 'OK', bold = { font: 'bold' };
+                const nameRoom = cw - 42 - cv.textWidth(count, 22, bold), label = ecuName(e.addr);
+                const lines = !e.nrc && cv.textWidth(label, 22, bold) > nameRoom ? wrapText(cv, label, 19, nameRoom, bold) : null;
+                const labelY = y + (e.nrc || (lines && lines.length > 1) ? 23 : 32);
+                cv.text(count, x + cw - 12, labelY, 22, col, { align: 'right', font: 'bold' });
+                G.boundedText(cv, lines ? lines[0] : label, x + 18, labelY, lines ? 19 : 22, t.text, nameRoom, bold);
+                if (lines && lines.length > 1) G.boundedText(cv, lines.slice(1).join(' '), x + 18, y + 44, 19, t.text, cw - 30, bold);
+                if (e.nrc) G.boundedText(cv, NRC[e.nrc] || 'NRC ' + hex(e.nrc), x + 18, y + 44, 20, t.dim, cw - 30);
                 // tapped (or pressed with the controller): the Faults page with this unit's faults alone
                 // (scrolled: the part of the tile in the panel, if it shows enough of it)
                 const ty = Math.max(y, from), th = Math.min(y + ch - 6, to) - ty;
@@ -878,22 +885,28 @@ mgu.run({
                 cv.text('Last', 990, 114, 14, t.dim, { align: 'right', font: 'bold', spacing: 0.3 });
                 top.forEach((u, i) => {
                     const y = 148 + i * 38, col = u.avg > 1000 ? t.crit : u.avg > 250 ? t.warn : GO;
-                    const nm = fit(cv, ecuName(u.addr), 19, u.pending ? 190 : 270);
-                    cv.text(nm, 48, y + 6, 19, t.text);
-                    if (u.pending) cv.text(format("{0}x wait", u.pending), 56 + cv.textWidth(nm, 19), y + 6, 15, t.warn);
+                    const wait = u.pending ? format('{0}x wait', u.pending) : '';
+                    const nameRoom = x0 - 48 - 14 - (wait ? cv.textWidth(wait, 15) + 8 : 0);
+                    const nameWidth = G.boundedText(cv, ecuName(u.addr), 48, y + 6, 19, t.text, nameRoom);
+                    if (wait) cv.text(wait, 56 + nameWidth, y + 6, 15, t.warn);
                     cv.roundRect(x0, y - 8, bw, 14, 7, t.track);
                     cv.roundRect(x0, y - 8, Math.max(10, bw * u.avg / mx), 14, 7, col);
                     cv.fillRect(Math.round(x0 + bw * u.max / mx) - 1, y - 12, 3, 22, withAlpha(t.text, 0.7));
-                    cv.text(Math.round(u.avg) + ' ms', x0 + bw + 14, y + 6, 18, t.text, { font: 'num' });
-                    cv.text(u.last === null ? '--' : String(Math.round(u.last)), 990, y + 6, 17, t.dim, { align: 'right' });
+                    const last = u.last === null ? '--' : String(Math.round(u.last));
+                    const ax = x0 + bw + 14;
+                    G.boundedText(cv, Math.round(u.avg) + ' ms', ax, y + 6, 18, t.text, 990 - cv.textWidth(last, 17) - ax - 8, { font: 'num' });
+                    cv.text(last, 990, y + 6, 17, t.dim, { align: 'right' });
                 });
                 cv.text('Bar: the average answer time. White tick: the slowest. "wait": the unit said it needs longer (NRC 78).', 48, 500, 16, t.dim);
             }
             G.panel(cv, t, 1040, 44, 536, 250, 'Our requests a second');
             const peak = Math.max(4, Math.max.apply(null, ps));
-            G.chart(cv, t, 1052, 104, 512, 180, { xMin: -60, xMax: 0, yMin: 0, yMax: Math.ceil(peak / 2) * 2, xFmt: (v) => (v ? v + ' s' : 'now'),
+            const count = format('{0} in the last minute', ps.reduce((a, b) => a + b, 0));
+            G.boundedText(cv, count, 1556, 110, 16, t.dim, 496, { align: 'right' });
+            const rightPad = Math.ceil(cv.textWidth('now', 16) / 2) + 4;
+            G.chart(cv, t, 1052, 122, 512, 162, { xMin: -60, xMax: 0, yMin: 0, yMax: Math.ceil(peak / 2) * 2,
+                xFmt: (v) => v ? format('{0} s', v) : 'now', padRight: rightPad,
                 series: [{ pts: ps.map((n, i) => [i - 59, n]), color: t.accent, width: 2.5, fill: 0.18 }] });
-            cv.text(format("{0} in the last minute", ps.reduce((a, b) => a + b, 0)), 1556, 82, 16, t.dim, { align: 'right' });
             G.panel(cv, t, 1040, 310, 536, 202, 'What this shows');
             ['Only how this app\'s own requests are answered:', 'from the moment one goes out until the unit', 'replies. The real load on the car\'s buses is', 'not visible to apps, so it is not shown here.', 'Nothing here sends anything by itself.']
                 .forEach((x, i) => cv.text(x, 1064, 384 + i * 26, 17, i === 4 ? t.text : t.dim));

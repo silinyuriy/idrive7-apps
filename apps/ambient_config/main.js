@@ -424,10 +424,10 @@ mgu.run({
             kinds.forEach(([k, d], i) => {
                 const y = 92 + i * 66, on = isOn() && l.kind === k;
                 G.button(cv, t, 44, y, 220, 50, S.NAMES[k], () => { setLook({ kind: k }); return redraw(); }, { primary: on, key: 'k-' + k });
-                cv.text(d, 284, y + 32, 20, on ? t.text : t.dim);
+                G.boundedText(cv, d, 284, y + 32, 20, on ? t.text : t.dim, 360);
             });
-            cv.text('Speed', 44, 470, 20, t.dim);
-            G.segment(cv, t, 120, 440, 436, 48, [[1, 'Slow'], [2, 'Normal'], [3, 'Fast']]
+            G.boundedText(cv, 'Speed', 44, 470, 20, t.dim, 112);
+            G.segment(cv, t, 172, 440, 472, 48, [[1, 'Slow'], [2, 'Normal'], [3, 'Fast']]
                 .map(([v, n]) => ({ label: n, run: () => { setLook({ speed: v }); return redraw(); }, on: (l.speed || 2) === v, key: 'sp-' + v })));
 
             G.panel(cv, t, 678, 44, 898, 468, editing ? format("{0} will look", MODE_NAMES[editing]) : 'In the car');

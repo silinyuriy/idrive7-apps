@@ -3,14 +3,19 @@
 // Warm-Up's turbo cool-down against a stubbed car (kit/car) and the head unit's clock jumping after start-up: the
 // countdown counts a step back of the clock as no time, and "cooled" times its 20 s on the steady clock. No SDK or vehicle needed:
 //   node kit/tools/test_warmup.js
+// Russian layout with the published fonts, after staging Warm-Up in Russian:
+//   node kit/tools/test_warmup.js --ru-layout
 
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const Module = require('module');
 
-const ROOT = path.join(__dirname, '..', '..'), KIT = path.join(ROOT, 'kit', 'runtime');
-const MAIN = path.join(ROOT, 'apps', 'warmup', 'main.js');
+const ROOT = path.join(__dirname, '..', '..');
+const checkLayout = process.argv.includes('--ru-layout'), staged = path.join(ROOT, 'dist/warmup/source/javascript');
+const KIT = checkLayout ? path.join(staged, 'kit') : path.join(ROOT, 'kit/runtime');
+const MAIN = checkLayout ? path.join(staged, 'app.js') : path.join(ROOT, 'apps/warmup/main.js');
+let boxes = [], bars = [];
 const SPEC = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps', 'warmup', 'app.json'), 'utf8'));
 const { Recorder } = require(path.join(KIT, 'record'));        // what the kit draws into (display.js)
 const themes = require(path.join(KIT, 'themes'));
@@ -57,6 +62,22 @@ async function start(saved) {
             const cv = new Recorder(w, h), text = cv.text.bind(cv);
             texts = [];
             cv.text = (str, ...a) => { texts.push(String(str)); return text(str, ...a); };
+            if (checkLayout) {
+                boxes = []; bars = [];
+                const tr = require(path.join(KIT, 'i18n')).t;
+                cv.text = (str, x, y, size, colour, opt) => {
+                    const value = opt && opt.literal ? String(str) : tr(str);
+                    const w = text(str, x, y, size, colour, opt);
+                    const left = opt && opt.align === 'right' ? x - w : opt && opt.align === 'center' ? x - w / 2 : x;
+                    boxes.push({value, left, right: left + w, y, size});
+                    return w;
+                };
+                const rect = cv.roundRect.bind(cv);
+                cv.roundRect = (x, y, w, h, r, colour) => {
+                    bars.push({left:x, right:x+w, top:y, bottom:y+h});
+                    return rect(x, y, w, h, r, colour);
+                };
+            }
             return cv;
         },
     });
@@ -279,7 +300,38 @@ const checks = [
     }],
 ];
 
+async function russianLayout() {
+    const {getLanguage, t} = require(path.join(KIT, 'i18n'));
+    assert.strictEqual(getLanguage(), 'ru');
+    for (const unit of ['c', 'f']) {
+        for (const gear of [null, 35]) {
+            gearC = gear;
+            await start({tempUnit:unit});
+            drive({rpm:1400, oil:41, coolant:43, speed:20, demo:true}, 5);
+            await render();
+            const label = boxes.find(b => b.value === t('Safe rev limit'));
+            assert(label, 'whole rev limit label is visible');
+            const value = boxes.find(b => b.left > label.left && Math.abs(b.y - label.y) <= 4 && /об\/мин/.test(b.value));
+            assert(value && label.right + 8 <= value.left, 'rev limit label and reading');
+            const meter = bars.filter(b => b.left >= 928 && Math.abs(b.top - label.y) < 20 && b.bottom - b.top === 8);
+            assert(meter.length >= 2 && meter.every(b => b.top > label.y + 4 && b.top > value.y + 4),
+                'rev limit bar needs its own row');
+            const tick = boxes.find(b => b.left >= 1480 && b.value === (unit === 'c' ? '80' : '176') && b.y > 398);
+            assert(tick && tick.right <= 1553, 'target temperature stays inside the trend panel');
+        }
+    }
+    await tab(3);
+    await render();
+    const distance = boxes.find(b => b.value === t('Distance'));
+    assert(distance, 'distance tile');
+    const notes = boxes.filter(b => b.left === distance.left && b.y > distance.y + 42 && b.y <= 204);
+    assert.deepStrictEqual(notes.map(b => b.value).join(' '), t('odometer; short drives: speed added up'));
+    assert(notes.length === 2 && notes.every(b => b.right <= distance.left + 218), 'full distance note fits its own tile');
+    console.log('Warm-Up RU geometry passed (rev limit label, reading, bar, trend ticks and distance tile).');
+}
+
 (async () => {
+    if (checkLayout) return russianLayout();
     const failed = [];
     for (const [name, fn] of checks) {
         try { await fn(); } catch (e) { failed.push(name); console.error('FAIL ' + name + ': ' + e.message); }

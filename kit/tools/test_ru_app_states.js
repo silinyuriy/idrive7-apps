@@ -3,6 +3,7 @@
 const assert = require('assert');
 const path = require('path');
 const dist = path.resolve(process.argv[2] || 'dist');
+require('./test_ru_gforce_layout')(dist);
 
 function screen(app, draw) {
     const dir = path.join(dist, app, 'source/javascript');
@@ -33,6 +34,8 @@ function screen(app, draw) {
     draw(dir, frame, theme());
     return lines.join(' ');
 }
+
+screen('live_data', require('./ru-chart-regressions'));
 
 // Drilling into a discovered ECU changes Live Data's tab caption. The demo has no
 // connected head unit. Feed these connected/browsing states through both menu renderers.
