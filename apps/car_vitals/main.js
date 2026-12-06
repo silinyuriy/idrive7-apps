@@ -939,9 +939,10 @@ mgu.run({
 
         /** Misfires this driving cycle, or since Reset: the total big, each cylinder below (from OBD service 06). */
         function misfireTile(cv, t, x, y, w, h, raw) {
-            const p = G.panel(cv, t, x, y, w, h, 'Misfires'), yb = p.y + p.h;       // (a bottom tile's panel goes on down)
+            const p = G.panel(cv, t, x, y, w, h, null), yb = p.y + p.h;       // (a bottom tile's panel goes on down)
             const { counts, since } = misShown(raw);
             const ok = Array.isArray(counts) && counts.length, big = h > 200 ? 100 : 64;
+            G.boundedText(cv, 'Misfires', x + 18, y + 42, 26, t.text, w - 36 - (ok && cv.own ? 144 : 0), { font: 'bold' });
             const total = ok ? counts.reduce((a, c) => a + (c || 0), 0) : null;
             // a healthy engine counts a few each drive; the engine unit only flags misfires at ~1-2 % of revolutions,
             // so small counts are shown as normal (issue #191)

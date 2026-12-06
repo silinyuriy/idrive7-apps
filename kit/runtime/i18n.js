@@ -160,7 +160,7 @@ function ruDynamic(s) {
     if ((m = /^under (\d+)\s*°C$/i.exec(s))) return 'Ниже '+m[1]+' °C';
     if ((m = /^(\d+) to (\d+) °C$/i.exec(s))) return m[1]+'–'+m[2]+' °C';
     if ((m = /^(\d+) ms up \((\d+)\)$/i.exec(s))) return m[1]+' мс ('+m[2]+')';
-    if ((m = /^(\d+) (Due|Soon|Fine)$/i.exec(s))) return m[1]+' '+(dict[m[2]]||folded[m[2].toLowerCase()]);
+    if ((m = /^(\d+) (Due|Soon|Fine)$/i.exec(s))) return ({due:'Пора',soon:'Скоро',fine:'В норме'})[m[2].toLowerCase()]+' · '+m[1];
     if ((m = /^every ([\d ]+) (km|months)$/i.exec(s))) return 'Каждые '+m[1]+' '+(m[2].toLowerCase()==='km'?'км':'мес.');
     if ((m = /^Wear \+(\d+)%$/i.exec(s))) return 'Износ +'+m[1]+'%';
     if ((m = /^on since (\d{1,2}\.\d{1,2}\.\d{4}), at ([\d ]+) km$/i.exec(s))) return 'С '+m[1]+', при '+m[2]+' км';

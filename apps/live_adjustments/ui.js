@@ -316,7 +316,7 @@ function drawXDriveLive(cv, G, t, x, xd, bottom) {
         ['Front / rear', front === null ? '--' : Math.round(front) + ' / ' + Math.round(rear) + ' %'],
         ['Front axle torque', nm],
         ['Front axle against rear', pct(x.axle, 1)],
-        ['Steering wheel', G.isNum(x.steer) ? Math.round(x.steer) + '°' : '--'],
+        ['Steering wheel angle', G.isNum(x.steer) ? Math.round(x.steer) + '°' : '--'],
         ['Yaw rate', G.isNum(x.yaw) ? x.yaw.toFixed(1) + ' °/s' : '--'],
         ['Lateral', G.isNum(x.gLat) ? x.gLat.toFixed(2) + ' g' : '--'],
         ['Longitudinal', G.isNum(x.gLong) ? x.gLong.toFixed(2) + ' g' : '--'],

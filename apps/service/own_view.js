@@ -11,7 +11,7 @@
  *   draw(cv, t, view, s)   s = { l: [{ it, every, done, s }], sel, armed, note, odo, store, wearOf(it, done), act }
  *   s.act = { pick(i), done() }: the on-screen controls where the kit runs the screen (cv.own)
  */
-const { format } = require('./kit/i18n');
+const { format, getLanguage } = require('./kit/i18n');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const { ITEMS } = require('./own_items');
@@ -59,7 +59,8 @@ function overview(cv, t, s) {
     const cols = 4, gap = 12, cw = (1552 - gap * (cols - 1)) / cols, rows = Math.ceil(l.length / cols), ch = Math.floor((372 - gap * (rows - 1)) / rows);
     l.forEach((x, i) => {
         const cx = 24 + (i % cols) * (cw + gap), cy = 140 + Math.floor(i / cols) * (ch + gap), c = colOf(t, x.s);
-        G.panel(cv, t, cx, cy, cw, ch, x.it.name);
+        G.panel(cv, t, cx, cy, cw, ch, null);
+        G.boundedText(cv, x.it.name, cx + 18, cy + 40, 26, t.text, cw - 152, { font: 'bold' });
         if (i === s.sel) cv.strokeRoundRect(cx, cy, cw, ch, 14, s.armed ? 4 : 3, s.armed ? t.warn : t.accent);
         if (cv.own && s.act) cv.target(cx, cy, cw, ch, () => s.act.pick(i), 'own-card-' + x.it.key, 14);
         const r = Math.min(48, ch * 0.28), rx2 = cx + 22 + r, ry = cy + ch * 0.56;
@@ -71,7 +72,8 @@ function overview(cv, t, s) {
             cv.text(x.done ? 'needs the odometer' : 'not marked yet', tx, ry - 6, 22, t.dim, { font: 'bold' });
             cv.text(x.done ? '' : (cv.own ? 'tap it, Mark done' : 'pick it, Reset service'), tx, ry + 22, 17, t.dim);
         } else {
-            G.readout(cv, t, tx, ry - r - 6, { label: x.s.left > 0 ? 'Left' : 'Overdue', text: leftText(x), unit: leftUnit(x), size: 40, labelSize: 14, color: c });
+            const remainingLabel = getLanguage() === 'ru' ? 'Service remaining' : 'Left';
+            G.readout(cv, t, tx, ry - r - 6, { label: x.s.left > 0 ? remainingLabel : 'Overdue', text: leftText(x), unit: leftUnit(x), size: 40, labelSize: 14, color: c });
         }
         cv.text('every ' + (x.it.unit === 'km' ? km(x.every) + ' km' : x.every + ' months'), cx + 22, cy + ch - 18, 16, t.dim);
         // the chosen card has Mark done (where the kit runs the screen) in place of its last date

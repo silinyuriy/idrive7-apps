@@ -657,7 +657,7 @@ async function runRedline(ctx) {
             // cold oil is always shown: with the guard on it also lowers the shift point
             if (coldOil) {
                 cv.roundRect(40, 392, 300, 36, 8, withAlpha(t.cold, 0.2));
-                cv.text(sp.cold ? format("Cold  ·  limit {0}", sp.rpm) : 'Oil cold  ·  go easy', 190, 418, 22, t.cold, { align: 'center', font: 'bold', spacing: 0.3 });
+                G.boundedText(cv, sp.cold ? format("Cold  ·  limit {0}", sp.rpm) : 'Oil cold  ·  go easy', 190, 418, 22, t.cold, 280, { align: 'center', font: 'bold', spacing: 0.3 });
             }
             cv.text('Peak ' + (peakRpm ? Math.round(peakRpm) : '--') + '  ·  Limiter ' + limiterHits + 'x', 40, 476, 22, t.dim, { font: 'bold', spacing: 0.3 });
 
@@ -753,8 +753,9 @@ async function runRedline(ctx) {
         /** One row of choices: label, then [value, text] options in one bar to its column's end (the left one's: RX - 40,
          *  the right one's: the page's), the current one filled. */
         function choiceRow(cv, t, y, label, key, cur, options, disabled, x0, lw) {
-            cv.text(label, x0 ? x0 : 40, y + 27, 18, t.dim, { font: 'bold', spacing: 0.3 });
-            const x = (x0 || 40) + (lw || (x0 ? 120 : 160)), end = x0 ? 1576 : 800;
+            const start = x0 || 40, labelWidth = lw || (x0 ? 120 : 160);
+            const x = start + labelWidth, end = x0 ? 1576 : 800;
+            G.boundedText(cv, label, start, y + 27, 18, t.dim, labelWidth - 8, { font: 'bold', spacing: 0.3 });
             G.segment(cv, t, x, y, end - x, 40, options.map((op) => ({ label: op[1], run: () => { (studio.P || settings).set(key, op[0]); return render(); },
                 on: op[0] === cur, busy: disabled, key: 'studio_' + key + '_' + op[0] })));
         }
@@ -1070,17 +1071,17 @@ async function runRedline(ctx) {
             const lim = limiter.value(), lead = hud ? hud.learned() : null;
             y += 42;
             cv.fillRect(836, y - 30, 712, 1, withAlpha(t.tick, 0.6));
-            cv.text('Redline', 836, y, 20, t.dim, { font: 'bold', spacing: 0.3 });
+            cv.text('Rev limit', 836, y, 20, t.dim, { font: 'bold', spacing: 0.3 });
             cv.text(format("{0} rpm  ·  {1}", redline(), redlineSource()), 990, y, 20, t.text, { font: 'bold' });
             if (!lim && !manualRedline() && settings.get('learnRedline') !== false) {
                 const p = limiter.waiting();
-                cv.text(p ? format("1 of 2 limiter hits seen ({0} rpm): one more, held half a second, oil warm", p)
-                    : 'learns after two hits of the limiter, each held half a second, oil warm', 990, y + 20, 15, p ? t.text : t.dim);
+                G.boundedText(cv, p ? format("1 of 2 limiter hits seen ({0} rpm): one more, held half a second, oil warm", p)
+                    : 'learns after two hits of the limiter, each held half a second, oil warm', 990, y + 20, 15, p ? t.text : t.dim, 438);
             }
             G.button(cv, t, 1576 - 20 - 120, y - 28, 120, 36, 'Reset', () => { limiter.forget(); return render(); }, { key: 'resetRedline', confirm: true, color: t.warn });
             y += 42;
             cv.text('Reaction', 836, y, 20, t.dim, { font: 'bold', spacing: 0.3 });
-            cv.text(lead ? format("{0} ms early  ·  {1}", lead.ms, lead.auto ? format("learned from {0} shifts", lead.shifts) : 'set by hand') : '--', 990, y, 20, t.text, { font: 'bold' });
+            G.boundedText(cv, lead ? format("{0} ms early  ·  {1}", lead.ms, lead.auto ? format("learned from {0} shifts", lead.shifts) : 'set by hand') : '--', 990, y, 20, t.text, 438, { font: 'bold' });
 
             G.button(cv, t, 1576 - 20 - 120, y - 28, 120, 36, 'Reset', () => { if (hud) hud.resetLead(); return render(); }, { key: 'resetLead', confirm: true, color: t.warn });
             // what Redline has found this car to be: its engine (hybrid once it has shown a high-voltage

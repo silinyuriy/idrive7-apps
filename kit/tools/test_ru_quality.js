@@ -2,6 +2,24 @@
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path');
 const root = path.resolve(__dirname, '../runtime');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ru-i18n-'));
+// A scrolled settings row must not paint over the fixed heading in either software canvas.
+const { Canvas, ScaledCanvas } = require('../runtime/canvas');
+const { Recorder, play } = require('../runtime/record');
+for (const scale of [1, 2]) {
+    const target = scale === 1 ? new Canvas(8, 8) : new ScaledCanvas(8, 8, scale);
+    const rec = new Recorder(8, 8);
+    rec.clear('#000000').clip(1, 2, 5, 3).fillRect(0, 0, 8, 8, '#ffffff').noclip();
+    rec.fillRect(7, 7, 1, 1, '#ffffff');
+    play(rec.words(), target);
+    const canvas = target.canvas || target;
+    for (let y = 0; y < canvas.h; y++) {
+        for (let x = 0; x < canvas.w; x++) {
+            const inside = x >= scale && x < 6 * scale && y >= 2 * scale && y < 5 * scale;
+            const outsideMark = x >= 7 * scale && y >= 7 * scale;
+            assert.strictEqual(canvas.d[(y * canvas.w + x) * 4], inside || outsideMark ? 255 : 0);
+        }
+    }
+}
 try {
     fs.copyFileSync(path.join(root, 'i18n.js'), path.join(tmp, 'i18n.js'));
     const words = JSON.parse(fs.readFileSync(path.join(root, 'locales/ru.json'), 'utf8'));
@@ -31,6 +49,12 @@ try {
         'config.battery':'config.battery',
         'D1C604':'D1C604'
     };
+    Object.assign(expected, {
+        'Today': 'Сегодня', 'today': 'сегодня', 'Dial (E60 M5)': 'Циферблат (E60 M5)',
+        'Air charge: requested vs actual': 'Наполнение цилиндров',
+        'Air charge req. vs actual': 'Наполнение цилиндров воздухом (заданное и фактическое)',
+        'Service remaining': 'Осталось', 'Left': 'Слева'
+    });
     Object.assign(expected, {
     "Cold starts": "Холодные пуски",
     "Drives": "Поездки",
