@@ -36,6 +36,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22.12.0'
+      - name: Test X400 navigation data adapter
+        run: node maps-x400/test_nav_hud_data.js
       - name: Fetch released upstream versions
         env:
           GH_TOKEN: ${{ github.token }}
