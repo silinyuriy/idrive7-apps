@@ -1,0 +1,3 @@
+{
+  "newDFC_HegnSelfDiagTimeoutS6B1: self diagnostic error detection according to sensor response timeout of NOx sensor 6, bank 2": "newDFC_HegnSelfDiagTimeoutS6B1: самодиагностика датчика NOx 6, ряд 2: ошибка по превышению времени ожидания ответа датчика (в идентификаторе стоит S6B1, ряд требует уточнения)"
+}

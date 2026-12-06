@@ -29,7 +29,8 @@
       "DataPowerTrain2": "s"
     },
     "de.bmw.infrastructure.VehicleCondition": {
-      "VehicleCondition": "s"
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
     },
     "de.bmw.infotainment.drivingexcitement.FES": {
       "statusFESVehicleDynamicSwitchHMI": "rs"

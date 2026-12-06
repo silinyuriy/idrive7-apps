@@ -1,0 +1,37 @@
+# Complete source sentences. Numbered slots carry the original numeric strings in order.
+DDE2: Internal fault in control unit {0}	DDE2: внутренняя неисправность блока управления {0}
+Starlight headliner LED module {0}: Fault	Светодиодный модуль {0} подсветки потолка «Звёздное небо»: неисправность
+High-voltage battery unit, cell supervision circuit, cell block {0}: Voltage too low	Блок высоковольтной батареи, цепь контроля ячеек, блок ячеек {0}: слишком низкое напряжение
+SME2t: Voltage sensor {0}: Voltage too high	SME2t: датчик напряжения {0}: слишком высокое напряжение
+SME2t: Voltage sensor {0}: Voltage too low	SME2t: датчик напряжения {0}: слишком низкое напряжение
+SME2t: Voltage sensor {0}: Open circuit in wiring	SME2t: датчик напряжения {0}: обрыв проводки
+DME2: Misfires during combustion, cylinder {0}	DME2: пропуски воспламенения в цилиндре {0}
+EGS: Ratio check, gearshift {0}-{1}	EGS: контроль передаточного отношения при переключении с передачи {0} на передачу {1}
+EGS: Monitoring of shift {0}-{1}	EGS: контроль переключения с передачи {0} на передачу {1}
+Audio bus connection {0} between bus user {1} and bus user {2}: Fault present	Соединение {0} аудиошины между узлами {1} и {2}: обнаружена неисправность
+Audio bus connection {0} between bus user {1} and bus user {2}: Short circuit present	Соединение {0} аудиошины между узлами {1} и {2}: обнаружено короткое замыкание
+Audio bus link between bus user {0} and bus user {1}: Short circuit	Линия аудиошины между узлами {0} и {1}: короткое замыкание
+Audio bus link between bus user {0} and bus user {1}: Fault	Линия аудиошины между узлами {0} и {1}: неисправность
+Coolant temperature sensor {0}: Implausible temperature	Датчик температуры охлаждающей жидкости {0}: недостоверное значение температуры
+DDE2: Injector for cylinder {0}, actuation	DDE2: управление форсункой цилиндра {0}
+DDE2: Injector for cylinder {0}, energy consumption measurement	DDE2: измерение энергопотребления форсунки цилиндра {0}
+DDE: Injector activation, cylinder {0}	DDE: активация форсунки цилиндра {0}
+DDE: Injector cylinder {0}, measurement of energy consumption	DDE: измерение энергопотребления форсунки цилиндра {0}
+DDE: Injector zero-quantity adaptation, cylinder {0}	DDE: адаптация нулевой подачи форсунки цилиндра {0}
+DME {0}: Misfire on cylinder {1}	DME {0}: пропуск воспламенения в цилиндре {1}
+DME {0}: ignition: Combustion duration too brief, cylinder {1}	DME {0}, зажигание: слишком короткая продолжительность сгорания в цилиндре {1}
+DME: Mixture monitoring: Misfires during lean operation, cylinder {0}	DME, контроль состава смеси: пропуски воспламенения в цилиндре {0} при работе на бедной смеси
+DME: ignition: Combustion duration out of tolerance, cylinder {0}	DME, зажигание: продолжительность сгорания в цилиндре {0} вне допуска
+DME: ignition: Combustion duration too short, cylinder {0}	DME, зажигание: слишком короткая продолжительность сгорания в цилиндре {0}
+Favourite button {0}: Permanent operation detected	Кнопка избранного {0}: обнаружено постоянное нажатие
+LIN message (battery, ID: {0}): absent	Отсутствует сообщение LIN (аккумулятор, ID: {0})
+Message ({0}) not received, receiver EME, transmitter IPB2	Не получено сообщение ({0}), получатель EME, отправитель IPB2
+Message not received (DME, {0}), receiver DSC, transmitter DME-DDE	Не получено сообщение (DME, {0}), получатель DSC, отправитель DME-DDE
+Message not received (DME2 drive coupling {0}), receiver DME, transmitter DME2	Не получено сообщение (связь привода DME2 {0}), получатель DME, отправитель DME2
+Signal (object data of High-beam Assistant, {0}) not valid, sender ADCAML/ADCAMM	Недействительный сигнал (данные об объектах ассистента дальнего света, {0}), отправитель ADCAML/ADCAMM
+SPNMVR, massage function: Massage bubble {0} (valve {1}), nominal pressure cannot be attained	SPNMVR, функция массажа: в пневмокамере {0} (клапан {1}) не удаётся достичь заданного давления
+SPNMVR, massage function: Massage bubble {0} (valve {1}), nominal pressure attained too quickly	SPNMVR, функция массажа: в пневмокамере {0} (клапан {1}) заданное давление достигается слишком быстро
+SPNMVL, massage function: Massage bubble {0} (valve {1}), nominal pressure cannot be attained	SPNMVL, функция массажа: в пневмокамере {0} (клапан {1}) не удаётся достичь заданного давления
+SPNMVL, massage function: Massage bubble {0} (valve {1}), nominal pressure attained too quickly	SPNMVL, функция массажа: в пневмокамере {0} (клапан {1}) заданное давление достигается слишком быстро
+Seat pneumatics module back right, massage function: Massage balloon {0} (valve {1}), target pressure attained too fast	Модуль пневматики правого заднего сиденья, функция массажа: в пневмокамере {0} (клапан {1}) заданное давление достигается слишком быстро
+Seat pneumatics module back right, massage function: Massage balloon {0} (valve {1}), target pressure cannot be attained	Модуль пневматики правого заднего сиденья, функция массажа: в пневмокамере {0} (клапан {1}) не удаётся достичь заданного давления

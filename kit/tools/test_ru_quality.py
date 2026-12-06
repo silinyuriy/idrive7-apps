@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fork release gate: Russian catalogs, app metadata and SDK-free builds."""
 import argparse
-import hashlib
+from collections import Counter
 import json
 import re
 import subprocess
@@ -31,6 +31,7 @@ def version(value):
 
 def labels(spec):
     yield spec['title']
+    yield (spec.get('startWidget') or {}).get('name', '')
     for screen in spec.get('screens', []):
         yield screen.get('title', '')
         for button in screen.get('buttons', []):
@@ -40,6 +41,8 @@ def labels(spec):
                 yield item[2]
     for setting in spec.get('settings', []):
         yield setting['label']
+        if setting.get('group'):
+            yield setting['group']
         for option in setting.get('options', []):
             yield option[1]
         yield from setting.get('labels', {}).values()
@@ -60,8 +63,15 @@ def main():
         require('\ufffd' not in v and not re.search(r'[\x00-\x1f]', v), 'Invalid translation: ' + k)
         if '|' in k:
             require(k.count('|') == 1 and len(v.split('|')) == 3 and all(v.split('|')), 'Invalid Russian plural: ' + k)
+        slots = re.compile(r'\{(\d+)(?::text)?\}')
+        require(Counter(slots.findall(k)) == Counter(slots.findall(v)), 'Changed message parameters: ' + k)
         tsv[k] = v
     require(tsv == words, 'ru.tsv and ru.json differ; run sync_locales.py ru')
+    glossary = (ROOT / 'kit/localization/glossary.ru.tsv').read_text(encoding='utf-8')
+    for line in glossary.splitlines():
+        if line and not line.startswith('#'):
+            key, term = line.split('\t')
+            require(words.get(key) == term, 'Glossary mismatch: ' + key)
     conf = load(ROOT / 'mgu-repo.json')
     require(conf['apps']['build']['args'] == ['{id}', '--language', 'ru'], 'Store build no longer Russian')
     require(conf['apps']['build']['output'] == 'dist/{id}@{version}.tgz', 'Store output contract changed')
@@ -120,19 +130,13 @@ def main():
             locale = load(src / 'javascript/kit/locale.json')
             require(all(x['version'] == spec['version'] for x in (pkg,lock,runtime)),key + ': staged version mismatch')
             require(pkg['name'] == lock['name'] == runtime['id'] == key,key + ': staged identity mismatch')
-            require(locale['language'] == 'ru', key + ': wrong staged language')
+            require(locale['language'] == 'ru' and locale['strings'] == words,key + ': wrong staged language')
             for setting in runtime.get('settings', []):
                 for field in ('label', 'group'):
                     caption = setting.get(field) or ''
                     require(not re.match(r'^\s*[а-яё]', caption),
                             '{}.{}: lowercase settings caption: {}'.format(key, setting['key'], caption))
-            require(locale['strings'] == words and len(locale.get('revision', '')) == 10, key + ': wrong staged catalog')
-            if key == 'dtc_scanner':
-                # The interface uses the current kit, with the diagnostic database from 2.15.8.
-                pack = src / 'javascript/diagnostic_i18n.pack'
-                require(hashlib.sha256(pack.read_bytes()).hexdigest() ==
-                        'd7fdc68701c4cc65ccd0f2dba829bed9149c07026e3f345a632a9555dbe36fa3',
-                        'Published diagnostic descriptions changed')
+            require(re.fullmatch(r'[a-f0-9]{10}', locale.get('revision','')),key + ': missing build provenance')
             require((src/'javascript/app.js').is_file(),key + ': missing app entry')
         print('PASS: all %d Russian SDK-free preview builds; not installable archives' % len(apps))
 

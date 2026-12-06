@@ -141,12 +141,12 @@ function geomOf(b) { return enumOf('ManeuverGeometry', b.detailedGeometry); }
  * One route event (an eventsInView item, or conclusiveDart.maneuver) as Redline's object, without t / src / lanes.
  * null for kinds that aren't a manoeuvre (lane rows, points of interest, empty).
  */
-function decodeEvent(e) {
+function decodeEvent(e, strict) {
     const u = unionOf(e);
     if (!u) return null;
     const b = u.body, d = distOf(b);
     if (SKIP[u.kind]) return null;
-    const dtd = Number(b.distanceToDestination);
+    const dtd = strict && typeof b.distanceToDestination !== 'number' ? NaN : Number(b.distanceToDestination);
     const m = { kind: null, dir: null, geom: null, exit: null, exitAngle: null, side: null, flag: null, stop: null, dist: d.dist, unit: d.unit, uk: d.uk, road: roadOf(b), unreliable: b.unreliable === true,
         dtd: isFinite(dtd) && dtd >= 0 ? dtd : null };
     switch (u.kind) {
@@ -165,7 +165,12 @@ function decodeEvent(e) {
         // driveDirection: the traffic side (LEFT: drive on the left, clockwise roundabouts; seen: LEFT on the drive, in
         // Australia, with a lane for right turns and U-turns). exitAngle: degrees clockwise from straight on (hud-nav.js)
         // missing or unknown: left (the only side seen on a car yet; the arrow still points at the exit's angle)
-        m.side = enumOf('Side', b.driveDirection) === 'RIGHT' ? 'right' : 'left';
+        const side = enumOf('Side', b.driveDirection);
+        m.side = side === 'RIGHT' ? 'right' : 'left';
+        if (strict) {
+            if (!side) m.side = null;
+            if (typeof b.exitAngle !== 'number') m.exitAngle = null;
+        }
         break;
     }
     case 'alongMainRoad':
@@ -175,13 +180,13 @@ function decodeEvent(e) {
         m.kind = 'lanechange'; m.dir = enumOf('Side', b.changeSide) || 'NONE';
         break;
     case 'destinationManeuver':
-        m.kind = 'destination'; m.dir = enumOf('DestinationPosition', b.position) || 'CENTER';
+        m.kind = 'destination'; m.dir = enumOf('DestinationPosition', b.position) || (strict ? null : 'CENTER');
         // a stopover on the way: isCheckeredFlag false (the drive's destination: true)
-        m.flag = b.isCheckeredFlag !== false;
+        m.flag = strict && typeof b.isCheckeredFlag !== 'boolean' ? null : b.isCheckeredFlag !== false;
         m.stop = isFinite(Number(b.stopOverNumber)) && Number(b.stopOverNumber) > 0 ? Math.round(Number(b.stopOverNumber)) : null;
         break;
     case 'vehicleTransportation':
-        m.kind = 'transport'; m.dir = enumOf('VehicleTransportationType', b.type) || 'FERRY';
+        m.kind = 'transport'; m.dir = enumOf('VehicleTransportationType', b.type) || (strict ? null : 'FERRY');
         break;
     default:
         // a kind newer than the catalog: shown as "follow the route" (a dot) if it has a distance, logged by kind
@@ -195,7 +200,7 @@ function decodeEvent(e) {
  * A queryContent reply: { ok, error, events: [decoded...], raw: number of events }. ok false: an error reply or no
  * view (the turn isn't known; not the same as "no turns ahead").
  */
-function decodeEvents(reply) {
+function decodeEvents(reply, strict) {
     const out = { ok: false, error: null, events: [], raw: 0, uids: [] };
     if (!isObj(reply)) { out.error = 'no reply'; return out; }
     const err = reply.GuidanceEventListError;
@@ -205,11 +210,13 @@ function decodeEvents(reply) {
     if (!evs) { out.error = 'no view'; return out; }
     out.ok = true; out.raw = evs.length;
     evs.forEach((e) => {
-        const body = e && isObj(e.maneuver) ? e.maneuver : e, m = decodeEvent(body);
+        const body = e && isObj(e.maneuver) ? e.maneuver : e, m = decodeEvent(body, strict);
         if (!m) return;
         // each event's uid (CarPlay numbers its turns 1, 2, 3...: an older turn has a smaller one), null without
         const u = unionOf(body), uid = u && u.body ? Number(u.body.uid) : NaN;
-        out.events.push(m); out.uids.push(isFinite(uid) ? uid : null);
+        out.events.push(m);
+        const validUid = !strict || (typeof u.body.uid === 'number' && Number.isInteger(uid) && uid >= 0);
+        out.uids.push(validUid && isFinite(uid) ? uid : null);
     });
     return out;
 }

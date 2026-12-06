@@ -8,8 +8,10 @@ const path = require('path');
 const Module = require('module');
 const ROOT = path.resolve(__dirname, '..', '..');
 const APP = path.join(ROOT, 'apps', 'dtc_scanner');
-const { plainPages, SIZES } = require(path.join(ROOT, 'kit', 'runtime', 'qrlog'));
-const qr = require(path.join(ROOT, 'kit', 'runtime', 'qr'));
+const stage = process.argv[2] && path.resolve(process.argv[2]);
+const kit = stage ? path.join(stage, 'kit') : path.join(ROOT, 'kit/runtime');
+const { plainPages, SIZES } = require(path.join(kit, 'qrlog'));
+const qr = require(path.join(kit, 'qr'));
 
 let checks = 0, fails = 0;
 const ok = (c, m) => { checks++; if (!c) { fails++; console.log('FAIL ' + m); } else console.log('ok   ' + m); };
@@ -26,17 +28,24 @@ ok(pg.every((b) => !!qr.encode(b, { version: SIZES.medium.version, ecl: 'L' })),
 ok(plainPages('', 'large', 'x').length === 1, 'empty text: one page');
 const many = []; for (let i = 0; i < 400; i++) many.push('LINE ' + i + ' some fault text that is long enough to need pages');
 const mp = plainPages(many.join('\n'), 'medium', 'Test 1.0'), lastLine = mp[mp.length - 1].toString().split('\n').pop();
-ok(mp.length === 8 && /^\(\d+ more lines not shown\)$/.test(lastLine) && mp.every((b) => b.length <= cap), 'too long: 8 pages, the last line says how many were left out (' + lastLine + ')');
+ok(mp.length === 8 && (stage ? /^\(Не показано строк: \d+\)$/ : /^\(\d+ more lines not shown\)$/).test(lastLine) && mp.every((b) => b.length <= cap), 'too long: 8 pages, the last line says how many were left out (' + lastLine + ')');
+
+if (stage) {
+    const ruLine = '804027 ' + 'Давление в рампе, датчик 2. '.repeat(64) + 'B+';
+    const pages = plainPages(ruLine, 'medium', 'Fault Scanner');
+    const payload = pages.map(page => page.toString().split('\n').slice(1).join('')).join('');
+    ok(payload === ruLine && pages.every(b => b.length <= cap), 'every character of a long Russian description survives paging');
+}
 
 // the Fault Scanner row: the last scan's faults
 let impl = null;
 const load = Module._load;
 Module._load = function (req, parent, isMain) {
     if (req === './kit/mgu') return { run: (i) => { impl = i; } };
-    if (req.startsWith('./kit/')) return load.call(this, path.join(ROOT, 'kit', 'runtime', req.slice(6)), parent, isMain);
+    if (req.startsWith('./kit/')) return load.call(this, path.join(kit, req.slice(6)), parent, isMain);
     return load.call(this, req, parent, isMain);
 };
-require(path.join(APP, 'main.js'));
+require(stage ? path.join(stage, 'app.js') : path.join(APP, 'main.js'));
 
 (async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faults-qr-'));
@@ -61,9 +70,14 @@ require(path.join(APP, 'main.js'));
     const row = rows.find((r) => r.label === 'Faults as QR');
     ok(!!row, 'a Faults as QR row in Settings');
     const text = row.open().contents().map((b) => b.toString()).join('\n');
-    ok(/^Fault Scanner 2\.\d+\.\d+ 1\/1\nScan 2026-11-26 /.test(text), 'header and the scan time: ' + text.split('\n').slice(0, 2).join(' | '));
-    ok(/2 faults in 2 units, 3 units answered/.test(text), 'counts');
+    ok((stage ? /1\/\d+\nСканирование 2026-11-26 / : /^Fault Scanner 2\.\d+\.\d+ 1\/1\nScan 2026-11-26 /).test(text), 'header and the scan time: ' + text.split('\n').slice(0, 2).join(' | '));
+    ok((stage ? /Ошибок: 2. Блоков с ошибками: 2. Ответило блоков: 3/ : /2 faults in 2 units, 3 units answered/).test(text), 'counts');
     ok(text.indexOf('(0x40)') < text.indexOf('(0x44)') && /\n804027 /.test(text) && /\n440021 /.test(text), 'units by address, each fault on its line');
+    if (stage) {
+        ok(/804027 СОХРАНЕНА /.test(text) && /440021 АКТИВНАЯ /.test(text), 'Russian fault status next to each original DTC');
+        ok(text.includes('Неисправен выход управления корректором правой фары') && text.includes('Другой вариант блока:')
+            && text.includes('Фара FLM (0x44?)'), 'localized descriptions and unit provenance');
+    }
     ok(!/[A-HJ-NPR-Z0-9]{17}/.test(text), 'no VIN-like string');
     console.log(text.split('\n').map((l) => '     | ' + l).join('\n'));
     console.log('faults qr: ' + checks + ' checks, ' + fails + ' failed');

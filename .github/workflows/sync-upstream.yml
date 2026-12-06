@@ -45,12 +45,6 @@ jobs:
 
           git merge --no-edit FETCH_HEAD
 
-          # Fault Scanner has its own translation PR pending release.
-          if ! git diff --quiet "$BEFORE" HEAD -- apps/dtc_scanner; then
-            echo "::error::Review Fault Scanner changes in its translation PR before publishing."
-            exit 1
-          fi
-
           if ! git diff --quiet "$BEFORE" HEAD -- .github/workflows/; then
             echo "::error::Upstream workflow changes require manual review."
             exit 1
@@ -92,8 +86,9 @@ jobs:
             node kit/tools/test_diagnostic_ru.js dist/dtc_scanner/source/javascript
             python3 kit/tools/test_zh.py
             python3 kit/tools/test_id8_ui.py
-            node kit/tools/test_ru_app_states.js
-            python3 kit/tools/test_ru_all_apps.py --published-translations --require-clean
+            python3 kit/tools/test_ru_store_subset.py
+            python3 kit/tools/test_ru_all_apps.py --require-clean
+            python3 kit/tools/build_diagnostic_ru.py --report dist/ru-audit/diagnostics --require-complete
             git push origin HEAD:main
             echo "Synchronization completed successfully."
           fi

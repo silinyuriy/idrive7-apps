@@ -1,0 +1,49 @@
+# Complete fault clauses for the electronic-fuse descriptions of EVSV, IPB and ZIMH.
+excess current	сверхток
+excessive current	сверхток
+current too high	слишком высокий ток
+overcurrent load	перегрузка по току
+current overload	перегрузка по току
+overload of current	перегрузка по току
+excessive current load	чрезмерная токовая нагрузка
+current overload detected	обнаружена перегрузка по току
+excess current from overload	сверхток вследствие перегрузки
+excessive current due to overload	сверхток вследствие перегрузки
+current over the permitted limit	ток выше допустимого предела
+open circuit internally	внутренний обрыв цепи
+open circuit inside	внутренний обрыв цепи
+short circuit to b+, internal or external	внутреннее или внешнее короткое замыкание на B+
+internal or external short to b+	внутреннее или внешнее короткое замыкание на B+
+turned off because of undervoltage	отключение из-за пониженного напряжения
+switched off because of undervoltage	отключение из-за пониженного напряжения
+switch-off caused by undervoltage	отключение из-за пониженного напряжения
+turned off due to undervoltage	отключение из-за пониженного напряжения
+switched off due to overvoltage	отключение из-за перенапряжения
+voltage too high	слишком высокое напряжение
+voltage too low	слишком низкое напряжение
+shutdown caused by internal overtemperature	отключение из-за внутреннего перегрева
+shut down due to excessive internal temperature	отключение из-за внутреннего перегрева
+shut down because of internally excessive temperature	отключение из-за внутреннего перегрева
+shutdown caused by excessive internal temperature	отключение из-за внутреннего перегрева
+switched off due to excessive internal temperature	отключение из-за внутреннего перегрева
+temperature beyond the allowed range	температура вне допустимого диапазона
+temperature out of the allowed range	температура вне допустимого диапазона
+temperature beyond allowed range	температура вне допустимого диапазона
+temperature exceeding the allowed range	температура выше допустимого диапазона
+load current beyond the allowed range	ток нагрузки вне допустимого диапазона
+load current out of the allowed range	ток нагрузки вне допустимого диапазона
+load current beyond allowed range	ток нагрузки вне допустимого диапазона
+load current exceeding the allowed range	ток нагрузки выше допустимого диапазона
+load current beyond the allowed range (2nd current sensor)	ток нагрузки вне допустимого диапазона (датчик тока 2)
+load current exceeding the allowed range (2nd current sensor)	ток нагрузки выше допустимого диапазона (датчик тока 2)
+plausibility error at redundant current measurement	недостоверный результат резервированного измерения тока
+plausibility error in current measurement with redundant design	недостоверный результат резервированного измерения тока
+plausibility error during internal temperature detection	недостоверное значение внутренней температуры
+plausibility error in internal temperature measurement	недостоверный результат измерения внутренней температуры
+plausibility error in the internal temperature measurement	недостоверный результат измерения внутренней температуры
+hardware fault internal or external	внутренняя или внешняя аппаратная неисправность
+hardware fault, internal or external	внутренняя или внешняя аппаратная неисправность
+hardware error internally or externally	внутренняя или внешняя аппаратная неисправность
+temporarily deactivated due to current overload	временное отключение из-за перегрузки по току
+temporarily switched off because of overload current	временное отключение из-за перегрузки по току
+deactivation temporarily due to current overload	временное отключение из-за перегрузки по току

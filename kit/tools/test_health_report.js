@@ -7,7 +7,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const Module = require('module');
-const ROOT = path.resolve(__dirname, '..', '..'), KIT = path.join(ROOT, 'kit', 'runtime');
+const ROOT = path.resolve(__dirname, '..', '..');
+const stage = process.argv[2] && path.resolve(process.argv[2]);
+const KIT = stage ? path.join(stage, 'kit') : path.join(ROOT, 'kit/runtime');
 const APP = path.join(ROOT, 'apps', 'dtc_scanner');
 
 class FakeDiag {
@@ -24,7 +26,7 @@ Module._load = function (req, parent, isMain) {
     if (req.startsWith('./kit/')) return load.call(this, path.join(KIT, req.slice(6)), parent, isMain);
     return load.call(this, req, parent, isMain);
 };
-require(path.join(APP, 'main.js'));
+require(stage ? path.join(stage, 'app.js') : path.join(APP, 'main.js'));
 
 let checks = 0, fails = 0;
 const ok = (c, m) => { checks++; if (!c) { fails++; console.log('FAIL ' + m); } else console.log('ok   ' + m); };
@@ -54,7 +56,9 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 20));
     ok(!!row, 'a Health report as QR row in Settings');
     const text = () => row.open().contents().map((b) => b.toString()).join('\n');
     let t = text();
-    ok(/Faults: no scan yet/.test(t) && /12 V battery: not sent yet/.test(t) && /Service: not sent yet/.test(t), 'before anything: says what is missing');
+    const missing = stage ? ['Ошибки: сканирование ещё не выполнялось', 'Аккумулятор 12 В: данные ещё не получены', 'Обслуживание: данные ещё не получены']
+        : ['Faults: no scan yet', '12 V battery: not sent yet', 'Service: not sent yet'];
+    ok(missing.every(value => t.includes(value)), 'before anything: says what is missing');
     vis.forEach((f) => f('MAIN', true)); await tick();
     const cds = handlers['de.bmw.infotainment.vehicle.CDS'], kombi = handlers['de.bmw.infotainment.KombiInterface_2'];
     ok(!!cds && !!kombi && !!kombi.cbsDataServiceList, 'the page watches the CDS and the cluster\'s service list');
@@ -64,12 +68,18 @@ const tick = (ms) => new Promise((r) => setTimeout(r, ms || 20));
         { cBSIdentifier: 3, cBSColor: 'YELLOW', cBSServiceName: 'Brake fluid', cBSServiceDate: '03/2027' }]);
     clicks.BTN_SCAN(); await tick(80);
     t = text();
-    ok(/^Fault Scanner [\d.]+ 1\/\d+\nHealth report \d{4}-\d\d-\d\d \d\d:\d\d\n/.test(t), 'header and the date');
-    ok(/Faults: 1 stored, 1 active, in 1 of 1 units/.test(t), 'the faults summed up');
-    ok(/12 V battery: 78 % charged/.test(t), '12 V charge');
-    ok(/Engine: oil 92 C, coolant 88 C/.test(t), 'oil and coolant');
-    ok(/Service:\n  Engine oil: OK, 12 300 km, 09\/2027\n  Brake fluid: due soon, 03\/2027/.test(t), 'service items with their state, distance and date');
-    ok(/\n120308 ACTIVE/.test(t), 'the fault list follows');
+    const header = stage ? /\nОтчёт о состоянии автомобиля за \d{4}-\d\d-\d\d \d\d:\d\d\n/
+        : /^Fault Scanner [\d.]+ 1\/\d+\nHealth report \d{4}-\d\d-\d\d \d\d:\d\d\n/;
+    ok(header.test(t), 'header and the date');
+    const expected = [
+        ['the faults summed up', 'Faults: 1 stored, 1 active, in 1 of 1 units', 'Сохранённых ошибок: 1, активных: 1. Блоков с записями: 1 из 1'],
+        ['12 V charge', '12 V battery: 78 % charged', 'Заряд аккумулятора 12 В: 78 %'],
+        ['oil and coolant', 'Engine: oil 92 C, coolant 88 C', 'Двигатель: температура масла 92 °C, температура ОЖ 88 °C'],
+        ['service items with distance and date', 'Service:\n  Engine oil: OK, 12 300 km, 09/2027\n  Brake fluid: due soon, 03/2027',
+            'Обслуживание:\n  Масло двигателя: ОК, 12 300 км, 09/2027\n  Тормозная жидкость: Скоро срок, 03/2027'],
+        ['the fault list follows', '\n120308 ACTIVE', '\n120308 АКТИВНАЯ']
+    ];
+    expected.forEach(([label, english, russian]) => ok(t.includes(stage ? russian : english), label));
     console.log('health report: ' + checks + ' checks, ' + fails + ' failed');
     process.exit(fails ? 1 : 0);
 })().catch((e) => { console.log('FAIL ' + (e && e.stack || e)); process.exit(1); });

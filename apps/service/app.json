@@ -44,7 +44,8 @@
     },
     "de.bmw.infrastructure.VehicleCondition": {
       "_optional": "the car locked and left: no more reads, it can sleep",
-      "VehicleCondition": "s"
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
     }
   },
   "config": {

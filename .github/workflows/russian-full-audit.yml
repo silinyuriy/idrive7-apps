@@ -1,0 +1,61 @@
+name: Russian full UI audit
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - 'kit/**'
+      - 'mgu-repo.json'
+      - '.github/workflows/russian-full-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  store-subset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 kit/tools/test_nav_log_summary.py
+      - run: python3 kit/tools/test_ru_store_subset.py
+      - uses: actions/checkout@v4
+        with:
+          repository: robertnisipeanu/mgu-store
+          ref: 4e4f11c0f34c8c73445ccb0b4ad2a0088f64034d
+          path: .store-reference
+          persist-credentials: false
+      - name: Read the mixed catalog and resolve X400 using MGU Store
+        run: node kit/tools/test_x400_store.js .store-reference
+  visual-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 kit/tools/build.py --language ru --preview-only
+      - name: Audit each app's actual preview and source candidates
+        run: python3 kit/tools/test_ru_all_apps.py --require-clean
+      - name: Audit full diagnostic database
+        if: always()
+        run: python3 kit/tools/build_diagnostic_ru.py --report dist/ru-audit/diagnostics --require-complete
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ru-complete-audit
+          path: dist/ru-audit/
+          if-no-files-found: warn

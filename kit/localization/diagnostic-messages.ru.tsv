@@ -1,0 +1,420 @@
+# Entire messages, optionally preceded by a recognized ECU identifier.
+High side of fuel injector or injector valve, cyl. {0}	Цепь высокого потенциала топливной форсунки или клапана форсунки, цилиндр {0}
+Super-knocking: Injection permanently deactivated, cylinder {0}	Сильная детонация: впрыск в цилиндре {0} отключён постоянно
+Injector, low side, cylinder {0}	Цепь низкого потенциала форсунки цилиндра {0}
+Fault in system time	Ошибка системного времени
+Voltage supply {0}	Цепь питания {0}
+Uneven engine running, auto-ignition: injection temporarily deactivated, cylinder {0}	Неравномерная работа двигателя, самовоспламенение: впрыск в цилиндре {0} временно отключён
+Booster for high-pressure fuel injector {0}	Повышающий каскад форсунки высокого давления {0}
+K-CAN communication malfunction	Нарушение связи по K-CAN
+Coding data not activated	Данные кодирования не активированы
+Ethernet: Low signal quality	Ethernet: низкое качество сигнала
+Ethernet: Poor signal quality	Ethernet: низкое качество сигнала
+Super-knocking: Injection temporarily deactivated, cylinder {0}	Сильная детонация: впрыск в цилиндре {0} временно отключён
+secure bus communication (SecOC) is deactivated	Защищённая связь по шине (SecOC) отключена
+Monitoring of transmission ratio, gear change {0} to x	Контроль передаточного отношения при переключении с передачи {0} на передачу x
+Ratio monitoring: Shift {0} to x implausible	Контроль передаточного отношения: недостоверный результат переключения с передачи {0} на передачу x
+Coding data not plausible	Недостоверные данные кодирования
+Transport mode is activated	Включён транспортный режим
+Combustion misfire, cylinder {0}: Exhaust gas damaging	Пропуски воспламенения в цилиндре {0}, ухудшающие состав отработавших газов
+secured bus communication (SecOC), secure boot: Verification {0} failed	Защищённая связь по шине (SecOC), защищённая загрузка: проверка {0} не пройдена
+Ignition, cylinder {0}: combustion duration too short	Зажигание, цилиндр {0}: слишком короткая продолжительность горения
+Fault in K-CAN communication	Ошибка связи по K-CAN
+Self-test: error during transmission	Самодиагностика: ошибка передачи
+Crash severity not plausible	Недостоверная оценка тяжести столкновения
+Self-test: insufficient number of messages	Самодиагностика: недостаточное количество сообщений
+Time base in the control unit is not synchronised	Время блока управления не синхронизировано
+No current coding data saved	Актуальные данные кодирования не сохранены
+Cylinder {0} super-knocking: Deactivation of fuel injection	Сильная детонация в цилиндре {0}: отключение впрыска топлива
+Cylinder {0} injector	Форсунка цилиндра {0}
+Injector, cylinder {0}, adjustment of injector rate	Форсунка цилиндра {0}: коррекция подачи топлива
+Misfire detected, cylinder {0}	Обнаружены пропуски воспламенения в цилиндре {0}
+Smooth-running regulator for cylinder {0}	Регулятор равномерности работы цилиндра {0}
+Injector solenoid valve: Lean mixture, cylinder {0}	Электромагнитный клапан форсунки: бедная смесь в цилиндре {0}
+Injector solenoid valve: Rich mixture, cylinder {0}	Электромагнитный клапан форсунки: богатая смесь в цилиндре {0}
+Message (pairing CAN, ID: {0}) absent	Отсутствует сообщение (сопряжение CAN, ID: {0})
+Message (pairing CAN, ID: {0}) checksum fault	Ошибка контрольной суммы сообщения (сопряжение CAN, ID: {0})
+Activation of HPFI control unit, line {0}	Управление блоком HPFI, линия {0}
+Activation of fuel injector, cylinder {0}	Управление топливной форсункой цилиндра {0}
+Fuel injector or injector valve, high side: cyl. {0} short circuit	Цепь высокого потенциала форсунки или клапана форсунки: короткое замыкание в цепи цилиндра {0}
+High-pressure fuel injector no. {0}	Топливная форсунка высокого давления, номер {0}
+Highside of high-pressure fuel injector {0}	Цепь высокого потенциала форсунки высокого давления {0}
+Ignition circuit for cylinder {0}	Цепь зажигания цилиндра {0}
+Ignition coil of cylinder {0}	Катушка зажигания цилиндра {0}
+Lowside of high-pressure fuel injector {0}	Цепь низкого потенциала форсунки высокого давления {0}
+Misfire detection for cylinder {0}	Контроль пропусков воспламенения в цилиндре {0}
+Valve activation by H2 and HPFI control unit, cyl. {0}	Управление клапаном цилиндра {0} со стороны блока H2 и HPFI
+Cylinder {0} ignition coil	Катушка зажигания цилиндра {0}
+Cylinder equalization by irregular running, cylinder {0}	Выравнивание работы цилиндра {0} по неравномерности вращения
+Cylinder equalization by lambda, cylinder {0}	Выравнивание работы цилиндра {0} по коэффициенту избытка воздуха
+Fuel injector for high pressure, Highside circuit {0}	Топливная форсунка высокого давления, цепь высокого потенциала {0}
+Fuel injector for high pressure, Lowside circuit {0}	Топливная форсунка высокого давления, цепь низкого потенциала {0}
+H2 and HPFI control unit, activation of valve, cyl. {0}	Блок управления H2 и HPFI: управление клапаном цилиндра {0}
+H2 injector valve on low side, cyl. {0}	Цепь низкого потенциала клапана форсунки H2, цилиндр {0}
+High side of fuel injector or injector valve: short circuit, cyl. {0}	Цепь высокого потенциала форсунки или клапана форсунки: короткое замыкание, цилиндр {0}
+Injector for high-pressure fuel, cylinder {0}	Топливная форсунка высокого давления, цилиндр {0}
+Injector, cylinder {0}, actuation	Управление форсункой цилиндра {0}
+Misfiring, cylinder {0}	Пропуски воспламенения в цилиндре {0}
+Solenoid valve injector: Mixture excessively lean, cylinder {0}	Электромагнитная форсунка: слишком бедная смесь в цилиндре {0}
+Solenoid valve injector: Mixture excessively rich, cylinder {0}	Электромагнитная форсунка: слишком богатая смесь в цилиндре {0}
+Superknocking detected, cylinder {0}	Обнаружена сильная детонация в цилиндре {0}
+Monitoring of gear {0}	Контроль передачи {0}
+Ratio check, gear {0}	Проверка передаточного отношения на передаче {0}
+secure Ethernet communication (access control) was not started	Защищённая связь Ethernet (контроль доступа) не запущена
+Ethernet: Communication fault caused by reset of control units	Ethernet: нарушение связи из-за перезапуска блоков управления
+Misfire Detected on Cylinder {0}	Обнаружены пропуски воспламенения в цилиндре {0}
+Smooth-running regulator, cylinder {0}: Correction quantity beyond permitted range	Регулятор равномерности работы цилиндра {0}: величина коррекции вне допустимого диапазона
+Control unit internal fault	Внутренняя неисправность блока управления
+Debug mode is active	Активен режим отладки
+Combustion misfire, cylinder {0}: Fuel injection turned off	Пропуски воспламенения в цилиндре {0}: впрыск топлива отключён
+Chassis number incorrect	Неверный номер шасси
+Fault internal to control unit	Внутренняя неисправность блока управления
+Actuator for throttle	Привод дроссельной заслонки
+Reset performed	Выполнен сброс
+Repeated resets	Повторные сбросы
+Fault in secure ethernet communication occurred	Ошибка защищённой связи Ethernet
+Output {0} of terminal {1}	Выход {0} клеммы {1}
+Fault in memory	Неисправность памяти
+Communication fault on PT-CAN	Ошибка связи по PT-CAN
+CAN message missing (from KOMBI)	Отсутствует сообщение CAN от KOMBI
+Fault on CAN bus	Неисправность шины CAN
+Error in memory	Ошибка памяти
+Overvoltage identified	Обнаружено повышенное напряжение
+Undervoltage identified	Обнаружено пониженное напряжение
+Wrong coding data	Неверные данные кодирования
+Secured Ethernet communication not locked	Защищённая связь Ethernet не заблокирована
+Ethernet: Communication reset	Ethernet: сброс связи
+Code data is incorrect.	Неверные данные кодирования
+Coding data is incorrect	Неверные данные кодирования
+Fault within control unit	Внутренняя неисправность блока управления
+Ethernet: Communication fault at control unit	Ethernet: нарушение связи с блоком управления
+Assembly mode is active	Активен монтажный режим
+Internal SWT check unsuccessful	Внутренняя проверка SWT не пройдена
+Overvoltage present	Повышенное напряжение
+Undervoltage present	Пониженное напряжение
+Time base in control unit not synchronised	Время блока управления не синхронизировано
+Overvoltage was detected	Обнаружено повышенное напряжение
+Undervoltage was detected	Обнаружено пониженное напряжение
+No current encoding data saved	Актуальные данные кодирования не сохранены
+Hardware not compatible	Несовместимое аппаратное обеспечение
+Software not compatible	Несовместимое программное обеспечение
+Secured Ethernet communication has not been initialised	Защищённая связь Ethernet не инициализирована
+Secured Ethernet communication is not locked	Защищённая связь Ethernet не заблокирована
+Communication fault on K-CAN2	Ошибка связи по K-CAN2
+External SWT test condition not fulfilled	Не выполнено условие внешней проверки SWT
+MOST (Media Oriented System Transport) reset performed	Выполнен сброс шины MOST (Media Oriented System Transport)
+Secured Ethernet communication was not initialised	Защищённая связь Ethernet не инициализирована
+Secured Ethernet communication not initialized	Защищённая связь Ethernet не инициализирована
+Internal fault in control unit (software error)	Внутренняя неисправность блока управления (программная ошибка)
+Control unit not encoded	Блок управления не закодирован
+Seat massage degraded by power management	Система управления электропитанием ограничила функцию массажа сиденья
+Overvoltage present at control unit	Повышенное напряжение на блоке управления
+Undervoltage present at control unit	Пониженное напряжение на блоке управления
+Analysis interface has been activated	Включён интерфейс анализа
+Field of view is restricted	Ограничено поле обзора
+Software version not compatible	Несовместимая версия программного обеспечения
+Control unit not coded	Блок управления не закодирован
+Temporary software fault	Временная ошибка программного обеспечения
+Voltage too high at control unit	Слишком высокое напряжение на блоке управления
+Voltage too low at control unit	Слишком низкое напряжение на блоке управления
+Control unit has no coding	Отсутствует кодировка блока управления
+Wireless charging function unavailable	Функция беспроводной зарядки недоступна
+Hardware fault internally	Внутренняя аппаратная неисправность
+** Not in control unit description file ** Wheel speed sensor, front left: Voltage supply, short to B+	В файле описания блока управления отсутствует запись. Датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на B+
+** Not in control unit description file ** Wheel speed sensor, front left: Voltage supply, short to ground	В файле описания блока управления отсутствует запись. Датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на массу
+** Not in control unit description file ** Wheel speed sensor, front right: Voltage supply, short to B+	В файле описания блока управления отсутствует запись. Датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на B+
+** Not in control unit description file ** Wheel speed sensor, front right: Voltage supply, short to ground or broken line	В файле описания блока управления отсутствует запись. Датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на массу или обрыв линии
+** Not in control unit description file ** Wheel speed sensor, rear left: Voltage supply, short to B+	В файле описания блока управления отсутствует запись. Датчик частоты вращения заднего левого колеса: короткое замыкание цепи питания на B+
+** Not in control unit description file ** Wheel speed sensor, rear left: Voltage supply, short to ground	В файле описания блока управления отсутствует запись. Датчик частоты вращения заднего левого колеса: короткое замыкание цепи питания на массу
+** Not in control unit description file ** Wheel speed sensor, rear right: Voltage supply, short to B+	В файле описания блока управления отсутствует запись. Датчик частоты вращения заднего правого колеса: короткое замыкание цепи питания на B+
+** Not in control unit description file ** Wheel speed sensor, rear right: Voltage supply, short to ground	В файле описания блока управления отсутствует запись. Датчик частоты вращения заднего правого колеса: короткое замыкание цепи питания на массу
+Driving speed, wheel speed sensor at the rear/right signal change: not plausible	Скорость движения: датчик частоты вращения заднего правого колеса: недостоверное изменение сигнала
+Driving speed, wheel speed sensor front/left, signal change: Implausible	Скорость движения: датчик частоты вращения переднего левого колеса: недостоверное изменение сигнала
+Driving speed, wheel speed sensor front/right, signal change: Implausible	Скорость движения: датчик частоты вращения переднего правого колеса: недостоверное изменение сигнала
+Driving speed, wheel speed sensor rear/left, signal change: Implausible	Скорость движения: датчик частоты вращения заднего левого колеса: недостоверное изменение сигнала
+Driving speed, wheel speed sensor rear/right, signal change: Implausible	Скорость движения: датчик частоты вращения заднего правого колеса: недостоверное изменение сигнала
+Front left wheel speed sensor: air gap present	Датчик частоты вращения переднего левого колеса: обнаружен воздушный зазор
+Front left wheel speed sensor: continuous control	Датчик частоты вращения переднего левого колеса: непрерывное регулирование
+Front left wheel speed sensor: plausibility, signal jump	Датчик частоты вращения переднего левого колеса: проверка достоверности скачка сигнала
+Front left wheel speed sensor: sensor line, parasitic contact resistances	Датчик частоты вращения переднего левого колеса: паразитное переходное сопротивление в контактах проводки датчика
+Front left wheel speed sensor: short circuit against B+	Датчик частоты вращения переднего левого колеса: короткое замыкание на B+
+Front left wheel speed sensor: signal line shorted to B+	Датчик частоты вращения переднего левого колеса: короткое замыкание сигнальной линии на B+
+Front left wheel speed sensor: supply voltage too low	Датчик частоты вращения переднего левого колеса: слишком низкое напряжение питания
+HAD brake module, wheel speed sensor, front left: Direction of rotation plausibility	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: проверка достоверности направления вращения
+HAD brake module, wheel speed sensor, front left: Drive-off detection	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: распознавание начала движения
+HAD brake module, wheel speed sensor, front left: Permanent control	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: непрерывное регулирование
+HAD brake module, wheel speed sensor, front left: Plausibility, defective signal	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: проверка достоверности: неисправен сигнал
+HAD brake module, wheel speed sensor, front left: Sensor cable, parasitic contact resistances	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: паразитное переходное сопротивление в контактах проводки датчика
+HAD brake module, wheel speed sensor, front left: Signal cable, short circuit against B+	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: короткое замыкание сигнальной линии на B+
+HAD brake module, wheel speed sensor, front left: Signal cable, short circuit against ground	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: короткое замыкание сигнальной линии на массу
+HAD brake module, wheel speed sensor, front left: Signal jump, plausibility	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: проверка достоверности скачка сигнала
+HAD brake module, wheel speed sensor, front left: Supply, short circuit against B+ or cable break	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на B+ или обрыв кабеля
+HAD brake module, wheel speed sensor, front left: Supply, short circuit against ground or cable break	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на массу или обрыв кабеля
+HAD brake module, wheel speed sensor, front left: Wheel increment, implausible	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: недостоверный сигнал импульсного кольца
+HAD brake module, wheel speed sensor, front left: Wheel increment, pulse	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: импульсы задающего кольца
+HAD brake module, wheel speed sensor, front left: incorrect sensor type	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: неверный тип датчика
+HAD brake module, wheel speed sensor, front left: report absent	Тормозной модуль HAD: датчик частоты вращения переднего левого колеса: сообщение отсутствует
+HAD brake module, wheel speed sensor, front right: Direction of rotation plausibility	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: проверка достоверности направления вращения
+HAD brake module, wheel speed sensor, front right: Drive-off detection	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: распознавание начала движения
+HAD brake module, wheel speed sensor, front right: Permanent control	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: непрерывное регулирование
+HAD brake module, wheel speed sensor, front right: Plausibility, defective signal	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: проверка достоверности: неисправен сигнал
+HAD brake module, wheel speed sensor, front right: Sensor cable, parasitic contact resistances	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: паразитное переходное сопротивление в контактах проводки датчика
+HAD brake module, wheel speed sensor, front right: Signal cable, short circuit against B+	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: короткое замыкание сигнальной линии на B+
+HAD brake module, wheel speed sensor, front right: Signal cable, short circuit against ground	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: короткое замыкание сигнальной линии на массу
+HAD brake module, wheel speed sensor, front right: Signal jump, plausibility	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: проверка достоверности скачка сигнала
+HAD brake module, wheel speed sensor, front right: Supply, short circuit against B+ or cable break	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на B+ или обрыв кабеля
+HAD brake module, wheel speed sensor, front right: Supply, short circuit against ground or cable break	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на массу или обрыв кабеля
+HAD brake module, wheel speed sensor, front right: Wheel increment, implausible	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: недостоверный сигнал импульсного кольца
+HAD brake module, wheel speed sensor, front right: Wheel increment, pulse	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: импульсы задающего кольца
+HAD brake module, wheel speed sensor, front right: incorrect sensor type	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: неверный тип датчика
+HAD brake module, wheel speed sensor, front right: report absent	Тормозной модуль HAD: датчик частоты вращения переднего правого колеса: сообщение отсутствует
+Left Front Wheel Speed Sensor 'A' Range/Performance issue	Датчик частоты вращения переднего левого колеса (A): значение вне диапазона или нарушение работы
+Left Front Wheel Speed Sensor 'A' circuit signal too high	Датчик частоты вращения переднего левого колеса (A): слишком высокий уровень сигнала в цепи
+Left Front Wheel Speed Sensor 'A' circuit signal too low	Датчик частоты вращения переднего левого колеса (A): слишком низкий уровень сигнала в цепи
+Left Rear Wheel Speed Sensor 'A' Range/Performance issue	Датчик частоты вращения заднего левого колеса (A): значение вне диапазона или нарушение работы
+Left Rear Wheel Speed Sensor 'A' circuit signal too high	Датчик частоты вращения заднего левого колеса (A): слишком высокий уровень сигнала в цепи
+Left Rear Wheel Speed Sensor 'A' circuit signal too low	Датчик частоты вращения заднего левого колеса (A): слишком низкий уровень сигнала в цепи
+Right Front Wheel Speed Sensor 'A' Circuit Voltage High	Датчик частоты вращения переднего правого колеса (A): высокое напряжение в цепи
+Right Front Wheel Speed Sensor 'A' Circuit Voltage Low	Датчик частоты вращения переднего правого колеса (A): низкое напряжение в цепи
+Right Front Wheel Speed Sensor 'A' Performance/Range	Датчик частоты вращения переднего правого колеса (A): проверка функционирования и диапазона
+Right Rear Wheel Speed Sensor 'A' Circuit Voltage High	Датчик частоты вращения заднего правого колеса (A): высокое напряжение в цепи
+Right Rear Wheel Speed Sensor 'A' Circuit Voltage Low	Датчик частоты вращения заднего правого колеса (A): низкое напряжение в цепи
+Right Rear Wheel Speed Sensor 'A' Performance/Range	Датчик частоты вращения заднего правого колеса (A): проверка функционирования и диапазона
+Vehicle speed, wheel speed sensor front / left, change of signal: implausible	Скорость автомобиля: датчик частоты вращения переднего левого колеса: недостоверное изменение сигнала
+Vehicle speed, wheel speed sensor front / left, electrical: Fault	Скорость автомобиля: датчик частоты вращения переднего левого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor front / right, change of signal: implausible	Скорость автомобиля: датчик частоты вращения переднего правого колеса: недостоверное изменение сигнала
+Vehicle speed, wheel speed sensor front / right, electric: Fault	Скорость автомобиля: датчик частоты вращения переднего правого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor front/left, change of signal: Implausible	Скорость автомобиля: датчик частоты вращения переднего левого колеса: недостоверное изменение сигнала
+Vehicle speed, wheel speed sensor front/left, electrical: Fault	Скорость автомобиля: датчик частоты вращения переднего левого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor front/left, electrical: Short to ground	Скорость автомобиля: датчик частоты вращения переднего левого колеса: короткое замыкание электрической цепи на массу
+Vehicle speed, wheel speed sensor front/left, electrical: Wire disconnection	Скорость автомобиля: датчик частоты вращения переднего левого колеса: обрыв электрической цепи
+Vehicle speed, wheel speed sensor front/right, change of signal: Implausible	Скорость автомобиля: датчик частоты вращения переднего правого колеса: недостоверное изменение сигнала
+Vehicle speed, wheel speed sensor front/right, electrical: Fault	Скорость автомобиля: датчик частоты вращения переднего правого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor front/right, electrical: Short to ground	Скорость автомобиля: датчик частоты вращения переднего правого колеса: короткое замыкание электрической цепи на массу
+Vehicle speed, wheel speed sensor front/right, electrical: Wire disconnection	Скорость автомобиля: датчик частоты вращения переднего правого колеса: обрыв электрической цепи
+Vehicle speed, wheel speed sensor rear / left, change of signal: implausible	Скорость автомобиля: датчик частоты вращения заднего левого колеса: недостоверное изменение сигнала
+Vehicle speed, wheel speed sensor rear / left, electric: Fault	Скорость автомобиля: датчик частоты вращения заднего левого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor rear / right, electrical: Fault	Скорость автомобиля: датчик частоты вращения заднего правого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor rear/left, electrical: Fault	Скорость автомобиля: датчик частоты вращения заднего левого колеса: неисправность электрической цепи
+Vehicle speed, wheel speed sensor rear/left, electrical: Short to B+	Скорость автомобиля: датчик частоты вращения заднего левого колеса: короткое замыкание электрической цепи на B+
+Vehicle speed, wheel speed sensor rear/left, electrical: Wire disconnection	Скорость автомобиля: датчик частоты вращения заднего левого колеса: обрыв электрической цепи
+Wheel speed sensor - front left - plausibility: Rotational direction	Датчик частоты вращения переднего левого колеса: проверка достоверности направления вращения
+Wheel speed sensor - front right - plausibility: Rotational direction	Датчик частоты вращения переднего правого колеса: проверка достоверности направления вращения
+Wheel speed sensor - rear left - plausibility: Rotational direction	Датчик частоты вращения заднего левого колеса: проверка достоверности направления вращения
+Wheel speed sensor - rear right - plausibility: Rotational direction	Датчик частоты вращения заднего правого колеса: проверка достоверности направления вращения
+Wheel speed sensor rear right, supply, voltage too low	Датчик частоты вращения заднего правого колеса: слишком низкое напряжение питания
+Wheel speed sensor rear right: Air gap present	Датчик частоты вращения заднего правого колеса: обнаружен воздушный зазор
+Wheel speed sensor rear right: Control continuous	Датчик частоты вращения заднего правого колеса: непрерывное регулирование
+Wheel speed sensor rear right: Direction of rotation plausibility	Датчик частоты вращения заднего правого колеса: проверка достоверности направления вращения
+Wheel speed sensor rear right: Disconnected line	Датчик частоты вращения заднего правого колеса: обрыв линии
+Wheel speed sensor rear right: Error in transmission	Датчик частоты вращения заднего правого колеса: ошибка передачи данных
+Wheel speed sensor rear right: Incorrect sensor type	Датчик частоты вращения заднего правого колеса: неверный тип датчика
+Wheel speed sensor rear right: Plausibility, defective signal	Датчик частоты вращения заднего правого колеса: проверка достоверности: неисправен сигнал
+Wheel speed sensor rear right: Plausibility, signal jump detected	Датчик частоты вращения заднего правого колеса: при проверке достоверности обнаружен скачок сигнала
+Wheel speed sensor rear right: Recognition of drive-off	Датчик частоты вращения заднего правого колеса: распознавание начала движения
+Wheel speed sensor rear right: Report missing	Датчик частоты вращения заднего правого колеса: сообщение отсутствует
+Wheel speed sensor rear right: Sensor line with parasitic contact resistances	Датчик частоты вращения заднего правого колеса: паразитное переходное сопротивление в контактах проводки датчика
+Wheel speed sensor rear right: Short circuit against B+	Датчик частоты вращения заднего правого колеса: короткое замыкание на B+
+Wheel speed sensor rear right: Signal line shorted to B+	Датчик частоты вращения заднего правого колеса: короткое замыкание сигнальной линии на B+
+Wheel speed sensor rear right: Signal line shorted to ground	Датчик частоты вращения заднего правого колеса: короткое замыкание сигнальной линии на массу
+Wheel speed sensor rear right: Voltage supply shorted to B+	Датчик частоты вращения заднего правого колеса: короткое замыкание цепи питания на B+
+Wheel speed sensor rear right: Voltage supply shorted to ground	Датчик частоты вращения заднего правого колеса: короткое замыкание цепи питания на массу
+Wheel speed sensor rear right: Wheel increment implausible	Датчик частоты вращения заднего правого колеса: недостоверный сигнал импульсного кольца
+Wheel speed sensor rear right: Wheel increment, pulse	Датчик частоты вращения заднего правого колеса: импульсы задающего кольца
+Wheel speed sensor rear/left, electrical, vehicle speed: Short circuit to ground	Скорость автомобиля: датчик частоты вращения заднего левого колеса: короткое замыкание электрической цепи на массу
+Wheel speed sensor rear/left, vehicle speed, signal change: Not plausible	Скорость автомобиля: датчик частоты вращения заднего левого колеса: недостоверное изменение сигнала
+Wheel speed sensor rear/right, electrical, vehicle speed: Line disconnection	Скорость автомобиля: датчик частоты вращения заднего правого колеса: обрыв электрической цепи
+Wheel speed sensor rear/right, electrical, vehicle speed: Malfunction	Скорость автомобиля: датчик частоты вращения заднего правого колеса: неисправность электрической цепи
+Wheel speed sensor rear/right, electrical, vehicle speed: Short circuit to ground	Скорость автомобиля: датчик частоты вращения заднего правого колеса: короткое замыкание электрической цепи на массу
+Wheel speed sensor rear/right, vehicle speed, signal change: Not plausible	Скорость автомобиля: датчик частоты вращения заднего правого колеса: недостоверное изменение сигнала
+Wheel speed sensor, front left: Direction of rotation plausibility	Датчик частоты вращения переднего левого колеса: проверка достоверности направления вращения
+Wheel speed sensor, front left: Drive-off detection	Датчик частоты вращения переднего левого колеса: распознавание начала движения
+Wheel speed sensor, front left: Incorrect sensor type	Датчик частоты вращения переднего левого колеса: неверный тип датчика
+Wheel speed sensor, front left: Plausibility, defective signal	Датчик частоты вращения переднего левого колеса: проверка достоверности: неисправен сигнал
+Wheel speed sensor, front left: Report missing	Датчик частоты вращения переднего левого колеса: сообщение отсутствует
+Wheel speed sensor, front left: Short circuit to ground on signal line	Датчик частоты вращения переднего левого колеса: короткое замыкание сигнальной линии на массу
+Wheel speed sensor, front left: Transmission fault	Датчик частоты вращения переднего левого колеса: ошибка передачи данных
+Wheel speed sensor, front left: Voltage supply, ground short circuit	Датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на массу
+Wheel speed sensor, front left: Voltage supply, short circuit to positive battery voltage	Датчик частоты вращения переднего левого колеса: короткое замыкание цепи питания на плюс аккумуляторной батареи
+Wheel speed sensor, front left: Wheel increment, implausible	Датчик частоты вращения переднего левого колеса: недостоверный сигнал импульсного кольца
+Wheel speed sensor, front left: Wheel increment, pulse	Датчик частоты вращения переднего левого колеса: импульсы задающего кольца
+Wheel speed sensor, front right, supply, voltage too low	Датчик частоты вращения переднего правого колеса: слишком низкое напряжение питания
+Wheel speed sensor, front right: Air gap present	Датчик частоты вращения переднего правого колеса: обнаружен воздушный зазор
+Wheel speed sensor, front right: Direction of rotation plausibility	Датчик частоты вращения переднего правого колеса: проверка достоверности направления вращения
+Wheel speed sensor, front right: Error in transmission	Датчик частоты вращения переднего правого колеса: ошибка передачи данных
+Wheel speed sensor, front right: Increment wheel, not plausible	Датчик частоты вращения переднего правого колеса: недостоверный сигнал импульсного кольца
+Wheel speed sensor, front right: Increment wheel, pulsing	Датчик частоты вращения переднего правого колеса: импульсы задающего кольца
+Wheel speed sensor, front right: Ongoing control	Датчик частоты вращения переднего правого колеса: непрерывное регулирование
+Wheel speed sensor, front right: Plausibility, faulty signal	Датчик частоты вращения переднего правого колеса: проверка достоверности: неисправен сигнал
+Wheel speed sensor, front right: Plausibility, signal jump detected	Датчик частоты вращения переднего правого колеса: при проверке достоверности обнаружен скачок сигнала
+Wheel speed sensor, front right: Recognition of drive-off	Датчик частоты вращения переднего правого колеса: распознавание начала движения
+Wheel speed sensor, front right: Report not received	Датчик частоты вращения переднего правого колеса: сообщение не получено
+Wheel speed sensor, front right: Sensor line, parasitic resistance at contacts	Датчик частоты вращения переднего правого колеса: паразитное переходное сопротивление в контактах проводки датчика
+Wheel speed sensor, front right: Sensor type not correct	Датчик частоты вращения переднего правого колеса: неверный тип датчика
+Wheel speed sensor, front right: Signal line shorted to B+	Датчик частоты вращения переднего правого колеса: короткое замыкание сигнальной линии на B+
+Wheel speed sensor, front right: Signal line shorted to ground	Датчик частоты вращения переднего правого колеса: короткое замыкание сигнальной линии на массу
+Wheel speed sensor, front right: Voltage supply shorted to B+	Датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на B+
+Wheel speed sensor, front right: Voltage supply shorted to ground	Датчик частоты вращения переднего правого колеса: короткое замыкание цепи питания на массу
+Wheel speed sensor, rear left: Air gap present	Датчик частоты вращения заднего левого колеса: обнаружен воздушный зазор
+Wheel speed sensor, rear left: Direction of rotation plausibility	Датчик частоты вращения заднего левого колеса: проверка достоверности направления вращения
+Wheel speed sensor, rear left: Error in transmission	Датчик частоты вращения заднего левого колеса: ошибка передачи данных
+Wheel speed sensor, rear left: Increment wheel, not plausible	Датчик частоты вращения заднего левого колеса: недостоверный сигнал импульсного кольца
+Wheel speed sensor, rear left: Increment wheel, pulsing	Датчик частоты вращения заднего левого колеса: импульсы задающего кольца
+Wheel speed sensor, rear left: Ongoing control	Датчик частоты вращения заднего левого колеса: непрерывное регулирование
+Wheel speed sensor, rear left: Plausibility, faulty signal	Датчик частоты вращения заднего левого колеса: проверка достоверности: неисправен сигнал
+Wheel speed sensor, rear left: Plausibility, signal jump detected	Датчик частоты вращения заднего левого колеса: при проверке достоверности обнаружен скачок сигнала
+Wheel speed sensor, rear left: Recognition of drive-off	Датчик частоты вращения заднего левого колеса: распознавание начала движения
+Wheel speed sensor, rear left: Report not received	Датчик частоты вращения заднего левого колеса: сообщение не получено
+Wheel speed sensor, rear left: Sensor line, parasitic resistance at contacts	Датчик частоты вращения заднего левого колеса: паразитное переходное сопротивление в контактах проводки датчика
+Wheel speed sensor, rear left: Sensor type not correct	Датчик частоты вращения заднего левого колеса: неверный тип датчика
+Wheel speed sensor, rear left: Signal line shorted to B+	Датчик частоты вращения заднего левого колеса: короткое замыкание сигнальной линии на B+
+Wheel speed sensor, rear left: Signal line shorted to ground	Датчик частоты вращения заднего левого колеса: короткое замыкание сигнальной линии на массу
+Wheel speed sensor, rear left: Voltage supply shorted to B+	Датчик частоты вращения заднего левого колеса: короткое замыкание цепи питания на B+
+Wheel speed sensor, rear left: Voltage supply shorted to ground	Датчик частоты вращения заднего левого колеса: короткое замыкание цепи питания на массу
+Wheel speed sensor: Air gap, rear left with no signal	Датчик частоты вращения заднего левого колеса: воздушный зазор, отсутствует сигнал
+Wheel speed sensor: Front left air gap	Датчик частоты вращения переднего левого колеса: воздушный зазор
+Wheel speed sensor: Front right air gap	Датчик частоты вращения переднего правого колеса: воздушный зазор
+Wheel speed sensor: Implausible speed, front right	Датчик частоты вращения переднего правого колеса: недостоверная частота вращения
+Wheel speed sensor: Rear left air gap	Датчик частоты вращения заднего левого колеса: воздушный зазор
+Wheel speed sensor: Rear right air gap	Датчик частоты вращения заднего правого колеса: воздушный зазор
+Wheel speed sensor: Signal fault plausibility, rear right	Датчик частоты вращения заднего правого колеса: неисправность сигнала при проверке достоверности
+Misfire, cylinder {0}: exhaust gas is damaging	Цилиндр {0}: пропуски воспламенения, ухудшающие состав отработавших газов
+Combustion misfire, cylinder {0}: Exhaust gas damaging following startup	Цилиндр {0}: пропуски воспламенения после пуска, ухудшающие состав отработавших газов
+Combustion misfire, cylinder {0}: identified	Цилиндр {0}: обнаружены пропуски воспламенения
+Injector zero-quantity adaptation, cylinder {0}	Адаптация нулевой подачи форсунки цилиндра {0}
+Misfire affecting exhaust emissions, cyl. {0}	Пропуски воспламенения в цилиндре {0}, влияющие на состав отработавших газов
+Misfire while cranking - cylinder {0}	Пропуски воспламенения при прокручивании двигателя стартером, цилиндр {0}
+Misfire with fuel cutoff, cyl. {0}	Пропуски воспламенения с отключением подачи топлива, цилиндр {0}
+Misfiring damaging catalytic converter, cylinder {0}	Пропуски воспламенения, приводящие к повреждению каталитического нейтрализатора, цилиндр {0}
+Misfire, cylinder {0}: fuel injection is deactivated	Цилиндр {0}: пропуски воспламенения, впрыск топлива отключён
+Misfire, cylinder {0}: harmful exhaust gas after engine start-up	Цилиндр {0}: пропуски воспламенения после пуска двигателя, повышенные вредные выбросы
+Misfire, cylinder {0}: harmful exhaust gas following engine start	Цилиндр {0}: пропуски воспламенения после пуска двигателя, повышенные вредные выбросы
+Cylinder {0} ignition coil, actuation	Управление катушкой зажигания цилиндра {0}
+Cylinder {0} ignition coil, activation	Активация катушки зажигания цилиндра {0}
+Misfire recognized - cylinder {0}	Обнаружены пропуски воспламенения в цилиндре {0}
+Misfire recognized in Cylinder {0}	Обнаружены пропуски воспламенения в цилиндре {0}
+Mixture monitoring, cylinder {0}: Misfires during lean operation	Контроль смеси, цилиндр {0}: пропуски воспламенения при работе на бедной смеси
+Ignition coil {0}, disconnected line	Катушка зажигания {0}: обрыв линии
+Ignition coil {0}, primary/secondary circuit - low input	Катушка зажигания {0}, первичная/вторичная цепь: низкий уровень входного сигнала
+Ignition coil {0}, primary/secondary winding - fault	Катушка зажигания {0}: неисправность первичной/вторичной обмотки
+Ignition coil {0}, short to B+	Катушка зажигания {0}: короткое замыкание на B+
+Ignition coil {0}, short to ground	Катушка зажигания {0}: короткое замыкание на массу
+Ignition coil no. {0}	Катушка зажигания {0}
+Misfires during combustion, cylinder {0}	Пропуски воспламенения в цилиндре {0}
+Misfire detected on random/multiple cylinders	Обнаружены случайные пропуски воспламенения или пропуски в нескольких цилиндрах
+Misfire, multiple cylinders: exhaust gas is damaging	Пропуски воспламенения в нескольких цилиндрах, ухудшающие состав отработавших газов
+Misfire, multiple cylinders: fuel injection is deactivated	Пропуски воспламенения в нескольких цилиндрах: впрыск топлива отключён
+Misfire, multiple cylinders: harmful exhaust gas after engine start-up	Пропуски воспламенения в нескольких цилиндрах после пуска двигателя, повышенные вредные выбросы
+Misfire: Deactivation of fuel injection	Пропуски воспламенения: отключение впрыска топлива
+Mixture monitoring {0}, group fault: Misfires occurring during lean operation	Контроль смеси {0}, групповая ошибка: пропуски воспламенения при работе на бедной смеси
+Mixture monitoring, group fault: Misfires occurring during lean operation	Контроль смеси, групповая ошибка: пропуски воспламенения при работе на бедной смеси
+Mixture monitoring, group fault: Mixture excessively rich	Контроль смеси, групповая ошибка: слишком богатая смесь
+Mixture monitoring per cylinder, adaptation, cylinder {0}: Adaptation value beneath valid range	Поцилиндровый контроль смеси, цилиндр {0}: значение адаптации ниже допустимого диапазона
+Mixture monitoring per cylinder, adaptation, cylinder {0}: Adaptation value beyond valid range	Поцилиндровый контроль смеси, цилиндр {0}: значение адаптации вне допустимого диапазона
+Spark plugs: Wear limit surpassed	Свечи зажигания: превышен предел износа
+Wheel speed sensor, low supply voltage	Датчик частоты вращения колеса: низкое напряжение питания
+Wheel speed sensors: Implausible direction of rotation	Датчики частоты вращения колёс: недостоверное направление вращения
+Wheel speed sensor - general - wheel speed sensors on front axle interchanged	Датчики частоты вращения колёс: датчики передней оси перепутаны местами
+Wheel speed sensor - general - wheel speed sensors on rear axle interchanged	Датчики частоты вращения колёс: датчики задней оси перепутаны местами
+{0} Oxygen sensor for emissions control, plausibility	{0} Датчик кислорода системы контроля выбросов: проверка достоверности
+Oxygen sensor, bank {0}, Nernst voltage signal	Датчик кислорода, ряд {0}: сигнал напряжения ячейки Нернста
+Oxygen sensor for bank {0}	Датчик кислорода ряда {0}
+Oxygen sensor heating, bank {0}	Подогрев датчика кислорода, ряд {0}
+Oxygen sensor, bank {0}, heater activation	Датчик кислорода, ряд {0}: управление нагревателем
+Oxygen sensor, bank {0}, pump-current signal	Датчик кислорода, ряд {0}: сигнал тока накачки
+Oxygen sensor, bank {0}, virtual-ground signal	Датчик кислорода, ряд {0}: сигнал виртуальной массы
+DME, internal fault, oxygen sensor component {0}: Communications problem	DME: внутренняя неисправность, компонент {0} датчика кислорода: нарушение связи
+DME, internal fault, oxygen sensor component {0}: Configuration error	DME: внутренняя неисправность, компонент {0} датчика кислорода: ошибка конфигурации
+Oxygen sensor upstream of catalytic converter, electrical fault	Датчик кислорода перед катализатором: электрическая неисправность
+Bank {0} oxygen sensors: trim control	Датчики кислорода ряда {0}: регулирование коррекции смеси
+Evaluation module for oxygen sensor, bank {0}: on-board diagnosis	Модуль обработки сигнала датчика кислорода, ряд {0}: бортовая диагностика
+Heater of oxygen sensor ahead of cat., bank {0}	Нагреватель датчика кислорода перед катализатором, ряд {0}
+Heater of oxygen sensor ahead of catalytic converter, bank {0}: activation	Нагреватель датчика кислорода перед катализатором, ряд {0}: управление
+Heater of oxygen sensor ahead of catalytic converter, bank {0}: function	Нагреватель датчика кислорода перед катализатором, ряд {0}: проверка работы
+Mixture regulation, oxygen sensor adaptation via rough running: cylinder-specific total adaptation above valid range, cylinder bank {0}	Регулирование смеси, адаптация по датчику кислорода с учётом неравномерности работы двигателя: суммарная адаптация по цилиндрам выше допустимого диапазона, ряд {0}
+Mixture regulation, oxygen sensor adaptation via rough running: cylinder-specific total adaptation below valid range, cylinder bank {0}	Регулирование смеси, адаптация по датчику кислорода с учётом неравномерности работы двигателя: суммарная адаптация по цилиндрам ниже допустимого диапазона, ряд {0}
+Oxygen sensor behind catalytic converter: Signal stuck at lean	Датчик кислорода после катализатора: сигнал постоянно указывает на бедную смесь
+Oxygen sensor downstream of cat. conv., bank {0}: cold test	Датчик кислорода после катализатора, ряд {0}: проверка в холодном состоянии
+Oxygen sensor downstream of cat. conv., bank {0}: signal	Датчик кислорода после катализатора, ряд {0}: сигнал
+Oxygen sensor downstream of cat. conv., bank {0}: signal during full load	Датчик кислорода после катализатора, ряд {0}: сигнал при полной нагрузке
+Oxygen sensor downstream of cat. conv., bank {0}: system test	Датчик кислорода после катализатора, ряд {0}: проверка системы
+Oxygen sensor upstream of cat. conv., bank {0}	Датчик кислорода перед катализатором, ряд {0}
+Oxygen sensor upstream of cat. conv., bank {0}: ceramic temperature	Датчик кислорода перед катализатором, ряд {0}: температура керамического элемента
+Oxygen sensor upstream of cat. conv., bank {0}: cold test	Датчик кислорода перед катализатором, ряд {0}: проверка в холодном состоянии
+Oxygen sensor upstream of cat. conv., bank {0}: dynamics	Датчик кислорода перед катализатором, ряд {0}: динамика отклика
+Oxygen sensor upstream of cat. conv., bank {0}: signal	Датчик кислорода перед катализатором, ряд {0}: сигнал
+Oxygen sensor upstream of cat. conv., bank {0}: system test	Датчик кислорода перед катализатором, ряд {0}: проверка системы
+Maximum error, fuel trim offset oxygen sensor {0}, bank {1}	Максимальная ошибка смещения топливной коррекции по датчику кислорода {0}, ряд {1}
+Minimum error, fuel trim offset oxygen sensor {0}, bank {1}	Минимальная ошибка смещения топливной коррекции по датчику кислорода {0}, ряд {1}
+Oxygen sensor heating downstream of catalytic converter, activation: Short circuit to B+	Подогрев датчика кислорода после катализатора: короткое замыкание цепи управления на B+
+Oxygen sensor upstream of catalytic converter, signal lines: Short circuit with B+	Датчик кислорода перед катализатором: короткое замыкание сигнальных проводов на B+
+{0} Fuel injector, cylinder {1}, compensation of close duration	{0} Топливная форсунка цилиндра {1}: компенсация длительности закрытия
+Cylinder {0} injector, minimum quantity adaptation, plausibility: detected increased leakage at injector relay valve	Форсунка цилиндра {0}, адаптация минимальной подачи: при проверке достоверности обнаружена повышенная утечка в управляющем клапане форсунки
+Cylinder {0} injector, minimum quantity adaptation: permissible filtered actuation period correction excessively small	Форсунка цилиндра {0}, адаптация минимальной подачи: допустимая отфильтрованная поправка длительности управления слишком мала
+Cylinder {0} injector, zero-quantity adaptation: permissible filtered actuation period correction excessively large	Форсунка цилиндра {0}, адаптация нулевой подачи: допустимая отфильтрованная поправка длительности управления слишком велика
+Cylinder {0} injector, zero-quantity adaptation: permissible filtered actuation period correction excessively small	Форсунка цилиндра {0}, адаптация нулевой подачи: допустимая отфильтрованная поправка длительности управления слишком мала
+Activation of injector, cylinder {0}	Управление топливной форсункой цилиндра {0}
+Injector solenoid valve, minimum quantity adaptation, actuation: above upper control limit, cylinder {0}	Электромагнитный клапан форсунки цилиндра {0}, адаптация минимальной подачи: управляющее воздействие выше верхнего предела регулирования
+Injector solenoid valve, minimum quantity adaptation: Signal not plausible, cylinder {0}	Электромагнитный клапан форсунки цилиндра {0}, адаптация минимальной подачи: недостоверный сигнал
+Solenoid valve injector, actuation: Break in line, cylinder {0}	Электромагнитный клапан форсунки цилиндра {0}: обрыв цепи управления
+Solenoid valve injector, actuation: High-voltage side shorted to low-voltage side, cylinder {0}	Электромагнитный клапан форсунки цилиндра {0}: в цепи управления сторона высокого напряжения замкнута на сторону низкого напряжения
+Solenoid valve injector, actuation: short circuit on high-voltage side, cylinder {0}	Электромагнитный клапан форсунки цилиндра {0}: короткое замыкание в цепи управления со стороны высокого напряжения
+DME internal malfunction, minimum quantity adaptation, injector, cylinder {0}: Signal implausible	Внутренняя неисправность DME, адаптация минимальной подачи форсунки цилиндра {0}: недостоверный сигнал
+DME, internal fault, static flow rate, injector, cylinder {0}: Signal fault	Внутренняя неисправность DME, статическая производительность форсунки цилиндра {0}: ошибка сигнала
+Low side of H2 injector valve, cyl. {0}	Клапан водородной форсунки H2 цилиндра {0}: нижнее плечо цепи управления
+High-pressure fuel injector {0}, actuation, Highside	Топливная форсунка высокого давления {0}: управление верхним плечом
+High-pressure fuel injector {0}, actuation, Lowside	Топливная форсунка высокого давления {0}: управление нижним плечом
+Injector, cylinder {0} - fault	Форсунка цилиндра {0}: неисправность
+Injector, cylinder {0} - high input	Форсунка цилиндра {0}: высокий уровень входного сигнала
+Injector, cylinder {0} - low input	Форсунка цилиндра {0}: низкий уровень входного сигнала
+Solenoid valve injector, actuation: High-voltage side short circuit, cylinder {0}	Электромагнитный клапан форсунки цилиндра {0}: короткое замыкание в цепи управления со стороны высокого напряжения
+Solenoid valve injector, actuation: Short circuit on the low-voltage side, cylinder {0}	Электромагнитный клапан форсунки цилиндра {0}: короткое замыкание в цепи управления со стороны низкого напряжения
+Cylinder {0} injector, minimum quantity adaptation: permissible filtered actuation period correction excessively large	Форсунка цилиндра {0}, адаптация минимальной подачи: допустимая отфильтрованная поправка длительности управления слишком велика
+Cylinder {0} injector, activation: interrupted line	Управление форсункой цилиндра {0}: обрыв цепи
+Adaptation of zero quantity, injector, cylinder {0}	Адаптация нулевой подачи форсунки цилиндра {0}
+Solenoid valve injector, actuation: Low-voltage side short circuit, cylinder {0}	Электромагнитный клапан форсунки цилиндра {0}: короткое замыкание в цепи управления со стороны низкого напряжения
+Solenoid valve injector, group fault: Mixture excessively lean, cylinder bank {0}	Электромагнитные форсунки, групповая ошибка: слишком бедная смесь, ряд цилиндров {0}
+Solenoid valve injector, group fault: Mixture excessively rich, cylinder bank {0}	Электромагнитные форсунки, групповая ошибка: слишком богатая смесь, ряд цилиндров {0}
+DME internal malfunction, injector static flow rate, cylinder {0}: Signal,	Внутренняя неисправность DME, статическая производительность форсунки цилиндра {0}: сигнал (на этом исходное описание обрывается)
+DME, internal fault, static flow rate of injector, cylinder {0}: Signal,	Внутренняя неисправность DME, статическая производительность форсунки цилиндра {0}: сигнал (на этом исходное описание обрывается)
+Cylinder {0} injector activation: line disconnected	Управление форсункой цилиндра {0}: обрыв цепи
+Cylinder {0} injector activation: short circuit on high-voltage side	Управление форсункой цилиндра {0}: короткое замыкание со стороны высокого напряжения
+Cylinder {0} Injector 'A' Circuit Voltage High	Цилиндр {0}, цепь форсунки «A»: высокий уровень напряжения
+Cylinder {0} Injector 'A' Circuit Voltage Low	Цилиндр {0}, цепь форсунки «A»: низкий уровень напряжения
+Cylinder {0} Injector 'A' Open Circuit	Цилиндр {0}, цепь форсунки «A»: обрыв
+Cylinder {0} injector, minimum quantity adaptation: filtered actuation period correction below permissible value	Форсунка цилиндра {0}, адаптация минимальной подачи: отфильтрованная поправка длительности управления ниже допустимого значения
+Cylinder {0} injector, minimum quantity adaptation: filtered actuation period correction exceeds permissible value	Форсунка цилиндра {0}, адаптация минимальной подачи: отфильтрованная поправка длительности управления выше допустимого значения
+Cylinder {0} injector, minimum-quantity adaptation, plausibility: greater leakage found in injector relay valve	Форсунка цилиндра {0}, адаптация минимальной подачи: при проверке достоверности обнаружена повышенная утечка в управляющем клапане форсунки
+Cylinder {0} injector, zero-quantity adaptation: filtered actuation period correction below permissible value	Форсунка цилиндра {0}, адаптация нулевой подачи: отфильтрованная поправка длительности управления ниже допустимого значения
+Cylinder {0} injector, zero-quantity adaptation: filtered actuation period correction exceeds permissible value	Форсунка цилиндра {0}, адаптация нулевой подачи: отфильтрованная поправка длительности управления выше допустимого значения
+Bank {0} injectors	Форсунки ряда {0}
+Injectors, cylinders {0}, {1}, actuation	Управление форсунками цилиндров {0} и {1}
+Activation, injectors of bank {0}	Управление форсунками ряда {0}
+DDE ECU internal (injector, bank {0}, activation voltage)	Внутренняя неисправность ЭБУ DDE: напряжение управления форсункой, ряд {0}
+DDE ECU internal (injector, bank {0}, discharge-time control)	Внутренняя неисправность ЭБУ DDE: регулирование времени разряда форсунки, ряд {0}
+DDE ECU internal (injector, bank {0}, voltage control)	Внутренняя неисправность ЭБУ DDE: регулирование напряжения форсунки, ряд {0}
+Injector solenoid valve, minimum quantity adaptation, actuation: below lower control limit, cylinder {0}	Электромагнитный клапан форсунки цилиндра {0}, адаптация минимальной подачи: управляющее воздействие ниже нижнего предела регулирования
+Relay, ignition and fuel injectors: Temperature excessively high	Реле зажигания и топливных форсунок: слишком высокая температура
+Solenoid valve injector, minimum quantity adaptation, actuation: below lower control limit, cylinder {0}	Электромагнитный клапан форсунки цилиндра {0}, адаптация минимальной подачи: управляющее воздействие ниже нижнего предела регулирования
+Low-side H2 injector valve, cyl. {0}	Клапан водородной форсунки H2 цилиндра {0}: нижнее плечо цепи управления
+Injector {0}	Форсунка {0}
+Mixture adaptation, injector aging: cylinder bank {0}	Адаптация смеси с учётом старения форсунок, ряд цилиндров {0}
+Solenoid valve injector, minimum quantity adaptation: Fault	Электромагнитный клапан форсунки: обнаружена неисправность при адаптации минимальной подачи
+Injector 'A' Circuit High, Cylinder {0}	Цилиндр {0}, цепь форсунки «A»: высокий уровень напряжения
+Injector 'A' Circuit Low, Cylinder {0}	Цилиндр {0}, цепь форсунки «A»: низкий уровень напряжения
+Injector 'A' Circuit Open, Cylinder {0}	Цилиндр {0}, цепь форсунки «A»: обрыв
+Injector Restricted on Cylinder {0}	Ограничена пропускная способность форсунки цилиндра {0}
+Injector cylinder {0}, activation: circuit open	Управление форсункой цилиндра {0}: обрыв цепи
+Injector cylinder {0}, needle close control: Correction value beneath permissible range	Форсунка цилиндра {0}, управление закрытием иглы: значение коррекции ниже допустимого диапазона
+Injector cylinder {0}, needle close control: Correction value exceeds permissible range	Форсунка цилиндра {0}, управление закрытием иглы: значение коррекции выше допустимого диапазона
+Injector cylinder {0}, activation: Short circuit on high-voltage side	Управление форсункой цилиндра {0}: короткое замыкание со стороны высокого напряжения
+Injector cylinder {0}, activation: Short circuit on high-voltage side to B+	Управление форсункой цилиндра {0}: короткое замыкание на B+ со стороны высокого напряжения
+Injector, cylinder {0}, activation: Short circuit on low-voltage side	Управление форсункой цилиндра {0}: короткое замыкание со стороны низкого напряжения
+Injector, cylinder {0}, activation: Short circuit to B+ present	Управление форсункой цилиндра {0}: короткое замыкание на B+
+Injector, cylinder {0}, activation: Short-circuit fault	Управление форсункой цилиндра {0}: короткое замыкание
+Injector, cylinder {0}, current increase: Rise too slow	Форсунка цилиндра {0}: слишком медленное нарастание тока
+Sensor for coolant temperature	Датчик температуры охлаждающей жидкости
+Coolant temperature sensor {0}: fault not defined	Датчик температуры охлаждающей жидкости {0}: характер неисправности не определён
+Plausibility of coolant temperature sensor	Проверка достоверности показаний датчика температуры охлаждающей жидкости
+Coolant temperature sensor, heater return, plausibility: Excessive temperature	Датчик температуры охлаждающей жидкости в обратной линии отопителя: при проверке достоверности температура слишком высокая
+Coolant temperature sensor, heater return, plausibility: Insufficient temperature	Датчик температуры охлаждающей жидкости в обратной линии отопителя: при проверке достоверности температура слишком низкая

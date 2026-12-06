@@ -120,7 +120,7 @@ function describe(addr, rawCode) {
     const n = DB.get('tables/ambiguous.json', code);
     return n > 0 ? n + ' possible texts (depends on unit type)' : null;
 }
-// Keep a diagnostic description identical on screen and in QR reports.
+// Use the same description, provenance and missing-translation marker on screen and in QR reports.
 function localizedDescription(addr, code) {
     const source = describe(addr, code);
     if (!source) return '';

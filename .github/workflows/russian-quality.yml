@@ -21,13 +21,14 @@ jobs:
           python-version: '3.12'
       - name: Validate Russian catalogs and build previews
         run: |
+          python3 kit/tools/test_diagnostic_rules_ru.py
           python3 kit/tools/test_ru_quality.py --preview
           node kit/tools/test_ru_quality.js
           node kit/tools/test_ru_app_states.js
           node kit/tools/test_redline_shiftlayout.js dist/redline/source/javascript
           node kit/tools/test_warmup.js --ru-layout
-          python3 kit/tools/test_ru_store_subset.py
-          python3 kit/tools/test_ru_all_apps.py --published-translations --require-clean
+          node kit/tools/test_faults_qr.js dist/dtc_scanner/source/javascript
+          node kit/tools/test_health_report.js dist/dtc_scanner/source/javascript
           node kit/tools/test_zh.js dist/service/source/javascript/kit
           node kit/tools/test_diagnostic_ru.js dist/dtc_scanner/source/javascript
           python3 kit/tools/test_zh.py
@@ -42,4 +43,11 @@ jobs:
         with:
           node-version: '8.16.2'
       - name: Russian translation regression on MGU Node version
-        run: node kit/tools/test_ru_quality.js
+        run: |
+          node kit/tools/test_ru_quality.js
+          node kit/tools/test_ru_app_states.js
+          node kit/tools/test_redline_shiftlayout.js dist/redline/source/javascript
+          node kit/tools/test_faults_qr.js dist/dtc_scanner/source/javascript
+          node kit/tools/test_health_report.js dist/dtc_scanner/source/javascript
+          node kit/tools/test_projected_navigation.js dist/redline/source/javascript
+          python3 kit/tools/test_x400_panel.py
