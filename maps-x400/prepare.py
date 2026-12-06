@@ -14,6 +14,7 @@ IDS = ('cluster-render', 'waze-on-cluster', 'robertn_waze_cluster')
 DIRS = {i: ROOT / ('apps' if i == 'robertn_waze_cluster' else 'native') / i for i in IDS}
 GEOMETRY = '504x368+400+72'
 REV = 1
+APP_REV = 2  # Only the control-panel app changes; keep existing native tools.
 
 def git(*args):
     return subprocess.check_output(['git', '-C', str(ROOT), *args], text=True).strip()
@@ -36,9 +37,10 @@ def change(p, old, new):
     need(s.count(old) == 1, 'Upstream changed: review ' + str(p.relative_to(ROOT)))
     p.write_text(s.replace(old, new), encoding='utf-8')
 
-def own_version(v):
+def own_version(v, component):
     a,b,c = map(int,v.split('.'))
-    return f'{a}.{b}.{c+1000*REV}'
+    rev = APP_REV if component == 'robertn_waze_cluster' else REV
+    return f'{a}.{b}.{c+1000*rev}'
 
 def ancestor(a,b):
     return subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',a,b]).returncode == 0
@@ -123,8 +125,20 @@ component_commit(tags['waze-on-cluster'],'X400: explicit default IC_HIGH guidanc
 for i in IDS:
     d = DIRS[i]
     old = versions[i]
-    new = own_version(old)
+    new = own_version(old, i)
     if i == 'robertn_waze_cluster':
+        # The UI and daemon must agree on the accepted safe geometry.
+        change(d/'src/waze_cluster_control.js', "const SAFE = '504x368+286+72';", "const SAFE = '504x368+400+72';")
+        # The upstream test daemon must emulate the actual X400 patch result.
+        change(d/'tools/fakes.js', "this.safe = msg.panel === 'high' ? '504x368+286+72' : null;", "this.safe = msg.panel === 'high' ? '504x368+400+72' : null;")
+        control_test = d/'tools/test_control.js'
+        change(control_test, "assert.strictEqual(SAFE, '504x368+286+72');", """assert.strictEqual(SAFE, '504x368+400+72');
+    patch.safe = '504x368+286+72';
+    patch.announce('patched', 'high', null);
+    await until('old X286 geometry', () => c.statusText() === 'Status: Update needed' && c.canEnable());
+    patch.safe = SAFE;
+    patch.announce('patched', 'high', null);
+    await until('current X400 geometry', () => c.statusText() === 'Status: Patched' && !c.canEnable());""")
         p = d/'mgu-app.json'
         obj = read(p); obj['version']=new; write(p,obj)
         staged = d/obj['tree']
@@ -149,10 +163,10 @@ for i in IDS:
     for dep,v in obj.get('requires',{}).items():
         if dep in IDS:
             need(re.fullmatch(r'\d+\.\d+\.\d+',v),'Unexpected requirement: '+dep)
-            obj['requires'][dep]=own_version(v)
+            obj['requires'][dep]=own_version(v, dep)
     write(p,obj)
     component_commit(tags[i],'X400 channel: '+i+' '+new+' (upstream '+old+')')
 OUT.mkdir(parents=True,exist_ok=True)
-write(OUT/'upstream.json',{'upstreamCommit':upstream,'upstreamVersions':versions,'upstreamTags':tags,'x400Revision':REV,'geometry':GEOMETRY,
+write(OUT/'upstream.json',{'upstreamCommit':upstream,'upstreamVersions':versions,'upstreamTags':tags,'x400Revision':REV,'appRevision':APP_REV,'geometry':GEOMETRY,
     'source':'https://github.com/robertnisipeanu/idrive-apps'})
 print('Prepared released source',upstream,flush=True)
