@@ -16,7 +16,7 @@
 | G-Force | 1.7.9 | 1.7.10 |
 | Engine Config | 0.9.25 | 0.9.26 |
 | Live Data | 1.2.14 | 1.2.15 |
-| Redline | 2.1.14 | 2.1.15 |
+| Redline | 2.1.14 | 2.1.16 |
 | Service | 1.7.8 | 1.7.9 |
 | Warm-Up | 1.12.12 | 1.12.13 |
 | Transmission Config | 1.5.20 | 1.5.21 |
