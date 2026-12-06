@@ -1,6 +1,6 @@
 'use strict';
 /**
- * scenes.js - what each light shows at a moment. Pure: a scene and a light in, { rgb, bright } out.
+ * scenes.js - what each light shows at a moment. Pure: a scene and a light in, { rgb, bright } or null (BMW) out.
  *
  * A scene: { kind, upper: { rgb, bright }, lower: { rgb, bright }, speed }
  *   solid      upper and lower lights each their own colour (the same colour for both: one colour)
@@ -12,6 +12,7 @@
  *   pulse      red for 1.5 s, then the colour (Sport)
  * speed: 1 slow, 2 normal, 3 fast.
  */
+const Profiles = require('./profiles');
 const KINDS = ['solid', 'breathing', 'rainbow', 'fade', 'wave'];
 const ONCE = { welcome: 2600, pulse: 2000 };
 const NAMES = { solid: 'Solid', breathing: 'Breathing', rainbow: 'Rainbow', fade: 'Smooth fade', wave: 'Colour wave', welcome: 'Welcome sweep', pulse: 'Sport pulse' };
@@ -50,11 +51,14 @@ const moves = (scene) => !!scene && scene.kind !== 'solid';
  */
 let decorLower = false;
 function setDecor(v) { decorLower = v === 'lower'; }
-const partOf = (light) => (light.part === 'upper' && decorLower && /\bdecor\b/i.test(light.name || '') ? 'lower' : light.part);
+const partOf = (light, scene) => Profiles.scoped(scene) ? Profiles.partOf(scene, light)
+    : (light.part === 'upper' && decorLower && /\bdecor\b/i.test(light.name || '') ? 'lower' : light.part);
 
 /** What a light shows: the scene, the light ({ part, name, y }), t ms since the scene started. */
 function lightAt(scene, light, t) {
-    const own = scene[partOf(light) === 'upper' ? 'upper' : 'lower'] || scene.upper;
+    const part = partOf(light, scene);
+    if (part === null) return null;
+    const own = scene[part === 'upper' ? 'upper' : 'lower'] || scene.upper;
     const base = scene.upper, k = PERIOD[scene.speed] || 1;
     switch (scene.kind) {
     case 'breathing': {

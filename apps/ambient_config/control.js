@@ -21,6 +21,7 @@
  * the driver's side on a left-hand drive car.
  */
 const fs = require('fs');
+const Profiles = require('./profiles');
 
 const FLASH_FILE = process.env.MGU_AMBIENT_FLASH || '/dev/shm/mgu-ambient-flash.json';
 const FAVS = 6;
@@ -227,6 +228,27 @@ class Control {
         return l;
     }
 
+    /** Explicit selection only: updates never enable a new look or replace saved favourites/mode assignments. */
+    useTiffanyPink() {
+        return this._useLook(Profiles.create(this.target().look || this.look()));
+    }
+
+    /** A complete saved scene replaces the previous one, including its optional per-scene zone marker. */
+    _useLook(look) {
+        const l = copy(look);
+        this.settings.set('look', l);
+        this.settings.set('on', true);
+        if (Profiles.scoped(l)) {
+            this._shown = null; // the same button/favourite is also an explicit retry after a refused restore
+            if (this.lights.resetProfile) this.lights.resetProfile();
+            this.settings.set('keep', true);
+            // Written last: the settings listener may immediately apply the newly selected look.
+            this.settings.set('follow', false);
+        }
+        this.apply();
+        return copy(l);
+    }
+
     carColour() { this.settings.set('on', false); this.apply(); }
 
     /** A driving mode's look; 'original': BMW's original colour; null: nothing picked. */
@@ -240,7 +262,7 @@ class Control {
         this.settings.set('favs', f);
         return f.length - 1;
     }
-    useFav(i) { const f = this.favs()[i]; if (f) this.setLook(f); }
+    useFav(i) { const f = this.favs()[i]; if (f) return this._useLook(f); return null; }
     dropFav(i) { const f = this.favs(); f.splice(i, 1); this.settings.set('favs', f); }
 
     _flashFile() {

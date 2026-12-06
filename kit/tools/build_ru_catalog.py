@@ -97,6 +97,7 @@ def main():
     parser.add_argument('--service-comparison', type=Path, help='Service empty interval cards before this fix (9e5cba2)')
     parser.add_argument('--system-monitor-examples', type=Path, help='Verified synthetic System Monitor scenarios and evidence.json')
     parser.add_argument('--maps-hud-examples', type=Path, help='Native GLES HUD ETA scenes and evidence.json')
+    parser.add_argument('--ambient-profile-examples', type=Path, help='Verified synthetic ambient profile interactions, PNGs and evidence.json')
     args = parser.parse_args()
     summary = json.loads((args.audit / 'summary.json').read_text(encoding='utf-8'))
     if summary.get('common_source_candidates'):
@@ -271,6 +272,82 @@ def main():
                             'category': 'screens', 'src': target.relative_to(args.out).as_posix(),
                             'notice': 'Стендовая отрисовка навигационных подсказок через нативный GLES. Сетка обозначает защищённую область видеопотока; это не изображение Яндекс Карт. Пиксели видеозоны после добавления текста проверены на неизменность. Видимая область проекции G30 требует проверки в автомобиле.'})
         profiles += len(map_profiles)
+    if args.ambient_profile_examples:
+        evidence = json.loads((args.ambient_profile_examples / 'evidence.json').read_text(encoding='utf-8'))
+        version = next(app['version'] for app in apps if app['id'] == 'ambient_config')
+        required_checks = {
+            'explicit-selection-only', 'real-button-selection-and-g11-zones',
+            'brightness-modes-and-favourites-preserved', 'restart-restores-explicit-choice',
+            'pending-and-refused-release-ui-and-explicit-retry', 'startup-and-active-iterio-hold',
+            'missing-map-has-no-colours-or-applied-claim', 'blind-and-unmapped-modules-fail-closed',
+            'new-labels-fit-small-display-text-policy',
+        }
+        if (evidence.get('app') != 'ambient_config' or evidence.get('version') != version
+                or evidence.get('profile') != 'tiffany-pink-v1' or evidence.get('synthetic') is not True
+                or evidence.get('carVerified') is not False or evidence.get('errors')
+                or evidence.get('renderer') != 'staged ambient_config + kit Recorder/Canvas'
+                or set(evidence.get('checks', [])) != required_checks or not evidence.get('assertions')):
+            raise ValueError('Ambient examples must identify the verified interactions and synthetic data')
+        app_dir = ROOT / 'apps/ambient_config'
+        staged = ROOT / 'dist/ambient_config/source/javascript'
+        render_files = {'record.js', 'canvas.js', 'gauges.js', 'i18n.js', 'fonts.js', 'themes.js', 'text-layout.js'}
+        app_files = {file.name for file in app_dir.glob('*.js')}
+        font_files = {file.name for file in (staged / 'kit/fonts').glob('*.json')}
+        expected_sources = {'apps/ambient_config/' + name for name in app_files}
+        expected_sources.update({'apps/ambient_config/app.json', 'kit/runtime/locales/ru.json',
+                                 'kit/tools/test_ambient_profile_layout.js'})
+        expected_sources.update('kit/runtime/' + name for name in render_files)
+        expected_sources.update('kit/localization/fonts/cyrillic-ru.json' if name == 'cyrillic.json'
+                                else 'kit/runtime/fonts/' + name for name in font_files)
+        expected_staged = {'app.js' if name == 'main.js' else name for name in app_files}
+        expected_staged.update('kit/' + name for name in render_files)
+        expected_staged.update('kit/fonts/' + name for name in font_files)
+        expected_staged.update({'kit/app-spec.json', 'kit/locale.json'})
+        if (set(evidence.get('sourceSHA256', {})) != expected_sources
+                or set(evidence.get('stagedSHA256', {})) != expected_staged):
+            raise ValueError('Ambient evidence must identify every app source, renderer, font and Russian dictionary')
+        for filename, digest in evidence['sourceSHA256'].items():
+            if hashlib.sha256((ROOT / filename).read_bytes()).hexdigest() != digest:
+                raise ValueError('Ambient preview differs from current source: ' + filename)
+        for filename, digest in evidence['stagedSHA256'].items():
+            if hashlib.sha256((staged / filename).read_bytes()).hexdigest() != digest:
+                raise ValueError('Ambient preview differs from the staged package: ' + filename)
+        required_frames = {
+            'fresh-install', 'tiffany-pink-selected', 'selected-lower-zone', 'tiffany-pink-restored',
+            'profile-apply-pending', 'profile-apply-failed', 'tiffany-pink-conflict', 'conflict-animations',
+            'tiffany-pink-waiting-map', 'missing-map-animations', 'blind-map', 'blind-map-animations',
+            'only-unmapped-modules', 'only-unmapped-modules-animations', 'small-text-policy-selected',
+            'small-text-policy-conflict', 'small-text-policy-waiting',
+        }
+        frames = evidence.get('frames', [])
+        if ({frame.get('name') for frame in frames} != required_frames or len(frames) != len(required_frames)
+                or any(frame.get('problems') or not frame.get('textRuns') for frame in frames)):
+            raise ValueError('Ambient interaction layout evidence is incomplete')
+        titles = {
+            'tiffany-pink-selected': 'Tiffany / розовый · выбор готовой схемы',
+            'tiffany-pink-restored': 'Tiffany / розовый · восстановление после запуска',
+            'tiffany-pink-conflict': 'Tiffany / розовый · другое приложение управляет подсветкой',
+            'tiffany-pink-waiting-map': 'Tiffany / розовый · карта модулей ещё не определена',
+        }
+        screens = evidence.get('screens', [])
+        if len(screens) != 4 or {screen.get('name') for screen in screens} != set(titles):
+            raise ValueError('Ambient examples must contain the four reviewed scenarios')
+        for screen in screens:
+            name, filename = screen['name'], screen['file']
+            if (filename != name + '.png' or screen.get('synthetic') is not True or screen.get('problems')
+                    or not screen.get('textRuns') or screen.get('width') != 1600 or screen.get('height') != 520):
+                raise ValueError('Invalid ambient screenshot evidence')
+            source = args.ambient_profile_examples / filename
+            if hashlib.sha256(source.read_bytes()).hexdigest() != screen.get('sha256'):
+                raise ValueError('Ambient screenshot differs from the verified render: ' + filename)
+            target = args.out / 'screens/ambient_config/tiffany-pink' / filename
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            records.append({'key': 'ambient_config/tiffany-pink/' + name, 'app': 'ambient_config',
+                            'profile': 'tiffany-pink', 'title': titles[name], 'category': 'screens',
+                            'src': target.relative_to(args.out).as_posix(),
+                            'notice': 'Демонстрационная карта BDC_G11. Нажатия, сохранение и блокировки проверены стендом. Ответы диагностики имитируются; физические адреса и цвета в автомобиле не проверялись.'})
+        profiles += 1
     comparison = None
     comparisons = {}
     if args.comparison:

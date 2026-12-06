@@ -34,6 +34,7 @@
 const EventEmitter = require('events');
 const { BDC, BUSES, BDC_G11, parseStatus, writeFrame, releaseFrame } = require('./lin');
 const S = require('./scenes');
+const Profiles = require('./profiles');
 
 const HOLD_S = 60, RENEW_MS = 40000, MOVE_HOLD_S = 5, MOVE_RENEW_MS = 3000;
 const PAUSE_MS = 10000, FAILS = 4, RELEASE_TRIES = 3;
@@ -68,6 +69,9 @@ class Lights extends EventEmitter {
         this._holds = new Set(); this._idle = [];
         this._cmds = [];               // one-off writes (command()), sent between the lights' writes
         this._own = new Map();         // carOwn(): key -> test(light), the lights the car drives itself meanwhile
+        this._profileBuses = new Set(); // buses released when a restricted scene takes over from an older whole-car colour
+        this._profileReadyBuses = new Set(); // only a successful OFF reply opens the bus for the profile's ON writes
+        this._profileFailedBuses = new Set();
         this.bdc = BDC;                // where the body module's light functions answer (0x40; another address: _findBdc)
         this.writeFirst = !!o.writeFirst;
         this.blind = this.lights.length > 0 && this.lights.every((l) => l.blind);
@@ -84,6 +88,7 @@ class Lights extends EventEmitter {
      * itself a body module. -> true when one answered with lights (this.bdc is then that address).
      */
     async _findBdc() {
+        if (this._holds.size) return false;
         let units = new Map();
         try { units = await this.diag.functional(0x22, [0xf1, 0x50], { idleMs: 3000, maxMs: 15000 }); } catch (e) { this.log.info('lights: units scan: ' + (e && e.message || e)); }
         const idx = (u) => (u && u[0] === 0x62 ? u.slice(3, 6).map((x) => (x < 16 ? '0' : '') + x.toString(16).toUpperCase()).join('') : null);
@@ -94,6 +99,7 @@ class Lights extends EventEmitter {
         const BODY = ['0F2680', '0F2050', '0F19C0'];        // BDC_G05, BDC_G11, BDC
         const tries = [0x10].concat(Array.from(units.keys()).filter((a) => a !== BDC && a !== 0x10 && BODY.indexOf(idx(units.get(a))) >= 0));
         for (const at of tries) {
+            if (this._holds.size) return false;
             const did = BUSES[0].read;
             let r = null, err = null;
             try { r = await this.diag.physical(at, 0x22, did, 15000, echo(0x22, did), { pendingTimeoutMs: 15000 }); } catch (e) { err = String(e && e.message || e); }
@@ -110,13 +116,16 @@ class Lights extends EventEmitter {
      * per bus that took it (blind), any colour on all of them at once.
      */
     async _tryBlind(why) {
+        if (this._holds.size) return false;
         let took = [];
         // at the body module (0x40), then at the BDC's gateway address (0x10: the unit Live Data and Fault Scanner reach)
         for (const at of [this.bdc].concat(this.bdc !== 0x10 ? [0x10] : [])) {
             for (let bus = 0; bus < BUSES.length; bus++) {
+                if (this._holds.size) return false;
                 const f = releaseFrame(bus, ALL);
                 let r = null;
                 try { r = await this.diag.physical(at, 0x2e, f, 1500, echo(0x2e, f), { retryBaseMs: 20, maxRetries: 10 }); } catch (e) { r = null; }
+                if (this._holds.size) return false;
                 this.log.info('lights: write test at ' + at.toString(16).toUpperCase() + ' bus ' + (bus + 1) + ' (' + why + '): ' + (r ? r.map((x) => x.toString(16)).join(' ') : 'no answer'));
                 if (r && r[0] === 0x6e) took.push(bus);
             }
@@ -126,6 +135,9 @@ class Lights extends EventEmitter {
         this.lights = took.map((bus) => ({ bus, nad: ALL, loc: 0, name: 'All lights, bus ' + (bus + 1), part: 'upper', x: 0.5, y: 0.35 + 0.3 * bus,
             x2: null, y2: null, rgb: [0, 0, 0], bright: 0, fault: false, blind: true }));
         this.blind = true; this.error = null;
+        this._frame = null;
+        this._profileRestore();
+        this._queueOwnRelease();
         this.state = this.scene ? 'ours' : 'car';
         this.log.info('lights: the body module takes writes but not the light reads: one colour on all lights (bus ' + took.map((b) => b + 1).join(', ') + ')');
         this.emit('found', this.lights.map((l) => Object.assign({}, l)));
@@ -136,6 +148,7 @@ class Lights extends EventEmitter {
 
     /** The body module's index (22 F150), once, when it first answers with lights: which names its location codes have. */
     async _kind() {
+        if (this._holds.size) return;
         let r = null;
         try { r = await this.diag.physical(this.bdc, 0x22, [0xf1, 0x50], 5000, echo(0x22, [0xf1, 0x50])); } catch (e) { r = null; }
         this.kind = r && r[0] === 0x62 && r.length >= 6 ? r.slice(3, 6).map((x) => (x < 16 ? '0' : '') + x.toString(16).toUpperCase()).join('') : null;
@@ -144,7 +157,9 @@ class Lights extends EventEmitter {
 
     /** Reads which lights the car has (the ones known so far stay while it reads, and when nothing answers). */
     async find(opts) {
+        if (this._holds.size) return this.lights;
         const force = !!(opts && opts.force);
+        if (force && Profiles.scoped(this.scene)) this.resetProfile();
         if (this.blind && !force) {
             this.log.info('lights: one colour on all lights (the light reads hang on this car), not read again; "Look again" reads');
             this._kick();
@@ -170,11 +185,13 @@ class Lights extends EventEmitter {
             let pending = 0;
             const t0 = this.now();
             for (let tries = 0; ; tries++) {
+                if (this._holds.size) return this.lights;
                 reply = null;
                 try { reply = await this.diag.physical(this.bdc, 0x22, did, 15000, echo(0x22, did), { pendingTimeoutMs: 15000, onPending: () => { pending++; } }); } catch (e) { this.error = String(e && e.message || e); }
                 if (!(reply && reply[0] === 0x7f && reply[2] === 0x21) || tries >= BUSY_TRIES) break;
                 await this.sleep(BUSY_MS * (tries + 1));
             }
+            if (this._holds.size) return this.lights;
             if (reply && reply[0] === 0x62 && this.kind === undefined) await this._kind();
             const got = reply ? parseStatus(bus, reply, this.kind) : null;
             if (got) { found.push.apply(found, got); continue; }
@@ -203,6 +220,8 @@ class Lights extends EventEmitter {
         if (this.readFail && !had.length && await this._tryBlind('the light reads failed')) return this.lights;
         if (!found.length && had.length) {
             this.log.warn('lights: no answer' + (this.error ? ': ' + this.error : '') + ', the ' + had.length + ' known kept');
+            this._profileRestore();
+            this._kick();
             return had;
         }
         // a bus that didn't answer this time (refused, busy, the gateway taken) keeps the lights known on it (#169: a
@@ -214,6 +233,9 @@ class Lights extends EventEmitter {
         }
         // a light known already stays the same object (what it shows is kept by it)
         this.lights = found.map((f) => { const k = had.find((l) => l.bus === f.bus && l.nad === f.nad); return k ? Object.assign(k, f) : f; });
+        this._frame = null;
+        this._profileRestore();
+        this._queueOwnRelease();
         if (found.length) this.blind = false;
         this.state = found.length ? (this.scene ? 'ours' : 'car') : 'none';
         if (found.length) {
@@ -232,20 +254,23 @@ class Lights extends EventEmitter {
     /** What a light shows now. */
     at(light, scene, t) {
         const now = this.now();
-        if (this.carOwns(light)) return null;
+        const sc = scene || this.scene;
+        // A per-scene exclusion also applies to flashes and overlays, not only to its base RGB.
+        if (this.carOwns(light, sc)) return null;
+        if (Profiles.scoped(sc) && !this._profileReadyBuses.has(light.bus)) return null;
         if (this._flash && now < this._flash.until) return { rgb: this._flash.rgb, bright: 100 };
         // the overlay set last wins
         const ov = this._overs ? Array.from(this._overs.values()).reverse().find((o) => o.test(light)) : null;
         // (an overlay, a turn signal's glow or an open door, still shows while the lights are off by day)
         if (ov) { const v = ov.at(now - ov.t0, !!this._phase); return { rgb: v.rgb, bright: Math.round(v.bright * (this._dim || 1)) }; }
-        const sc = scene || this.scene;
         if (!sc) return null;
         const v = S.lightAt(sc, light, t == null ? now - this.t0 : t);
-        return { rgb: v.rgb, bright: Math.round(v.bright * this._dim) };
+        return v ? { rgb: v.rgb, bright: Math.round(v.bright * this._dim) } : null;
     }
 
     show(scene) {
         const once = S.lasts(scene);
+        if (!Profiles.scoped(scene) || !Profiles.scoped(this.scene) || scene.profile !== this.scene.profile) this.resetProfile();
         this.scene = scene; this.t0 = this.now(); this._frame = null;
         clearTimeout(this._onceTimer);
         // a once-only scene (welcome, pulse) runs, then its "then" (null: the car's colour), else its still colour
@@ -256,7 +281,11 @@ class Lights extends EventEmitter {
                 else this.show(scene.then || Object.assign({}, scene, { kind: 'solid' }));
             }, once);
         }
-        this._release = this._ownRelease();
+        // A second adjustment may arrive before the first profile restore has reached every bus.
+        // Keep those OFF writes; an unseen bus must not be considered restored merely because it was queued.
+        this._release = Profiles.scoped(scene) ? this._release.filter((r) => r.bus !== undefined) : [];
+        this._queueOwnRelease();
+        this._profileRestore();
         this._sentNow.clear();
         this._checks = S.moves(scene) ? 0 : 1; this._checkAt = 0; this._checkOff = false;
         if (this.lights.length) this.state = 'ours';
@@ -311,9 +340,70 @@ class Lights extends EventEmitter {
         this._frame = null;
         this._kick();
     }
-    carOwns(light) { for (const t of this._own.values()) if (t(light)) return true; return false; }
+    carOwns(light, scene) {
+        const sc = scene || this.scene;
+        if (Profiles.scoped(sc) && Profiles.partOf(sc, light) === null) return true;
+        for (const t of this._own.values()) if (t(light)) return true;
+        return false;
+    }
     // a give-back for each car-owned light that still has a colour of ours
-    _ownRelease() { return this._own.size ? this.lights.filter((l) => this._last.has(l) && this.carOwns(l)).map((l) => ({ light: l })) : []; }
+    _ownRelease(only) {
+        return Array.from(this._last.keys()).filter((l) => (!only || only.indexOf(l) >= 0) && this.carOwns(l)
+            && !(Profiles.scoped(this.scene) && this._profileFailedBuses.has(l.bus)))
+            .map((l) => l.nad === ALL ? { bus: l.bus } : { light: l });
+    }
+
+    /** Do not lose a release if an older colour's asynchronous write finishes after a scene/ownership change. */
+    _queueOwnRelease(only) {
+        this._ownRelease(only).forEach((r) => {
+            const bus = r.light ? r.light.bus : r.bus;
+            if (this._release.some((q) => q.bus === bus || (r.light && q.light && q.light.bus === bus && q.light.nad === r.light.nad))) return;
+            if (!r.light) this._release = this._release.filter((q) => !q.light || q.light.bus !== bus);
+            this._release.push(r);
+        });
+    }
+
+    /** A deliberate selection / Look again may retry a refused restore; normal refreshes never retry endlessly. */
+    resetProfile() {
+        this._profileBuses.clear(); this._profileReadyBuses.clear(); this._profileFailedBuses.clear();
+        this._frame = null;
+    }
+
+    profileReady(light) {
+        if (!Profiles.scoped(this.scene)) return true;
+        if (light) return Profiles.partOf(this.scene, light) !== null && this._profileReadyBuses.has(light.bus);
+        return this.lights.some((l) => Profiles.partOf(this.scene, l) !== null)
+            && this._profileBuses.size > 0 && Array.from(this._profileBuses).every((bus) => this._profileReadyBuses.has(bus));
+    }
+
+    profileStatus() {
+        if (!Profiles.scoped(this.scene)) return 'inactive';
+        if (!this.lights.some((l) => Profiles.partOf(this.scene, l) !== null)) return 'mapping';
+        if (this._profileFailedBuses.size) return 'failed';
+        return this.profileReady() ? 'ready' : 'pending';
+    }
+
+    /**
+     * A former NAD 0 colour may also have reached lamps absent from a partial discovery. Give each discovered bus
+     * back to BMW before the restricted scene's individual writes. OFF is allowed; this scene never sends NAD 0 ON.
+     * forceBus repeats this after an in-flight older broadcast completes, even if the scene changed meanwhile.
+     */
+    _profileRestore(forceBus) {
+        if (!Profiles.scoped(this.scene)) return;
+        if (forceBus === 0 || forceBus === 1) {
+            this._profileReadyBuses.delete(forceBus);
+            this._profileFailedBuses.delete(forceBus);
+        }
+        const buses = this.lights.concat(Array.from(this._last.keys())).map((l) => l.bus);
+        if (forceBus === 0 || forceBus === 1) buses.push(forceBus);
+        buses.forEach((bus) => {
+            if ((bus !== 0 && bus !== 1) || (this._profileBuses.has(bus) && bus !== forceBus)) return;
+            this._profileBuses.add(bus);
+            if (this._release.some((r) => r.bus === bus)) return;
+            this._release = this._release.filter((r) => !r.light || r.light.bus !== bus);
+            this._release.push({ bus });
+        });
+    }
 
     dim(f) { if (f !== this._dim) { this._dim = f; this._frame = null; this._kick(); } }
     /** The lights' colours worked out again (a light changed zone: setting decorWith). */
@@ -347,7 +437,7 @@ class Lights extends EventEmitter {
         if (this._release.length) {
             const r = this._release.shift();
             return r.light ? { r, lights: [r.light], frame: releaseFrame(r.light.bus, r.light.nad), off: true }
-                : { r, lights: this.lights.filter((l) => l.bus === r.bus), frame: releaseFrame(r.bus, ALL), off: true };
+                : { r, lights: Array.from(new Set(this.lights.concat(Array.from(this._last.keys())))).filter((l) => l.bus === r.bus), frame: releaseFrame(r.bus, ALL), off: true };
         }
         const now = this.now(), flashing = !!(this._flash && now < this._flash.until + 50), over = !!(this._overs && this._overs.size);
         if (!this.scene && !flashing && !over) return null;
@@ -386,7 +476,7 @@ class Lights extends EventEmitter {
             wants.forEach((w) => { count[key(w)] = (count[key(w)] || 0) + 1; });
             const top = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
             // (NAD 0 reaches every light of the bus: only when all of them take a colour of ours)
-            let most = on.length === all.length && count[top] > 1 ? wants.find((w) => key(w) === top) : null;
+            let most = !Profiles.scoped(this.scene) && on.length === all.length && count[top] > 1 ? wants.find((w) => key(w) === top) : null;
             // a still colour with lights of the bus in another one (upper and lower): NAD 0 only when the colour changes.
             // Its renewal (every 40 s) and the once-more after it went to every light, and the others showed the most
             // wanted colour until their own writes came (#264: the upper lights flashed the lower colour), so then only
@@ -430,7 +520,7 @@ class Lights extends EventEmitter {
     get held() { return this._holds.size > 0; }
 
     _kick() {
-        if (this._running || this._stopped || this._holds.size || !this.lights.length) return;
+        if (this._running || this._stopped || this._holds.size || (!this.lights.length && !this._release.length)) return;
         clearTimeout(this._timer); this._timer = null;
         this._run().catch((e) => this.log.warn('lights: ' + e));
     }
@@ -472,12 +562,24 @@ class Lights extends EventEmitter {
                         this._last.set(l, { rgb: w.want.rgb, bright: w.want.bright, at: this.now(), hold: w.hold });
                         this._sentNow.add(l);
                     });
-                    if (this.error) { this.error = null; this.emit('change'); }
+                    if (w.off && w.r.bus !== undefined && Profiles.scoped(this.scene) && this._profileBuses.has(w.r.bus)) {
+                        this._profileReadyBuses.add(w.r.bus);
+                        this._profileFailedBuses.delete(w.r.bus);
+                        this.emit('change');
+                    }
+                    if (!w.off && w.frame[2] === ALL && w.lights.length) this._profileRestore(w.lights[0].bus);
+                    if (!w.off) this._queueOwnRelease(w.lights);
+                    if (this.error && (!Profiles.scoped(this.scene) || !this._profileFailedBuses.size)) { this.error = null; this.emit('change'); }
                 } else {
                     // a give-back not taken: tried RELEASE_TRIES times, then left (the light's colour runs out by itself
                     // within its hold), so a body module that has gone to sleep is not asked again and again
                     if (w.off && (w.r.tries || 0) + 1 < RELEASE_TRIES) this._release.push(Object.assign({}, w.r, { tries: (w.r.tries || 0) + 1 }));
                     this.error = reply ? 'the body module refused (' + (reply[2] || 0).toString(16) + ')' : this.error || 'no answer from the body module';
+                    if (w.off && w.r.bus !== undefined && Profiles.scoped(this.scene) && this._profileBuses.has(w.r.bus)
+                        && !this._profileReadyBuses.has(w.r.bus) && (w.r.tries || 0) + 1 >= RELEASE_TRIES) {
+                        this._profileFailedBuses.add(w.r.bus);
+                        this.emit('change');
+                    }
                     if (++this._fails >= FAILS) {
                         this.log.warn('lights: ' + this.error + ', pausing');
                         this._fails = 0; this._pauseTill = this.now() + PAUSE_MS;

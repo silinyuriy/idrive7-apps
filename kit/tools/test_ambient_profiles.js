@@ -1,0 +1,227 @@
+'use strict';
+// Restricted Tiffany / pink profile: real scene/controller/planner code, in-memory BDC replies only.
+// node kit/tools/test_ambient_profiles.js (Node 8 compatible; never opens a car connection)
+const assert = require('assert');
+const EventEmitter = require('events');
+const P = require('../../apps/ambient_config/profiles');
+const S = require('../../apps/ambient_config/scenes');
+const Lin = require('../../apps/ambient_config/lin');
+const { Control } = require('../../apps/ambient_config/control');
+const { Lights } = require('../../apps/ambient_config/lights');
+
+let checks = 0;
+const ok = (value, message) => { checks++; assert.ok(value, message); };
+const eq = (a, b, message) => { checks++; assert.deepStrictEqual(a, b, message); };
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const quiet = { info() {}, warn() {}, error() {} };
+const next = () => new Promise((resolve) => setImmediate(resolve));
+const running = [], controls = [];
+const lamp = (loc, nad, bus) => Object.assign(Lin.place(loc, Lin.BDC_G11), { bus: bus || 0, nad, rgb: [0, 0, 0], bright: 80 });
+const legacy = () => ({ kind: 'solid', upper: { rgb: [20, 180, 90], bright: 73 }, lower: { rgb: [20, 180, 90], bright: 41 }, speed: 2 });
+const fixture = () => [lamp(0x05, 1, 0), lamp(0x06, 2, 0), lamp(0x01, 3, 0), lamp(0x35, 4, 0), lamp(0x7e, 5, 0),
+    lamp(0x15, 1, 1), lamp(0x16, 2, 1), lamp(0x2b, 3, 1), lamp(0x7f, 4, 1)];
+
+function rig(known, opts) {
+    opts = opts || {};
+    const r = { calls: [], pending: [], shown: [{}, {}], discovered: clone(known), now: 100000, failOff: opts.failOff || null };
+    known.forEach((l) => { if (l.nad > 0) r.shown[l.bus][l.nad] = [9, 8, 7]; });
+    // Two physical lamps absent from a partial discovery: a legacy broadcast reaches these too.
+    r.shown[0][26] = [9, 8, 7]; r.shown[1][26] = [9, 8, 7];
+    const reply = (bus) => {
+        const out = [0x62].concat(Lin.BUSES[bus].read);
+        for (let nad = 1; nad <= 26; nad++) {
+            const l = r.discovered.find((x) => x.bus === bus && x.nad === nad);
+            out.push.apply(out, l ? [l.loc, 0, 0, 0, 80, 0, 0, 0, 0, 0] : [255, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        }
+        return out;
+    };
+    const diag = { physical: (target, sid, bytes) => {
+        r.now++;
+        const data = bytes.slice(), bus = data[0] === 0xda ? 0 : 1;
+        const w = { sid, data, bus, nad: data[2], on: sid === 0x2e && data[3] === 1 };
+        r.calls.push(w);
+        if (opts.onCall) opts.onCall(w, r);
+        if (sid === 0x22) return Promise.resolve(data[0] === 0xf1 ? [0x62, 0xf1, 0x50, 0x0f, 0x20, 0x50] : reply(bus));
+        const apply = () => {
+            const colour = w.on ? data.slice(5, 8) : null;
+            if (w.nad === 0) Object.keys(r.shown[bus]).forEach((nad) => { r.shown[bus][nad] = colour; });
+            else r.shown[bus][w.nad] = colour;
+        };
+        if (opts.defer && opts.defer(w, r)) return new Promise((resolve) => {
+            r.pending.push({ w, finish: () => { apply(); resolve([0x6e, data[0], data[1]]); } });
+        });
+        if (!w.on && r.failOff && r.failOff(bus, w)) return Promise.resolve([0x7f, 0x2e, 0x22]);
+        apply();
+        return Promise.resolve([0x6e, data[0], data[1]]);
+    } };
+    r.lights = new Lights({ diag, known, log: quiet, now: () => r.now, sleep: () => Promise.resolve() });
+    running.push(r.lights);
+    r.idle = async () => {
+        for (let i = 0; i < 1000 && r.lights._running; i++) await next();
+        ok(!r.lights._running, 'fake transport drains without a real-time sleep');
+    };
+    r.on = () => r.calls.filter((w) => w.on);
+    r.writes = () => r.calls.filter((w) => w.sid === 0x2e);
+    return r;
+}
+
+function controller(values, lights, mode) {
+    const settings = { get: (k) => values[k], set: (k, v) => { values[k] = clone(v); } };
+    const ambient = new EventEmitter(); ambient.mode = () => mode || null;
+    const fake = lights || { scene: null, show(s) { this.scene = clone(s); }, carColour() { this.scene = null; } };
+    const c = new Control({ settings, lights: fake, ambient, log: quiet });
+    controls.push(c);
+    return { c, values, lights: fake };
+}
+
+async function main() {
+    const old = legacy(), before = clone(old), scene = P.create(old);
+    eq(old, before, 'creating a built-in sample never mutates the current look');
+    eq(scene.upper, { rgb: [129, 216, 208], bright: 73 }, 'Tiffany keeps upper brightness');
+    eq(scene.lower, { rgb: [255, 105, 180], bright: 41 }, 'pink keeps lower brightness');
+    ok(scene.kind === 'solid' && scene.profile === 'tiffany-pink-v1' && P.isTiffanyPink(scene), 'stable persisted scene marker');
+    eq(P.create({ upper: { bright: 0 }, lower: { bright: 100 } }).upper.bright, 0, 'black/zero brightness is not replaced by 80');
+    ok(P.scoped({ profile: 'future-v2' }) && P.partOf({ profile: 'future-v2' }, lamp(0x05, 1)) === null, 'unknown version fails closed');
+    ok(P.scoped({ profile: null }) && P.partOf({ profile: null }, lamp(0x05, 1)) === null, 'malformed marker fails closed');
+    [0x05, 0x09, 0x0c, 0x10, 0x13, 0x15, 0x17].forEach((loc) => eq(S.lightAt(scene, lamp(loc, 1), 0).rgb, [129, 216, 208], 'only named top strips take Tiffany: ' + loc));
+    [0x06, 0x0d, 0x07, 0x0a, 0x0e, 0x11, 0x14, 0x16, 0x18, 0x01, 0x21, 0x2b, 0x32, 0x3f, 0x4c]
+        .forEach((loc) => eq(S.lightAt(scene, lamp(loc, 1), 0).rgb, [255, 105, 180], 'known middle/lower/cabin zone takes pink: ' + loc));
+    [0x19, 0x1a, 0x1b, 0x1c, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x62, 0x7e]
+        .forEach((loc) => eq(S.lightAt(scene, lamp(loc, 1), 0), null, 'unrequested or unknown zone stays BMW: ' + loc));
+    [0, -1, 1.5, 27, NaN].forEach((nad) => eq(P.partOf(scene, lamp(0x05, nad)), null, 'invalid/broadcast NAD is never coloured'));
+    eq(P.partOf(scene, Object.assign(lamp(0x05, 1), { blind: true })), null, 'blind module is not a map');
+    eq(P.partOf(scene, { loc: 0x05, part: 'upper' }), null, 'picture alone is not an addressable lamp');
+    [false, true].forEach((lowerDecor) => {
+        S.setDecor(lowerDecor ? 'lower' : 'upper');
+        eq(S.partOf(lamp(0x06, 1)), 'upper', 'legacy G11 middle remains upper');
+        eq(S.partOf(lamp(0x06, 1), scene), 'lower', 'profile middle is lower regardless of decorWith');
+        const decor = Object.assign(Lin.place(0x14), { bus: 0, nad: 1 });
+        eq(S.partOf(decor), lowerDecor ? 'lower' : 'upper', 'legacy decor setting remains unchanged');
+        eq(S.partOf(decor, scene), 'lower', 'profile dash decor is explicitly pink');
+    });
+    S.setDecor('upper');
+    ['solid', 'rainbow', 'breathing', 'fade', 'wave', 'welcome', 'pulse'].forEach((kind) => {
+        eq(S.lightAt(Object.assign({}, scene, { kind }), lamp(0x35, 4), 500), null, 'animations cannot escape the profile zone filter');
+    });
+
+    const initial = { look: legacy(), on: false, keep: true, follow: true, favs: [legacy()], mode_sport: legacy() };
+    const noChoice = controller(clone(initial)); noChoice.c.start(); noChoice.c.stop();
+    eq(noChoice.values, initial, 'an update/start does not select or persist the new profile');
+    const active = legacy(); active.upper.bright = 62; active.lower.bright = 24;
+    const values = { look: legacy(), on: false, keep: false, follow: true, mode_sport: active,
+        mode_comfort: 'original', favs: [legacy(), legacy(), legacy(), legacy(), legacy(), legacy()], decorWith: 'lower' };
+    const keepFavs = clone(values.favs), keepMode = clone(values.mode_sport);
+    const h = controller(values, null, 'sport'); h.c.start();
+    const selected = h.c.useTiffanyPink();
+    ok(values.on && values.keep && values.follow === false, 'explicit selection enables persistence and disables mode-following');
+    eq([selected.upper.bright, selected.lower.bright], [62, 24], 'brightness follows the look actually active before selection');
+    eq(values.favs, keepFavs, 'all six existing favourites survive selection');
+    eq(values.mode_sport, keepMode, 'existing Sport assignment survives');
+    eq(values.mode_comfort, 'original', 'other mode assignments survive');
+    eq(values.decorWith, 'lower', 'global decor setting is untouched');
+    h.c.stop();
+    const restarted = controller(clone(values), null, 'sport'); restarted.c.start();
+    ok(P.isTiffanyPink(restarted.lights.scene), 'saved profile returns after a restart without mode replacement');
+    restarted.c.stop();
+    const fav = controller({ look: legacy(), on: true, keep: true, follow: false, favs: [legacy()] });
+    fav.c.useTiffanyPink(); const at = fav.c.saveFav();
+    ok(P.isTiffanyPink(fav.values.favs[at]), 'favourite stores the profile marker with both colours');
+    fav.c.useFav(0);
+    ok(!P.scoped(fav.c.look()), 'a legacy favourite replaces rather than inherits the marker');
+    fav.c.useFav(at);
+    ok(P.isTiffanyPink(fav.c.look()), 'profile favourite restores its marker and colours');
+    fav.c.setLook({ upper: { rgb: [0, 40, 100], bright: 50 } });
+    ok(P.scoped(fav.c.look()) && !P.isTiffanyPink(fav.c.look()), 'manual RGB edit keeps safe grouping but no longer claims the named colours');
+
+    const r = rig(fixture());
+    r.lights.show(scene); await r.idle();
+    eq(r.lights.profileStatus(), 'ready', 'positive restore replies make the profile ready');
+    ok(r.on().length > 0 && r.on().every((w) => w.nad > 0), 'profile never broadcasts ON');
+    r.on().forEach((w) => ok(r.writes().slice(0, r.writes().indexOf(w)).some((x) => x.bus === w.bus && x.nad === 0 && !x.on), 'bus OFF precedes every profile bus first ON'));
+    eq(r.shown[0][1], [129, 216, 208], 'physical top request is Tiffany');
+    eq(r.shown[0][2], [254, 105, 180], 'physical middle request is pink with protocol FE limit');
+    eq(r.shown[0][3], [254, 105, 180], 'physical footwell request is pink');
+    [r.shown[0][4], r.shown[0][5], r.shown[0][26], r.shown[1][4], r.shown[1][26]].forEach((v) => eq(v, null, 'roof, unknown and undiscovered former broadcast recipients return to BMW'));
+    r.lights._flash = { rgb: [255, 0, 0], until: r.now + 1000 };
+    r.lights._overs = new Map([['test', { test: () => true, at: () => ({ rgb: [10, 20, 30], bright: 100 }), t0: r.now }]]);
+    eq(r.lights.at(r.lights.lights[3]), null, 'roof excluded before a flash/overlay');
+    eq(r.lights.at(r.lights.lights[4]), null, 'unknown excluded before a flash/overlay');
+    ok(r.lights._plan(0).every((p) => p.nad > 0), 'flash/overlay plan cannot re-enable a broadcast');
+    r.lights._flash = null; r.lights._overs.clear();
+    r.lights.carOwn('footwell', (l) => l.loc === 1); await r.idle();
+    eq(r.shown[0][3], null, 'car-owned entry light is released within a restricted profile');
+    r.lights.carOwn('footwell', null); await r.idle();
+    eq(r.shown[0][3], [254, 105, 180], 'closing the door restores only that profile colour');
+
+    const corrupt = rig([lamp(0x05, 0), lamp(0x06, 27), Object.assign(lamp(0x15, 1, 1), { blind: true })]);
+    corrupt.lights.show(scene); await corrupt.idle();
+    eq(corrupt.on().length, 0, 'corrupt NAD zero / invalid / blind cache never produces ON');
+    eq(corrupt.lights.profileStatus(), 'mapping', 'broadcast-only discovery is not a usable map');
+    const unknownVersion = rig(fixture());
+    unknownVersion.lights.show(Object.assign({}, scene, { profile: 'future-v2' })); await unknownVersion.idle();
+    eq(unknownVersion.on().length, 0, 'unknown saved profile version cannot colour any lamp');
+    const empty = rig([]); empty.lights.show(scene); await empty.idle();
+    eq(empty.calls.length, 0, 'without discovered modules the profile sends nothing');
+    eq(empty.lights.profileStatus(), 'mapping', 'no modules is a pending map, not an applied profile');
+
+    let delayedBroadcast = false;
+    const late = rig(fixture(), { defer: (w) => w.on && w.nad === 0 && !delayedBroadcast && (delayedBroadcast = true) });
+    late.lights.show(legacy());
+    ok(late.pending.length === 1, 'legacy broadcast is in flight');
+    late.lights.show(scene);
+    eq(late.lights.at(late.lights.lights[0]), null, 'pending restore has no applied profile colour');
+    late.pending.shift().finish(); await late.idle();
+    ok(late.on().slice(1).every((w) => w.nad > 0), 'no further broadcast after a late legacy ACK');
+    eq(late.shown[0][26], null, 'late broadcast cannot leave an undiscovered lamp coloured');
+    eq(late.shown[1][26], null, 'other bus is also restored');
+
+    let delayedOff = false;
+    const repeat = rig([lamp(0x05, 1, 0), lamp(0x15, 1, 1)], { defer: (w) => !w.on && w.nad === 0 && w.bus === 0 && !delayedOff && (delayedOff = true) });
+    repeat.lights.show(scene);
+    const brighter = clone(scene); brighter.upper.bright = 81;
+    repeat.lights.show(brighter);
+    repeat.pending.shift().finish(); await repeat.idle();
+    eq(repeat.writes().filter((w) => !w.on && w.nad === 0).map((w) => w.bus), [0, 1], 'second show preserves the queued restore of bus 1');
+    eq(repeat.shown[1][26], null, 'second show cannot strand an undiscovered lamp on the other bus');
+
+    const refused = rig(fixture(), { failOff: (bus) => bus === 1 });
+    refused.lights.show(scene); await refused.idle();
+    eq(refused.lights.profileStatus(), 'failed', 'exhausted restore is visible as a failure');
+    eq(refused.writes().filter((w) => !w.on && w.nad === 0 && w.bus === 1).length, 3, 'restore retries are bounded');
+    ok(refused.on().every((w) => w.bus !== 1), 'no profile ON in an unconfirmed bus');
+    eq(refused.lights.at(refused.lights.lights.find((l) => l.bus === 1)), null, 'failed bus is not painted as applied');
+    refused.lights.redraw(); await refused.idle();
+    eq(refused.writes().filter((w) => !w.on && w.nad === 0 && w.bus === 1).length, 3, 'normal refresh does not retry forever');
+    refused.failOff = null;
+    const retry = controller({ look: clone(scene), on: true, keep: true, follow: false }, refused.lights);
+    retry.c._shown = JSON.stringify(scene); retry.c.useTiffanyPink(); await refused.idle();
+    eq(refused.lights.profileStatus(), 'ready', 'same explicit profile selection retries and succeeds');
+    eq(refused.shown[1][26], null, 'retry restores previously unconfirmed hidden recipients');
+
+    const rescan = rig(fixture(), { failOff: () => true });
+    rescan.lights.show(scene); await rescan.idle();
+    // Four consecutive refusals use the existing 10 s transport backoff before the remaining bounded attempts.
+    rescan.now = rescan.lights._pauseTill + 1; rescan.lights._kick(); await rescan.idle();
+    eq(rescan.lights.profileStatus(), 'failed', 'both buses may fail safely');
+    rescan.failOff = null; rescan.lights._pauseTill = 0;
+    await rescan.lights.find({ force: true }); await rescan.idle();
+    eq(rescan.lights.profileStatus(), 'ready', 'Look again can retry an exhausted restore');
+
+    const held = rig(fixture());
+    await held.lights.hold('comfort', true);
+    held.lights.show(scene); await held.lights.find({ force: true }); await held.lights._tryBlind('test');
+    eq(held.calls.length, 0, 'Comfort hold blocks the profile, discovery and direct blind writes');
+    held.lights.hold('comfort', false); await held.idle();
+    ok(held.on().length > 0 && held.on().every((w) => w.nad > 0), 'normal profile applies after Comfort releases ownership');
+    let blockAfterFirst = false;
+    const blindRace = rig([], { onCall: (w, rr) => { if (w.sid === 0x2e && !blockAfterFirst) { blockAfterFirst = true; rr.lights.hold('comfort', true); } } });
+    await blindRace.lights._tryBlind('test');
+    eq(blindRace.writes().length, 1, 'hold acquired during first blind write prevents any second direct write');
+    ok(blindRace.writes().every((w) => !w.on), 'blind probe can only give BMW control back');
+
+    console.log('ambient profiles: ' + checks + ' checks, 0 failed');
+}
+
+main().catch((e) => { console.error(e && e.stack || e); process.exitCode = 1; }).then(() => {
+    controls.forEach((c) => c.stop()); running.forEach((l) => l.stop()); S.setDecor('upper');
+});

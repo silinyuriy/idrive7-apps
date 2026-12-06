@@ -16,7 +16,7 @@
  * whose body controller does not answer keeps BMW's own colours (ambient.js), offered on the Colour tab.
  * It runs from the platform's start (app.json "autostart"): the look and the driving modes work with the app closed.
  * With IterioDev's Comfort tool writing the same lights (others.js: its own ambient colour on), it stands aside (no
- * light writes until that is off or Comfort is gone) and the Colour and Animations tabs say so in red and recommend uninstalling it.
+ * light writes until that is off or Comfort is gone) and the Colour and Animations tabs explain how to switch its colours off.
  */
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
@@ -39,6 +39,7 @@ const { legendMark } = require('./cabin');
 const { drawCarView, MAX_PITCH, MAX_ROLL } = require('./carview');
 const { sample } = require('./lin');
 const S = require('./scenes');
+const Profiles = require('./profiles');
 
 const W = 1600, H = 520;
 const TABS = ['Colour', 'Animations', 'Driving modes', 'Favourites'];
@@ -91,6 +92,14 @@ async function background(bg) {
     // reads are left out, as they hang it on some cars (#197, lights.js "Blind")
     const READ_FAILS = 3;
     const lights = new Lights({ diag, log, known: settings.get('lightsKnown'), writeFirst: (Number(settings.get('lightsReadFails')) || 0) >= READ_FAILS });
+    // Check the other writer before restoring a saved look: cached module addresses can otherwise write immediately.
+    const others = new Others({ log }).start();
+    const besideComfort = () => {
+        lights.hold('comfort', others.comfort);
+        if (others.comfort) log.warn('lights: IterioDev\'s Comfort tool has its ambient on, Ambient config stands aside until it is off or gone');
+    };
+    others.on('change', besideComfort);
+    besideComfort();
     const control = new Control({ settings, lights, ambient, log });
     control.start();
     // with the lights answering, the driving modes' looks replace BMW's colours by mode (ambient.js)
@@ -176,16 +185,6 @@ async function background(bg) {
         if (key === 'turnGlow' || key === 'doorRed' || key === 'hazardRed' || key === 'drive' || key === 'blinkBoth' || key === 'footwellDoor' || key === 'footwellCar') control.signals();
         if (key === 'doorCar') control.carDoorSetting();
     });
-    const others = new Others({ log }).start();
-    // IterioDev's Comfort tool writes the same lights while its own ambient colour is on: then ours stand aside (no
-    // writes, so the two don't fight and the lights don't jump), and carry on once it is off or gone. Comfort running
-    // for the Seats app alone (its ambient off) leaves the lights to us (others.js).
-    const besideComfort = () => {
-        lights.hold('comfort', others.comfort);
-        if (others.comfort) log.warn('lights: IterioDev\'s Comfort tool has its ambient on, Ambient config stands aside until it is off or gone');
-    };
-    others.on('change', besideComfort);
-    besideComfort();
     // the high beam strobe and the light show (strobe.js): only for use on private property, behind its setting,
     // with someone in the car; the light show also with the car standing still (kit/parked.js, checked again on every
     // step: it stops when the car moves off); why not, or null
@@ -263,6 +262,7 @@ async function background(bg) {
 }
 
 const nearest = (rgb) => {
+    if (rgb[0] === 129 && rgb[1] === 216 && rgb[2] === 208) return 'Tiffany';
     const sat = (Math.max.apply(null, rgb) - Math.min.apply(null, rgb)) / Math.max(1, Math.max.apply(null, rgb));
     if (sat < 0.25) return 'White';
     const h = S.hueOf(rgb);
@@ -292,6 +292,7 @@ mgu.run({
         const pictureOf = (l, lk) => (editing ? (x) => S.lightAt(lk, x, Date.now() - T0) : l);
         const partColour = (l) => (part === 'lower' ? l.lower : l.upper);
         const shown = () => (lights.lights.length ? lights.lights : sample());
+        const needsModuleMap = (l) => Profiles.scoped(l) && (lights.blind || !lights.lights.some((x) => Profiles.partOf(l, x) !== null));
         const rhd = () => settings.get('drive') === 'rhd';
         // the car's picture on the Colour and Animations tabs, and how a finger has turned it (carview.js): leaned back
         // (pitch) and turned about its length (roll), the nose always up
@@ -319,14 +320,13 @@ mgu.run({
         const stepHue = (d) => { const c = partColour(look()); return setRgb(S.hsv(S.stepHue(S.hueOf(c.rgb), d), 1, 1)); };
 
         // another ambient app's service writing the same lights: says so in place of the status, wrapped to width w
-        const COMFORT_WARNING = 'IterioDev\'s Comfort tool has its ambient colour on and changes the same lights, so Ambient config ' +
-            'has stopped changing them. Turn its colour and its drive-mode colours off in IterioDev\'s Ambient Light app (the seats ' +
-            'keep working), or uninstall Comfort in the Store (Installed, Head-unit tools, Comfort).';
+        const COMFORT_WARNING = 'In IterioDev Ambient Light, turn off its own colour and its drive-mode colours. ' +
+            'Ambient config will then resume. Comfort can keep running for the seats.';
         // in red, so it is seen: nothing on these tabs reaches the lights while Comfort runs
         function warnOthers(cv, t, x, y, w) {
             const head = cv.textWidth(translate('Another ambient app is running'), 22, { font: 'bold', literal: true }) <= w
                 ? 'Another ambient app is running' : 'Another ambient app';
-            cv.text(head, x, y, 22, t.crit, { font: 'bold' });
+            G.boundedText(cv, head, x, y, 22, t.crit, w, { font: 'bold' });
             const lines = [];
             // translated whole before wrapping, so a localized build wraps its own sentence
             translate(COMFORT_WARNING).split(' ').forEach((word) => {
@@ -337,20 +337,35 @@ mgu.run({
         }
         function status(cv, t, x, y) {
             if (others.comfort) return warnOthers(cv, t, x, y, 1560 - x);
-            const n = lights.lights.length;
+            if (control.on() && needsModuleMap(look())) {
+                G.boundedText(cv, 'Waiting for the light module map', x, y, 20, t.warn, 1560 - x);
+                return;
+            }
+            const profileState = typeof lights.profileStatus === 'function' ? lights.profileStatus() : 'inactive';
+            if (profileState === 'pending' || profileState === 'failed') {
+                G.boundedText(cv, profileState === 'failed' ? 'Could not apply the colour profile' : 'Applying the colour profile...',
+                    x, y, 20, profileState === 'failed' ? t.warn : t.dim, 1560 - x);
+                if (profileState === 'failed') G.boundedText(cv, 'Select the profile again to retry.', x, y + 26, 18, t.dim, 1560 - x);
+                return;
+            }
+            const scene = lights.scene || look();
+            const n = Profiles.scoped(scene) ? lights.lights.filter((l) => Profiles.partOf(scene, l) !== null).length : lights.lights.length;
             const s = lights.state === 'finding' ? 'Looking for the car\'s lights...'
                 : lights.state === 'none' ? 'The car\'s lights did not answer'
                     : lights.state === 'car' ? 'Original colour (as set in BMW\'s menu)'
-                        : lights.blind ? 'On in the car: one colour on all lights' : 'On in the car: ' + n + ' lights';
+                        : lights.blind ? 'On in the car: one colour on all lights' : format('Controlled light modules: {0}', n);
             cv.text(s, x, y, 20, lights.state === 'none' ? t.warn : t.dim);
             if (lights.error && lights.state !== 'none') cv.text(lights.error, x, y + 26, 18, t.warn);
         }
         // the car picture: the lights as the car shows them (the car's own colour: grey)
-        const carNow = (l) => (lights.scene ? lights.at(l) : null);
+        const carNow = (l) => (!others.comfort && lights.scene ? lights.at(l) : null);
 
         function drawColour(cv, t) {
             const l = look(), c = partColour(l), sel = nearest(c.rgb);
             G.panel(cv, t, 24, 44, 736, 468, editing ? format("Colour for {0}", MODE_NAMES[editing]) : 'Colour');
+            if (!editing) G.button(cv, t, 218, 54, 322, 38, 'Tiffany / Pink', () => {
+                control.useTiffanyPink(); part = 'upper'; return redraw();
+            }, { primary: control.on() && Profiles.isTiffanyPink(l), key: 'tiffany-pink' });
             cv.arc(RING.cx, RING.cy, RING.r, RING.R, 0, 360, '#ff0000', { ramp: ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ff0000'], rampFrom: 0, rampTo: 360 });
             const h = S.hueOf(c.rgb), a = (90 - h) * Math.PI / 180, rm = (RING.R + RING.r) / 2;
             const kx = RING.cx + Math.cos(a) * rm, ky = RING.cy - Math.sin(a) * rm;
@@ -358,12 +373,12 @@ mgu.run({
             const shownRgb = c.rgb.map((x) => Math.round(x * (0.35 + 0.65 * c.bright / 100)));
             cv.arc(RING.cx, RING.cy, 0, RING.r - 18, 0, 360, shownRgb);
             cv.text(nearest(c.rgb), RING.cx, RING.cy + 4, 38, textOn(shownRgb), { align: 'center', font: 'bold' });
-            cv.text(part === 'all' ? 'Whole car' : part === 'upper' ? 'Upper lights' : 'Lower lights', RING.cx, RING.cy + 40, 20, textOn(shownRgb), { align: 'center' });
+            cv.text(part === 'all' ? (Profiles.scoped(l) ? 'Both groups' : 'Whole car') : part === 'upper' ? 'Upper lights' : 'Lower lights', RING.cx, RING.cy + 40, 20, textOn(shownRgb), { align: 'center' });
             G.button(cv, t, 44, 446, 56, 48, '<', () => stepHue(-15), { key: 'h-' });
             G.button(cv, t, 480, 446, 56, 48, '>', () => stepHue(15), { key: 'h+' });
 
             cv.text('Colouring', 566, 92, 20, t.dim);
-            [['all', 'Whole car'], ['upper', 'Upper lights'], ['lower', 'Lower lights']].forEach(([k, n], i) => {
+            [['all', Profiles.scoped(l) ? 'Both groups' : 'Whole car'], ['upper', 'Upper lights'], ['lower', 'Lower lights']].forEach(([k, n], i) => {
                 G.button(cv, t, 566, 104 + i * 56, 176, 46, n, () => { part = k; return redraw(); }, { primary: part === k, key: 'part-' + k });
             });
             // the ring has every colour at its fullest: white is its own button
@@ -376,6 +391,7 @@ mgu.run({
             G.button(cv, t, 666, 464, 64, 44, '+', () => setBright(c.bright + 10), { key: 'b+' });
 
             G.panel(cv, t, 776, 44, 800, 468, editing ? format("{0} will look", MODE_NAMES[editing]) : 'In the car');
+            if (isOn() && needsModuleMap(l) && !editing) return drawProfileWaiting(cv, t);
             if (lights.state === 'none' && !editing) return drawBmwColours(cv, t);
             drawCarView(cv, t, CAR_BOX[0], shown(), pictureOf(carNow, l), Object.assign({ rhd: rhd() }, carView));
             const x = 1150;
@@ -388,12 +404,26 @@ mgu.run({
 
         // the key to the car's picture: each part's mark, its colour (and brightness), where its lights are
         function legend(cv, t, x, l, bright) {
-            [['upper', 'Upper', l.upper, 'Dash and door lines'], ['lower', 'Lower', l.lower, 'Footwells, door pockets and handles']].forEach(([k, n, v, where], i) => {
+            const scoped = Profiles.scoped(l);
+            [['upper', 'Upper', l.upper, scoped ? 'Top lines of doors and dash' : 'Dash and door lines'],
+                ['lower', 'Lower', l.lower, scoped ? 'Lower doors, dash, console and footwells' : 'Footwells, door pockets and handles']].forEach(([k, n, v, where], i) => {
                 const y = 100 + i * 46;
                 legendMark(cv, k, x, y + 12, v.rgb);
                 cv.text(n + ': ' + nearest(v.rgb) + (bright ? ', ' + v.bright + '%' : ''), x + 40, y + 19, 20, t.text);
-                cv.text(where, x + 40, y + 37, 15, t.dim);
+                G.boundedText(cv, where, x + 40, y + 37, 15, t.dim, 370);
             });
+        }
+        // A demo or a blind broadcast cannot address top and bottom separately. Keep the saved choice visible,
+        // but do not draw fictitious coloured modules or claim that this profile has reached the car.
+        function drawProfileWaiting(cv, t) {
+            G.boundedText(cv, 'Two-zone profile saved', 796, 132, 26, t.text, 740, { font: 'bold' });
+            G.boundedText(cv, 'Waiting for the light module map', 796, 174, 24, t.warn, 740);
+            G.boundedText(cv, 'The car must identify its upper and lower light groups.', 796, 210, 20, t.dim, 740);
+            G.boundedText(cv, 'The saved profile will apply when the modules are found.', 796, 240, 20, t.dim, 740);
+            G.button(cv, t, 796, 272, 300, 48, 'Look again', () => { lookAgain().catch((e) => log.warn('lights: ' + e)); return redraw(); }, { key: 'again' });
+            G.button(cv, t, 1112, 272, 300, 48, 'Original colour', () => { control.carColour(); return redraw(); }, { key: 'car' });
+            if (others.comfort) warnOthers(cv, t, 796, 364, 740);
+            else G.boundedText(cv, 'BMW keeps control until the zones are identified.', 796, 370, 20, t.dim, 740);
         }
         // changing a driving mode's look: which mode, and Done back to the Driving modes tab
         function editBar(cv, t, x) {
@@ -432,7 +462,7 @@ mgu.run({
 
             G.panel(cv, t, 678, 44, 898, 468, editing ? format("{0} will look", MODE_NAMES[editing]) : 'In the car');
             // the picture shows the animation picked even before the car has answered
-            const preview = (x) => (lights.scene ? lights.at(x) : control.on() ? S.lightAt(l, x, Date.now() - T0) : null);
+            const preview = (x) => (others.comfort || needsModuleMap(l) ? null : lights.scene ? lights.at(x) : control.on() ? S.lightAt(l, x, Date.now() - T0) : null);
             drawCarView(cv, t, CAR_BOX[1], shown(), pictureOf(preview, l), Object.assign({ rhd: rhd() }, carView));
             const x = 1150;
             legend(cv, t, x, l, false);
