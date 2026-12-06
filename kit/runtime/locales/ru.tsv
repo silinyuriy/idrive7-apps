@@ -93,11 +93,11 @@ Gearbox temperature (EGS)	Температура КПП (EGS)
 Tyre card	Карточка шин
 Tyre temperatures	Температура шин
 xDrive card	Карточка xDrive
-Intake air temperature	Температура впускного воздуха
+Intake air temperature	Температура воздуха на впуске
 High pressure fuel	Давление в топливной рампе
-Low pressure fuel	Давление топлива (низ.)
-Ignition timing	Опережение зажигания
-Misfire counter	Счётчик пропусков
+Low pressure fuel	Давление подачи топлива
+Ignition timing	Угол опережения зажигания
+Misfire counter	Счётчик пропусков зажигания
 Cold rev limit	Лимит оборотов на холодную
 Rev scale up to	Шкала оборотов до
 Cold-engine rev guard	Защита оборотов на холодную
@@ -233,9 +233,9 @@ Engine speed	Обороты двигателя
 Gearbox oil	Масло АКПП
 Gearbox (EGS)	КПП (EGS)
 Ambient	Окружающий воздух
-Intake air (IAT)	Температура воздуха на впуске (IAT)
+Intake air (IAT)	Температура на впуске
 Intake air above outside	Впуск − наружный воздух
-Ignition timing (before TDC)	Опережение зажигания (до ВМТ)
+Ignition timing (before TDC)	Угол зажигания до ВМТ
 Misfires	Пропуски зажигания
 Tyres	Шины
 Power	Мощность
@@ -255,7 +255,7 @@ RR	ЗП
 Sand	Песок
 DERATED / OFF	ОГРАНИЧЕНО / ВЫКЛ.
 Power (torque x rpm)	Мощность (момент × обороты)
-last 5 min	за 5 мин
+last 5 min	За 5 мин
 this drive	за поездку
 engine temperatures	температуры двигателя
 heat soak	Нагрев на впуске
@@ -324,7 +324,7 @@ SETUP	ПАРАМЕТРЫ
 SPEED RANGE	ДИАПАЗОН СКОРОСТИ
 Peak	Пик
 estimate at the crank	оценка на коленвале
-waiting for a pull	ожидание заезда
+waiting for a pull	Ожидание заезда
 keep it pinned...	держите полный газ…
 pull too short	заезд слишком короткий
 Full throttle in 3rd gear from ~2000 rpm to the limiter, on a flat road	Полный газ на 3-й передаче примерно с 2000 об/мин до ограничителя на ровной дороге
@@ -345,7 +345,7 @@ CONSISTENT	СТАБИЛЬНО
 FADING  +	ПЕРЕГРЕВ +
 WARM  +	НАГРЕВ +
 No stops yet.	Остановок пока нет.
-no stops yet	остановок пока нет
+no stops yet	Торможений пока нет
 need 3 stops	нужно 3 остановки
 Brake hard from above	Резко тормозите со скорости выше
 Brake released - stop not counted	Тормоз отпущен — остановка не засчитана
@@ -364,7 +364,7 @@ FINISHED	ЗАВЕРШЕНО
 TIMING	ЗАМЕР
 ROLLOUT 1 FT	ВЫЧЕТ 1 ФУТА
 No runs yet - stop, launch, and they show up here.	Заездов пока нет — остановитесь и стартуйте, результаты появятся здесь.
-no best yet	рекорда пока нет
+no best yet	Рекорда пока нет
 live speed	текущая скорость
 best	лучший
 error	ошибка
@@ -444,8 +444,8 @@ Every charge of	Каждая зарядка на
 also overnight charges.	включая ночные зарядки.
 Holds	Вмещает
 Full:	Полный:
-no charge reading yet	пока нет показаний заряда
-no reading yet	пока нет показаний
+no charge reading yet	Данных о заряде пока нет
+no reading yet	Данных пока нет
 no reply	нет ответа
 not read yet	ещё не считано
 not read	не считано
@@ -864,8 +864,8 @@ Upshifts	Переключения вверх
 Downshifts	Переключения вниз
 Skip downshifts	Пропуск передач вниз
 GPU 60 fps	GPU 60 кадр/с
-Boost target vs actual	Целевой и фактический наддув
-Air charge req. vs actual	Запрошенный и фактический заряд воздуха
+Boost target vs actual	Давление наддува (заданное и фактическое)
+Air charge req. vs actual	Наполнение цилиндров воздухом (заданное и фактическое)
 Power gauge up to	Шкала мощности до
 Live battery usage	Текущее использование батареи
 Learns while driving	Обучение во время движения
@@ -907,8 +907,8 @@ missed	пропущено
 power missed	мощность пропущена
 power read	чтение мощности
 power sign	знак мощности
-Air charge: requested vs actual	Наполнение: запрос / факт
-Boost: target vs actual	Наддув: цель / факт
+Air charge: requested vs actual	Наполнение цилиндров
+Boost: target vs actual	Давление наддува
 REQUESTED	ЗАПРОШЕНО
 TARGET	ЦЕЛЬ
 FES boost	Наддув FES
@@ -1269,7 +1269,7 @@ Fuel consumption (car signal)	Расход топлива (сигнал)
 Consumption, this trip	Расход в поездке
 Distance, this trip	Дистанция в поездке
 Cost, this trip	Стоимость в поездке
-no trip yet	пока нет поездки
+no trip yet	Поездок пока нет
 Trip computer	Бортовой компьютер
 The first trip starts with the engine: every drive is counted, also while this screen is closed	Первая поездка начнётся с запуска двигателя: учитывается каждая поездка, даже с закрытым экраном
 The trip computer is off (Settings)	Бортовой компьютер выключен (настройки)
@@ -1427,8 +1427,8 @@ Fuel in the oil	Топливо в масле
 Oil pump duty cycle	Рабочий цикл масляного насоса
 Fuel tank level	Уровень топлива в баке
 Time since refuelling	Время с заправки
-High pressure fuel (rail)	Топливо высокого давления (рейка)
-High pressure fuel target	Целевое давление высокого топлива
+High pressure fuel (rail)	Давление в топливной рампе
+High pressure fuel target	Заданное давление в рампе
 Fuel consumption	Расход топлива
 Fuel mass flow	Массовый расход топлива
 Ethanol in the fuel	Этанол в топливе
@@ -1440,7 +1440,7 @@ Boost control deviation	Отклонение управления наддуво
 Intake manifold pressure	Давление во впускном коллекторе
 Ambient pressure	Атмосферное давление
 Air mass flow	Массовый расход воздуха
-Air charge (relative)	Заряд воздуха (относительный)
+Air charge (relative)	Относительное наполнение цилиндров
 Wastegate position (0 = closed)	Положение перепускного клапана (0 = закрыт)
 Wastegate actuator duty cycle	Скважность привода перепускного клапана
 Ignition and knock	Зажигание и детонация
@@ -1633,7 +1633,7 @@ Programming	Программирование
 Radiator outlet coolant temperature	Температура ОЖ на выходе радиатора
 Rail pressure actual (filtered, absolute)	Давление в рампе факт. (фильтр., абс.)
 Rail pressure control target	Целевое давление в рампе
-Relative air charge	Относительное наполнение воздухом
+Relative air charge	Относительное наполнение цилиндров
 Rough running, cylinder 1	Неравномерность работы, цил. 1
 Rough running, cylinder 2	Неравномерность работы, цил. 2
 Rough running, cylinder 3	Неравномерность работы, цил. 3
@@ -2047,7 +2047,7 @@ HUD colours	Цвета HUD
 Colour	Цвет
 Night amber	Янтарный ночной
 Ice white	Холодный белый
-Gear font	Шрифт номера передачи
+Gear font	Шрифт передачи
 Auto (Barlow on Arc and Dial, squared on Ramp)	Авто (Barlow для дуги и круга, квадратный для наклонной шкалы)
 Readout labels	Подписи показателей
 Clearer (bigger, brighter)	Чётче (крупнее и ярче)
@@ -2300,7 +2300,7 @@ Press again within 5 s to reset. Your settings now are kept in Settings history.
 Bus	Шина
 Plausibility	Проверка
 Cylinder	Цилиндр
-Requested	Запрос
+Requested	Задано
 Target	Цель
 on target (idle)	Без оценки (хол. ход)
 Fuel mix	Топливная смесь
@@ -2528,7 +2528,7 @@ You look at it here or on your phone.	Просмотр здесь или на т
 Recordings shows each one as charts, Replay plays it back in slow motion. Settings > Recordings as QR gives the list to a phone camera.	«Записи» показывает графики, «Повтор» — замедленное воспроизведение. Настройки → Записи в QR для камеры телефона.
 It only reads what the car sends anyway. Nothing is asked of or written to any control unit. Kept: 30 recordings, the oldest go first.	Используются только данные, которые автомобиль уже передаёт. Нет запросов или записи в блоки. Хранятся 30 записей, старые удаляются первыми.
 Torque curve (full load)	Кривая момента (полная нагрузка)
-Nothing yet: full-throttle pulls, a few from low rpm, fill it in	Нет данных: график заполняется после разгонов с полной нагрузкой, в том числе с низких оборотов.
+Nothing yet: full-throttle pulls, a few from low rpm, fill it in	График появится после разгонов с полной нагрузкой, в том числе с низких оборотов.
 Shift points	Точки переключения
 Reset all	Сбросить всё
 learns after two hits of the limiter, each held half a second, oil warm	Обучение после двух срабатываний ограничителя по 0,5 с на прогретом масле
@@ -2579,7 +2579,7 @@ gearbox oil now	Температура масла АКПП
 Race (зелёный-красный-синий)	Гоночный (зелёный-красный-синий)
 Intervals	Интервалы
 Garage	Гараж
-Mark done	Отметить выполненным
+Mark done	Отметить ТО
 Soon	Скоро
 Fine	В норме
 Due	Пора
@@ -2939,7 +2939,7 @@ no fuel figure for {0} h (not counted)	Нет данных о расходе з�
 {0}x held	Без смены: {0}
 Newest: {0}, {1} at {2} km/h	Последний: {0:text}, {1:text} при {2} км/ч
 Last kickdowns ({0})	Последние кикдауны ({0})
-Cold  ·  limit {0}	Двигатель не прогрет · предел {0}
+Cold  ·  limit {0}	Масло холодное · до {0}
 Spot on  ({0} graded)	Точные переключения (оценено: {0})
 Avg {0} rpm vs shift point	Среднее отклонение: {0} об/мин
 Peak {0} RPM  ·  {1} {2}	Пик {0} об/мин · {1} {2:text}
@@ -3390,19 +3390,19 @@ Your own interval (kept by this app, not BMW's)	Ваш интервал обсл
 no odometer	нет показания одометра
 not marked	отметки нет
 Press Confirm done to mark it done today.	Нажмите «Подтвердить выполнение», чтобы отметить обслуживание сегодняшней датой.
-Mark done notes it done today, with the odometer. The car's own items are not touched.	При нажатии «Отметить выполненным» сохраняются дата и пробег. Штатные записи BMW остаются прежними.
+Mark done notes it done today, with the odometer. The car's own items are not touched.	При нажатии «Отметить ТО» сохраняются дата и пробег. Штатные записи BMW остаются прежними.
 wheels on the car today	колёса, установленные сегодня
 octane	октановое число
 No refuel waiting: it shows by itself after filling up while parked	Заправок для подтверждения нет. После заправки на стоянке запись появится автоматически
 Dropped: not a refuel	Запись удалена: заправки не было
-Tap the card, then Mark done and Confirm done.	Нажмите на карточку, затем «Отметить выполненным» и «Подтвердить выполнение».
+Tap the card, then Mark done and Confirm done.	Нажмите на карточку, затем «Отметить ТО» и «Подтвердить выполнение».
 On Intervals: Next item picks it, Reset service twice marks it done (the car's items are not reset).	На вкладке интервалов выберите запись кнопкой «Следующий пункт». Дважды нажмите «Сбросить обслуживание», чтобы отметить выполнение. Штатные записи автомобиля сохраняются.
 Saved with today's date and odometer.	Сохранено с сегодняшней датой и текущим пробегом.
 Press again to note:	Нажмите ещё раз, чтобы отметить:
 Nothing to mark here: this page only reads	На этой странице доступен только просмотр
 Next:	Далее:
-Mark what was done with Mark done	Чтобы сохранить выполненную работу, нажмите «Отметить выполненным»
-Nothing marked yet: Mark done	Записей пока нет. Нажмите «Отметить выполненным»
+Mark what was done with Mark done	Чтобы сохранить выполненную работу, нажмите «Отметить ТО»
+Nothing marked yet: Mark done	Записей пока нет. Нажмите «Отметить ТО»
 Short trips	Короткие поездки
 Many short trips: the oil and plugs never get properly warm.	При частых коротких поездках масло и свечи не успевают прогреться.
 Cold engine	Холодный двигатель
@@ -3449,8 +3449,8 @@ Each tank: litres put in against the km since the refuel before.	Расход р
 Nothing noted yet.	Записей пока нет.
 Pick the part or care in Settings > Noted in Garage, then Note it (twice) on this page.	Выберите деталь или работу в настройках журнала гаража, затем дважды нажмите «Записать».
 Note it	Записать
-Brake pads front	Передние тормозные колодки
-Brake pads rear	Задние тормозные колодки
+Brake pads front	Передние колодки
+Brake pads rear	Задние колодки
 this month	в этом месяце
 Front brake pads	Передние тормозные колодки
 Rear brake pads	Задние тормозные колодки
@@ -3646,3 +3646,7 @@ Reading from {0}...	Чтение из блока {0:text}…
 The unit does not give snapshots ({0})	Блок не выдаёт стоп-кадры ({0:text})
 A photo of every page, then	Сфотографируйте каждую страницу, затем используйте
 ({0} more lines not shown)	(Не показано строк: {0})
+Today	Сегодня
+Dial (E60 M5)	Циферблат (E60 M5)
+Service remaining	Осталось
+Steering wheel position	Расположение руля

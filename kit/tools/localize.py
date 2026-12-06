@@ -67,7 +67,12 @@ def localize_spec(spec, language):
             if len(item) > 2 and isinstance(item[2], str):
                 item[2] = text(item[2], words)
     for setting in s.get('settings', []):
-        setting['label'] = text(setting['label'], words)
+        label = setting['label']
+        if language == 'ru' and setting['key'] == 'redline' and label == 'Redline':
+            label = 'Rev limit'
+        if language == 'ru' and setting['key'] == 'drive' and label == 'Steering wheel':
+            label = 'Steering wheel position'
+        setting['label'] = text(label, words)
         for option in setting.get('options', []):
             option[1] = text(option[1], words)
     return s

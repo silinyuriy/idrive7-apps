@@ -478,8 +478,9 @@ mgu.run({
             // the oil, large, and how long until it is warm
             const ky = Y(88), ov = G.isNum(d.oil) ? String(Math.round(T(d.oil))) : '--';
             const vw = cv.text(ov, x0, ky, F(66), G.isNum(d.oil) ? (d.oil >= warm ? GO : t.text) : t.dim, { font: 'num' });
-            cv.text(tU() + ' Oil', x0 + F(8) + vw, ky, F(20), t.dim, { font: 'bold' });
-            cv.text(readyText(d), x1, ky, F(20), t.text, { font: 'bold', align: 'right' });
+            const unitX = x0 + F(8) + vw;
+            cv.text(tU() + ' Oil', unitX, ky, F(18), t.dim, { font: 'bold' });
+            G.boundedText(cv, readyText(d), x1, Y(48), F(18), t.text, iw - vw - F(16), { font: 'bold', align: 'right' });
             // a bar from 20 deg C to warm, the warm mark at its end
             const by = ky + F(14), bh = F(10);
             cv.roundRect(x0, by, iw, bh, bh / 2, t.track);

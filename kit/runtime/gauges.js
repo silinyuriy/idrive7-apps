@@ -36,6 +36,7 @@
  */
 const { mix, ramp, withAlpha } = require('./canvas');
 const { makeLayer, dropLayer } = require('./record');
+const { wrapText } = require('./text-layout');
 const { getLanguage, t: localizeLabel } = require('./i18n');
 /** Tabs, buttons, choices and picks show their labels as written, a size up from the capitals they replace. */
 const labelText = (value) => localizeLabel(String(value));
@@ -180,6 +181,14 @@ const MARGIN = 22;
  * so it ends MARGIN over the panel's real bottom, room px lower (G.panel's stretch: cv.extra, else 0).
  */
 function toMargin(room, m) { return room + m - MARGIN; }
+// Measure the localized text using the same font and spacing as the final draw.
+function boundedText(cv, text, x, y, size, color, width, options) {
+    const measured = cv.textWidth(text, size, options);
+    if (measured <= width) return cv.text(text, x, y, size, color, options);
+    const smaller = Math.max(size * 0.72, Math.floor(size * width / measured));
+    return cv.text(fit(cv, String(text), smaller, width, options), x, y, smaller, color, options);
+}
+
 function drawPanel(cv, t, x, y, w, h, title) {
     // flat light grey overlay; top: a short bold bar in the theme's stripe colours (M tricolour:
     // light blue, dark blue, red; the last part with an angled end), then a thin white line;
@@ -192,7 +201,7 @@ function drawPanel(cv, t, x, y, w, h, title) {
         else cv.fillRect(sx, y, sw, 5, c);
     });
     cv.fillRect(x + BW + 2, y + 2, w - BW - 2, 1.5, withAlpha('#ffffff', 0.9));
-    if (title) cv.text(String(title), x + 18, y + 42, 26, t.text, { font: 'bold' });
+    if (title) boundedText(cv, String(title), x + 18, y + 42, 26, t.text, w - 36, { font: 'bold' });
 }
 
 /* ---------------- radial dial ---------------- */
@@ -557,8 +566,8 @@ function chart(cv, t, x, y, w, h, g) {
         cv.fillRect(px, Math.round(Y(v)), pw, 1, withAlpha(t.tick, v === y0 ? 0.6 : 0.25));
         cv.text(yf(v), px - 8, Y(v) + 6, 16, t.dim, { align: 'right' });
     }
-    for (let v = x0; v <= x1 + 1e-9; v += xs) cv.text(xf(v) + (g.xUnit && v + xs > x1 + 1e-9 ? ' ' + g.xUnit : ''), X(v), py + ph + 20, 16, t.dim, { align: 'center' });
-    if (g.yUnit) cv.text(g.yUnit, px - 8, py - 2, 14, t.dim, { align: 'right', font: 'bold' });
+    for (let v = x0; v <= x1 + 1e-9; v += xs) cv.text(xf(v) + (g.xUnit && v + xs > x1 + 1e-9 ? ' ' + g.xUnit : ''), X(v), py + ph + 20, 16, t.dim, { align: g.xUnit && v + xs > x1 + 1e-9 ? 'right' : 'center' });
+    if (g.yUnit) cv.text(g.yUnit, px - 8, py - 13, 14, t.dim, { align: 'right', font: 'bold' });
     for (const m of g.marks || []) {
         cv.fillRect(px, Math.round(Y(m.y)), pw, 1, withAlpha(col(t, m.color, t.warn), 0.6));
         if (m.label) cv.text(m.label, px + pw - 4, Y(m.y) - 5, 14, col(t, m.color, t.warn), { align: 'right' });
@@ -579,7 +588,11 @@ function chart(cv, t, x, y, w, h, g) {
         } else cv.polyline(pts, s.width || 2.5, c);
     }
     cv.noclip();
-    if (!any && g.empty) cv.text(g.empty, px + pw / 2, py + ph / 2, 22, t.dim, { align: 'center' });
+    if (!any && g.empty) {
+        const lines = wrapText(cv, g.empty, 22, pw - 16);
+        const first = py + ph / 2 - (lines.length - 1) * 13;
+        lines.forEach((line, i) => cv.text(line, px + pw / 2, first + i * 26, 22, t.dim, { align: 'center', literal: true }));
+    }
     return { X, Y, px, py, pw, ph };
 }
 
@@ -596,7 +609,7 @@ function table(cv, t, x, y, w, cols, rows, g) {
     const xs = cols.map((c) => { const at = cx; cx += c.w; return at; });
     cols.forEach((c, i) => {
         const al = c.align || 'left', tx = al === 'right' ? xs[i] + c.w - 8 : al === 'center' ? xs[i] + c.w / 2 : xs[i];
-        cv.text(labelName(c.label || ''), tx, y + hs, hs, t.dim, Object.assign({ align: al }, LABEL));
+        boundedText(cv, labelName(c.label || ''), tx, y + hs, hs, t.dim, c.w - 8, Object.assign({ align: al }, LABEL));
     });
     const top = y + hs + 14;
     if (!rows.length && g.empty) { cv.text(g.empty, x, top + rh * 0.8, 24, t.dim); return; }
@@ -608,7 +621,7 @@ function table(cv, t, x, y, w, cols, rows, g) {
             if (cell == null) return;
             const txt = typeof cell === 'object' ? cell.text : cell, cc = typeof cell === 'object' && cell.color ? col(t, cell.color, t.text) : col(t, c.color, t.text);
             const al = c.align || 'left', tx = al === 'right' ? xs[i] + c.w - 8 : al === 'center' ? xs[i] + c.w / 2 : xs[i];
-            cv.text(String(txt), tx, ry + (g.middle ? rh / 2 + (c.size || sz) * 0.36 : rh * 0.68), c.size || sz, cc, { align: al, font: (typeof cell === 'object' && cell.font) || c.font || 'label' });
+            boundedText(cv, String(txt), tx, ry + (g.middle ? rh / 2 + (c.size || sz) * 0.36 : rh * 0.68), c.size || sz, cc, c.w - 8, { align: al, font: (typeof cell === 'object' && cell.font) || c.font || 'label' });
         });
     });
 }
@@ -618,7 +631,7 @@ function pill(cv, t, x, y, w, h, text, g) {
     g = g || {};
     const c = col(t, g.color, t.accent);
     cv.roundRect(x, y, w, h, Math.min(6, h / 2), withAlpha(c, g.filled == null ? 0.22 : g.filled));
-    cv.text(nameCase(text), x + w / 2, y + h / 2 + (g.size || 20) * 0.36, g.size || 20, g.textColor ? col(t, g.textColor, t.text) : c, { align: 'center', font: 'bold', spacing: g.spacing == null ? 0.3 : g.spacing });
+    boundedText(cv, nameCase(text), x + w / 2, y + h / 2 + (g.size || 20) * 0.36, g.size || 20, g.textColor ? col(t, g.textColor, t.text) : c, w - 8, { align: 'center', font: 'bold', spacing: g.spacing == null ? 0.3 : g.spacing });
     return w;
 }
 
@@ -928,7 +941,7 @@ function button(cv, t, x, y, w, h, label, run, opts) {
     if (lit(o.key || label)) cv.roundRect(x, y, w, h, r, withAlpha('#ffffff', 0.22));
     const fg = o.primary ? (o.busy ? withAlpha(t.text, 0.6) : t.text) : o.busy ? withAlpha(t.dim, 0.7) : o.color || t.text;
     if (o.glyph) glyph(cv, o.glyph, x + w / 2, y + h / 2, h * 0.2, fg);
-    else cv.text(text, x + w / 2, y + h / 2 + size * 0.36, size, fg, opt);
+    else boundedText(cv, text, x + w / 2, y + h / 2 + size * 0.36, size, fg, w - 12, opt);
     if (!o.busy && run) cv.target(x, y, w, h, pressing(o.key || label, run), o.key || label, r);
     return w;
 }
@@ -1025,7 +1038,7 @@ function stripes(cv, t, x, y, w) {
 }
 
 module.exports = {
-    BAR_H, TOP, BOTTOM, pageBottom, MARGIN, toMargin, frame, header, layer, onLayerDrop, panel, segBar, radial, needle, ring, bar, stat, readout,
+    BAR_H, TOP, BOTTOM, boundedText, pageBottom, MARGIN, toMargin, frame, header, layer, onLayerDrop, panel, segBar, radial, needle, ring, bar, stat, readout,
     shiftLights, gear, chart, table, pill, tyres, gmeter, menuBar, stripes, button, segment, chip, nameCase, picked, halo, glyph, onColour, onConfirm, smooth, hold, niceStep,
     fmt, isNum, clamp, mix, zoneColor, withAlpha, ramp,
 };

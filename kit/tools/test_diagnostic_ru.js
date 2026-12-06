@@ -10,6 +10,9 @@ assert.strictEqual(i18n.setLanguage, undefined, 'No runtime language switching')
 const source = 'Brake light switch (BLS): wire break or short circuit to battery voltage';
 const expected = i18n.dict[source];
 assert(expected && expected.includes('Датчик'));
+assert.strictEqual(diagnosticText('Knock sensor 2, electrical: Signal input A, shorted to B+'), 'Датчик детонации 2 — замыкание сигнального входа A на B+');
+assert.strictEqual(diagnosticText('Knock sensor 2, electrical: Signal input B, shorted to ground'), 'Датчик детонации 2 — замыкание сигнального входа B на массу');
+assert.strictEqual(diagnosticText('Wheel speed sensor: Drive-off detection, rear right'), 'Датчик частоты вращения заднего правого колеса — определение начала движения');
 assert.strictEqual(diagnosticText(source), expected);
 assert.strictEqual(diagnosticText('Uncatalogued ACC circuit 0xABCDEF'), 'Uncatalogued ACC circuit 0xABCDEF');
 assert.strictEqual(diagnosticText('2 possible texts (depends on unit type)'), '2 возможных описания (зависит от типа блока)');
