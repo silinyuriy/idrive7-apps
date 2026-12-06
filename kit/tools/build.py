@@ -600,15 +600,8 @@ def build(app_id, language='en', preview_only=False):
                          'or use --preview-only for an offline preview (no installable package).')
     adir = os.path.join(APPS, app_id)
     spec = json.load(open(os.path.join(adir, 'app.json'), encoding='utf-8'))
-    # Keep the published scanner reproducible while its new diagnostics undergo review.
-    frozen = (os.path.join(KIT, 'localization', 'published-fault-scanner')
-              if language == 'ru' and spec.get('id') == 'dtc_scanner' and spec['version'] == '2.15.9' else None)
-    if frozen:
-        with open(os.path.join(frozen, 'locales', 'ru.json'), encoding='utf-8') as file:
-            words = json.load(file)
-    else:
-        words = load_locale(language)
-    spec = localize_spec(spec, language, words, localize_widget=not frozen)
+    words = load_locale(language)
+    spec = localize_spec(spec, language, words)
     spec.setdefault('id', app_id)
     ver = spec['version']
     stage = os.path.join(DIST, app_id)
@@ -685,7 +678,7 @@ def build(app_id, language='en', preview_only=False):
         with tempfile.TemporaryDirectory(prefix='mgu-diagnostic-') as temporary:
             data = os.path.join(temporary, language + '.json')
             with open(data, 'w', encoding='utf-8', newline='\n') as file:
-                json.dump(catalog(ui=words) if frozen else catalog(), file, ensure_ascii=False, separators=(',', ':'))
+                json.dump(catalog(), file, ensure_ascii=False, separators=(',', ':'))
             pack_data.pack(temporary, os.path.join(src, 'javascript', 'diagnostic_i18n.pack'))
     kr = os.path.join(KIT, 'runtime')
     for f in os.listdir(kr):
@@ -694,8 +687,6 @@ def build(app_id, language='en', preview_only=False):
             shutil.copytree(p, os.path.join(src, 'javascript', 'kit', f))
         else:
             shutil.copy(p, os.path.join(src, 'javascript', 'kit', f))
-    if frozen:
-        shutil.copytree(frozen, os.path.join(src, 'javascript', 'kit'), dirs_exist_ok=True)
     if missing:
         # what fit_to_unit took out: the app logs it at each start (kit/runtime/mgu.js)
         json.dump(missing, open(os.path.join(src, 'javascript', 'kit', 'missing-interfaces.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
@@ -759,7 +750,7 @@ def build(app_id, language='en', preview_only=False):
     rt_spec['stateIds'] = state_ids
     json.dump(rt_spec, open(os.path.join(src, 'javascript', 'kit', 'app-spec.json'), 'w', encoding='utf-8', newline='\n'), indent=1)
     locale = {'language': language, 'strings': words}
-    if language == 'ru' and not frozen:
+    if language == 'ru':
         # The version intentionally matches upstream. A separate content marker
         # distinguishes new translations from cached packages of that version.
         h = hashlib.sha256()

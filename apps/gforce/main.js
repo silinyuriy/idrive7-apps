@@ -23,7 +23,7 @@ const mgu = require('./kit/mgu');
 const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
 const { qrLogSheet } = require('./kit/qrlog');
-const { t: translate, format } = require('./kit/i18n');
+const { t: translate, format, getLanguage } = require('./kit/i18n');
 const Car = require('./kit/car');
 const { Recorder, Triggers, RATE_MS } = require('./recorder');
 const BB = require('./bbview');
@@ -201,8 +201,10 @@ mgu.run({
             const [topLbl, botLbl] = flipLong ? ['Brake', 'Accel'] : ['Accel', 'Brake'];
             cv.text(topLbl, cx, cy - r - 20, 22, t.dim, { align: 'center', font: 'bold', spacing: 0.3 });
             cv.text(botLbl, cx, cy + r + 38, 22, t.dim, { align: 'center', font: 'bold', spacing: 0.3 });
-            cv.text('L', cx - r - 30, cy + 8, 22, t.dim, { align: 'center', font: 'bold' });
-            cv.text('R', cx + r + 30, cy + 8, 22, t.dim, { align: 'center', font: 'bold' });
+            const russian = getLanguage() === 'ru';
+            const room = cx - r - 30 - 32;
+            G.boundedText(cv, russian ? 'Left' : 'L', cx - r - 30, cy + 8, 22, t.dim, room, { align: russian ? 'right' : 'center', font: 'bold' });
+            G.boundedText(cv, russian ? 'Right' : 'R', cx + r + 30, cy + 8, 22, t.dim, room, { align: russian ? 'left' : 'center', font: 'bold' });
         }
 
         function peakBox(cv, t, x, y, label, v, rec) {

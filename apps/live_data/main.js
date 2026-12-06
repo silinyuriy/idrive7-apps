@@ -70,7 +70,7 @@ const TRIPS = require('./trips');
 const DEMO = require('./demo');
 const PICK = require('./picker');
 const PAGES = require('./pages');
-const { t: translate, plural, format: formatMessage } = require('./kit/i18n');
+const { t: translate, getLanguage, plural, format: formatMessage } = require('./kit/i18n');
 const Sim = require('./kit/sim');
 const TwinDme = require('./kit/twin_dme');
 const HunterTab = require('./hunter_tab');
@@ -1667,11 +1667,27 @@ mgu.run({
         // big widget: a picture of its gauges (the HMI crops about 5 % of each edge, app.json startWidget.safe
         // keeps clear of that); small one: its values as the layout's text lines (it shows no picture)
         const wrec = {}, wcan = {}, wtext = {}, wlast = {};
+        // The home-screen widget has less room than a full gauge, particularly beside a four-digit RPM value.
+        function widgetSlot(slot) {
+            const data = slotData(slot);
+            if (getLanguage() === 'ru' && slot) {
+                if (slot.fav.sig === 'rpm') data.name = translate('Engine revs');
+                if (slot.fav.sig === 'oil') data.name = translate('Oil');
+                if (data.u === 'rpm') data.u = translate('rev/min');
+            }
+            return data;
+        }
         const wvalue = (d) => (G.isNum(d.n) ? SCR.numText(d) + (d.u ? ' ' + d.u : '') : d.text);
         function widgetCells(inst, sc) {
-            const on = !inst.big, list = on && sc ? slotsOf(sc).map(slotData).filter((d) => !d.empty) : [];
+            const on = !inst.big, list = on && sc ? slotsOf(sc).map(widgetSlot).filter((d) => !d.empty) : [];
             // one short line per text cell (each shows about 20 characters)
-            const line = (d) => { if (!d) return ''; const v = wvalue(d); return SCR.short(d.name).slice(0, Math.max(4, 21 - v.length)) + ' ' + v; };
+            const line = (d) => {
+                if (!d) return '';
+                const value = wvalue(d);
+                const name = SCR.short(d.name);
+                const label = getLanguage() === 'ru' ? translate(name) : name;
+                return label.slice(0, Math.max(4, 21 - value.length)) + ' ' + value;
+            };
             const first = list[0], frac = first && G.isNum(first.n) ? G.clamp((first.n - first.sc.min) / (first.sc.max - first.sc.min), 0, 1) : null;
             const cells = {
                 Title: [on ? 'Live Data' : '', 'Text'],
@@ -1701,7 +1717,7 @@ mgu.run({
             const sw = ctx.spec.startWidget || {}, [w, h] = sw.size || [384, 256], key = w + 'x' + h;
             const scale = sw.scale || 1, rec = (wrec[key] || (wrec[key] = new Recorder(w, h, { textScale: scale }))).reset(), t = ctx.theme();
             const box = SCR.widgetBox(w, h, sw.safe, settings.get('widgetFit'));      // clear of the edges the HMI crops and fades
-            if (sc) SCR.draw(rec, t, G, SCR.layout(sc.layout), slotsOf(sc).map(slotData), box, true, -1, fit);
+            if (sc) SCR.draw(rec, t, G, SCR.layout(sc.layout), slotsOf(sc).map(widgetSlot), box, true, -1, fit);
             else {
                 const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
                 rec.text('Live Data', cx, cy - 6, 30, t.text, { align: 'center', font: 'bold' });

@@ -43,7 +43,7 @@ const { ShiftLog } = require('./shifts');
 const Car = require('./kit/car');
 const { Diag } = require('./kit/diag');
 const { DidReader } = require('./kit/dids');
-const { t: tr } = require('./kit/i18n');
+const { t: tr, getLanguage } = require('./kit/i18n');
 
 const W = 1600, H = 520;
 const MPH = 1.609344, G0 = 9.80665;
@@ -615,7 +615,7 @@ mgu.run({
             const sh = G.panel(cv, t, 24, 44, 1552, 468, 'Recent runs'), ex = sh.y + sh.h - G.BOTTOM;
             const ho = { font: 'bold', spacing: 0.3 };
             cv.text('When', 48, 112, 18, t.dim, ho);
-            cv.text('Run', 230, 112, 18, t.dim, ho);
+            cv.text(getLanguage() === 'ru' ? 'Run type' : 'Run', 230, 112, 18, t.dim, ho);
             cv.text('Slope', 470, 112, 18, t.dim, Object.assign({ align: 'right' }, ho));
             const sae = saeOn();
             cv.text('Splits' + modeTag(), 640, 112, 18, t.dim, ho);

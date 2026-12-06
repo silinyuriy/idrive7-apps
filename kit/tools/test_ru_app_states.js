@@ -24,6 +24,9 @@ function screen(app, draw) {
         if (app === 'service' && y === 340 && size === 17) {
             assert(frame.textWidth(value, size, {literal: true}) <= 466, value);
         }
+        if (app === 'live_adjustments' && x === 820 && size === 16) {
+            assert(frame.textWidth(value, size, options) <= 740, value);
+        }
         lines.push(value);
         return original(text, x, y, size, colour, options);
     };
@@ -54,6 +57,16 @@ for (const compact of [false, true]) {
         assert(lines.includes(expected), source + ': ' + lines);
         assert(lines.includes('Контроллер iDrive'), lines);
     }
+}
+
+// The longer xDrive footnote appears while the transfer case is not reporting torque.
+for (const torque of [null, { actual: 40 }]) {
+    const result = screen('live_adjustments', (dir, cv, theme) => {
+        require(path.join(dir, 'ui')).draw(cv, require(path.join(dir, 'kit/gauges')), theme,
+            { pages: ['xDrive live'], page: 'xDrive live', xdrive: { torque } });
+    });
+    assert(result.includes('пробуксовки колёс при скорости выше 5 км/ч'));
+    assert.strictEqual(result.includes('на вкладке xDrive.'), !torque);
 }
 
 const start = Date.UTC(2026, 9, 1);

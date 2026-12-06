@@ -121,20 +121,18 @@ def main():
             require(all(x['version'] == spec['version'] for x in (pkg,lock,runtime)),key + ': staged version mismatch')
             require(pkg['name'] == lock['name'] == runtime['id'] == key,key + ': staged identity mismatch')
             require(locale['language'] == 'ru', key + ': wrong staged language')
-            if key == 'dtc_scanner' and spec['version'] == '2.15.9':
-                # The menu-only release uses the published diagnostic pack from 2.15.8.
+            for setting in runtime.get('settings', []):
+                for field in ('label', 'group'):
+                    caption = setting.get(field) or ''
+                    require(not re.match(r'^\s*[а-яё]', caption),
+                            '{}.{}: lowercase settings caption: {}'.format(key, setting['key'], caption))
+            require(locale['strings'] == words and len(locale.get('revision', '')) == 10, key + ': wrong staged catalog')
+            if key == 'dtc_scanner':
+                # The interface uses the current kit, with the diagnostic database from 2.15.8.
                 pack = src / 'javascript/diagnostic_i18n.pack'
                 require(hashlib.sha256(pack.read_bytes()).hexdigest() ==
                         'd7fdc68701c4cc65ccd0f2dba829bed9149c07026e3f345a632a9555dbe36fa3',
-                        'Published diagnostic descriptions changed in the menu update')
-                stage = src.parent
-                digest = hashlib.sha256()
-                for file in sorted(p for p in stage.rglob('*') if p.is_file()):
-                    digest.update(file.relative_to(stage).as_posix().encode() + b'\0' + hashlib.sha256(file.read_bytes()).digest())
-                require(digest.hexdigest() == '7e8af13cc31bb098f95c34d900f130cebc219833a0798c300e600332f727a8cb',
-                        'Published Fault Scanner 2.15.9 changed')
-            else:
-                require(locale['strings'] == words and len(locale.get('revision', '')) == 10, key + ': wrong staged catalog')
+                        'Published diagnostic descriptions changed')
             require((src/'javascript/app.js').is_file(),key + ': missing app entry')
         print('PASS: all %d Russian SDK-free preview builds; not installable archives' % len(apps))
 

@@ -33,12 +33,10 @@ def main():
             subprocess.run(['python3',spec['python'],i,'--language','ru','--preview-only'],cwd=work,check=True)
             stage=work/'dist'/i/'source'/'javascript'
             locale=json.loads((stage/'kit/locale.json').read_text())
-            assert locale['language']=='ru', i
+            assert locale['language']=='ru' and len(locale['revision'])==10, i
             if i=='dtc_scanner':
-                assert 'revision' not in locale and (stage/'diagnostic_i18n.pack').stat().st_size>10000, i
+                assert (stage/'diagnostic_i18n.pack').stat().st_size>10000,'Diagnostic catalog not packed'
                 subprocess.run(['node',str(ROOT/'kit/tools/test_diagnostic_ru.js'),str(stage)],cwd=work,check=True)
-            else:
-                assert len(locale['revision'])==10, i
             shutil.rmtree(app)
             shutil.rmtree(work/'dist')
             print('PASS Store subset:',i,flush=True)

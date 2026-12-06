@@ -11,7 +11,8 @@
  *   s.act = { save, drop, part }: the on-screen buttons where the kit runs the screen (cv.own);
  *   elsewhere the bar's buttons do the same (main.js). Taken from Garage Log; its parking timer is left out.
  */
-const { format } = require('./kit/i18n');
+const { format, getLanguage } = require('./kit/i18n');
+const { wrapText } = require('./kit/text-layout');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const { consumption, byBrand, milestoneRate, STEP_KM, DAY } = require('./garage');
@@ -39,10 +40,14 @@ function fuel(cv, t, s) {
         cv.roundRect(44, 200, 520, 186, 12, withAlpha(GO, 0.12));
         cv.strokeRoundRect(44, 200, 520, 186, 12, 2, withAlpha(GO, 0.8));
         cv.text('Refuel seen', 64, 230, 15, GO, { font: 'bold', spacing: 0.3 });
-        cv.text('+' + p.litres + ' l', 64, 284, 48, t.text, { font: 'num' });
-        cv.text(p.before + ' l > ' + p.after + ' l, ' + ago(p.at, now) + (isNum(p.km) ? ', at ' + sp(p.km) + ' km' : ''), 220, 274, 17, t.dim);
-        cv.text(format("Saved as {0} (station and octane: Settings)", [s.brand && s.brand !== 'none' ? brandName(s.spec, s.brand) : '',
-            s.octane > 0 ? format("{0} octane", s.octane) : '', format('refuel')].filter(Boolean).join(' ')), 64, 318, 17, t.text, { font: 'bold' });
+        cv.text('+' + p.litres + ' l', 64, 277, 48, t.text, { font: 'num' });
+        cv.text(p.before + ' l > ' + p.after + ' l, ' + ago(p.at, now) + (isNum(p.km) ? ', at ' + sp(p.km) + ' km' : ''), 220, 267, 17, t.dim);
+        const details = [s.brand && s.brand !== 'none' ? brandName(s.spec, s.brand) : '', s.octane > 0 ? format('{0} octane', s.octane) : ''].filter(Boolean);
+        const refuel = format('refuel');
+        const saved = getLanguage() === 'ru' ? refuel + (details.length ? ' (' + details.join(', ') + ')' : '') : details.concat(refuel).join(' ');
+        const description = format('Saved as {0} (station and octane: Settings)', saved);
+        const descriptionLines = wrapText(cv, description, 17, 488, { font: 'bold' });
+        descriptionLines.forEach((line, i) => cv.text(line, 64, 318 - (descriptionLines.length - 1 - i) * 21, 17, t.text, { font: 'bold', literal: true }));
         if (cv.own && s.act) {
             G.button(cv, t, 64, 334, 230, 44, 'Save refuel', s.act.save, { primary: true, key: 'gl-save' });
             G.button(cv, t, 310, 334, 230, 44, 'Not a refuel', s.act.drop, { confirm: true, key: 'gl-drop' });
@@ -65,7 +70,7 @@ function fuel(cv, t, s) {
         cv.text(new Date(r.at).getDate() + '.' + (new Date(r.at).getMonth() + 1) + '.', x + bw / 2, c.py + c.ph + 18, 12, t.dim, { align: 'center' });
     });
     cv.fillRect(c.px, Math.round(c.Y(mean)), c.pw, 2, withAlpha(t.text, 0.6));
-    cv.text('white line: average ' + mean.toFixed(1) + ' l/100 km', c.px + c.pw, 92, 15, t.text, { align: 'right' });
+    cv.text('white line: average ' + mean.toFixed(1) + ' l/100 km', c.px + c.pw, 420, 15, t.text, { align: 'right' });
     cv.text('Per station', 1240, 112, 14, t.dim, { font: 'bold', spacing: 0.3 });
     const bmax = Math.max.apply(null, brands.map((b) => b.avg));
     brands.slice(0, 6).forEach((b, i) => {
@@ -74,8 +79,14 @@ function fuel(cv, t, s) {
         cv.roundRect(1240, y + 24, w, 14, 4, BRAND_COL[b.brand] || BRAND_COL.other);
         cv.text(b.avg.toFixed(1) + ' (' + b.n + ')', 1248 + w, y + 36, 14, t.text);
     });
-    if (brands.length > 1) cv.text(format("{0}: {1} l/100 km less than {2}", brandName(s.spec, brands[0].brand), (brands[brands.length - 1].avg - brands[0].avg).toFixed(1), brandName(s.spec, brands[brands.length - 1].brand)), 1240, 148 + Math.min(6, brands.length) * 52, 15, GO);
-    cv.text('Litres put in against the km since the refuel before: right when you fill up the same way each time.', 624, 494, 15, t.dim);
+    if (brands.length > 1) {
+        const comparison = format("{0}: {1} l/100 km less than {2}", brandName(s.spec, brands[0].brand),
+            (brands[brands.length - 1].avg - brands[0].avg).toFixed(1), brandName(s.spec, brands[brands.length - 1].brand));
+        const y = 148 + Math.min(6, brands.length) * 52;
+        wrapText(cv, comparison, 15, 312).forEach((line, i) => cv.text(line, 1240, y + i * 19, 15, GO, { literal: true }));
+    }
+    const caption = wrapText(cv, 'Litres put in against the km since the refuel before: right when you fill up the same way each time.', 15, 584);
+    caption.forEach((line, i) => cv.text(line, 624, 494 - (caption.length - 1 - i) * 19, 15, t.dim, { literal: true }));
 }
 
 /* ---------- Parts ---------- */

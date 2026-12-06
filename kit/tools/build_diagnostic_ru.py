@@ -19,16 +19,15 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCALIZATION = ROOT / 'kit/localization'
 
 
-def catalog(ui=None):
+def catalog():
     full = LOCALIZATION / 'diagnostic-full.ru.json'
     imported = json.loads(full.read_text(encoding='utf-8')) if full.is_file() else {}
     texts = database_strings()
     values = {source: value for source, value in imported.items() if source in texts}
-    if ui is None:
-        ui = json.loads((ROOT/'kit/runtime/locales/ru.json').read_text(encoding='utf-8'))
-    for source, value in ui.items():
-        if source in values or len(source) > 20:
-            values[source] = value
+    # These entries shipped in the original diagnostic pack. Keep its source
+    # independent from changes to the screen and menu vocabulary.
+    legacy = json.loads((LOCALIZATION/'diagnostic-legacy.ru.json').read_text(encoding='utf-8'))
+    values.update(legacy)
     overrides = LOCALIZATION / 'diagnostic-overrides.ru.json'
     if overrides.is_file():
         values.update(json.loads(overrides.read_text(encoding='utf-8')))

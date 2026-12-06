@@ -39,8 +39,8 @@ const mgu = require('./kit/mgu');
 const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
 const { fitText } = require('./kit/text-layout');
-const { diagnosticText } = require('./diagnostic-text');
-const { t: translateUI, plural } = require('./kit/i18n');
+const { diagnosticText, layoutDescription } = require('./diagnostic-text');
+const { t: translateUI, plural, format, getLanguage } = require('./kit/i18n');
 const { Diag, parseDtcReply, statusInfo, hex, NRC } = require('./kit/diag');
 const DEMO = require('./demo');
 const CTX = require('./context');
@@ -119,6 +119,13 @@ function describe(addr, rawCode) {
     // several different texts and the unit type unknown: say so rather than guess
     const n = DB.get('tables/ambiguous.json', code);
     return n > 0 ? n + ' possible texts (depends on unit type)' : null;
+}
+// Keep a diagnostic description identical on screen and in QR reports.
+function localizedDescription(addr, code) {
+    const source = describe(addr, code);
+    if (!source) return '';
+    if (source.startsWith(OTHER)) return translateUI(OTHER) + diagnosticText(source.slice(OTHER.length), true);
+    return diagnosticText(source, true);
 }
 // a unit the database identified is named by what it is (same on every model); else the address table.
 // ECU gives some names to more than one address (0x43 and 0x44 are both "FLM headlight"), so for an
@@ -474,43 +481,56 @@ mgu.run({
          * faults (code, status, text where known). No VIN: the scan doesn't hold one.
          */
         function faultText() {
-            if (!scan) return 'Fault Scanner: no scan yet';
+            if (!scan) return format('Fault Scanner: no scan yet');
             const p = (n) => String(n).padStart(2, '0'), d = new Date(scan.at);
             const date = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
             const all = faults(), units = scan.ecus.filter((e) => e.dtcs.length).sort((a, b) => a.addr - b.addr);
-            const out = ['Scan ' + date + (scan.demo ? ' (demo data)' : ''),     // (the code's header names the app and version)
-                all.length + ' faults in ' + units.length + ' units, ' + scan.ecus.length + ' units answered'];
+            const out = [format(scan.demo ? 'Scan {0} (demo data)' : 'Scan {0}', date),
+                format('{0} faults in {1} units, {2} units answered', all.length, units.length, scan.ecus.length)];
             units.forEach((e) => {
-                out.push('', ecuName(e.addr) + ' (0x' + hex(e.addr) + ')');
+                out.push('', format('{0} (0x{1})', ecuName(e.addr), hex(e.addr)));
                 e.dtcs.forEach((f) => {
-                    const desc = describe(e.addr, f.code);
-                    out.push(f.code + ' ' + statusInfo(f.status).label + (f.mem === 'info' ? ' INFO' : '') + (isNew(Object.assign({ addr: e.addr }, f)) ? ' NEW' : '') + (desc ? ' ' + desc : ''));
+                    const parts = [f.code, format(statusInfo(f.status).label)];
+                    if (f.mem === 'info') parts.push(format('INFO'));
+                    if (isNew(Object.assign({addr:e.addr}, f))) parts.push(format('NEW'));
+                    const desc = localizedDescription(e.addr, f.code);
+                    if (desc) parts.push(desc);
+                    out.push(parts.join(' '));
                 });
             });
             const c = diff();
             if (c && c.gone.length) {
-                out.push('', 'Gone since the scan of ' + when(c.at));
-                c.gone.forEach((g) => out.push(ecuName(g.addr) + ' (0x' + hex(g.addr) + '): ' + g.code + (g.mem === 'info' ? ' INFO' : '')));
+                out.push('', format('Gone since the scan of {0}', when(c.at)));
+                c.gone.forEach((g) => out.push(format('{0} (0x{1})', ecuName(g.addr), hex(g.addr)) + ': ' + g.code
+                    + (g.mem === 'info' ? ' ' + format('INFO') : '')));
             }
             return out.join('\n');
         }
         /** The health report's head: everything but the fault list, which follows it (faultText). */
         function healthText() {
             const demo = !!(scan && scan.demo), p = (n) => String(n).padStart(2, '0'), d = new Date();
-            const out = ['Health report ' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + (demo ? ' (demo data)' : '')];
+            const date = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+            const out = [format(demo ? 'Health report {0} (demo data)' : 'Health report {0}', date)];
             const f = faults(), fm = f.filter((x) => x.mem === 'fault'), active = fm.filter((x) => x.status & 1).length, c = diff();
-            out.push(!scan ? 'Faults: no scan yet' : 'Faults: ' + fm.length + ' stored, ' + active + ' active, in ' + scan.ecus.filter((e) => e.dtcs.length).length + ' of '
-                + scan.ecus.length + ' units (scan ' + when(scan.at) + ')' + (c ? ', ' + c.fresh.size + ' new and ' + c.gone.length + ' gone since ' + when(c.at) : ''));
-            const ccl = ccList();
-            out.push('Check Control: ' + (ccl.length ? ccl.map((m) => m.name || 'message ' + m.id).join(', ') : 'none'));
-            const h = demo ? { soc12: 84, oil: 96, coolant: 91, service: [{ name: 'Engine oil', colour: 3, way: '12 300 km', date: '09/2027' }, { name: 'Brake fluid', colour: 2, way: '', date: '03/2027' }] } : health;
-            out.push('12 V battery: ' + (h.soc12 === null ? 'not sent yet' : h.soc12 + ' % charged'));
-            out.push('Engine: oil ' + (h.oil === null ? '--' : Math.round(h.oil) + ' C') + ', coolant ' + (h.coolant === null ? '--' : Math.round(h.coolant) + ' C'));
-            if (!h.service) out.push('Service: not sent yet');
+            if (!scan) out.push(format('Faults: no scan yet'));
             else {
-                out.push('Service:');
+                const summary = format('Faults: {0} stored, {1} active, in {2} of {3} units (scan {4})',
+                    fm.length, active, scan.ecus.filter(e => e.dtcs.length).length, scan.ecus.length, when(scan.at));
+                out.push(c ? format('{0}, {1} new and {2} gone since {3}', summary, c.fresh.size, c.gone.length, when(c.at)) : summary);
+            }
+            const ccl = ccList();
+            out.push(ccl.length ? format('Check Control: {0}', ccl.map(m => m.name ? checkControlName(m) : format('message {0}', m.id)).join(', '))
+                : format('Check Control: none'));
+            const h = demo ? { soc12: 84, oil: 96, coolant: 91, service: [{ name: 'Engine oil', colour: 3, way: '12 300 km', date: '09/2027' }, { name: 'Brake fluid', colour: 2, way: '', date: '03/2027' }] } : health;
+            out.push(h.soc12 === null ? format('12 V battery: not sent yet') : format('12 V battery: {0} % charged', h.soc12));
+            const temperature = v => v === null ? '--' : format('{0} C', Math.round(v));
+            out.push(format('Engine: oil {0}, coolant {1}', temperature(h.oil), temperature(h.coolant)));
+            if (!h.service) out.push(format('Service: not sent yet'));
+            else {
+                out.push(format('Service:'));
                 const st = ['', 'due now', 'due soon', 'OK', 'due soon'];
-                h.service.forEach((i) => out.push('  ' + i.name + ': ' + (st[i.colour] || '-') + [i.way, i.date].filter(Boolean).map((x) => ', ' + x).join('')));
+                h.service.forEach((i) => out.push('  ' + format(i.name) + ': ' + format(st[i.colour] || '-')
+                    + [i.way, i.date].filter(Boolean).map(x => ', ' + format(x)).join('')));
             }
             return out.join('\n') + '\n\n' + faultText();
         }
@@ -566,6 +586,9 @@ mgu.run({
         });
         const showOnly = (addr) => { only = addr; page = 0; scroll.faults.y = 0; changed(); };
         const when = (ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '. ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+        function checkControlName(message) {
+            return diagnosticText(message.name, !(scan && scan.demo));
+        }
         const ccList = () => (scan && scan.demo ? DEMO.cc : Array.from(cc.entries()).map(([id, m]) => Object.assign({ id }, m, ccNames.get(id) || {})));
 
         /** txt cut with "..." to at most max px wide */
@@ -607,9 +630,12 @@ mgu.run({
             let right = msg;
             if (!right && scan) {
                 const c = diff();
-                right = 'Last scan ' + when(scan.at) + (c && (c.fresh.size || c.gone.length) ? ', since ' + when(c.at) + ': ' + c.fresh.size + ' new, ' + c.gone.length + ' gone'
-                    : c ? ', nothing changed since ' + when(c.at) : '');
-                if (/^Faults/.test(String(title)) && faults().length) right += cv.own ? '.  Tap a fault for its details' : '.  Fault details: what a unit kept';
+                right = format('Last scan {0}', when(scan.at));
+                if (c) right += ', ' + (c.fresh.size || c.gone.length
+                    ? format('Since {0}: {1} new, {2} gone', when(c.at), c.fresh.size, c.gone.length)
+                    : format('No changes since {0}', when(c.at)));
+                if (/^Faults/.test(String(title)) && faults().length) right += '.  ' + format(
+                    cv.own ? 'Tap a fault for its details' : 'Fault details: what a unit kept');
             }
             if (phase === 'scanning' || phase === 'clearing') {
                 const w = 300, x = 1552 - w, f = ((Date.now() / 1200) % 1);
@@ -682,11 +708,8 @@ mgu.run({
                 cv.text(d.code, 246, y + 28, 32, t.text, { font: 'bold', spacing: 0.3 });
                 cv.text(fit(cv, ecuName(d.addr), 26, 680 - 420 - 16), 420, y + 27, 26, t.text);
                 // the fault's text when known (cut to fit)
-                const desc = describe(d.addr, d.code);
-                const other = desc && desc.startsWith(OTHER);   // the marker is UI text, the rest is the fault's
-                const txt = desc ? (d.mem === 'info' ? translateUI('Info: ') : '') + (other ? translateUI(OTHER) : '')
-                    + diagnosticText(other ? desc.slice(OTHER.length) : desc) : d.mem === 'info' ? translateUI('Info memory') : '';
-                // Resolve diagnosis before layout; never reapply UI word substitution.
+                const desc = localizedDescription(d.addr, d.code);
+                const txt = desc ? (d.mem === 'info' ? translateUI('Info: ') : '') + desc : d.mem === 'info' ? translateUI('Info memory') : '';
                 const diagnosticOptions = { literal: true };
                 if (txt) cv.text(fit(cv, txt, 22, 1552 - 680, diagnosticOptions), 680, y + 27, 22, t.dim, diagnosticOptions);
                 if (i < rows.length - 1) cv.fillRect(48, y + 40, 1504, 1, withAlpha(t.tick, 0.25));
@@ -703,7 +726,7 @@ mgu.run({
                 const y = 231 + i * 47 - sy;
                 if (y + 41 < from || y > to) return;
                 cv.circle(66, y + 18, 9, COL[m.color] || t.dim);
-                cv.text(m.name ? diagnosticText(m.name) : translateUI('Message ') + m.id, 92, y + 27, 28, t.text, { font: 'bold', literal: true });
+                cv.text(m.name ? checkControlName(m) : translateUI('Message ') + m.id, 92, y + 27, 28, t.text, { font: 'bold', literal: true });
                 if (m.ecu !== undefined) cv.text(fit(cv, ecuName(m.ecu), 22, 420), 1552, y + 27, 22, t.dim, { align: 'right' });
                 if (i < rows.length - 1) cv.fillRect(48, y + 40, 1504, 1, withAlpha(t.tick, 0.25));
             }));
@@ -754,7 +777,7 @@ mgu.run({
                     + c.snapshots.length + ' read, extended ' + (c.extended ? c.extended.data.length + ' bytes' : 'none'));
             } catch (e) {
                 log.warn('fault context: ' + e);
-                if (detail && dkey(detail) === k) detail.error = 'Could not read it: ' + (e.message || e);
+                if (detail && dkey(detail) === k) detail.error = format('Could not read it: {0}', e.message || e);
             }
             busy = false;
             if (detail && dkey(detail) === k) detail.reading = false;
@@ -778,9 +801,10 @@ mgu.run({
             cv.text(s.label, 133, 87, 20, col, { align: 'center', font: 'bold', spacing: 0.3 });
             cv.text(d.code, 240, 92, 38, t.text, { font: 'bold', spacing: 0.3 });
             cv.text(fit(cv, ecuName(d.addr) + '  (0x' + hex(d.addr) + ')', 24, 560), 420, 90, 24, t.text);
-            const desc = describe(d.addr, d.code);
-            const txt = desc ? (desc.startsWith(OTHER) ? translateUI(OTHER) + diagnosticText(desc.slice(OTHER.length)) : diagnosticText(desc)) : 'No text for this code in the database';
-            cv.text(fit(cv, txt, 21, 1000, { literal: true }), 48, 140, 21, t.dim, { literal: true });
+            const txt = localizedDescription(d.addr, d.code) || translateUI('No text for this code in the database');
+            const diagnosticOptions = { literal: true };
+            const { size, lines } = layoutDescription(cv, txt);
+            lines.forEach((line, i) => cv.text(line, 48, 100 + size + i * (size + 2), size, t.dim, diagnosticOptions));
             let bx = 1552;
             [{ label: 'Back', run: () => { detail = null; changed(); }, key: 'dback' },
                 { label: d.reading ? 'Reading...' : 'Read again', run: () => readDetail(d, true), key: 'dagain', busy: d.reading || (scan && scan.demo) }]
@@ -790,21 +814,21 @@ mgu.run({
             // the status byte, bit by bit (standard, so it can be said in words)
             G.panel(cv, t, 24, 176, 500, 336, 'Status, in words');
             CTX.statusBits(d.status).forEach((b, i) => {
-                const y = 250 + i * 33;
-                cv.circle(56, y - 7, 8, b.on ? (i === 0 || i === 7 ? t.crit : i === 3 || i === 2 ? t.warn : t.accent) : withAlpha(t.dim, 0.35));
-                cv.text(b.name, 74, y, 19, b.on ? t.text : t.dim, { font: b.on ? 'bold' : 'label' });
-                cv.text(fit(cv, b.words, 15, 210), 508, y, 15, t.dim, { align: 'right' });
+                const y = 240 + i * 34;
+                cv.circle(56, y - 5, 7, b.on ? (i === 0 || i === 7 ? t.crit : i === 3 || i === 2 ? t.warn : t.accent) : withAlpha(t.dim, 0.35));
+                G.boundedText(cv, b.name === 'Pending' ? 'Pending confirmation' : b.name, 74, y, 17, b.on ? t.text : t.dim, 434, { font: b.on ? 'bold' : 'label' });
+                G.boundedText(cv, translateUI(b.words), 74, y + 15, 14, t.dim, 434);
             });
 
             // snapshot records: what was measured when the fault was stored
             const sp = G.panel(cv, t, 540, 176, 560, 336, 'Snapshot records');
-            const busyText = d.reading ? 'Reading from ' + ecuName(d.addr) + '...' : d.error || '';
+            const busyText = d.reading ? format('Reading from {0}...', ecuName(d.addr)) : d.error || '';
             if (!c) {
                 cv.text(busyText || 'Not read yet', 564, 262, 20, d.error ? t.crit : t.dim);
             } else {
                 const ids = c.ids, nrc = c.refused.snapshots;
-                const head = ids === null ? (nrc !== undefined ? 'The unit does not give snapshots (' + (NRC[nrc] || 'NRC ' + hex(nrc)) + ')' : c.silent.length ? 'No answer to the snapshot list' : 'No snapshot list')
-                    : !ids.length ? 'No snapshot stored for this fault' : ids.length + ' record' + (ids.length > 1 ? 's' : '') + (ids.length > CTX.MAX_RECORDS ? ' (the first ' + CTX.MAX_RECORDS + ' read)' : '');
+                const head = ids === null ? (nrc !== undefined ? format('The unit does not give snapshots ({0})', NRC[nrc] || 'NRC ' + hex(nrc)) : c.silent.length ? 'No answer to the snapshot list' : 'No snapshot list')
+                    : !ids.length ? 'No snapshot stored for this fault' : ids.length + ' ' + (getLanguage() === 'ru' ? plural(ids.length, 'records', 'records') : ids.length === 1 ? 'record' : 'records') + (ids.length > CTX.MAX_RECORDS ? ' (the first ' + CTX.MAX_RECORDS + ' read)' : '');
                 cv.text(head, 564, 248, 19, t.text, { font: 'bold' });
                 const ch = CTX.chartable(c.snapshots), rowsEnd = ch ? 384 : 500;
                 c.snapshots.slice(0, Math.floor((rowsEnd - 274) / 30)).forEach((r, i) => {
@@ -820,7 +844,7 @@ mgu.run({
                     G.chart(cv, t, 556, 400, 532, 104, { xMin: Math.min.apply(null, xs), xMax: Math.max(Math.max.apply(null, xs), Math.min.apply(null, xs) + 1), xStep: 1,
                         yMin: Math.floor(lo - pad), yMax: Math.ceil(hi + pad), xFmt: (v) => '#' + v, padLeft: 56,
                         series: [{ pts: ch.points, color: t.accent, width: 3 }] });
-                    cv.text('ID ' + hex(ch.did, 4) + ' as a number, record by record', 1084, 396, 15, t.dim, { align: 'right' });
+                    cv.text(format("ID {0} as a number, record by record", hex(ch.did, 4)), 1084, 396, 15, t.dim, { align: 'right' });
                 }
             }
 
@@ -829,7 +853,7 @@ mgu.run({
             if (!c) cv.text(d.reading ? 'Reading...' : '', 1140, 262, 20, t.dim);
             else {
                 const e = c.extended, nrc = c.refused.extended;
-                if (!e) cv.text(nrc !== undefined ? 'Not given (' + (NRC[nrc] || 'NRC ' + hex(nrc)) + ')' : 'No answer', 1140, 248, 19, t.dim);
+                if (!e) cv.text(nrc !== undefined ? format("Not given ({0})", NRC[nrc] || 'NRC ' + hex(nrc)) : 'No answer', 1140, 248, 19, t.dim);
                 else {
                     cv.text(e.data.length + ' bytes', 1140, 248, 19, t.text, { font: 'bold' });
                     hexLines(e.data, 8).slice(0, 5).forEach((l, i) => cv.text(l, 1140, 284 + i * 28, 18, t.text, { font: 'num' }));
@@ -856,7 +880,7 @@ mgu.run({
                     const y = 148 + i * 38, col = u.avg > 1000 ? t.crit : u.avg > 250 ? t.warn : GO;
                     const nm = fit(cv, ecuName(u.addr), 19, u.pending ? 190 : 270);
                     cv.text(nm, 48, y + 6, 19, t.text);
-                    if (u.pending) cv.text(u.pending + 'x wait', 56 + cv.textWidth(nm, 19), y + 6, 15, t.warn);
+                    if (u.pending) cv.text(format("{0}x wait", u.pending), 56 + cv.textWidth(nm, 19), y + 6, 15, t.warn);
                     cv.roundRect(x0, y - 8, bw, 14, 7, t.track);
                     cv.roundRect(x0, y - 8, Math.max(10, bw * u.avg / mx), 14, 7, col);
                     cv.fillRect(Math.round(x0 + bw * u.max / mx) - 1, y - 12, 3, 22, withAlpha(t.text, 0.7));
@@ -869,7 +893,7 @@ mgu.run({
             const peak = Math.max(4, Math.max.apply(null, ps));
             G.chart(cv, t, 1052, 104, 512, 180, { xMin: -60, xMax: 0, yMin: 0, yMax: Math.ceil(peak / 2) * 2, xFmt: (v) => (v ? v + ' s' : 'now'),
                 series: [{ pts: ps.map((n, i) => [i - 59, n]), color: t.accent, width: 2.5, fill: 0.18 }] });
-            cv.text(ps.reduce((a, b) => a + b, 0) + ' in the last minute', 1556, 82, 16, t.dim, { align: 'right' });
+            cv.text(format("{0} in the last minute", ps.reduce((a, b) => a + b, 0)), 1556, 82, 16, t.dim, { align: 'right' });
             G.panel(cv, t, 1040, 310, 536, 202, 'What this shows');
             ['Only how this app\'s own requests are answered:', 'from the moment one goes out until the unit', 'replies. The real load on the car\'s buses is', 'not visible to apps, so it is not shown here.', 'Nothing here sends anything by itself.']
                 .forEach((x, i) => cv.text(x, 1064, 384 + i * 26, 17, i === 4 ? t.text : t.dim));

@@ -30,7 +30,7 @@
  */
 const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
-const { getLanguage } = require('./kit/i18n');
+const { getLanguage, t: translate } = require('./kit/i18n');
 
 const GO = '#2fd27a';
 const FAST_MS = 1000;             // the 12 V pages shown and in use: the voltage this often (regen, trend)
@@ -369,7 +369,8 @@ module.exports = function battery12(ctx, sh) {
         const sw = big(cv, t, has ? G.fmt(d.soc, 0) : '--', 48, Y(352), 110, has ? t.text : t.dim);
         cv.text('%', 60 + sw, Y(352), 44, t.dim, { font: 'bold' });
         const src = d.socSrc === 'dme' ? 'engine unit  ·  ' + ago(d.socAge) : d.socSrc === 'signal' ? 'the car\'s signal' : d.socSrc === 'saved' ? 'last reading' : 'not read yet';
-        cv.text(src, 500, Y(300), 21, d.socSrc === 'dme' || d.socSrc === 'signal' ? t.dim : t.warn, { align: 'right' });
+        const sourceLabel = LANG === 'ru' ? translate(src).replace(/^./, letter => letter.toUpperCase()) : src;
+        G.boundedText(cv, sourceLabel, 500, Y(258), 21, d.socSrc === 'dme' || d.socSrc === 'signal' ? t.dim : t.warn, 452, { align: 'right' });
         // Ah left: the engine unit's charge is a share of the capacity registered in it
         if (has && G.isNum(d.cap)) cv.text('~' + G.fmt(d.cap * d.soc / 100, 0) + ' / ' + G.fmt(d.cap, 0) + ' Ah', 500, Y(348), 28, t.text, { font: 'bold', align: 'right' });
         cv.fillRect(48, Y(380), 452, 1, t.tick);
