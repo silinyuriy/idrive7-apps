@@ -54,6 +54,8 @@ def main():
     parser.add_argument('--draft', action='store_true', help='Label an uncommitted local preview explicitly')
     parser.add_argument('--comparison', type=Path, help='Exact M Vitals tab-2 PNG from baseline 09b8d32')
     parser.add_argument('--diagnostic-examples', type=Path, help='Directory with verified demo PNGs and evidence.json')
+    parser.add_argument('--service-examples', type=Path, help='Verified personal service journal scenarios and evidence.json')
+    parser.add_argument('--service-comparison', type=Path, help='Service empty interval cards before this fix (9e5cba2)')
     args = parser.parse_args()
     summary = json.loads((args.audit / 'summary.json').read_text(encoding='utf-8'))
     if summary.get('common_source_candidates'):
@@ -118,16 +120,62 @@ def main():
             target = args.out / 'screens/dtc_scanner/default' / source.name
             shutil.copy2(source, target)
             records.append({'key': 'dtc_scanner/default/' + name, 'app': 'dtc_scanner', 'profile': 'default',
-                            'title': ('Новое описание · ' if name.startswith('fault-detail') else 'Пример сканирования · ') + evidence['dtc'],
+                            'title': ('Пример описания · ' if name.startswith('fault-detail') else 'Пример сканирования · ') + evidence['dtc'],
                             'category': 'screens', 'src': target.relative_to(args.out).as_posix()})
+    if args.service_examples:
+        evidence = json.loads((args.service_examples / 'evidence.json').read_text(encoding='utf-8'))
+        if evidence.get('synthetic') is not True or evidence.get('app') != 'service':
+            raise ValueError('Service scenarios must identify their synthetic data')
+        version = next(app['version'] for app in apps if app['id'] == 'service')
+        if evidence.get('version') != version or not evidence.get('screens'):
+            raise ValueError('Service scenarios do not match the audited application')
+        titles = {
+            'intervals-empty-after': 'Интервалы · пустые карточки после исправления',
+            'intervals-empty-eight': 'Интервалы · восемь пустых карточек',
+            'intervals-empty-four': 'Интервалы · четыре пустые карточки',
+            'intervals-empty-no-odometer': 'Интервалы · нет текущего пробега',
+            'intervals-empty-native': 'Интервалы · резервный интерфейс',
+            'intervals-filled-after': 'Интервалы · заполненные карточки',
+            'intervals-filled-eight': 'Интервалы · большие значения пробега',
+            'intervals-stored-no-odometer': 'Интервалы · записи есть, текущего пробега нет',
+            'previous-service-card': 'Карточка ТО · сегодня или прежняя работа',
+            'previous-service-empty': 'Ранее выполненное ТО · пустая форма',
+            'previous-service-input': 'Ранее выполненное ТО · ввод пробега и даты',
+            'previous-service-confirmation': 'Ранее выполненное ТО · проверка перед сохранением',
+            'previous-service-invalid-mileage': 'Ранее выполненное ТО · неверный пробег',
+            'previous-service-invalid-date': 'Ранее выполненное ТО · будущая дата',
+            'previous-service-no-odometer': 'Ранее выполненное ТО · текущий пробег недоступен',
+            'previous-service-history': 'История ТО · старая и более поздняя записи',
+        }
+        for screen in evidence['screens']:
+            name = screen['name']
+            if screen.get('problems') or not screen.get('textRuns'):
+                raise ValueError('Service scenario has layout errors or no text')
+            if name not in titles and not re.fullmatch(r'previous-service-error-[0-9]', name):
+                raise ValueError('Unexpected service scenario name')
+            source = args.service_examples / (name + '.png')
+            target = args.out / 'screens/service/history-input' / source.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, target)
+            records.append({'key': 'service/history-input/' + name, 'app': 'service', 'profile': 'history-input',
+                            'title': titles.get(name, 'Ранее выполненное ТО · проверка ввода ' + name.rsplit('-', 1)[-1]),
+                            'category': 'screens', 'src': target.relative_to(args.out).as_posix()})
+        profiles += 1
     comparison = None
+    comparisons = {}
     if args.comparison:
         comparison = 'baseline/m-vitals-fuel-09b8d32.png'
         (args.out / 'baseline').mkdir(exist_ok=True)
         shutil.copy2(args.comparison, args.out / comparison)
+        comparisons['car_vitals/default/tab-2'] = {'src': comparison, 'commit': '09b8d32', 'label': 'M Vitals'}
+    if args.service_comparison:
+        service_before = 'baseline/service-empty-9e5cba2.png'
+        (args.out / 'baseline').mkdir(exist_ok=True)
+        shutil.copy2(args.service_comparison, args.out / service_before)
+        comparisons['service/history-input/intervals-empty-after'] = {'src': service_before, 'commit': '9e5cba2', 'label': 'Обслуживание'}
     manifest = {'sourceCommit': commit, 'draft': args.draft, 'baselineCommit': '09b8d32e857c7538ef8634e435ee03f534ce9761',
                 'apps': apps, 'profiles': profiles, 'screenCount': len(records), 'auditScreenCount': audit_screen_count, 'screens': records,
-                'comparison': comparison,
+                'comparison': comparison, 'comparisons': comparisons,
                 'notice': 'Стендовые снимки с демонстрационными данными. Проверка не заменяет проверку на автомобиле.'}
     (args.out / 'catalog.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     shutil.copy2(ROOT / 'kit/tools/ru-catalog.html', args.out / 'index.html')

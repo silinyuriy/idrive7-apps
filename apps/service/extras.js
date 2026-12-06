@@ -44,7 +44,15 @@ async function background(bg) {
     const v = state.v;
     state.seen = () => v.at > 0;
     state.odo = () => v.odo;
-    state.saveOwn = () => { try { fs.writeFileSync(F('own.json'), JSON.stringify(state.own)); } catch (e) { log.warn('service: own: ' + e); } };
+    state.saveOwn = () => {
+        // A failed import must not be reported as saved. Rename also keeps the
+        // previous journal intact if writing the replacement fails part-way.
+        try {
+            fs.writeFileSync(F('own.json.tmp'), JSON.stringify(state.own));
+            fs.renameSync(F('own.json.tmp'), F('own.json'));
+            return true;
+        } catch (e) { log.warn('service: own: ' + e); return false; }
+    };
     const saveGarage = () => {
         const g = state.garage;
         if (!g.changed) return;

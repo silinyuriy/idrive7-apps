@@ -16,6 +16,7 @@ const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const { ITEMS } = require('./own_items');
 const Wear = require('./own_wear');
+const History = require('./own_history');
 
 const GO = '#2fd27a', DAY = 86400000;
 const two = (n) => (n < 10 ? '0' : '') + n;
@@ -49,12 +50,12 @@ function overview(cv, t, s) {
     let px = 330;
     [['due', t.crit], ['soon', t.warn], ['ok', GO], ['unknown', t.dim]].forEach(([k, c]) => {
         if (!n[k] && k === 'unknown') return;
-        G.pill(cv, t, px, 70, 150, 40, n[k] + ' ' + WORD[k], { color: c, size: 17, filled: n[k] ? 0.25 : 0.08 });
+        G.pill(cv, t, px, 70, 150, 40, k === 'unknown' ? format('No record: {0}', n[k]) : n[k] + ' ' + WORD[k], { color: c, size: 17, filled: n[k] ? 0.25 : 0.08 });
         px += 166;
     });
     const next = l.filter((x) => G.isNum(x.s.left)).sort((a, b) => (a.s.frac > b.s.frac ? -1 : 1))[0];
     const right = s.note ? s.note : next ? 'Next: ' + next.it.name + (next.s.left > 0 ? ' in ' + leftText(next) + ' ' + leftUnit(next) : ', ' + leftText(next) + ' ' + leftUnit(next) + ' overdue') : 'Mark what was done with Mark done';
-    cv.text(right, p.x + p.w - 24, 112, s.note ? 19 : 22, s.note ? t.warn : t.text, { align: 'right', font: 'bold' });
+    G.boundedText(cv, right, p.x + p.w - 24, 112, s.note ? 19 : 22, s.note ? t.warn : t.text, p.x + p.w - 24 - px - 8, { align: 'right', font: 'bold' });
     if (!l.length) { G.panel(cv, t, 24, 140, 1552, 372, null); cv.text('No interval set: choose them in Settings', 48, 200, 26, t.dim); return; }
     const cols = 4, gap = 12, cw = (1552 - gap * (cols - 1)) / cols, rows = Math.ceil(l.length / cols), ch = Math.floor((372 - gap * (rows - 1)) / rows);
     l.forEach((x, i) => {
@@ -69,8 +70,9 @@ function overview(cv, t, s) {
         cv.text(G.isNum(x.s.frac) ? Math.round(Math.min(x.s.frac, 9.99) * 100) + '%' : '--', rx2, ry + 8, 22, c, { align: 'center', font: 'bold' });
         const tx = rx2 + r + 22;
         if (x.s.state === 'unknown') {
-            cv.text(x.done ? 'needs the odometer' : 'not marked yet', tx, ry - 6, 22, t.dim, { font: 'bold' });
-            cv.text(x.done ? '' : (cv.own ? 'tap it, Mark done' : 'pick it, Reset service'), tx, ry + 22, 17, t.dim);
+            const textWidth = cx + cw - 18 - tx;
+            G.boundedText(cv, x.done ? 'needs the odometer' : 'not marked yet', tx, ry - 18, 22, t.dim, textWidth, { font: 'bold' });
+            G.boundedText(cv, x.done ? '' : (cv.own ? 'Open the card' : 'pick it, Reset service'), tx, ry + 8, 17, t.dim, textWidth);
         } else {
             const remainingLabel = getLanguage() === 'ru' ? 'Service remaining' : 'Left';
             G.readout(cv, t, tx, ry - r - 6, { label: x.s.left > 0 ? remainingLabel : 'Overdue', text: leftText(x), unit: leftUnit(x), size: 40, labelSize: 14, color: c });
@@ -78,7 +80,7 @@ function overview(cv, t, s) {
         cv.text('every ' + (x.it.unit === 'km' ? km(x.every) + ' km' : x.every + ' months'), cx + 22, cy + ch - 18, 16, t.dim);
         // the chosen card has Mark done (where the kit runs the screen) in place of its last date
         if (cv.own && s.act && i === s.sel) G.button(cv, t, cx + cw - 156, cy + ch - 62, 140, 42, 'Mark done', s.act.done, { confirm: true, primary: true, key: 'own-done-' + x.it.key });
-        else cv.text(x.done ? 'last ' + day(x.done.at) : '', cx + cw - 20, cy + ch - 18, 16, t.dim, { align: 'right' });
+        else cv.text(x.done ? format('Last service: {0}', day(x.done.at)) : '', cx + cw - 20, cy + ch - 18, 16, t.dim, { align: 'right' });
         G.pill(cv, t, cx + cw - 128, cy + 12, 110, 26, WORD[x.s.state] || '', { color: c, size: 13 });
         // the wear chip: how much harder the driving since the last service was than the km say (an estimate)
         const w = s.wearOf(x.it, x.done);
@@ -92,12 +94,12 @@ function overview(cv, t, s) {
 function history(cv, t, s) {
     const l = s.l, all = [];
     ITEMS.forEach((it) => { const r = record(s.store, it.key); if (r) r.history.forEach((h) => all.push({ it, h })); });
-    all.sort((a, b) => b.h.at - a.h.at);
+    all.sort((a, b) => History.compare(b.h, a.h));
     G.panel(cv, t, 24, 44, 640, 468, format("Every service marked ({0})", all.length));
     G.table(cv, t, 48, 92, 592, [{ label: 'Date', w: 170 }, { label: 'Item', w: 260 }, { label: 'Odometer', w: 162, align: 'right' }],
         all.slice(0, 9).map((x) => [day(x.h.at), { text: x.it.name, color: x.it === (l[s.sel] && l[s.sel].it) ? 'accent' : null }, G.isNum(x.h.km) ? km(x.h.km) + ' km' : '']),
         { rowH: 40, size: 20, empty: 'Nothing marked yet: Mark done' });
-    const x = l[s.sel], it = x && x.it, r = it && record(s.store, it.key), hist = r ? r.history : [];
+    const x = l[s.sel], it = x && x.it, r = it && record(s.store, it.key), hist = History.history(r);
     G.panel(cv, t, 680, 44, 896, 468, it ? it.name + ': between services' : 'Between services');
     if (!it) return;
     const gaps = [];

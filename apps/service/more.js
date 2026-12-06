@@ -33,6 +33,10 @@ const GarageView = require('./garage_view');
 const { Garage } = require('./garage');
 const { StartLog } = require('./battery_log');
 const Extras = require('./extras');
+const History = require('./own_history');
+const ServiceEntry = require('./service_entry');
+const { cardSheet: defaultCardSheet } = require('./kit/sheet');
+const { format, getLanguage } = require('./kit/i18n');
 
 const TABS = ['Intervals', 'Wheels', 'Battery', 'Garage', 'How it works'];
 const VIEWS = {
@@ -60,7 +64,7 @@ function create(ctx, changed) {
         return demoData;
     };
     const src = (demo) => (demo === undefined ? extraDemo() : demo) ? demoSrc() : real;
-    const save = (s) => { if (s === real && bg) bg.saveOwn(); };
+    const save = (s) => s !== real || !!bg && bg.saveOwn() !== false;
 
     const view = { Intervals: 0, Battery: 0, Garage: 0 };
     let sel = 0, wheelPick = 0, armed = null, note = '', noteUntil = 0;
@@ -84,18 +88,52 @@ function create(ctx, changed) {
         });
     }
     const wearOf = (s) => (it, done) => Wear.estimate(it, (s.drives || []).filter((d) => !done || d.at > done.at));
+    function keepRecord(s, key, record) {
+        const before = s.own[key];
+        s.own[key] = record;
+        let saved = false;
+        try { saved = save(s); } catch (e) { log.warn('service: own: ' + e); }
+        if (!saved) {
+            if (before) s.own[key] = before; else delete s.own[key];
+        }
+        return saved;
+    }
     function markOwn(key, s) {
         s = s || src();
         const it = ITEMS.find((x) => x.key === key), o = s.odo();
         if (!it) return false;
         if (it.unit === 'km' && !G.isNum(o)) { say('Waiting for the odometer from the car'); return false; }
-        const r = OwnView.record(s.own, it.key) || { history: [] }, entry = { km: G.isNum(o) ? o : null, at: Date.now() };
-        r.km = entry.km; r.at = entry.at; r.history = r.history.concat([entry]).slice(-30);
-        s.own[it.key] = r;
-        save(s);
+        const result = History.insert(s.own[it.key], { km: G.isNum(o) ? o : null, at: Date.now() });
+        if (result.error) { say(result.error); return false; }
+        if (!keepRecord(s, it.key, result.record)) { say('Could not save the personal journal. Please try again.'); return false; }
         log.info('service: own ' + it.key + ' done at ' + o + ' km' + (s.demo ? ' (demo)' : ''));
         say(it.name + ' marked done at ' + (G.isNum(o) ? OwnView.km(o) + ' km' : 'today'));
         return true;
+    }
+
+    function previousEntry(key, values, s) {
+        if (!ITEMS.some((it) => it.key === key)) return { error: 'Choose a service item.' };
+        if (s === real && !bg) return { error: 'The personal journal is unavailable. Restart the app before saving.' };
+        const parsed = History.parse(values.mileage, values.date, Date.now(), s.odo());
+        if (parsed.error) return parsed;
+        return Object.assign({ entry: parsed.entry }, History.insert(s.own[key], parsed.entry));
+    }
+    function recordPrevious(key, values, s) {
+        s = s || src();
+        const result = previousEntry(key, values, s);
+        if (result.error) return result;
+        if (!keepRecord(s, key, result.record)) return { error: 'Could not save the personal journal. Please try again.' };
+        log.info('service: own ' + key + ' imported at ' + result.entry.km + ' km on ' + OwnView.day(result.entry.at) + (s.demo ? ' (demo)' : ''));
+        say(result.previous ? 'Previous service saved. A later service still defines the interval.' : 'Service entry saved.');
+        return result;
+    }
+    function openPrevious(key, s) {
+        const it = ITEMS.find((x) => x.key === key);
+        if (!ctx.sheet || !it) return false;
+        const sheet = ServiceEntry.create({ item: it, now: () => Date.now(), odometer: () => s.odo(),
+            check: (values) => previousEntry(key, values, s), save: (values) => recordPrevious(key, values, s) });
+        sheet.onClose = () => { armed = null; changed(); };
+        return !!ctx.sheet(sheet);
     }
 
     /** The own items for the Service page: none until one is marked done (or in the Service page's demo). */
@@ -103,7 +141,7 @@ function create(ctx, changed) {
         const s = src(!!carDemo), now = Date.now();
         if (!carDemo && !ITEMS.some((it) => s.own[it.key])) return [];
         return states(s, now).map((x) => ({
-            own: true, key: 'own-' + x.it.key, ownKey: x.it.key, name: x.it.name + OWN, native: false,
+            own: true, key: 'own-' + x.it.key, ownKey: x.it.key, name: format('{0} (own)', x.it.name), native: false,
             colour: STATE_COLOUR[x.s.state] || 0, state: x.s.state,
             way: OwnView.leftLine(x),
             date: x.it.unit === 'months' && x.done ? OwnView.day(x.done.at + x.every * MONTH)
@@ -113,11 +151,13 @@ function create(ctx, changed) {
     }
     /** An own row's card (where the kit runs the screen): what is left, the interval, the last service, Mark done. */
     function openOwn(row, cardSheet) {
-        if (!ctx.sheet || !cardSheet) return false;
+        if (!ctx.sheet) return false;
+        cardSheet = cardSheet || defaultCardSheet;
         const s = src(row.demo), it = ITEMS.find((x) => x.key === row.ownKey);
+        if (!it) return false;
         const cur = () => states(s, Date.now()).find((x) => x.it.key === row.ownKey);
         const card = cardSheet({
-            title: it.name + OWN, heading: it.name + OWN,
+            title: format('{0} (own)', it.name), heading: format('{0} (own)', it.name),
             subtitle: 'Your own interval (kept by this app, not BMW\'s)',
             color: () => { const x = cur(); const c = x && x.s.state; return c === 'due' ? '#ef2b2d' : c === 'soon' ? '#ffb020' : c === 'ok' ? '#2fd27a' : null; },
             rows: () => {
@@ -125,20 +165,23 @@ function create(ctx, changed) {
                 if (!x) return [['Interval', 'off']];
                 const w = wearOf(s)(x.it, x.done);
                 return [
-                    [x.s.left > 0 || x.s.state === 'unknown' ? 'Left' : 'Overdue', x.s.state === 'unknown' ? (x.done ? 'no odometer' : 'not marked') : OwnView.leftLine(x).replace(/ (left|overdue)$/, '')],
-                    ['Every', x.it.unit === 'km' ? OwnView.km(x.every) + ' km' : x.every + ' months'],
-                    ['Last done', x.done ? OwnView.day(x.done.at) : '--'],
-                    w.applies && w.enough ? ['Wear since', w.extra >= 1 ? '+' + Math.round(w.extra) + ' %' : 'normal'] : null,
+                    [x.s.left > 0 || x.s.state === 'unknown' ? (getLanguage() === 'ru' ? 'Service remaining' : 'Left') : 'Overdue', x.s.state === 'unknown' ? (x.done ? 'no odometer' : 'not marked') : OwnView.leftLine(x).replace(/ (left|overdue)$/, '')],
+                    ['Maintenance interval', x.it.unit === 'km' ? OwnView.km(x.every) + ' km' : x.every + ' months'],
+                    ['Last maintenance', x.done ? OwnView.day(x.done.at) : '--'],
+                    w.applies && w.enough ? ['Wear since service', w.extra >= 1 ? '+' + Math.round(w.extra) + ' %' : 'normal'] : null,
                 ];
             },
             note: () => {
-                const x = cur(), at = x && x.done && G.isNum(x.done.km) ? 'Last done at ' + OwnView.km(x.done.km) + ' km. ' : '';
-                return noteNow() || at + (armedKey() === 'own' + row.ownKey ? 'Press Confirm done to mark it done today.' : 'Mark done notes it done today, with the odometer. The car\'s own items are not touched.');
+                const x = cur(), at = x && x.done && G.isNum(x.done.km) ? format('Last service mileage: {0} km.', OwnView.km(x.done.km)) + ' ' : '';
+                return noteNow() || at + format(armedKey() === 'own' + row.ownKey ? 'Press Confirm done to mark it done today.' : 'Mark done records today. Use Record previous service for an earlier date and mileage.');
             },
             actions: () => [{
                 label: armedKey() === 'own' + row.ownKey ? 'Confirm done' : 'Mark done',
                 color: armedKey() === 'own' + row.ownKey ? '#ef2b2d' : null,
                 run: () => { if (arm('own' + row.ownKey)) markOwn(row.ownKey, s); return null; },
+            }, {
+                label: 'Record previous service',
+                run: () => { armed = null; openPrevious(row.ownKey, s); return null; },
             }],
         });
         card.onClose = () => { armed = null; changed(); };
@@ -163,7 +206,12 @@ function create(ctx, changed) {
         const l = states(s, now);
         if (sel >= l.length) sel = 0;
         OwnView.draw(cv, t, viewOf('Intervals'), { l, sel, armed: armedKey() === 'own' + (l[sel] && l[sel].it.key), note: noteNow(), odo: s.odo(), store: s.own, now,
-            wearOf: wearOf(s), act: { pick: (i) => { sel = i; armed = null; changed(); return null; }, done: () => { const x = l[sel]; if (x) markOwn(x.it.key, s); return null; } } });
+            wearOf: wearOf(s), act: { pick: (i) => {
+                sel = i; armed = null; changed();
+                const x = l[i];
+                if (x) openOwn({ ownKey: x.it.key, demo: s !== real });
+                return null;
+            }, done: () => { const x = l[sel]; if (x) markOwn(x.it.key, s); return null; } } });
     }
     function drawWheels(cv, t, s, now) {
         const sets = Wheels.setsOn(settings), pick = wheelPick % sets.length, live = armedKey() === 'wheels';
@@ -217,7 +265,7 @@ function create(ctx, changed) {
         G.panel(cv, t, 24, 44, 1552, 468, 'How your own pages work');
         [
             ['Your own intervals, next to BMW\'s.', 'Set them in Settings (engine oil every 7 000 km, brake fluid every 24 months; 0 is off). Once one is marked done it is also on the Service page, named "(own)".'],
-            ['Mark what was done.', (cv.own ? 'Tap the card, then Mark done and Confirm done.' : 'On Intervals: Next item picks it, Reset service twice marks it done (the car\'s items are not reset).') + ' Saved with today\'s date and odometer.'],
+            ['Mark what was done.', cv.own ? 'Tap a card: Mark done records today; Record previous service lets you enter its mileage and date.' : 'On Intervals: Next item picks it, Reset service twice marks it done (the car\'s items are not reset). Saved with today\'s date and odometer.'],
             ['How hard the driving was.', 'Every drive is counted in the background: short cold trips, stop and go, hot oil, hard braking, high load. Driving shows the extra wear: an estimate, not BMW data.'],
             ['Wheels and the 12 V battery.', 'Mark the set that goes on, for km per set and the bolts reminder. With the Battery page open the 12 V voltage is read: resting, starting and charging.'],
             ['The garage.', 'A refuel is seen by itself (the tank level rising while parked) and saved with one tap. Parts and care from Settings, and every 10 000 km, keep their dates.'],
@@ -273,7 +321,7 @@ function create(ctx, changed) {
         changed();
     }
 
-    return { TABS, VIEWS, OWN, has: (name) => TABS.indexOf(name) >= 0, draw, rows, openOwn, markOwn, select, nextView, act, extraDemo, note: noteNow,
+    return { TABS, VIEWS, OWN, has: (name) => TABS.indexOf(name) >= 0, draw, rows, openOwn, markOwn, recordPrevious, select, nextView, act, extraDemo, note: noteNow,
         reset() { armed = null; } };
 }
 

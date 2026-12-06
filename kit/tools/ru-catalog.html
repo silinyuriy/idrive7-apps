@@ -34,7 +34,7 @@
   </style>
 </head>
 <body>
-  <header><div class="stripes" aria-hidden="true"><i></i><i></i><i></i></div><p class="eyebrow">BMW · iDrive 7</p><h1>Русские экраны приложений</h1><div class="meta"><span id="totals">Загрузка каталога…</span><span>Версия исходников: <a id="commit-link"></a></span><a id="backup-link" href="https://github.com/silinyuriy/idrive7-apps/tree/backup/main-2026-12-06-before-ru-continuation-09b8d32">Сохранённая сборка до изменений</a></div></header>
+  <header><div class="stripes" aria-hidden="true"><i></i><i></i><i></i></div><p class="eyebrow">BMW · iDrive 7</p><h1>Русские экраны приложений</h1><div class="meta"><span id="totals">Загрузка каталога…</span><span>Версия исходников: <a id="commit-link"></a></span><a id="backup-link" href="https://github.com/silinyuriy/idrive7-apps/tree/backup/main-2026-12-06-before-service-engine-vitals-9e5cba2">Сборка перед этим выпуском</a></div></header>
   <main>
     <aside>
       <div class="field"><label for="app-filter">Приложение</label><select id="app-filter"></select></div>
@@ -47,7 +47,7 @@
     <section class="workspace" aria-label="Просмотр экрана">
       <div class="topline"><div><div id="app-title"></div><h2 id="screen-title">Каталог экранов</h2></div><div class="toolbar"><button id="previous">Предыдущий</button><button id="next">Следующий</button><a id="full-size" target="_blank" rel="noopener">Открыть в полном размере</a></div></div>
       <div class="image-panel"><a id="image-link" target="_blank" rel="noopener"><img id="screen-image" alt="" decoding="async"></a><p id="empty" hidden>По вашему запросу снимков нет.</p></div>
-      <div class="comparison" id="comparison" hidden><span>Сравнение M Vitals:</span><button id="show-after" aria-pressed="true">После исправления</button><button id="show-before" aria-pressed="false">До исправления · 09b8d32</button></div>
+      <div class="comparison" id="comparison" hidden><span id="comparison-label">Сравнение:</span><button id="show-after" aria-pressed="true">После исправления</button><button id="show-before" aria-pressed="false">До исправления</button></div>
       <div class="caption"><p id="notice"></p><span id="position"></span></div>
     </section>
   </main>
@@ -58,16 +58,18 @@
     function plural(n,one,few,many){const ten=n%10,hundred=n%100;return ten===1&&hundred!==11?one:ten>=2&&ten<=4&&(hundred<12||hundred>14)?few:many;}
     const app = () => data.apps.find(item=>item.id===selected?.app);
     function option(value,label){const node=document.createElement('option');node.value=value;node.textContent=label;return node;}
-    function profileLabel(value){return value==='default'?'Основной':value==='blend'?'Этанол / Flex fuel':value==='diagnostics'?'Диагностика':value==='developer'?'Расширенный':value==='exterior'?'Наружное освещение':value;}
+    function profileLabel(value){return ({default:'Основной',blend:'Этанол / Flex fuel',diagnostics:'Диагностика',developer:'Расширенный',exterior:'Наружное освещение','history-input':'Журнал ТО','metric-warmup':'Прогрев · метрические единицы','metric-main':'Главная · метрические единицы',ready:'После прогрева',car:'Единицы автомобиля'})[value]||value;}
+    function comparison(){return data.comparisons?.[selected?.key]||(selected?.key==='car_vitals/default/tab-2'&&data.comparison?{src:data.comparison,commit:'09b8d32',label:'M Vitals'}:null);}
     function updateProfiles(wanted){const profiles=[...new Set(data.screens.filter(s=>s.app===$('app-filter').value).map(s=>s.profile))];$('profile-filter').replaceChildren(...profiles.map(p=>option(p,profileLabel(p))));if(profiles.includes(wanted))$('profile-filter').value=wanted;}
     function filter(){const query=$('search').value.trim().toLocaleLowerCase('ru');visible=data.screens.filter(s=>s.app===$('app-filter').value&&s.profile===$('profile-filter').value&&(!$('category-filter').value||s.category===$('category-filter').value)&&(!query||s.title.toLocaleLowerCase('ru').includes(query)));if(!visible.some(s=>s.key===selected?.key))selected=visible[0];before=false;render();}
     function show(item){selected=item;before=false;render();}
-    function setImage(){if(!selected)return;const src=before?data.comparison:selected.src;$('screen-image').src=src;$('screen-image').alt=app().title+' — '+selected.title+(before?' до исправления':'');$('image-link').href=src;$('full-size').href=src;$('show-before').setAttribute('aria-pressed',String(before));$('show-after').setAttribute('aria-pressed',String(!before));}
+    function setImage(){if(!selected)return;const src=before?comparison().src:selected.src;$('screen-image').src=src;$('screen-image').alt=app().title+' — '+selected.title+(before?' до исправления':'');$('image-link').href=src;$('full-size').href=src;$('show-before').setAttribute('aria-pressed',String(before));$('show-after').setAttribute('aria-pressed',String(!before));}
     function render(){
       $('screen-list').replaceChildren(...visible.map(item=>{const b=document.createElement('button');b.type='button';b.className='screen-choice';b.setAttribute('aria-pressed',String(selected?.key===item.key));b.textContent=item.title;b.onclick=()=>show(item);return b;}));
       $('filtered-count').textContent='Найдено снимков: '+visible.length;
       $('empty').hidden=!!selected;$('image-link').hidden=!selected;$('full-size').hidden=!selected;
-      $('comparison').hidden=!(selected?.key==='car_vitals/default/tab-2'&&data.comparison);
+      const compared=comparison();$('comparison').hidden=!compared;
+      if(compared){$('comparison-label').textContent='Сравнение: '+compared.label;$('show-before').textContent='До исправления · '+compared.commit;}
       const index=visible.indexOf(selected);$('previous').disabled=index<=0;$('next').disabled=index<0||index>=visible.length-1;
       if(!selected){$('screen-title').textContent='Нет подходящих экранов';$('app-title').textContent='';$('position').textContent='';return;}
       $('app-title').textContent=app().title+' '+app().version+' · '+profileLabel(selected.profile);

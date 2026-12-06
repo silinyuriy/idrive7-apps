@@ -65,6 +65,12 @@ def candidates(files):
 # Mutually exclusive powertrains and tuning menus use their normal settings
 # in isolated hu-stub processes. Each run also retains the default profile.
 PROFILES = {
+    'adam_vitals': {
+        'metric-warmup': {'units': 'metric'},
+        'metric-main': {'units': 'metric', 'showWarmup': False},
+        'ready': {'units': 'metric', '_demoSeconds': 300},
+        'car': {'units': 'car', 'showWarmup': False, 'showEgs': 'off', 'xdrive': 'off'},
+    },
     'ambient_config': {'exterior': {'strobe': True, 'stealth': True}},
     'car_vitals': {'blend': {'flexBlend': True}},
     'edrive': {mode: {'hybrid': mode, 'diagPage': True} for mode in ('yes', 'bev', '48v', 'no')},

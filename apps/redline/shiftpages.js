@@ -106,7 +106,7 @@ function pullPage(cv, t, s) {
     let top = 0.2; gl.forEach((g) => cur[g].forEach((p) => { top = Math.max(top, p[1]); }));
     top = Math.ceil(top * 10 + 0.5) / 10;
     // (no '1k' under the axis: it would sit on the '0.0'; the g unit above the axis, clear of the top label: #300)
-    const c = G.chart(cv, t, 40, 100, 1068, 350, { padTop: 26, xMin: 1000, xMax: 7500, xStep: 1000, xFmt: (v) => (v > 1000 ? v / 1000 + 'k' : ''), xUnit: 'rpm', yMin: 0, yMax: top, yStep: top > 0.6 ? 0.2 : 0.1,
+    const c = G.chart(cv, t, 40, 100, 1068, 350, { padTop: 26, xMin: 1000, xMax: 7500, xStep: 1000, xFmt: (v) => (v > 1000 ? translate(v / 1000 + 'k') : ''), xUnit: 'rpm', yMin: 0, yMax: top, yStep: top > 0.6 ? 0.2 : 0.1,
         yFmt: (v) => v.toFixed(1), series: gl.map((g) => ({ pts: cur[g], color: gc(g), width: 3 })),
         empty: 'Pull through the gears under load: one line per gear appears' });
     cv.text('g', c.px - 8, c.py - 16, 14, t.dim, { align: 'right', font: 'bold' });

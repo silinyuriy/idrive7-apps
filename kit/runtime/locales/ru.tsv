@@ -37,7 +37,7 @@ Thermals	Температуры
 Fuel & ignition	Топливо и зажигание
 Colour theme	Цветовая тема
 M Red	Красный M
-M Tricolour	Три цвета M
+M Tricolour	M Tricolor
 Ice White	Холодный белый
 Night Amber	Янтарный ночной
 Demo data	Демоданные
@@ -1800,7 +1800,7 @@ Drive mode	Режим движения
 Hold Open / Close	Удержание Открыть / Закрыть
 On · sent again every 15 s	Вкл · повтор каждые 15 с
 Off · the car takes over after ~20 s	Выкл · через ~20 с управляет автомобиль
-Close: hand back above	Закрыто: вернуть автомобилю выше
+Close: hand back above	Отменять закрытие заслонки выше
 Never (not recommended)	Никогда (не рекомендуется)
 RPM signal lost · OEM requested · select CLOSE again	Нет сигнала оборотов · включён штатный режим · выберите Закрыть снова
 RPM signal lost · Close paused · the car has the flap	Нет сигнала оборотов · закрытие на паузе · заслонкой управляет автомобиль
@@ -2017,7 +2017,7 @@ Bottom right corner	Правый нижний угол
 Directions up / down	Навигация: вверх / вниз
 All HUD options here (else on the HUD looks page)	Все настройки HUD здесь (иначе на вкладке оформления)
 Shift point	Точка переключения
-Per gear, learned (experimental)	По каждой передаче, с обучением (экспериментально)
+Per gear, learned (experimental)	По передачам, с обучением (эксп.)
 Redline minus the setting below	Красная зона минус значение ниже
 Minimum shift point	Минимальные обороты переключения
 None	Нет
@@ -2153,8 +2153,8 @@ All drives	Все поездки
 Drives of a similar length	Поездки схожей длины
 Drives of a similar average speed	Поездки со схожей средней скоростью
 Stop all	Остановить всё
-Stops every app's work on the car	Останавливает работу всех приложений
-Press again to stop every app	Нажмите повторно для остановки всех приложений
+Stops every app's work on the car	Приостанавливает работу с автомобилем
+Press again to stop every app	Нажмите ещё раз для остановки
 STOPPED BY STOP ALL	РАБОТА ПРИЛОЖЕНИЙ ПРИОСТАНОВЛЕНА
 Everything the car sends is warm. It is ready for harder driving.	Все агрегаты, по которым есть данные, прогреты. Допустима повышенная нагрузка.
 The car has not sent any temperature yet.	Автомобиль пока не передал данные о температуре.
@@ -3709,3 +3709,227 @@ l (unit)	л
 g (mass)	г
 Measurement units	Единицы измерения
 Front axle torque	Момент на передней оси
+M Tricolor	M Tricolor
+
+# Service personal journal and currency options
+Record previous service	Ранее выполненное ТО
+Open the card	Откройте карточку
+Enter the service mileage in whole kilometres.	Введите пробег на момент ТО в целых километрах.
+Service mileage cannot exceed the current odometer.	Пробег на момент ТО не может превышать текущий.
+Enter the service date as DD.MM.YYYY.	Введите дату ТО в формате ДД.ММ.ГГГГ.
+Enter a valid service date.	Укажите существующую дату ТО.
+The service date cannot be in the future.	Дата ТО не может быть в будущем.
+This service date and mileage are already recorded.	ТО с такой датой и пробегом уже записано.
+The mileage does not match the order of the recorded service dates.	Пробег не соответствует порядку дат уже записанных ТО.
+This item already has 30 more recent services. The older entry was not saved.	Уже записано 30 более поздних ТО. Более старая запись не сохранена.
+Personal journal only. BMW service indicators and CBS are not changed.	Запись только в личный журнал. Индикаторы обслуживания BMW и CBS не изменяются.
+Check the service entry	Проверьте запись о ТО
+Mileage at service	Пробег на момент ТО
+Service date	Дата ТО
+A later service is already recorded. Its date and mileage remain the basis of the interval.	Уже записано более позднее ТО. Интервал по-прежнему считается от его даты и пробега.
+The interval will be counted from this service date and mileage.	Интервал будет считаться от даты и пробега этого ТО.
+Save this entry to the personal journal?	Сохранить эту запись в личный журнал?
+Edit entry	Изменить запись
+Save service entry	Сохранить ТО
+Mileage at service, km	Пробег на момент ТО, км
+Service date (DD.MM.YYYY)	Дата ТО (ДД.ММ.ГГГГ)
+Current odometer: {0} km	Текущий пробег: {0} км
+The current odometer is unavailable. Check the service mileage carefully.	Текущий пробег недоступен. Проверьте пробег на момент ТО.
+Check entry	Проверить запись
+Select a field, then enter its digits.	Выберите поле и введите цифры.
+Could not save the personal journal. Please try again.	Не удалось сохранить личный журнал. Повторите попытку.
+Choose a service item.	Выберите вид обслуживания.
+The personal journal is unavailable. Restart the app before saving.	Личный журнал недоступен. Перезапустите приложение перед сохранением.
+Previous service saved. A later service still defines the interval.	Прежнее ТО сохранено. Интервал считается от более позднего ТО.
+Service entry saved.	Запись о ТО сохранена.
+Tap a card: Mark done records today; Record previous service lets you enter its mileage and date.	Откройте карточку: «Отметить ТО» — сегодня, «Ранее выполненное ТО» — с указанием пробега и даты.
+RUB	RUB
+Cancel	Отмена
+No record: {0}	Без отметки: {0}
+Last service: {0}	ТО: {0}
+
+# Engine Vitals Russian interface
+Engine Vitals	Параметры двигателя
+Main	Главная
+Fuel & ign.	Топливо и зажигание
+Cool down	Охлаждение
+Transmission	АКПП
+TRANS	АКПП
+Transmission (EGS)	Масло АКПП (EGS)
+Transmission temp (EGS)	Температура масла АКПП (EGS)
+Oil (engine unit)	Масло (данные DME)
+Engine oil (engine unit)	Масло двигателя (DME)
+COOLANT HOT - EASE OFF	ПЕРЕГРЕВ ОЖ · СНИЗЬТЕ НАГРУЗКУ
+TRANS HOT - EASE OFF	ПЕРЕГРЕВ АКПП · СНИЗЬТЕ НАГРУЗКУ
+TURBO COOLED	ТУРБИНА ОХЛАЖДЕНА
+COOL-DOWN {0} s	ОХЛАЖДЕНИЕ {0} с
+WARMING ~{0} min	ПРОГРЕВ ~{0} мин
+keep under {0} rpm	Не выше {0} об/мин
+NO TEMPERATURES	НЕТ ДАННЫХ ТЕМПЕРАТУРЫ
+SETTLED	СТАБИЛЬНО
+not counted	не учитывается
+Hide warm-up	Скрыть прогрев
+Engine not warm yet - Hide shows the vitals	Прогрев не завершён. «Скрыть» — показания двигателя.
+READY IN	ДО ПРОГРЕВА
+Estimated rev limit	РЕКОМ. ОБОРОТЫ
+Turbo cool-down	Охлаждение турбины
+Turbo cool-down guidance is off (Settings)	Подсказки охлаждения выключены в настройках
+needs {0} s after hard use	После нагрузки нужно {0} с
+no hard use lately	Высокой нагрузки не было
+Hard use: over {0} rpm, {1} {2} or {3} {4} boost	Нагрузка: выше {0} об/мин, {1} {2} или {3} {4} наддува
+Counts down under {0} rpm and {1} {2}, engine running	Отсчёт при работе двигателя: ниже {0} об/мин и {1} {2}
+Estimate from recent load (rpm, power, boost), not a turbo temperature sensor	Оценка по нагрузке, без измерения температуры турбины.
+Last 10 min	Последние 10 мин
+collecting (one point every 5 s)	Сбор данных: один замер каждые 5 с
+, steady	, стабильно
+, falling {0} {1}/min	, снижение {0} {1}/мин
+, rising {0} {1}/min	, рост {0} {1}/мин
+over {0} {1} = hard	Выше {0} {1} — высокая нагрузка
+{0} · min {1} · max {2}	{0:text} · мин. {1} · макс. {2}
+percentage points	п. п.
+On target · {0} {1}	В пределах цели · {0} {1}
+Above target: {0} {1}	Выше цели: {0} {1}
+Below target: {0} {1}	Ниже цели: {0} {1}
+front {0} {1} (transfer case)	Передняя ось: {0} {1} (раздатка)
+from {0}	Источник: {0:text}
+target {0}	Цель: {0}
+NO COOL-DOWN NEEDED	ОХЛАЖДЕНИЕ НЕ ТРЕБУЕТСЯ
+OK TO SHUT OFF	МОЖНО ЗАГЛУШИТЬ
+COOLED - OK TO SHUT OFF	ОХЛАЖДЕНО · МОЖНО ЗАГЛУШИТЬ
+ENGINE OFF - COOL-DOWN NOT FINISHED	ДВИГАТЕЛЬ ВЫКЛ. · ОХЛАЖДЕНИЕ НЕ ЗАВЕРШЕНО
+PAUSED - STAY UNDER {0} RPM, LIGHT THROTTLE	ПАУЗА · ДО {0} ОБ/МИН, МАЛЫЙ ГАЗ
+IDLE ~{0} s BEFORE SWITCHING OFF	ХОЛОСТОЙ ХОД ~{0} с ПЕРЕД ОСТАНОВКОЙ
+KEEP DRIVING GENTLY ~{0} s	СПОКОЙНОЕ ДВИЖЕНИЕ ЕЩЁ ~{0} с
+KEEP IT GENTLE ~{0} s	МАЛАЯ НАГРУЗКА ЕЩЁ ~{0} с
+US (psi, °F, hp, lb-ft)	Американские (psi, °F, hp, lb-ft)
+Metric (bar, °C, kW, Nm)	Метрические (бар, °C, кВт, Н·м)
+Follow the car's display units	Как на экране автомобиля
+Show warm-up screen when cold	Экран прогрева при холодном двигателе
+Transmission is warm at	Масло АКПП прогрето при
+Include transmission in warm-up	Учитывать масло АКПП при прогреве
+Auto (hide when not available)	Авто (скрывать без данных)
+Hide (no gearbox reads)	Скрыть (не опрашивать АКПП)
+Turbo cool-down guidance	Подсказки по охлаждению турбины
+Auto (3500 rpm petrol)	Авто (бензин: 3500 об/мин)
+Auto (7000 rpm petrol)	Авто (бензин: 7000 об/мин)
+car sends {0} - not a real value	Недостоверное значение от автомобиля: {0}
+stuck at {0} - waiting for it to change	Значение {0} не меняется — ожидаем обновления
+sport display sends {0} - not a real value	Недостоверное значение спортдисплея: {0}
+sport display: {0} · {1}	Спортдисплей: {0:text} · {1:text}
+gearbox unit: no reading for {0} s	Нет данных блока АКПП в течение {0} с
+Engine unit reads off (DISABLE file)	Опрос двигателя выключен файлом DISABLE
+Engine unit reads stopped after errors	Опрос двигателя остановлен после ошибок
+engine unit reads off (DISABLE file)	Опрос двигателя выключен файлом DISABLE
+engine unit reads stopped after errors	Опрос двигателя остановлен после ошибок
+engine unit reads off	Опрос двигателя выключен
+engine unit: no boost DID answers	Блок двигателя: нет ответа о наддуве
+off in Settings	Выключено в настройках
+waiting for it to change	Ожидаем изменения показания
+gearbox unit reads off (DISABLE file)	Опрос АКПП выключен файлом DISABLE
+gearbox unit reads stopped after errors	Опрос АКПП остановлен после ошибок
+no reading from the gearbox unit	Нет показаний блока АКПП
+176 °F (80 °C)	80 °C (176 °F)
+190 °F (88 °C)	88 °C (190 °F)
+200 °F (93 °C)	93 °C (200 °F)
+210 °F (99 °C)	99 °C (210 °F)
+215 °F (102 °C)	102 °C (215 °F)
+220 °F (104 °C)	104 °C (220 °F)
+225 °F (107 °C)	107 °C (225 °F)
+230 °F (110 °C)	110 °C (230 °F)
+120 °F (49 °C)	49 °C (120 °F)
+130 °F (54 °C)	54 °C (130 °F)
+140 °F (60 °C)	60 °C (140 °F)
+150 °F (66 °C)	66 °C (150 °F)
+160 °F (71 °C)	71 °C (160 °F)
+170 °F (77 °C)	77 °C (170 °F)
+180 °F (82 °C)	82 °C (180 °F)
+239 °F (115 °C)	115 °C (239 °F)
+248 °F (120 °C)	120 °C (248 °F)
+257 °F (125 °C)	125 °C (257 °F)
+266 °F (130 °C)	130 °C (266 °F)
+275 °F (135 °C)	135 °C (275 °F)
+2500 rpm	2500 об/мин
+3000 rpm	3000 об/мин
+3500 rpm	3500 об/мин
+4000 rpm	4000 об/мин
+4500 rpm	4500 об/мин
+5000 rpm	5000 об/мин
+5500 rpm	5500 об/мин
+6000 rpm	6000 об/мин
+6500 rpm	6500 об/мин
+6800 rpm	6800 об/мин
+7000 rpm	7000 об/мин
+7200 rpm	7200 об/мин
+7500 rpm	7500 об/мин
+335 hp (250 kW)	250 кВт (335 hp)
+349 hp (260 kW)	260 кВт (349 hp)
+369 hp (275 kW)	275 кВт (369 hp)
+382 hp (285 kW)	285 кВт (382 hp)
+402 hp (300 kW)	300 кВт (402 hp)
+429 hp (320 kW)	320 кВт (429 hp)
+456 hp (340 kW)	340 кВт (456 hp)
+483 hp (360 kW)	360 кВт (483 hp)
+503 hp (375 kW)	375 кВт (503 hp)
+
+# Live Data: built-in measurements and quality labels
+Fuel quality	Качество топлива
+Refuellings, low quality	Заправки: низкое качество
+Refuellings, medium quality	Заправки: среднее качество
+Refuellings, high quality	Заправки: высокое качество
+High	Высокое
+Misfires, all cylinders	Пропуски зажигания, все цилиндры
+48 V -> 12 V (buck)	48 В в 12 В (понижение)
+Diagnostic buck	Диагностика понижения напряжения
+Fuel and exhaust	Топливо и выхлоп
+48 V battery measurements	Показания батареи 48 В
+Battery terminal voltage	Напряжение на клеммах батареи
+Battery current; negative means charging	Ток батареи: минус означает заряд
+Lifetime energy throughput	Суммарный энергооборот батареи
+Lifetime charge counter	Заряд за весь срок службы
+Lifetime discharge counter	Разряд за весь срок службы
+Charge balance	Баланс заряда
+Initial internal resistance	Начальное внутреннее сопротивление
+Current internal resistance	Текущее внутреннее сопротивление
+Internal resistance estimate quality	Достоверность оценки сопротивления
+Measured capacity estimate quality	Достоверность измеренной ёмкости
+Current capacity estimate quality	Достоверность оценки текущей ёмкости
+SOH estimate quality	Достоверность оценки SOH
+PCU48 current status: voltage, current, power and operating mode	PCU48: напряжение, ток, мощность и режим работы
+Operating mode	Режим работы
+Fuel quality measurements	Оценки качества топлива
+Refuellings, quality range 1 (low)	Заправки: класс качества 1 (низкий)
+Refuellings, quality range 2 (medium)	Заправки: класс качества 2 (средний)
+Refuellings, quality range 3 (high)	Заправки: класс качества 3 (высокий)
+TRUE	Да
+BMW development	Разработка BMW
+Sport plus	Sport+
+Comfort plus	Comfort+
+Eco pro plus	Eco Pro+
+released	Отпущен
+applied	Затянут
+overfilled	Перелив
+measuring	Измерение
+Refuelling 1, mileage	Заправка 1: пробег
+Refuelling 1, fuel quality	Заправка 1: качество топлива
+Refuelling 1, quality range	Заправка 1: класс качества
+Refuelling 2, mileage	Заправка 2: пробег
+Refuelling 2, fuel quality	Заправка 2: качество топлива
+Refuelling 2, quality range	Заправка 2: класс качества
+Refuelling 3, mileage	Заправка 3: пробег
+Refuelling 3, fuel quality	Заправка 3: качество топлива
+Refuelling 3, quality range	Заправка 3: класс качества
+Refuelling 4, mileage	Заправка 4: пробег
+Refuelling 4, fuel quality	Заправка 4: качество топлива
+Refuelling 4, quality range	Заправка 4: класс качества
+Refuelling 5, mileage	Заправка 5: пробег
+Refuelling 5, fuel quality	Заправка 5: качество топлива
+Refuelling 5, quality range	Заправка 5: класс качества
+
+# Service cards and complete quality states
+{0} (own)	{0:text} (личный интервал)
+Maintenance interval	Интервал ТО
+Last maintenance	Последнее ТО
+Wear since service	Износ после ТО
+Last service mileage: {0} km.	Последнее ТО: {0} км.
+Mark done records today. Use Record previous service for an earlier date and mileage.	«Отметить ТО» — сегодня. Для прежних работ выберите «Ранее выполненное ТО».
+Low	Низкое

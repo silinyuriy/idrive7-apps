@@ -1,0 +1,43 @@
+{
+  "baseCommit": "9e5cba27d5696b3d87e91d64e2910e11f5e1ae0e",
+  "syntheticData": true,
+  "apps": 16,
+  "profiles": 30,
+  "auditScreens": 355,
+  "serviceExtraScreens": 26,
+  "diagnosticExtraScreens": 2,
+  "unresolved": 0,
+  "layoutErrors": 0,
+  "settingsDefaultsChanged": false,
+  "dtcDescriptionsChanged": false,
+  "screens": {
+    "brake-test-stop-row.png": "9ae5cffb797f9a25db5314839d99907bda895488a54988506a1ea4887007cbf2",
+    "engine-config-settings.png": "bc302c000002e552bee38abbf923529d1a46e81f6ec0de4fc4ec1067a1f7c9d0",
+    "engine-vitals-fuel.png": "a7faabfb9b2e1a6918cfebbd32faec8c647148f1b7e9151da13115cfcc61f70a",
+    "engine-vitals-settings.png": "08b7201993f0cc37b62713f7b47253922fe8bf1c43005a592c9786c0de6ab711",
+    "engine-vitals-warmup.png": "cc629e35ed942a49fea94d87fa4bb4ef7833c1e39c939daa408ac758d6e9de42",
+    "redline-pull.png": "9cf944cc8cfad91d9e838ef4f2b2aac116364080479d13f8675bd56aebd70ea6",
+    "service-intervals-after.png": "1be32c0ac0d05bd7ba1f3ab3de50ab40045604f720581e6f4fda3570c9397efd",
+    "service-intervals-before.png": "01a3afb3571976f21ea11d1e9a6910806e1e9e8feda873cec3ef85a0e8fafa7a",
+    "service-previous-entry.png": "a248cc7942a5906d6d240e83af1addff023cfc8c532df88e124dca5a75b67dcd"
+  },
+  "versions": {
+    "adam_vitals": "0.2.1",
+    "ambient_config": "2.8.17",
+    "brake_test": "1.5.39",
+    "car_vitals": "2.28.11",
+    "doom": "1.7.38",
+    "draggy": "2.7.19",
+    "dtc_scanner": "2.15.13",
+    "dyno": "1.6.20",
+    "edrive": "2.11.25",
+    "gforce": "1.7.14",
+    "live_adjustments": "0.9.31",
+    "live_data": "1.2.20",
+    "redline": "2.1.21",
+    "service": "1.7.13",
+    "warmup": "1.12.17",
+    "zf8hp": "1.5.26"
+  },
+  "serviceFixture": "Fictional 80000 km odometer; no values copied from the vehicle photographs."
+}

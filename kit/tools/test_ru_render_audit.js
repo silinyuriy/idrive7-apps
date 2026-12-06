@@ -11,6 +11,22 @@ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'ru-preview-'));
 process.env.MGU_RENDERD_FILE=path.join(temp,'render.bin');
 const errors=[];
 const profile = JSON.parse(headersOnly ? '{}' : process.argv[4] || '{}');
+// Host-only state selection: exercise the application's own demo curve after
+// warm-up without changing installed defaults, timekeeping or vehicle reads.
+if (Object.prototype.hasOwnProperty.call(profile, '_demoSeconds')) {
+    const seconds = profile._demoSeconds;
+    delete profile._demoSeconds;
+    if (spec.id !== 'adam_vitals' || typeof seconds !== 'number' || !isFinite(seconds) || seconds < 0 || seconds > 3600) {
+        throw new Error('Unsupported demo age');
+    }
+    const Demo = require(path.join(stage, 'source/javascript/demo'));
+    const sample = Demo.prototype.sample;
+    Demo.prototype.sample = function () {
+        const started = this.t0;
+        this.t0 -= seconds * 1000;
+        try { return sample.call(this); } finally { this.t0 = started; }
+    };
+}
 const screenshots = report + '.screens';
 fs.mkdirSync(screenshots, {recursive: true});
 const inspectLayout = headersOnly ? null : require('./ru-layout-audit').install(kit);

@@ -31,9 +31,9 @@ try {
         'No log yet in /data/redline':'Журнал пока отсутствует в /data/redline',
         '32 % of drives with oil under 80 °C':'Доля поездок с температурой масла ниже 80 °C: 32 %',
         '1.8 hard stops per 100 km':'Резких торможений на 100 км: 1.8',
-        "Stops every app's work on the car":'Останавливает работу всех приложений',
-        'Press again to stop every app':'Нажмите повторно для остановки всех приложений',
-        'On (from draggy2): press to resume':'Приостановлено (draggy2): нажмите для возобновления',
+        "Stops every app's work on the car":'Приостанавливает работу с автомобилем',
+        'Press again to stop every app':'Нажмите ещё раз для остановки',
+        'On (from draggy2): press to resume':'Пауза (draggy2) · возобновить',
         'Record a CSV of each drive':'Сохранять каждую поездку в CSV',
         'Compare a drive with':'Сравнить поездку с',
         'The drive before':'Предыдущей поездкой',
@@ -143,7 +143,7 @@ try {
         '> 0.5 g  0 s': '> 0.5 g  0 с',
         '4 s': '4 с', '15s': '15 с', '150Nm': '150 Н·м', '156 kW': '156 кВт',
         '15V / 12V / 9V': '15 В / 12 В / 9 В',
-        '1004hPa': '1004 гПа', '250 kPa': '250 кПа', '120 mbar': '120 мбар',
+        '1004hPa': '1004 гПа', '250 kPa': '250 кПа', '120 mbar': '120 мбар', '0.80 bar': '0.80 бар',
         '1750 kg': '1750 кг', '90 Ah': '90 А·ч', '50 W': '50 Вт',
         '0..2000 rpm': '0..2000 об/мин', '35–41 km': '35–41 км',
         '250-300 km/h (160-190 mph)': '250-300 км/ч (160-190 mph)',
@@ -156,7 +156,7 @@ try {
     });
     Object.keys(expected).forEach(s=>assert.strictEqual(t(s),expected[s],s));
     for (const [source, translated] of Object.entries({rpm:'об/мин',s:'с',ms:'мс',kW:'кВт',kPa:'кПа',
-        hPa:'гПа',mbar:'мбар',Nm:'Н·м',V:'В',W:'Вт',A:'А',Ah:'А·ч',kg:'кг',km:'км'})) {
+        hPa:'гПа',mbar:'мбар',bar:'бар',Nm:'Н·м',V:'В',W:'Вт',A:'А',Ah:'А·ч',kg:'кг',km:'км'})) {
         assert.strictEqual(displayUnit(source), translated, 'explicit unit ' + source);
     }
     assert.strictEqual(displayUnit('g'), 'g', 'acceleration keeps g');

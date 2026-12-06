@@ -13,7 +13,7 @@ const DISPLAY_UNIT_KEYS = {
     s: 's (seconds)', ms: 'ms', rpm: 'rpm (unit)', RPM: 'rpm (unit)',
     kW: 'kW (unit)', W: 'W (unit)', kWh: 'kWh', V: 'V (unit)', A: 'A (unit)',
     Ah: 'Ah (unit)', mV: 'mV', mA: 'mA', Nm: 'Nm (unit)',
-    kPa: 'kPa (unit)', hPa: 'hPa (unit)', mbar: 'mbar (unit)',
+    kPa: 'kPa (unit)', hPa: 'hPa (unit)', mbar: 'mbar (unit)', bar: 'bar',
     kg: 'kg (unit)', km: 'km', 'km/h': 'km/h', h: 'h (unit)', min: 'min (unit)', l: 'l (unit)'
 };
 function displayUnit(value, quantity) {
@@ -95,7 +95,7 @@ function ruDynamic(s) {
     if ((m = /^(\d+\.\d+) hard stops per 100 km$/.exec(s))) return format('{0} hard stops per 100 km', m[1]);
     if ((m = /^(\d+\.\d+) % of moving time above 60 % power$/.exec(s))) return format('{0} % of moving time above 60 % power', m[1]);
     if ((m = /^(\d+(?:[.,]\d+)?) x$/.exec(s))) return m[1].replace('.', ',') + ' ×';
-    if ((m = /^On \(from ([A-Za-z0-9_.-]+)\): press to resume$/.exec(s))) return 'Приостановлено (' + m[1] + '): нажмите для возобновления';
+    if ((m = /^On \(from ([A-Za-z0-9_.-]+)\): press to resume$/.exec(s))) return 'Пауза (' + m[1] + ') · возобновить';
     if ((m = /^STOPPED BY STOP ALL  \(from ([A-Za-z0-9_.-]+)\)$/.exec(s))) return 'РАБОТА ПРИЛОЖЕНИЙ ПРИОСТАНОВЛЕНА (' + m[1] + ')';
     if ((m = /^(\d+(?:[.,]\d+)?) fps$/.exec(s))) return m[1] + ' кадр/с';
     if ((m = /^(\d+(?:[.,]\d+)?) mOhm$/.exec(s))) return m[1] + ' мОм';
@@ -235,7 +235,7 @@ function ruDynamic(s) {
 }
 // Refuse to manufacture mixed-language sentences. Explicit names/units remain
 // intact; an unknown phrase is kept as a whole and reported in host audits.
-const ruTerms = new Set(('BMW M MGU HUD QR CSV GPU CPU RAM USB PIN RPM rpm IAT OBD OBDII UDS CAN PT-CAN LIN DSC DME DDE EGS KOMBI ATM TCB SWT NRC ECU DID E85 E10 E5 E15 SOH SOC HV DC V A W kW kWh Nm Nm/rpm bar psi kPa mbar hPa km km/h mph mpg ms s l Ah C F AFR ACC ABS ASD xDrive eDrive iDrive CarPlay Android Auto ID7 ID8 Sport Comfort Eco Pro Hybrid Electric Redline Doom Freedoom Barlow ZF BMWs CCU MHD BM3 TDC SIM DEMO OK P R N D S GT3 M-Track VFD FL FR RL RR FFT Ethernet Wi-Fi Bluetooth USB-C API JSON NBT EVO MMI LPFP HPFP CBS BDC DTC VIN NEDC WLTP GPS UTC kg lb ft g J1349 M3/M4 F25D0 BMW/ZF GitHub Fieldistor hp PS lb-ft kgm SUV BEV SME IHKA eDRIVE SAE Cancel ATF KF1 KF2 GSZFBCE SM USS PDC GWS A/C 4WD WD AC E B L k h m mV mA x1000 Ubuntu Race Cluster functions EUR USD CAD GBP CHF PLN CZK SEK NOK DKK HUF UAH AUD NZD JPY CNY TRY RON BGN ZAR MXN BRL INR mpg km/l').split(' '));
+const ruTerms = new Set(('BMW M Tricolor MGU HUD QR CSV GPU CPU RAM USB PIN RPM rpm IAT OBD OBDII UDS CAN PT-CAN LIN DSC DME DDE EGS KOMBI ATM TCB SWT NRC ECU DID E85 E10 E5 E15 SOH SOC HV DC V A W kW kWh Nm Nm/rpm bar psi kPa mbar hPa km km/h mph mpg ms s l Ah C F AFR ACC ABS ASD xDrive eDrive iDrive CarPlay Android Auto ID7 ID8 Sport Comfort Eco Pro Hybrid Electric Redline Doom Freedoom Barlow ZF BMWs CCU MHD BM3 TDC SIM DEMO OK P R N D S GT3 M-Track VFD FL FR RL RR FFT Ethernet Wi-Fi Bluetooth USB-C API JSON NBT EVO MMI LPFP HPFP CBS BDC DTC VIN NEDC WLTP GPS UTC kg lb ft g J1349 M3/M4 F25D0 BMW/ZF GitHub Fieldistor hp PS lb-ft kgm SUV BEV SME IHKA eDRIVE SAE Cancel ATF KF1 KF2 GSZFBCE SM USS PDC GWS A/C 4WD WD AC E B L k h m mV mA x1000 Ubuntu Race Cluster functions EUR USD RUB CAD GBP CHF PLN CZK SEK NOK DKK HUF UAH AUD NZD JPY CNY TRY RON BGN ZAR MXN BRL INR mpg km/l').split(' '));
 function ruUnexplained(s) {
     return (s.match(/[A-Za-z][A-Za-z0-9]*(?:[-/][A-Za-z0-9]+)*/g) || []).filter(w =>
         !ruTerms.has(w) && !/^(?:0?x)[0-9a-f]+$/i.test(w) && !/^[A-F0-9]{6,8}$/.test(w) &&
