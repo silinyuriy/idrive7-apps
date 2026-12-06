@@ -49,7 +49,7 @@
  * methods differ from canvas.js (no convex/triangle: use quad), the HUD on a Canvas; nothing is
  * learned from the demo drive.
  */
-const { format } = require('./kit/i18n');
+const { format, getLanguage } = require('./kit/i18n');
 const fs = require('fs');
 const path = require('path');
 const mgu = require('./kit/mgu');
@@ -1043,12 +1043,18 @@ async function runRedline(ctx) {
             if (!learnedView || Date.now() - learnedView.t > 1000) learnedView = { t: Date.now(), pts: shiftMap.curve(), table: shiftMap.table() };
             const tu = tqUnit(), tk = tu[0], ts = tu[2];
             const pts = learnedView.pts.filter((p) => p[0] >= 1000 && p[0] <= maxRpm()).map((p) => [p[0], p[1] * tk]), top = pts.reduce((m, p) => Math.max(m, p[1]), 0);
-            G.chart(cv, t, 44, 116, 720, Math.max(200, cp.y + cp.h - 136), {
-                xMin: 1000, xMax: maxRpm(), xStep: 1000, xFmt: (v) => String(v / 1000), xUnit: 'x1000 rpm',
-                yMin: 0, yMax: Math.max(ts, Math.ceil(top / ts) * ts + ts / 2), yStep: tu[3], yUnit: tu[1], padTop: 22,
+            const russian = getLanguage() === 'ru';
+            const chartHeight = Math.max(200, cp.y + cp.h - 136);
+            // The Russian scale caption needs its own line to clear the final two tick labels.
+            G.chart(cv, t, 44, 116, 720, chartHeight, {
+                xMin: 1000, xMax: maxRpm(), xStep: 1000, xFmt: (v) => String(v / 1000), xUnit: russian ? '' : 'x1000 rpm',
+                yMin: 0, yMax: Math.max(ts, Math.ceil(top / ts) * ts + ts / 2), yStep: tu[3],
+                yUnit: russian && tu === TQ_UNITS.nm ? 'Torque axis, Nm' : tu[1], padTop: 22, padBottom: russian ? 46 : 26,
                 series: pts.length ? [{ pts: pts, color: t.accent, width: 3 }] : [],
                 empty: 'Nothing yet: full-throttle pulls, a few from low rpm, fill it in',
             });
+
+            if (russian) cv.text('x1000 RPM', 756, 116 + chartHeight - 6, 16, t.dim, { align: 'right' });
 
             // shift points and gear ratios, the redline and the reaction time
             G.panel(cv, t, 808, 44, 768, 468, 'Shift points');
@@ -1071,7 +1077,7 @@ async function runRedline(ctx) {
             const lim = limiter.value(), lead = hud ? hud.learned() : null;
             y += 42;
             cv.fillRect(836, y - 30, 712, 1, withAlpha(t.tick, 0.6));
-            G.boundedText(cv, 'Rev limit', 836, y, 20, t.dim, 138, { font: 'bold', spacing: 0.3 });
+            G.boundedText(cv, 'Rev limit', 836, y, 20, t.dim, 146, { font: 'bold', spacing: 0.3 });
             cv.text(format("{0} rpm  ·  {1}", redline(), redlineSource()), 990, y, 20, t.text, { font: 'bold' });
             if (!lim && !manualRedline() && settings.get('learnRedline') !== false) {
                 const p = limiter.waiting();

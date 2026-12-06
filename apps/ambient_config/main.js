@@ -35,7 +35,7 @@ const Presets = require('./presets');
 const { drawSequencer, drawStealth } = require('./seqview');
 const { Lever, beamOf, pullsOf } = require('./lever');
 const Parked = require('./kit/parked');
-const { t: translate, format } = require('./kit/i18n');
+const { t: translate, format, getLanguage } = require('./kit/i18n');
 const { legendMark } = require('./cabin');
 const { drawCarView, MAX_PITCH, MAX_ROLL } = require('./carview');
 const { sample } = require('./lin');
@@ -453,7 +453,7 @@ mgu.run({
                 : [[x, 400, 400, 48], [x, 456, 194, 48], [x + 206, 456, 194, 48]];
             [['turnGlow', 'Turn signal glow'], ['doorRed', 'Open door red'], ['hazardRed', 'Hazard red']].forEach(([k, n], i) => {
                 const [bx, by, bw, bh, short] = togs[i];
-                n = short || n;
+                n = getLanguage() === 'ru' ? ['Turn glow', 'Door red', 'Hazard pulse'][i] : short || n;
                 G.button(cv, t, bx, by, bw, bh, n, () => { settings.set(k, settings.get(k) !== true); return redraw(); }, { primary: settings.get(k) === true, key: 'tog-' + k });
             });
             if (!others.comfort && lights.state === 'ours' && S.moves(lights.scene)) cv.text(format("{0} writes a second, {1} frames a second", lights.rate.toFixed(0), lights.fps.toFixed(1)), x, 390, 18, t.dim);

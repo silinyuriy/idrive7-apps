@@ -15,6 +15,7 @@
  * The bolt torque is the car's own (the owner's manual or the wheel bolt cap): the app never names a figure.
  */
 const { format } = require('./kit/i18n');
+const { wrapText } = require('./kit/text-layout');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 
@@ -145,7 +146,8 @@ function draw(cv, t, s) {
         cv.fillRect(Math.round(X(x.advice)) - 1, y, 3, 30, t.crit);
         cv.text(mm ? mm + ' mm' : 'not measured', tx + tw + 14, y + 21, 17, mm ? c : t.dim, { font: 'bold' });
     });
-    cv.text('Red line: change below it (summer 3 mm, winter 4 mm, usual advice; the legal minimum is lower). Depth: Settings.', 804, 496, 14, t.dim);
+    const note = wrapText(cv, 'Red line: change below it (summer 3 mm, winter 4 mm, usual advice; the legal minimum is lower). Depth: Settings.', 14, 748);
+    note.forEach((line, i) => cv.text(line, 804, 496 - (note.length - 1 - i) * 18, 14, t.dim, { literal: true }));
 }
 
 module.exports = { SETS, setsOn, stints, perSet, reminder, swap, draw, CHECK_FROM, CHECK_TO };

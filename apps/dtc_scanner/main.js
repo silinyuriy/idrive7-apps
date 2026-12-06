@@ -40,7 +40,7 @@ const { withAlpha } = require('./kit/canvas');
 const G = require('./kit/gauges');
 const { fitText } = require('./kit/text-layout');
 const { diagnosticText, layoutDescription } = require('./diagnostic-text');
-const { t: translateUI, plural, format } = require('./kit/i18n');
+const { t: translateUI, plural, format, getLanguage } = require('./kit/i18n');
 const { Diag, parseDtcReply, statusInfo, hex, NRC } = require('./kit/diag');
 const DEMO = require('./demo');
 const CTX = require('./context');
@@ -519,7 +519,7 @@ mgu.run({
                 out.push(c ? format('{0}, {1} new and {2} gone since {3}', summary, c.fresh.size, c.gone.length, when(c.at)) : summary);
             }
             const ccl = ccList();
-            out.push(ccl.length ? format('Check Control: {0}', ccl.map(m => m.name ? diagnosticText(m.name, true) : format('message {0}', m.id)).join(', '))
+            out.push(ccl.length ? format('Check Control: {0}', ccl.map(m => m.name ? checkControlName(m) : format('message {0}', m.id)).join(', '))
                 : format('Check Control: none'));
             const h = demo ? { soc12: 84, oil: 96, coolant: 91, service: [{ name: 'Engine oil', colour: 3, way: '12 300 km', date: '09/2027' }, { name: 'Brake fluid', colour: 2, way: '', date: '03/2027' }] } : health;
             out.push(h.soc12 === null ? format('12 V battery: not sent yet') : format('12 V battery: {0} % charged', h.soc12));
@@ -586,6 +586,9 @@ mgu.run({
         });
         const showOnly = (addr) => { only = addr; page = 0; scroll.faults.y = 0; changed(); };
         const when = (ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0'); return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '. ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+        function checkControlName(message) {
+            return diagnosticText(message.name, !(scan && scan.demo));
+        }
         const ccList = () => (scan && scan.demo ? DEMO.cc : Array.from(cc.entries()).map(([id, m]) => Object.assign({ id }, m, ccNames.get(id) || {})));
 
         /** txt cut with "..." to at most max px wide */
@@ -627,9 +630,12 @@ mgu.run({
             let right = msg;
             if (!right && scan) {
                 const c = diff();
-                right = 'Last scan ' + when(scan.at) + (c && (c.fresh.size || c.gone.length) ? ', since ' + when(c.at) + ': ' + c.fresh.size + ' new, ' + c.gone.length + ' gone'
-                    : c ? ', nothing changed since ' + when(c.at) : '');
-                if (/^Faults/.test(String(title)) && faults().length) right += cv.own ? '.  Tap a fault for its details' : '.  Fault details: what a unit kept';
+                right = format('Last scan {0}', when(scan.at));
+                if (c) right += ', ' + (c.fresh.size || c.gone.length
+                    ? format('Since {0}: {1} new, {2} gone', when(c.at), c.fresh.size, c.gone.length)
+                    : format('No changes since {0}', when(c.at)));
+                if (/^Faults/.test(String(title)) && faults().length) right += '.  ' + format(
+                    cv.own ? 'Tap a fault for its details' : 'Fault details: what a unit kept');
             }
             if (phase === 'scanning' || phase === 'clearing') {
                 const w = 300, x = 1552 - w, f = ((Date.now() / 1200) % 1);
@@ -720,7 +726,7 @@ mgu.run({
                 const y = 231 + i * 47 - sy;
                 if (y + 41 < from || y > to) return;
                 cv.circle(66, y + 18, 9, COL[m.color] || t.dim);
-                cv.text(m.name ? diagnosticText(m.name, true) : translateUI('Message ') + m.id, 92, y + 27, 28, t.text, { font: 'bold', literal: true });
+                cv.text(m.name ? checkControlName(m) : translateUI('Message ') + m.id, 92, y + 27, 28, t.text, { font: 'bold', literal: true });
                 if (m.ecu !== undefined) cv.text(fit(cv, ecuName(m.ecu), 22, 420), 1552, y + 27, 22, t.dim, { align: 'right' });
                 if (i < rows.length - 1) cv.fillRect(48, y + 40, 1504, 1, withAlpha(t.tick, 0.25));
             }));
@@ -808,10 +814,10 @@ mgu.run({
             // the status byte, bit by bit (standard, so it can be said in words)
             G.panel(cv, t, 24, 176, 500, 336, 'Status, in words');
             CTX.statusBits(d.status).forEach((b, i) => {
-                const y = 250 + i * 33;
-                cv.circle(56, y - 7, 8, b.on ? (i === 0 || i === 7 ? t.crit : i === 3 || i === 2 ? t.warn : t.accent) : withAlpha(t.dim, 0.35));
-                cv.text(b.name, 74, y, 19, b.on ? t.text : t.dim, { font: b.on ? 'bold' : 'label' });
-                cv.text(fit(cv, b.words, 15, 210), 508, y, 15, t.dim, { align: 'right' });
+                const y = 240 + i * 34;
+                cv.circle(56, y - 5, 7, b.on ? (i === 0 || i === 7 ? t.crit : i === 3 || i === 2 ? t.warn : t.accent) : withAlpha(t.dim, 0.35));
+                G.boundedText(cv, b.name === 'Pending' ? 'Pending confirmation' : b.name, 74, y, 17, b.on ? t.text : t.dim, 434, { font: b.on ? 'bold' : 'label' });
+                G.boundedText(cv, translateUI(b.words), 74, y + 15, 14, t.dim, 434);
             });
 
             // snapshot records: what was measured when the fault was stored
@@ -822,7 +828,7 @@ mgu.run({
             } else {
                 const ids = c.ids, nrc = c.refused.snapshots;
                 const head = ids === null ? (nrc !== undefined ? format('The unit does not give snapshots ({0})', NRC[nrc] || 'NRC ' + hex(nrc)) : c.silent.length ? 'No answer to the snapshot list' : 'No snapshot list')
-                    : !ids.length ? 'No snapshot stored for this fault' : ids.length + ' record' + (ids.length > 1 ? 's' : '') + (ids.length > CTX.MAX_RECORDS ? ' (the first ' + CTX.MAX_RECORDS + ' read)' : '');
+                    : !ids.length ? 'No snapshot stored for this fault' : ids.length + ' ' + (getLanguage() === 'ru' ? plural(ids.length, 'records', 'records') : ids.length === 1 ? 'record' : 'records') + (ids.length > CTX.MAX_RECORDS ? ' (the first ' + CTX.MAX_RECORDS + ' read)' : '');
                 cv.text(head, 564, 248, 19, t.text, { font: 'bold' });
                 const ch = CTX.chartable(c.snapshots), rowsEnd = ch ? 384 : 500;
                 c.snapshots.slice(0, Math.floor((rowsEnd - 274) / 30)).forEach((r, i) => {

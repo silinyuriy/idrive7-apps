@@ -19,7 +19,8 @@
 
 const IMG = require('./muffler_img');
 const { Canvas } = require('./kit/canvas');
-const { t: translate, format } = require('./kit/i18n');
+const { t: translate, format, getLanguage } = require('./kit/i18n');
+const { wrapText } = require('./kit/text-layout');
 
 const W = 1600, H = 520;
 
@@ -327,8 +328,9 @@ function drawXDriveLive(cv, G, t, x, xd, bottom) {
         cv.text(label, 820, y, 20, t.dim, { font: 'bold', spacing: 0.3 });
         cv.text(value, 1520, y, 28, value === '--' ? t.dim : t.text, { font: 'bold', align: 'right' });
     });
-    cv.text('Read only · wheel slip compared between the wheels, above 5 km/h' + (xd && xd.torque ? '' : ' · front axle torque with the xDrive tab\'s setting'),
-        820, bottom - 16, 16, t.dim, { font: 'label' });
+    const note = 'Read only · wheel slip compared between the wheels, above 5 km/h' + (xd && xd.torque ? '' : ' · front axle torque with the xDrive tab\'s setting');
+    const lines = getLanguage() === 'ru' ? wrapText(cv, note, 16, 740) : [note];
+    lines.forEach((line, i) => cv.text(line, 820, bottom - 16 - 20 * (lines.length - i - 1), 16, t.dim, { font: 'label' }));
     return cv;
 }
 

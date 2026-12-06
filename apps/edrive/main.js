@@ -1191,23 +1191,28 @@ mgu.run({
          * move the parts) only the first part.
          */
         function renderDiagAll(cv, t, d) {
+            const keys = VALUES.concat(kind() === 'mhev' ? VALUES_48V.concat(VALUES_12V) : kind() === 'none' ? VALUES_12V : kind() === 'bev' ? ['energy'] : []);
+            const n = keys.reduce((a, key) => a + (cfg[key] || []).length, 0);
+            // Let the diagnostic table extend down the scrollable page for long lists of ECUs.
+            const tableExtra = cv.place ? Math.max(0, n * 22 - 260) : 0;
             const parts = (hasHv() ? DIAG_PARTS_HYBRID : DIAG_PARTS_12V).map((p) => ({
-                diag: () => renderDiag(cv, t, d), signals: () => renderSignals(cv, t, d),
+                diag: () => renderDiag(cv, t, d, keys, n, tableExtra), signals: () => renderSignals(cv, t, d),
                 unit: () => lv.draw('unit', cv, t),
                 scan: () => { lv.draw('scan', cv, t); G.button(cv, t, 1576 - 20 - 120, 56, 120, 40, 'Reset', () => { lv.action('scan'); return render(); }, { key: 'scan', confirm: true }); },
             })[p]);
             const pl = cv.place;
             if (!pl) { parts[0](); return; }
             cv.scroll = true;
-            diagScroll.max = Math.max(0, parts.length * DIAG_STEP - (H + (cv.extra || 0) - 44));
+            diagScroll.max = Math.max(0, parts.length * DIAG_STEP + tableExtra - (H + (cv.extra || 0) - 44));
             diagScroll.y = G.clamp(diagScroll.y, 0, diagScroll.max);
             const sy = G.smooth('diagScroll', diagScroll.y, 22);
             const extra = cv.extra;
             cv.extra = 0;                // (each part is a page of its own height)
             cv.clip(0, 38, W, H + extra - 38);
             parts.forEach((draw, i) => {
-                const oy = i * DIAG_STEP - sy;
-                if (oy > H || oy + DIAG_STEP < 0) return;
+                const oy = i * DIAG_STEP + (i ? tableExtra : 0) - sy;
+                const height = DIAG_STEP + (i === 0 ? tableExtra : 0);
+                if (oy > H + extra || oy + height < 0) return;
                 const n0 = cv.targets.length;
                 cv.xf(pl.scale, pl.ox, pl.oy + oy * pl.scale);
                 draw();
@@ -1330,8 +1335,8 @@ mgu.run({
             cv.text('today', gx + 440, gy + 28, 22, t.dim, { align: 'right' });
         }
 
-        function renderDiag(cv, t, d) {
-            G.panel(cv, t, 24, 44, 1552, 468, 'Battery diagnostics');
+        function renderDiag(cv, t, d, keys, n, tableExtra) {
+            G.panel(cv, t, 24, 44, 1552, 468 + tableExtra, 'Battery diagnostics');
             const link = diag.p ? (diag.available ? 'link up' : 'link down') : 'no link (' + (diag.error || 'not started') + ')';
             cv.text(format('UDS 22 ReadDataByIdentifier / OBD 01  ·  {0}', link) + '  ·  ' + translate('ambient') + ' ' + (G.isNum(live.ambient) ? G.fmt(live.ambient, 1) + ' °C' : translate('n/a'))
                 + '  ·  ' + translate('speed') + ' ' + (G.isNum(live.speed) ? G.fmt(G.hold('speed', live.speed), 0) + ' km/h' : translate('n/a'))
@@ -1339,11 +1344,9 @@ mgu.run({
             const cols = [48, 160, 260, 380, 820, 1000, 1290];
             ['Value', 'ECU', 'DID', 'Reply', 'Decoded', 'Status', 'Read'].forEach((h, i) => cv.text(h, cols[i], 167, 22, t.dim, { font: 'bold', spacing: 0.3 }));
             cv.fillRect(48, 178, 1504, 1, t.tick);
-            // every candidate gets a row: the rows shrink to fit between the header and the note at the bottom
-            const keys = VALUES.concat(kind() === 'mhev' ? VALUES_48V.concat(VALUES_12V) : kind() === 'none' ? VALUES_12V : kind() === 'bev' ? ['energy'] : []);
-            const n = keys.reduce((a, key) => a + (cfg[key] || []).length, 0);
-            const rowH = Math.min(38, Math.floor(232 / Math.max(1, n))), fs = rowH >= 34 ? 24 : Math.max(15, rowH - 3), fsS = Math.max(14, fs - 2);
-            let y = 178 + Math.max(24, rowH);
+            const rowH = Math.min(38, (260 + tableExtra) / Math.max(1, n));
+            const fs = Math.min(24, Math.floor(rowH - 2)), fsS = Math.min(fs, Math.max(12, fs - 2));
+            let y = 184 + rowH;
             keys.forEach((key) => (cfg[key] || []).forEach((c, i) => {
                 const ecu = c.ecu == null ? cfg.ecu : c.ecu, r = raws[reader.key(c)];
                 const used = pick[key] === i && r && r.ok;
@@ -1358,8 +1361,8 @@ mgu.run({
                 cv.text(r ? ago(Date.now() - r.t) : '-', cols[6], y, fsS, t.dim, { font: 'label' });
                 y += rowH;
             }));
-            cv.text('A value n/a or wrong? Adjust config.battery in apps/edrive/app.json and rebuild.', 48, 488, 20, t.dim);
-            if (d.demo) cv.text('Main page: demo data until the link answers', 1552, 488, 20, t.warn, { align: 'right' });
+            cv.text('A value n/a or wrong? Adjust config.battery in apps/edrive/app.json and rebuild.', 48, 488 + tableExtra, 20, t.dim);
+            if (d.demo) cv.text('Main page: demo data until the link answers', 1552, 488 + tableExtra, 20, t.warn, { align: 'right' });
         }
 
         /** The car's signals as received (climate, comfort, power figures), one per line - for checking scalings. */
@@ -1432,13 +1435,16 @@ mgu.run({
                 ['Steering wheel', wheelKw, has ? share(wheelKw) : null, d.wheel === null || d.wheel === undefined ? translate('n/a') : d.wheel ? 'on (est.)' : 'off'],
                 ['On-board electrics', base, null, 'screens, units, pumps'],
             ];
-            ['', 'kW', 'Range', ''].forEach((h, i) => cv.text(h, [x0 + 24, x0 + 400, x0 + 500, 0][i], 116, 20, t.dim, { font: 'bold', spacing: 0.3, align: 'right' }));
+            const powerX = x0 + 365;
+            const header = { font: 'bold', spacing: 0.3, align: 'right' };
+            cv.text('kW', powerX, 116, 20, t.dim, header);
+            G.boundedText(cv, 'Range', x0 + 500, 116, 20, t.dim, 120, header);
             rows.forEach(([name, kw, km, note], i) => {
                 const y = Math.round(160 + i * (52 + ex / 5));
                 cv.text(name, x0 + 24, y, 24, t.text, { font: 'bold' });
-                cv.text(G.isNum(kw) ? G.fmt(kw, kw < 1 ? 2 : 1) : '-', x0 + 400, y, 24, G.isNum(kw) && kw >= 1.5 ? t.warn : t.text, { font: 'bold', align: 'right' });
+                cv.text(G.isNum(kw) ? G.fmt(kw, kw < 1 ? 2 : 1) : '-', powerX, y, 24, G.isNum(kw) && kw >= 1.5 ? t.warn : t.text, { font: 'bold', align: 'right' });
                 cv.text(G.isNum(km) && km >= 0.5 ? '-' + Math.round(D(km)) + ' ' + dU() : '', x0 + 500, y, 22, t.text, { align: 'right' });
-                cv.text(note.length > 30 ? note.slice(0, 29) + '…' : note, x0 + 520, y, 19, t.dim);
+                G.boundedText(cv, note, x0 + 520, y, 19, t.dim, w0 - 540);
             });
             // the car's own "power distribution" display (scaling not known yet: shown as sent)
             // (255 = the car doesn't send that value: left out; nothing at all: the line is left out)

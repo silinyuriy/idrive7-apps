@@ -18,9 +18,24 @@ const { play } = require(path.join(kit, 'record'));
 let presented = null, captured = 0;
 const plottedTabs = new WeakMap();
 const selectedLabels = new WeakMap();
+const checkPage = require('./ru-page-regressions');
+const checkLiveDefaults = !headersOnly && spec.id === 'live_data' && !Object.keys(profile).length;
+const checkRedline = !headersOnly && spec.id === 'redline';
+const inspectPage = checkLiveDefaults || checkRedline || (!headersOnly && spec.id === 'dtc_scanner');
+const pageText = new WeakMap();
+let widgetFrame, checkedTotals = false, checkedAxes = false;
 function capture(name, frame) {
     if (!frame) return false;
     if (headersOnly) return true;
+    const label = selectedLabels.get(frame);
+    if (checkLiveDefaults && label === 'Trips' && name.endsWith('-page-1')) {
+        checkPage.tripTotals(pageText.get(frame) || []);
+        checkedTotals = true;
+    }
+    if (checkRedline && label === 'Learned') {
+        checkPage.learnedAxes(pageText.get(frame) || [], hu.settings.get('hudTorqueUnit'));
+        checkedAxes = true;
+    }
     let canvas = frame;
     if (frame instanceof recorder) {
         // display.canvas() exposes the additional visible area below the logical page.
@@ -62,6 +77,7 @@ const baseTransforms = new WeakMap();
 const originalXf = recorder.prototype.xf, originalReset = recorder.prototype.reset;
 recorder.prototype.reset = function() {
     baseTransforms.delete(this);
+    pageText.delete(this);
     return originalReset.apply(this, arguments);
 };
 recorder.prototype.xf = function(scale, x, y) {
@@ -83,6 +99,30 @@ const {t,auditDisplay}=require(path.join(kit,'i18n'));
 // Validate raw identifiers against the data used on the matching diagnostic screen.
 const sessionIds = new Set(), signalFields = [];
 const codeFragments = [];
+let scanButtonLabel;
+const scanCode = '102A5A';
+const scannerDir = path.join(stage, 'source/javascript');
+const hexBytes = data => data.map(byte => byte.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+const scanTerms = new Map();
+const scanIdentifiers = new Set();
+if (spec.id === 'dtc_scanner' && !headersOnly) {
+    const demo = require(path.join(scannerDir, 'demo'));
+    const database = require(path.join(kit, 'pack')).open(path.join(scannerDir, 'dtc_db'));
+    const { diagnosticText } = require(path.join(scannerDir, 'diagnostic-text'));
+    for (const unit of demo.ecus) for (const dtc of unit.dtcs) {
+        sessionIds.add(dtc.code);
+        // Only an acronym present in this unit's source description can be disregarded in its translation.
+        const address = unit.addr.toString(16).toUpperCase().padStart(2, '0');
+        const source = database.get('tables/addr/' + address + '.json', dtc.code);
+        if (source) scanTerms.set(diagnosticText(source, true), new Set(source.match(/\b[A-Z][A-Z0-9]+(?:[-/][A-Z0-9]+)*\b/g) || []));
+    }
+    const context = require(path.join(scannerDir, 'context')).demoContext(scanCode);
+    for (const snapshot of context.snapshots) {
+        sessionIds.add(hexBytes(snapshot.data));
+        scanIdentifiers.add('ID ' + snapshot.did.toString(16).toUpperCase().padStart(4, '0'));
+    }
+    sessionIds.add(hexBytes(context.extended.data));
+}
 if (spec.id === 'edrive') {
     const battery = spec.config.battery;
     for (const group of [battery, battery.fast, battery.slow]) {
@@ -109,6 +149,8 @@ if (spec.id === 'service') codeFragments.push('KombiInterface_2:', 'cbsDataSBA:'
 function observe(source, output) {
     let prose = output;
     if (sessionIds.has(output.replace(/ \*$/, ''))) prose = '';
+    if (scanTerms.has(output)) prose = prose.replace(/\b[A-Z][A-Z0-9]+(?:[-/][A-Z0-9]+)*\b/g, word => scanTerms.get(output).has(word) ? '' : word);
+    for (const id of scanIdentifiers) if (prose === id || prose.startsWith(id + ':')) prose = prose.slice(id.length);
     for (const token of codeFragments) prose = prose.split(token).join('');
     if (signalFields.length) {
         const name = prose.split(/\s+·/)[0], cropped = name.endsWith('...') && name.slice(0, -3);
@@ -121,13 +163,30 @@ for(const C of [require(path.join(kit,'canvas')).Canvas, require(path.join(kit,'
     const draw=C.prototype.text;
     C.prototype.text=function(str,x,y,size,color,opts){
         draws++;
-        if (!headersOnly) observe(String(str),opts&&opts.literal?String(str):t(str));
-        return draw.apply(this,arguments);
+        const text = opts && opts.literal ? String(str) : t(str);
+        if (!headersOnly) observe(String(str), text);
+        const width = draw.apply(this, arguments);
+        if (inspectPage && this instanceof recorder) {
+            const left = opts && opts.align === 'right' ? x - width : opts && opts.align === 'center' ? x - width / 2 : x;
+            if (!pageText.has(this)) pageText.set(this, []);
+            pageText.get(this).push({text, left, right: left + width, y, size});
+            const sw = spec.startWidget;
+            if (sw && sw.size && this.w === sw.size[0] && this.h === sw.size[1]) widgetFrame = this;
+        }
+        return width;
     };
 }
 function review(s){if (!headersOnly) auditDisplay(String(s),t(s));}
 const hu=headUnit(stage,{dataDir:temp,fresh:true,sets:Object.assign({demo:'on'}, profile),image:async()=>{},
     log:{info(){},debug(){},warn(){},error(...args){errors.push(args.map(String).join(' '));}}});
+const smallWidgetCells = new Map();
+if (checkLiveDefaults && hu.ctx.widget) {
+    const setCell = hu.ctx.widget.set;
+    hu.ctx.widget.set = function(spawn, cell, value, type) {
+        if (hu.WIDGETS.some(w => !w.big && w.spawnId === spawn)) smallWidgetCells.set(cell, value);
+        return setCell.apply(this, arguments);
+    };
+}
 const present = hu.display.present.bind(hu.display);
 hu.display.present = function(name, frame, softImage) {
     presented = frame;
@@ -139,6 +198,7 @@ hu.ui.text=function(name,value){
     if (typeof value === 'string') {
         review(value);
         hmiTexts++;
+        if (spec.id === 'dtc_scanner' && name === 'BTN_SCAN') scanButtonLabel = value;
         if (nativeHmi) {
             const component = {
                 getStringBundle: () => ({setStrings: async values => Object.assign(nativeStrings, values)}),
@@ -217,8 +277,55 @@ hu.ui.text=function(name,value){
         fs.rmSync(temp, {recursive: true, force: true});
         process.exit(errors.length ? 2 : 0);
     }
+    if (checkLiveDefaults && !checkedTotals) errors.push('Live Data trip totals not checked');
+    if (spec.id === 'dtc_scanner') {
+        await hu.display.onTab(0);
+        scanButtonLabel = null;
+        await hu.handlers.BTN_SCAN({row: 0});
+        const deadline = Date.now() + 20000;
+        while (scanButtonLabel !== 'Scan again' && Date.now() < deadline) await delay(100);
+        if (scanButtonLabel !== 'Scan again') throw new Error('The demo scan did not finish');
+        await hu.loopFn();
+        const firstFault = presented.targets.find(target => target.key === 'fault18' + scanCode + 'fault');
+        if (!firstFault || !(pageText.get(presented) || []).some(row => row.text === scanCode)) {
+            throw new Error('Missing engine fault ' + scanCode + ' in the completed scan');
+        }
+        capture('scan-results', presented);
+        await firstFault.run();
+        await hu.loopFn();
+        const source = require(path.join(kit, 'pack')).open(path.join(scannerDir, 'dtc_db')).get('tables/addr/12.json', scanCode);
+        const description = require(path.join(scannerDir, 'diagnostic-text')).diagnosticText(source, true);
+        const context = require(path.join(scannerDir, 'context')).demoContext(scanCode);
+        const expected = [scanCode, description, ...context.snapshots.map(row => hexBytes(row.data)), hexBytes(context.extended.data)];
+        const rows = pageText.get(presented) || [];
+        const drawn = rows.map(row => row.text).join(' ');
+        if (!/[А-Яа-яЁё]/.test(description) || expected.some(text => !drawn.includes(text))) {
+            throw new Error('Missing Russian description or original demo context for fault ' + scanCode);
+        }
+        for (const bit of require(path.join(scannerDir, 'context')).statusBits(context.snapshots[0].status)) {
+            const name = rows.find(row => row.text === t(bit.name === 'Pending' ? 'Pending confirmation' : bit.name));
+            const explanation = rows.find(row => row.text === t(bit.words));
+            if (!name || !explanation || name.left < 24 || Math.max(name.right, explanation.right) > 524 ||
+                (Math.abs(name.y - explanation.y) < Math.min(name.size, explanation.size) && name.right + 4 > explanation.left && explanation.right + 4 > name.left)) {
+                throw new Error('Missing or overlapping scanner status text: ' + bit.name);
+            }
+        }
+        capture('fault-detail-' + scanCode, presented);
+        pages += 2;
+    }
+    if (checkRedline && !checkedAxes) errors.push('Redline learning chart not checked');
+    if (checkLiveDefaults && !hu.widgetFn) errors.push('Live Data widget was not registered');
     if (hu.widgetFn) for (const instance of hu.WIDGETS) {
+        widgetFrame = null;
         capture(instance.big ? 'widget-big' : 'widget-small', await hu.widgetFn(instance));
+        if (checkLiveDefaults && instance.big) {
+            const sw = spec.startWidget;
+            const {widgetBox} = require(path.join(stage, 'source/javascript/screens'));
+            const box = widgetBox(sw.size[0], sw.size[1], sw.safe, hu.settings.get('widgetFit'));
+            checkPage.liveWidget(pageText.get(widgetFrame) || [], box);
+        } else if (checkLiveDefaults) {
+            checkPage.liveWidgetCells(smallWidgetCells);
+        }
         widgets++;
     }
     // Render the actual settings sheet without invoking settings actions or modifying values.

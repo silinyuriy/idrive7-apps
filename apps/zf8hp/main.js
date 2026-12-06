@@ -20,8 +20,9 @@ const signed = (v, digits) => E.finite(v) ? (v > 0 ? '+' : '') + n(v, digits) : 
 function age(rec) {
     if (!rec || !rec.at) return 'not read';
     const seconds = Math.max(0, Math.round((Date.now() - rec.at) / 1000));
+    const suffix = (key) => (getLanguage() === 'ru' ? ' ' : '') + translate(key);
     return (rec.cached ? translate('saved') + ' ' : rec.error ? translate('last good') + ' ' : '')
-        + (seconds < 60 ? seconds + translate('s ago') : seconds < 3600 ? Math.floor(seconds / 60) + translate('m ago') : Math.floor(seconds / 3600) + translate('h ago'));
+        + (seconds < 60 ? seconds + suffix('s ago') : seconds < 3600 ? Math.floor(seconds / 60) + suffix('m ago') : Math.floor(seconds / 3600) + suffix('h ago'));
 }
 function fit(cv, s, max, size) {
     if (getLanguage() === 'zh-CN') return fitText(cv, String(s || ''), size, max);

@@ -131,6 +131,11 @@ def main():
             require(all(x['version'] == spec['version'] for x in (pkg,lock,runtime)),key + ': staged version mismatch')
             require(pkg['name'] == lock['name'] == runtime['id'] == key,key + ': staged identity mismatch')
             require(locale['language'] == 'ru' and locale['strings'] == words,key + ': wrong staged language')
+            for setting in runtime.get('settings', []):
+                for field in ('label', 'group'):
+                    caption = setting.get(field) or ''
+                    require(not re.match(r'^\s*[а-яё]', caption),
+                            '{}.{}: lowercase settings caption: {}'.format(key, setting['key'], caption))
             require(re.fullmatch(r'[a-f0-9]{10}', locale.get('revision','')),key + ': missing build provenance')
             require((src/'javascript/app.js').is_file(),key + ': missing app entry')
         print('PASS: all %d Russian SDK-free preview builds; not installable archives' % len(apps))
