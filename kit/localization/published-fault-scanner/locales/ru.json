@@ -2277,5 +2277,7 @@
   "HUD: place": "HUD: положение",
   "Advanced": "Дополнительно",
   "Screen": "Экран",
-  "IAT": "IAT"
+  "IAT": "IAT",
+  "Bus": "Шина",
+  "Plausibility": "Проверка сигналов"
 }

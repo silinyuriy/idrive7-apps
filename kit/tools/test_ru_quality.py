@@ -121,14 +121,18 @@ def main():
             require(all(x['version'] == spec['version'] for x in (pkg,lock,runtime)),key + ': staged version mismatch')
             require(pkg['name'] == lock['name'] == runtime['id'] == key,key + ': staged identity mismatch')
             require(locale['language'] == 'ru', key + ': wrong staged language')
-            if key == 'dtc_scanner' and spec['version'] == '2.15.8':
-                # Hash of the complete SDK-free 2.15.8 preview built from main at 4bb65d5.
+            if key == 'dtc_scanner' and spec['version'] == '2.15.9':
+                # The menu-only release uses the published diagnostic pack from 2.15.8.
+                pack = src / 'javascript/diagnostic_i18n.pack'
+                require(hashlib.sha256(pack.read_bytes()).hexdigest() ==
+                        'd7fdc68701c4cc65ccd0f2dba829bed9149c07026e3f345a632a9555dbe36fa3',
+                        'Published diagnostic descriptions changed in the menu update')
                 stage = src.parent
                 digest = hashlib.sha256()
                 for file in sorted(p for p in stage.rglob('*') if p.is_file()):
                     digest.update(file.relative_to(stage).as_posix().encode() + b'\0' + hashlib.sha256(file.read_bytes()).digest())
-                require(digest.hexdigest() == 'd055a067c13aa94057ce5fee672569b2eed5b84589633a4e279034a709cee7b9',
-                        'Published Fault Scanner 2.15.8 changed')
+                require(digest.hexdigest() == '7e8af13cc31bb098f95c34d900f130cebc219833a0798c300e600332f727a8cb',
+                        'Published Fault Scanner 2.15.9 changed')
             else:
                 require(locale['strings'] == words and len(locale.get('revision', '')) == 10, key + ': wrong staged catalog')
             require((src/'javascript/app.js').is_file(),key + ': missing app entry')

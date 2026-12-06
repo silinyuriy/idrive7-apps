@@ -731,6 +731,16 @@ function tabWidths(cv, names, size, opt, min, pad, room, pad0) {
     const p = Math.max(pad0, Math.min(pad, (room - tw.reduce((a, b) => a + b, 0)) / Math.max(1, names.length)));
     return tw.map((w) => w + p);
 }
+// A tab may use a shortened English label whose meaning differs elsewhere in the UI.
+function tabLabel(value) {
+    if (getLanguage() === 'ru') {
+        if (value === 'Live') return labelText('Live readings');
+        // Live Data shows the first word of an ECU name or "Unit", plus an optional page number.
+        const unit = /^(Head|Unit)(\s+\d+\/\d+)?$/.exec(value);
+        if (unit) return labelText(unit[1] === 'Head' ? 'Head unit' : 'Control unit') + (unit[2] || '');
+    }
+    return labelText(value);
+}
 function frame(cv, t, tabs, sel, badges) {
     badges = (badges || []).filter(Boolean).map((b) => Object.assign({}, b, { text: nameCase(b.text) }));
     if (cv.chrome) { cv.chrome.tabs = { tabs: tabs || [], sel, badges }; return; }
@@ -740,7 +750,7 @@ function frame(cv, t, tabs, sel, badges) {
     cv.fillRect(0, BAR_H - 1, W, 1, withAlpha('#ffffff', 0.18));
     const opt = Object.assign({ align: 'center' }, LABEL);
     const live = badges;
-    const labels = (tabs || []).map((n) => labelText(n));
+    const labels = (tabs || []).map(tabLabel);
     const badgesW = live.reduce((a, b) => a + Math.max(24 * 3.5, cv.textWidth(b.text, 18, opt) + 24) + 24 * 0.4, 0);
     const widths = tabWidths(cv, labels, 22, opt, 150, 48, W - 32 - badgesW, 20);
     let x = 16;
@@ -785,7 +795,7 @@ function header(cv, t, x, y, w, h, title, tabs, sel, badges, flat, compact) {
     if (!flat) cv.gradientRect(x, y, w, h, [[0, withAlpha('#ffffff', 0.02)], [1, withAlpha('#ffffff', 0.08)]]);
     cv.fillRect(x, y + h - 2, w, 2, withAlpha('#ffffff', 0.22));
     const right = badgeRow(cv, t, x + w - 16, y + (h - 30) / 2, 30, 18, badges || []);
-    const names = (tabs || []).map((n) => labelText(n));
+    const names = (tabs || []).map(tabLabel);
     const tw = tabWidths(cv, names, 23, opt, 170, 64, right - x - 20, 24);
     const tabsW = tw.reduce((a, b) => a + b, 0);
     let tx = x + 20;
@@ -809,7 +819,7 @@ function header(cv, t, x, y, w, h, title, tabs, sel, badges, flat, compact) {
 function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
     const S = t.sel || t.accent, opt = Object.assign({ align: 'center' }, LABEL);
     const bopt = opt;
-    const names = (tabs || []).map((n) => labelText(n));
+    const names = (tabs || []).map(tabLabel);
     const bh = 30, bsize = 17;
     const bws = (badges || []).map((b) => Math.max(bh * 3.5, cv.textWidth(b.text, bsize, bopt) + bh));
     const badgesW = bws.reduce((a, b) => a + b + bh * 0.4, 0);

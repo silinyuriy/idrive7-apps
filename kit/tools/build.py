@@ -601,8 +601,8 @@ def build(app_id, language='en', preview_only=False):
     adir = os.path.join(APPS, app_id)
     spec = json.load(open(os.path.join(adir, 'app.json'), encoding='utf-8'))
     # Keep the published scanner reproducible while its new diagnostics undergo review.
-    frozen = (os.path.join(KIT, 'localization', 'fault-scanner-2.15.8')
-              if language == 'ru' and spec.get('id') == 'dtc_scanner' and spec['version'] == '2.15.8' else None)
+    frozen = (os.path.join(KIT, 'localization', 'published-fault-scanner')
+              if language == 'ru' and spec.get('id') == 'dtc_scanner' and spec['version'] == '2.15.9' else None)
     if frozen:
         with open(os.path.join(frozen, 'locales', 'ru.json'), encoding='utf-8') as file:
             words = json.load(file)
