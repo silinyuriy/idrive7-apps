@@ -171,7 +171,7 @@ class WazeClusterApp extends OnlineApp {
             this._render();
         });
         this.on('appStatusProxyReady', () => {
-            if (this._eta.needed()) Promise.resolve().then(() => this.registerActive())
+            if (this._eta.enabled()) Promise.resolve().then(() => this.registerActive())
                 .catch((err) => logger.warn(`HUD ETA active status: ${err && err.message}`));
         });
         this._control = new WazeClusterControl({ log: logger });
@@ -204,7 +204,7 @@ class WazeClusterApp extends OnlineApp {
         logger.info(`robertn_waze_cluster ${this.getAppId()} v${this._packageJson.version} starting`);
         this._profiles.start();
         this._eta.start();
-        if (this._eta.needed()) this.registerActive();
+        if (this._eta.enabled()) this.registerActive();
         if (!this.rhmiApplication) {
             logger.info('no RhmiApplication for this start reason; initializing without a screen');
             return this.initialized();
@@ -275,12 +275,7 @@ class WazeClusterApp extends OnlineApp {
             /* the HMI ticks or unticks the box itself; the render's answer
              * decides what it shows */
             delete this._written[`selected:${GUIDE_NAME}`];
-            const next = !this._eta.hideCluster();
-            this._eta.setHideCluster(next);
-            // Preserve the daemon's original map-following checkbox too, if it is available.
-            const current = this._control.hideGuidance();
-            if (current !== null && current !== next && !this._control.guidanceUnavailable()) this._control.toggleGuidance();
-            this._render();
+            this._control.toggleGuidance();
         });
         this._bind(HUD_KEEP_NAME, () => {
             /* as for the turn box: the render's answer decides the tick */
@@ -536,7 +531,7 @@ class WazeClusterApp extends OnlineApp {
         }
         const reports = visible ?
             [this.registerActive(), this.registerHmiVisible()] :
-            [this.unregisterHmiVisible(), this._eta.needed() ? this.registerActive() : this.registerInactive()];
+            [this.unregisterHmiVisible(), this._eta.enabled() ? this.registerActive() : this.registerInactive()];
         reports.forEach((report) => Promise.resolve(report).catch((err) =>
             logger.warn(`app status report failed: ${err && err.message}`)));
     }
@@ -646,11 +641,10 @@ class WazeClusterApp extends OnlineApp {
         const unreadable = c.ownSettings === true && profiles.unreadable();
         this._write(PROFILE_STATUS_NAME, unreadable ? t("Driver profile can't be read") : '');
         this._setVisibleComp(PROFILE_STATUS_NAME, unreadable);
-        /* Independent CarPlay-route preference; usable with HUD-only or no map.
-         * Old native services retain only their original map-following behavior. */
-        this._setEnabled(GUIDE_NAME, true);
+        /* the turn box's hold follows the map on the cluster */
+        this._setEnabled(GUIDE_NAME, hide !== null && !unavailable && c.clusterOn() !== false);
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
-        this._setSelected(GUIDE_NAME, this._eta.hideCluster());
+        this._setSelected(GUIDE_NAME, !!hide && !unavailable);
         this._write(HUD_NAME, c.hudText());
         this._write(HUD_KEEP_NAME, t("Keep HUD map over BMW's pop-ups"));
         this._setSelected(HUD_KEEP_NAME, c.hudKeepShown() === true);

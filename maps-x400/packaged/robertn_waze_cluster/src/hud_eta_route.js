@@ -10,9 +10,6 @@ const EventEmitter = require('events');
 
 const STALE_MS = 90000;
 const CLOCK_STALE_MS = 30000;
-// State getters are polled every 15 s. Unlike route estimates, repeated
-// actual provider/active reads renew evidence; a missing getter never does.
-const GUIDE_STATE_STALE_MS = 25000;
 const NONE = 4294967295;
 const MAX_TRAVEL_SEC = 7 * 86400;
 const UNITS = {
@@ -171,8 +168,6 @@ class RouteTracker {
         };
         this.projectedAvailable = null;
         this.provider = null;
-        this.providerAt = null;
-        this.carplayAt = null;
         this.current = null;
         this.lastKey = null;
         this.blockedKey = null;
@@ -236,14 +231,10 @@ class RouteTracker {
         } else if (this.flags[source]) {
             const f = this.flags[source];
             f.available = on === true;
-            if (on === false) {
-                f.active = null; f.metadata = null;
-                if (source === 'carplay') this.carplayAt = null;
-            }
+            if (on === false) { f.active = null; f.metadata = null; }
         } else if (source === 'guidance' && on === false) {
             // A missing optional provider service does not invalidate good
             // phone data, but its last provider must not remain authoritative.
-            this.providerAt = null;
             if (this.provider !== null) { this.provider = null; this._reset(); }
         }
         if (before !== this._guide()) this._reset();
@@ -288,15 +279,9 @@ class RouteTracker {
             return true;
         }
         const before = this._guide(), oldProvider = this.provider;
-        if (source === 'guidance' && name === 'guidingProvider') {
-            this.provider = provider(value);
-            this.providerAt = Number.isFinite(now) ? now : null;
-        }
+        if (source === 'guidance' && name === 'guidingProvider') this.provider = provider(value);
         else if (this.flags[source]) {
-            if (name === 'projectedGuidanceActive') {
-                this.flags[source].active = value === true;
-                if (source === 'carplay') this.carplayAt = Number.isFinite(now) ? now : null;
-            }
+            if (name === 'projectedGuidanceActive') this.flags[source].active = value === true;
             else if (name === 'projectedGuidanceMetadataAvailable') this.flags[source].metadata = value === true ? true : value === false ? false : null;
         }
         if (before !== this._guide() || oldProvider !== this.provider) this._reset();
@@ -308,15 +293,6 @@ class RouteTracker {
         const age = now - this.at;
         if (!isFinite(age) || age < 0 || age >= this.staleMs) return null;
         return this.current.arrival || this.current.duration || this.current.distance ? Object.assign({}, this.current) : null;
-    }
-
-    // Only explicit, fresh CarPlay route state can renew the cluster hold.
-    // The projected metadata/waypoint and HUD image are deliberately not gates.
-    carplayGuidanceFresh(now) {
-        const cp = this.flags.carplay;
-        const fresh = (at) => at !== null && Number.isFinite(now) && now >= at && now - at < GUIDE_STATE_STALE_MS;
-        return this.provider === 'CAR_PLAY' && cp.active === true && cp.available !== false &&
-            this.flags.androidauto.active !== true && fresh(this.providerAt) && fresh(this.carplayAt);
     }
 
     // Maneuvers use a separate service and need not have an ETA/waypoint. They
@@ -549,7 +525,6 @@ class HudEtaRoute extends EventEmitter {
     }
 
     snapshot(now) { return this.running ? this.tracker.snapshot(now === undefined ? this.now() : now) : null; }
-    carplayGuidanceFresh(now) { return this.running && this.tracker.carplayGuidanceFresh(now === undefined ? this.now() : now); }
     navigationState() {
         const state = this.tracker.navigationState();
         if (!this.running) state.active = false;
@@ -557,4 +532,4 @@ class HudEtaRoute extends EventEmitter {
     }
 }
 
-module.exports = { HudEtaRoute, RouteTracker, decodeDestination, finalDestination, distanceOf, clockSeconds, SERVICES, STALE_MS, CLOCK_STALE_MS, GUIDE_STATE_STALE_MS };
+module.exports = { HudEtaRoute, RouteTracker, decodeDestination, finalDestination, distanceOf, clockSeconds, SERVICES, STALE_MS, CLOCK_STALE_MS };

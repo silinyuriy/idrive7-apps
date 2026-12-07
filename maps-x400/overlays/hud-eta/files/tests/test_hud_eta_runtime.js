@@ -27,15 +27,11 @@ class Route extends EventEmitter {
     start() { this.starts++; return Promise.resolve(); }
     stop() { this.stops++; this.value = null; return Promise.resolve(); }
     snapshot() { return this.value; }
-    carplayGuidanceFresh() { return this.guide === true; }
     update(value) { this.value = value; this.emit('change'); }
 }
 class Client extends EventEmitter {
     constructor() { super(); this.targets = 'map:1088x480 panel:1920x720 hud:800x480'; this.texts = true;
         this.avoidVideo = true;
-        this.carplayGuideLease = true;
-        this.guideCalls = [];
-        this.guide = false;
         this.layers = new Map(); this.calls = []; this.ref = 1; this.asks = 0; this.closes = 0; }
     connect() { this.calls.push(['connect']); }
     close() { this.closes++; this.calls.push(['close']); }
@@ -46,7 +42,6 @@ class Client extends EventEmitter {
     textStyle(r, o) { Object.assign(this.layers.get(r), o); this.calls.push(['textStyle', r, o]); }
     drop(r) { this.layers.delete(r); this.calls.push(['drop', r]); }
     status() { this.asks++; }
-    setCarplayGuide(on) { this.guide = !!on; this.guideCalls.push(on); return true; }
     textsNow() { return Array.from(this.layers.values()).filter((l) => l.kind === 'text'); }
     visible() { return this.textsNow().filter((l) => l.visible); }
 }
@@ -118,8 +113,6 @@ font.glyphs.forEach((g) => ['x', 'y', 'w', 'h', 'left', 'top', 'advance'].forEac
 }));
 
 const r = rig();
-// Original ETA-only lifecycle tests with the independent guide option off.
-r.runtime.setHideCluster(false);
 r.runtime.start();
 ok(r.runtime.enabled(), 'enabled on first install');
 eq(r.route.starts, 1, 'subscribe once');
@@ -219,45 +212,6 @@ eq(r.cleared(), 1, 'shutdown clears timer');
 eq(r.route.stops, 2, 'shutdown stops source');
 ok(!r.cr.calls.some((c) => c[0] === 'control'), 'runtime has no map-control command path');
 
-// The independent route hold does not depend on HUD or map geometry.
-const g = rig();
-g.runtime.setEnabled(false);
-ok(g.runtime.needed() && g.runtime.hideCluster(), 'cluster suppression remains enabled with HUD text off');
-g.route.guide = true;
-g.runtime.start();
-g.cr.emit('ready');
-eq(g.route.starts, 1, 'suppression-only background starts route reader');
-eq(g.navigation.starts, 0, 'suppression-only mode does not start HUD maneuver polling');
-eq(g.cr.guideCalls, [true], 'lease sent without HUD map or ETA');
-g.tick(500); eq(g.cr.guideCalls, [true], 'no lease traffic within one second');
-g.tick(500); eq(g.cr.guideCalls, [true, true], 'lease renewed while route confirmed');
-g.cr.emit('target', 'hud', 'waiting');
-g.runtime.mapMovedAway();
-ok(g.cr.guide, 'map movement and HUD popups do not release independent lease');
-g.route.guide = false; g.route.emit('navigation');
-eq(g.cr.guideCalls.slice(-1), [false], 'route ended: release immediately, no need to wait for ETA change');
-g.route.guide = true; g.route.emit('navigation');
-eq(g.cr.guideCalls.slice(-1), [true], 'new route reacquires');
-g.cr.emit('disconnected');
-g.tick(5000);
-eq(g.cr.guideCalls.slice(-1), [true], 'no stale lease sent while disconnected');
-g.route.guide = false;
-g.cr.emit('ready');
-eq(g.cr.guideCalls.slice(-1), [true], 'reconnect never replays old lease');
-g.route.guide = true; g.route.emit('navigation');
-g.runtime.setHideCluster(false);
-eq(g.cr.guideCalls.slice(-1), [false], 'explicit switch off releases');
-eq(g.cr.closes, 1, 'both options off closes renderer');
-ok(!g.runtime.needed(), 'both options off restores inactive lifecycle');
-g.runtime.stop();
-
-const oldGuide = rig();
-oldGuide.cr.carplayGuideLease = false;
-oldGuide.route.guide = true;
-oldGuide.runtime.start(); oldGuide.cr.emit('ready'); oldGuide.tick(5000);
-eq(oldGuide.cr.guideCalls, [], 'older renderer never receives unknown command');
-oldGuide.runtime.stop();
-
 // Only its own private file is persisted; corrupt/foreign settings cannot leak
 // into the map's own configuration or disable future installations by accident.
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'maps-eta-test-'));
@@ -268,11 +222,11 @@ saved.move('left');
 saved.setEnabled(false);
 eq(fs.readdirSync(temp), ['hud-eta.json'], 'only ETA settings are written');
 const again = new R.HudEtaRuntime({ client: new Client(), route: new Route(), settingsFile: file });
-eq(again.settings, { enabled: false, hideCluster: true, place: 'over', x: -10, y: 0 }, 'settings survive restart');
+eq(again.settings, { enabled: false, place: 'over', x: -10, y: 0 }, 'settings survive restart');
 again.setPlace('invalid');
 eq(again.placement(), 'over', 'invalid RHMI row is ignored');
 fs.writeFileSync(file, '{invalid');
 const corrupt = new R.HudEtaRuntime({ client: new Client(), route: new Route(), settingsFile: file });
-eq(corrupt.settings, { enabled: true, hideCluster: true, place: 'under', x: 0, y: 0 }, 'corrupt file is harmless');
+eq(corrupt.settings, { enabled: true, place: 'under', x: 0, y: 0 }, 'corrupt file is harmless');
 fs.unlinkSync(file); fs.rmdirSync(temp);
 console.log('HUD ETA runtime: ' + assertions + ' assertions passed');

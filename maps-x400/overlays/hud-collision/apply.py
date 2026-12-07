@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parent
 
 def planned(root):
     out = {}
-    # Each extension has its own idempotence check: corresponding source may
-    # already include the first extension but not the newer route lease.
+    # Each extension has its own idempotence check: a published source
+    # archive may include collision avoidance but not the newer policy.
     for patch in ('patches.json', 'carplay-guide.json'):
         edits = json.loads((ROOT / patch).read_text())['replacements']
         initial = {}

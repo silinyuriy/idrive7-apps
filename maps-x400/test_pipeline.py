@@ -33,16 +33,16 @@ class PipelineTests(unittest.TestCase):
         self.root=Path(self.tmp.name)
 
     def test_component_revision_and_dependencies(self):
-        self.assertEqual(prepare.own_version('0.8.24','cluster-render'),'0.8.2024')
+        self.assertEqual(prepare.own_version('0.8.24','cluster-render'),'0.8.3024')
         self.assertEqual(prepare.own_version('0.14.29','waze-on-cluster'),'0.14.1029')
-        self.assertEqual(prepare.own_version('0.6.21',prepare.APP_ID),'0.6.4021')
+        self.assertEqual(prepare.own_version('0.6.21',prepare.APP_ID),'0.6.5021')
         app=self.root/'apps'/prepare.APP_ID; (app/'package').mkdir(parents=True)
         publish.write(app/'mgu-app.json',{'version':'0.6.21','tree':'package'})
         publish.write(app/'package/package.json',{'version':'0.6.21'})
         publish.write(app/'release.json',{'requires':{'cluster-render':'0.8.24','waze-on-cluster':'0.14.19'}})
-        prepare.version_component(self.root,prepare.APP_ID,'0.6.21','0.6.4021')
+        prepare.version_component(self.root,prepare.APP_ID,'0.6.21','0.6.5021')
         self.assertEqual(publish.read(app/'release.json')['requires'],
-                         {'cluster-render':'0.8.2024','waze-on-cluster':'0.14.1019'})
+                         {'cluster-render':'0.8.3024','waze-on-cluster':'0.14.1019'})
         with self.assertRaises(SystemExit):
             prepare.own_version('0.6.1000',prepare.APP_ID)
 
@@ -111,16 +111,16 @@ class PipelineTests(unittest.TestCase):
         source=self.root/'source'; source.mkdir()
         app=source/'apps'/prepare.APP_ID
         (app/'src').mkdir(parents=True); (app/'package').mkdir()
-        manifest={'schema':1,'id':prepare.APP_ID,'version':'0.6.4021','tree':'package',
+        manifest={'schema':1,'id':prepare.APP_ID,'version':'0.6.5021','tree':'package',
                   'modules':['src/entry.js','src/hud.js'],'sdk':[]}
         publish.write(app/'mgu-app.json',manifest)
         (app/'src/entry.js').write_text('entry\n'); (app/'src/hud.js').write_text('HUD\n')
-        publish.write(app/'package/package.json',{'name':prepare.APP_ID,'version':'0.6.4021'})
+        publish.write(app/'package/package.json',{'name':prepare.APP_ID,'version':'0.6.5021'})
         (app/'package/rhmiData').mkdir()
-        publish.write(app/'package/rhmiData/application.json',{'application':{'version':'0.6.4021'}})
+        publish.write(app/'package/rhmiData/application.json',{'application':{'version':'0.6.5021'}})
         (app/'package/LICENSE-font.txt').write_text('Complete font license\n')
         app_manifest=copy.deepcopy(manifest)
-        app_manifest['tree']=prepare.APP_ID+'@0.6.4021'
+        app_manifest['tree']=prepare.APP_ID+'@0.6.5021'
         entries={'mgu-app.json':app_manifest}
         for p in app.rglob('*'):
             if p.is_file() and p.name!='mgu-app.json':
@@ -216,7 +216,7 @@ class PipelineTests(unittest.TestCase):
         source=self.root/'renderer'; source.mkdir()
         (source/'build/target').mkdir(parents=True)
         (source/'build/target/cluster-render').write_bytes(b'verified target fixture')
-        manifest={'id':'cluster-render','kind':'tool','version':'0.8.2024','build':['make','target'],
+        manifest={'id':'cluster-render','kind':'tool','version':'0.8.3024','build':['make','target'],
                   'files':[{'path':'cluster-render','from':'build/target/cluster-render','mode':'0755'}]}
         publish.write(source/'component.json',manifest)
         before=(source/'component.json').read_bytes()
@@ -256,7 +256,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_missing_license_is_refused_before_source_publication(self):
         out,repo,source,staged=self.fixture()
-        artifact=out/(prepare.APP_ID+'@0.6.4021.tgz')
+        artifact=out/(prepare.APP_ID+'@0.6.5021.tgz')
         finalize.check_exported_app(source,artifact)
         (source/'apps'/prepare.APP_ID/'package/LICENSE-font.txt').unlink()
         with self.assertRaisesRegex(ValueError,'absent from committed source'):

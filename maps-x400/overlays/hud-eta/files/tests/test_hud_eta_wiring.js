@@ -33,11 +33,10 @@ if (!fs.existsSync(entry)) {
         start() { calls.push('profiles-start'); }
         stop() { calls.push('profiles-stop'); }
     }
-    let savedEtaEnabled = true, savedHide = false;
+    let savedEtaEnabled = true;
     class Eta extends EventEmitter {
-        constructor() { super(); this.onValue = savedEtaEnabled; this.hide = savedHide; }
+        constructor() { super(); this.onValue = savedEtaEnabled; }
         enabled() { return this.onValue; }
-        needed() { return this.onValue || this.hide; }
         start() { calls.push('eta-start'); }
         stop() { calls.push('eta-stop'); }
     }
@@ -97,12 +96,6 @@ if (!fs.existsSync(entry)) {
         ok(calls.includes('eta-start') && calls.includes('initialized'), 'saved-off headless boot still initializes normally');
         ok(!calls.includes('active'), 'saved-off ETA does not hold ACTIVE on headless boot or status-ready event');
         await disabled._handleShutdown({ reason: 'sleep' });
-        calls.length = 0;
-        savedHide = true;
-        const guideOnly = new App();
-        await guideOnly._appInitialized();
-        ok(calls.includes('active'), 'cluster-suppression-only stays active with HUD text off');
-        await guideOnly._handleShutdown({ reason: 'sleep' });
         console.log('HUD ETA app wiring: ' + assertions + ' assertions passed');
     }
     run().catch((e) => { console.error(e.stack || e); process.exitCode = 1; });

@@ -342,7 +342,6 @@ class ClusterRender extends EventEmitter {
             this.sceneAnim = ev.scene_anim === 1;   /* takes --play and --skip edit lines */
             this.texts = ev.text === 1;   /* takes fonts and text layers (font(), text()) */
             this.avoidVideo = ev.avoid_video === 1 && ev.video_geometry === 1;
-            this.carplayGuideLease = ev.carplay_guide_lease === 1;
             this.overOrder = ev.over_order === 1;   /* takes a scene's over_order */
             this.cuts = ev.cutout === 1;   /* takes cut-outs (cutout()) */
             this.ready = true;
@@ -1075,12 +1074,6 @@ class ClusterRender extends EventEmitter {
         return true;
     }
 
-    /* Never retained or replayed. A stalled/disconnected client loses the lease. */
-    setCarplayGuide(hide) {
-        if (!this.ready || !this.connected || !this.sock || !this.carplayGuideLease || (hide && this.blocked)) return false;
-        this._send({ op: 'carplay_guide', hide: hide ? 1 : 0 });
-        return true;
-    }
     status() { this._send({ op: 'status' }); }
 }
 

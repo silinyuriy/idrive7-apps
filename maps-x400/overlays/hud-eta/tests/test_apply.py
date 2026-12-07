@@ -91,9 +91,7 @@ class ApplyTests(unittest.TestCase):
     def test_native_layer_client_matches_reviewed_native_overlay(self):
         for filename in ['cluster_render_client.js', 'cluster_render_text.js']:
             expected = (REPO / 'maps-x400/packaged/cluster-render/files' / filename).read_text()
-            patches = []
-            for name in ('patches.json', 'carplay-guide.json'):
-                patches.extend(json.loads((HERE.parent / 'hud-collision' / name).read_text())['replacements'])
+            patches = json.loads((HERE.parent / 'hud-collision/patches.json').read_text())['replacements']
             for patch in patches:
                 if patch['file'] != 'js/' + filename or patch['new'] in expected:
                     continue
