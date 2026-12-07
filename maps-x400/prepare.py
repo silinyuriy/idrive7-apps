@@ -171,8 +171,24 @@ def version_component(root, component, old, new, dependencies=True):
             # A requirement follows the dependency's channel revision, never
             # the app's. Renderer collision support and the app have separate
             # revisions; the unchanged capture daemon keeps its own revision.
-            obj['requires'][dep]=own_version(v,dep)
+            if component == 'waze-on-cluster' and dep == 'cluster-render':
+                # Unchanged capture artifact keeps its reviewed minimum. Raising
+                # its dependency would change bytes under an already published version.
+                need((old,new,v)==('0.14.29','0.14.1029','0.5.3'),
+                     'Capture/renderer compatibility requires fresh review')
+                obj['requires'][dep]='0.5.2003'
+            else:
+                obj['requires'][dep]=own_version(v,dep)
     write(p,obj)
+
+def adapt_release_test(root):
+    # The upstream app only requires its capture daemon. Our app also uses
+    # renderer features directly. Keep every other assertion and strengthen
+    # the dependency test rather than removing the X400 renderer requirement.
+    change(root/'release/test/release_test.js',
+           "    assert.deepStrictEqual(Object.keys(app.requires), ['waze-on-cluster']);",
+           "    assert.deepStrictEqual(Object.keys(app.requires).sort(), ['cluster-render', 'waze-on-cluster']);\n    assert.strictEqual(app.requires['cluster-render'], renderer.version,\n        'the X400 HUD and permanent guide policy require the matching renderer');")
+
 
 def prepare(root, releases_file, out):
     dirs = {i: root / ('apps' if i == APP_ID else 'native') / i for i in IDS}
@@ -249,6 +265,9 @@ function planArgs(panel, mode) {""")
         version_component(root,i,old,new)
         component_commit(root,tags[i],'X400 channel: '+i+' '+new+' (upstream '+old+')',
                          [dirs[i].relative_to(root).as_posix()]+(['release/texts/ru.json'] if i==APP_ID else []))
+    adapt_release_test(root)
+    # Separate test-only commit: shipped component files and epochs are unchanged.
+    component_commit(root,tags[APP_ID],'X400: verify direct app-to-renderer requirement', ['release/test/release_test.js'])
     out.mkdir(parents=True,exist_ok=True)
     write(out/'upstream.json',{
         'upstreamCommit':upstream, 'upstreamVersions':versions, 'upstreamTags':tags,

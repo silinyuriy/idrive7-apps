@@ -46,6 +46,30 @@ class PipelineTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             prepare.own_version('0.6.1000',prepare.APP_ID)
 
+    def test_unchanged_capture_keeps_published_dependency_floor(self):
+        path=self.root/'native/waze-on-cluster'
+        path.mkdir(parents=True)
+        manifest={'id':'waze-on-cluster','version':'0.14.29',
+                  'requires':{'mgu-deploy':'0.8.35','cluster-render':'0.5.3'}}
+        publish.write(path/'component.json',manifest)
+        prepare.version_component(self.root,'waze-on-cluster','0.14.29','0.14.1029')
+        after=publish.read(path/'component.json')
+        self.assertEqual(after['version'],'0.14.1029')
+        self.assertEqual(after['requires'],{'mgu-deploy':'0.8.35','cluster-render':'0.5.2003'})
+
+    def test_release_test_requires_the_x400_renderer(self):
+        path=self.root/'release/test/release_test.js'
+        path.parent.mkdir(parents=True)
+        before='// retained upstream test\n'+"    assert.deepStrictEqual(Object.keys(app.requires), ['waze-on-cluster']);"+'\n// retained deploy and safety assertions\n'
+        path.write_text(before)
+        prepare.adapt_release_test(self.root)
+        after=path.read_text()
+        self.assertEqual(after,before.replace("    assert.deepStrictEqual(Object.keys(app.requires), ['waze-on-cluster']);","    assert.deepStrictEqual(Object.keys(app.requires).sort(), ['cluster-render', 'waze-on-cluster']);\n    assert.strictEqual(app.requires['cluster-render'], renderer.version,\n        'the X400 HUD and permanent guide policy require the matching renderer');"))
+        self.assertIn("assert.strictEqual(app.requires['cluster-render'], renderer.version,",after)
+        with self.assertRaisesRegex(SystemExit,'Upstream changed'):
+            prepare.adapt_release_test(self.root)
+        self.assertEqual(path.read_text(),after)
+
     def test_published_releases_do_not_silently_replace_the_reviewed_stack(self):
         lock=prepare.reviewed_upstream()
         releases=[dict(tag_name=c['tag'],published_at='fixture',draft=False,prerelease=False)
