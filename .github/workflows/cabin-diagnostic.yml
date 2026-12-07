@@ -1,0 +1,41 @@
+name: Cabin diagnostics regression
+on:
+  push:
+    branches: [main, mgu-catalog-diagnostic]
+    paths:
+      - 'apps/silin_cabin_diag/**'
+      - 'kit/tools/test_cabin_diag.js'
+      - '.github/workflows/cabin-diagnostic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['8.16.2', '22']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node kit/tools/test_cabin_diag.js
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 kit/tools/build.py silin_cabin_diag --language ru --preview-only
+      - run: node --check dist/silin_cabin_diag/source/javascript/app.js
+      - run: node --check dist/silin_cabin_diag/source/javascript/catalog.js

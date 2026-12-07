@@ -1,0 +1,39 @@
+{
+  "id": "silin_cabin_diag",
+  "title": "Диагностика салона",
+  "description": "Чтение описания интерфейсов кнопок руля и контурной подсветки. Отчёт в QR-кодах. Без записи в блоки автомобиля.",
+  "version": "1.0.0",
+  "vendor": "Silin",
+  "license": "GPL-3.0-or-later",
+  "loggingId": "OSCD",
+  "iconGlyph": "diagnostic",
+  "mguHmi": [
+    "ID7"
+  ],
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Диагностика салона",
+      "buttons": [
+        [
+          "BTN_PREV",
+          "Назад"
+        ],
+        [
+          "BTN_NEXT",
+          "Далее"
+        ],
+        [
+          "BTN_MODE",
+          "Раздел"
+        ],
+        [
+          "BTN_REFRESH",
+          "Обновить"
+        ]
+      ]
+    }
+  ],
+  "settings": []
+}
