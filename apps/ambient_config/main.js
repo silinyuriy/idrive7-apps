@@ -11,7 +11,7 @@
  *   Driving modes  for each driving mode the car has: Choose colour (the Colour and Animations tabs change that mode's
  *                  look until Done), the animation button stepping through them, or Original colour (BMW's); with
  *                  nothing chosen, the Colour tab's colour; welcome sweep, Sport pulse, Redline's shift flash
- *   Favourites     six saved looks: tap to put one on
+ *   Favourites     ten fixed slots: tap to put one on
  * Everything goes to the car as it is picked. The lights are driven through the body controller (lights.js); a car
  * whose body controller does not answer keeps BMW's own colours (ambient.js), offered on the Colour tab.
  * It runs from the platform's start (app.json "autostart"): the look and the driving modes work with the app closed.
@@ -25,7 +25,8 @@ const { Diag } = require('./kit/diag');
 const Car = require('./kit/car');
 const { Ambient, SLOTS } = require('./ambient');
 const { Lights } = require('./lights');
-const { Control } = require('./control');
+const { Control, FAVS } = require('./control');
+const { FavouriteView } = require('./favview');
 const { Others } = require('./others');
 const { gateChecks, gateWhy } = require('./strobe');
 // the strobe with your own light sequence and Stealth (lamps.js, presets.js, seqview.js: from Exterior Lights, PR #254)
@@ -325,6 +326,7 @@ mgu.run({
         const carAt = (x, y) => page <= 1 && x >= CAR_BOX[page].x && x < CAR_BOX[page].x + CAR_BOX[page].w && y >= CAR_BOX[page].y && y < CAR_BOX[page].y + CAR_BOX[page].h;
         // (a tap: the app in use - the car is not left, also for a car that does not say so)
         const redraw = () => { dirty = true; if (active) active(); return render(); };
+        const favView = new FavouriteView({ control, G, withAlpha, nearest, translate, names: S.NAMES, redraw });
 
         const setRgb = (rgb) => {
             const l = look(), b = partColour(l).bright;
@@ -435,7 +437,8 @@ mgu.run({
             legend(cv, t, x, l, true);
             if (editing) return editBar(cv, t, x);
             G.button(cv, t, x, 210, 268, 48, 'Original colour', () => { control.carColour(); return redraw(); }, { primary: !control.on(), key: 'car' });
-            G.button(cv, t, x, 270, 268, 48, 'Save favourite', () => { control.saveFav(); return redraw(); }, { key: 'save' });
+            const favouritesFull = control.favs().filter(Boolean).length >= FAVS;
+            G.button(cv, t, x, 270, 268, 48, favouritesFull ? 'Favourites full' : 'Save favourite', () => { control.saveFav(); return redraw(); }, { key: 'save', busy: favouritesFull });
             status(cv, t, x, 352);
             if (isOn() && Profiles.scoped(l) && control._night && settings.get('nightDim') !== false)
                 G.boundedText(cv, 'Night dimming: half brightness', x, 430, 17, t.dim, 410);
@@ -554,27 +557,7 @@ mgu.run({
             tog('flashAlerts', 'Redline shift flash', x);
         }
 
-        function drawFavs(cv, t) {
-            G.panel(cv, t, 24, 44, 1552, 468, 'Favourites');
-            const favs = control.favs(), mine = JSON.stringify(look());
-            for (let i = 0; i < 6; i++) {
-                const x = 44 + (i % 3) * 512, y = 92 + Math.floor(i / 3) * 206, f = favs[i];
-                const on = f && control.on() && JSON.stringify(f) === mine;
-                cv.roundRect(x, y, 492, 190, 16, on ? withAlpha(t.accent, 0.22) : withAlpha('#ffffff', 0.06));
-                if (!f) {
-                    cv.text('Empty', x + 246, y + 86, 26, t.dim, { align: 'center', font: 'bold' });
-                    cv.text('Tap to save the look on now', x + 246, y + 118, 20, t.dim, { align: 'center' });
-                    if (cv.target) cv.target(x, y, 492, 190, () => { control.saveFav(); return redraw(); }, 'fav-' + i);
-                    continue;
-                }
-                cv.roundRect(x + 24, y + 24, 120, 66, 14, f.upper.rgb);
-                cv.roundRect(x + 24, y + 98, 120, 66, 14, f.lower.rgb);
-                cv.text(nearest(f.upper.rgb) + (nearest(f.lower.rgb) !== nearest(f.upper.rgb) ? ' / ' + nearest(f.lower.rgb) : ''), x + 166, y + 60, 26, t.text, { font: 'bold' });
-                cv.text(S.NAMES[f.kind] + ', ' + f.upper.bright + '%', x + 166, y + 94, 20, t.dim);
-                if (cv.target) cv.target(x, y, 340, 190, () => { control.useFav(i); return redraw(); }, 'fav-' + i);
-                G.button(cv, t, x + 360, y + 130, 116, 44, 'Delete', () => { control.dropFav(i); return redraw(); }, { key: 'del-' + i, confirm: true });
-            }
-        }
+        function drawFavs(cv, t) { favView.draw(cv, t, look()); }
 
         /*
          * Strobe (only for use on private property): the high beams flashed through the headlight units or the body
@@ -791,6 +774,7 @@ mgu.run({
         // changes
         let movedAt = 0;
         const tick = () => {
+            if (page === 3 && favView.expire()) dirty = true;
             if (page >= 4) { strobeSeen = Date.now(); pauseCheck(); }
             const moving = (lights.scene && S.moves(lights.scene)) || (page === 1 && control.on() && S.moves(look()));
             const due = moving && page <= 1 && Date.now() - movedAt >= MOVE_DRAW_MS;
@@ -853,7 +837,7 @@ mgu.run({
                 return null;
             });
         }
-        ctx.onTab((i) => { page = i; if (i >= 2) editing = null; if (i >= 4) strobeSeen = Date.now(); pauseCheck(); return redraw(); });
+        ctx.onTab((i) => { favView.reset(); page = i; if (i >= 2) editing = null; if (i >= 4) strobeSeen = Date.now(); pauseCheck(); return redraw(); });
         lights.on('change', () => { dirty = true; });
         ambient.on('change', () => { dirty = true; });
         others.on('change', () => { dirty = true; });

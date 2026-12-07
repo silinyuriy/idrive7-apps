@@ -7,7 +7,7 @@
  *   on        the look is on (false: the car's own colour)
  *   mode_<m>  a driving mode's look, 'original' (BMW's original colour in that mode), or null (nothing picked:
  *             the driver's look, or the car's)
- *   favs      up to six saved looks
+ *   favs      ten fixed slots, including empty (null) ones
  * Settings: follow (looks by driving mode), welcome (a sweep at each start), sportPulse (red for 1.5 s when
  * Sport is picked), nightDim (half the brightness at night), keep (the look back at each start), flashAlerts
  * (Redline's shift flash and other apps', from the file FLASH_FILE: { rgb, ms } written whole).
@@ -24,7 +24,7 @@ const fs = require('fs');
 const Profiles = require('./profiles');
 
 const FLASH_FILE = process.env.MGU_AMBIENT_FLASH || '/dev/shm/mgu-ambient-flash.json';
-const FAVS = 6;
+const FAVS = 10;
 const DEFAULT_LOOK = { kind: 'solid', upper: { rgb: [120, 60, 255], bright: 80 }, lower: { rgb: [120, 60, 255], bright: 80 }, speed: 2 };
 const NIGHT = 0.5;
 const GLOW = [0, 230, 60], RED = [255, 0, 0];
@@ -69,7 +69,11 @@ class Control {
     on() { return !!this.settings.get('on'); }
     modeLook(m) { const l = this.settings.get('mode_' + m); return valid(l) ? copy(l) : null; }
     modeOriginal(m) { return this.settings.get('mode_' + m) === 'original'; }
-    favs() { const f = this.settings.get('favs'); return Array.isArray(f) ? f.filter(valid).slice(0, FAVS) : []; }
+    favs() {
+        const f = this.settings.get('favs');
+        // Read old dense arrays without rewriting them. Null slots remain in place.
+        return Array.isArray(f) ? f.slice(0, FAVS).map((l) => valid(l) ? copy(l) : null) : [];
+    }
 
     /** The look on now (null: the car's colour), and why: 'mode' or 'own'. */
     target() {
@@ -266,16 +270,31 @@ class Control {
     /** A driving mode's look; 'original': BMW's original colour; null: nothing picked. */
     setModeLook(m, look) { this.settings.set('mode_' + m, look === 'original' ? look : look ? copy(look) : null); this.apply(); }
 
-    /** Saves the look in the first free place (all six taken: instead of the oldest). */
-    saveFav() {
+    /** Save into the requested empty slot, or the first free slot. Never evict a saved look. */
+    saveFav(slot) {
         const f = this.favs();
-        f.push(this.look());
-        while (f.length > FAVS) f.shift();
+        if (slot === undefined) {
+            for (slot = 0; slot < FAVS && f[slot]; slot++) { /* find first free */ }
+        }
+        if (!Number.isInteger(slot) || slot < 0 || slot >= FAVS || f[slot]) return -1;
+        while (f.length <= slot) f.push(null);
+        f[slot] = this.look();
         this.settings.set('favs', f);
-        return f.length - 1;
+        return slot;
     }
-    useFav(i) { const f = this.favs()[i]; if (f) return this._useLook(f); return null; }
-    dropFav(i) { const f = this.favs(); f.splice(i, 1); this.settings.set('favs', f); }
+    useFav(i) {
+        if (!Number.isInteger(i) || i < 0 || i >= FAVS) return null;
+        const f = this.favs()[i];
+        return f ? this._useLook(f) : null;
+    }
+    dropFav(i, expected) {
+        if (!Number.isInteger(i) || i < 0 || i >= FAVS) return false;
+        const f = this.favs();
+        if (!f[i] || (expected !== undefined && JSON.stringify(f[i]) !== expected)) return false;
+        f[i] = null; // never shift other favourites or change the current look
+        this.settings.set('favs', f);
+        return true;
+    }
 
     _flashFile() {
         let st;

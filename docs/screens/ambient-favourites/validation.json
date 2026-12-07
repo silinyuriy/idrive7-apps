@@ -1,0 +1,11 @@
+{
+  "version": "2.8.28",
+  "base": "003eea90fa2047c7b2a16a8314187a0f49962640",
+  "method": "Actual Control and FavouriteView code, mock settings and rendering targets, no real pixel layout / BMW test",
+  "result": "ambient favourites: 333 checks passed",
+  "oldSlots": 6,
+  "newSlots": 10,
+  "deleteConfirmation": "per-slot, explicit redraw, protects against stale value",
+  "noAutomaticEviction": true,
+  "strobeUnchanged": true
+}
