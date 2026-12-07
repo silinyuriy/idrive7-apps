@@ -76,6 +76,16 @@ const movedRows = R.sceneFor(size800, 'under', { arrival: '18:42', duration: '12
     { label: 'Направо', distance: '350 м' });
 ok(movedRows.filter((l) => l.visible).every((l) => !moving.rects.some((v) => R.overlaps(l, v))),
     'pending map move relocates the entire summary outside both rectangles');
+const fixedBefore = R.sceneFor(size800, 'under', { arrival: '18:42', duration: '12 мин' }, null, R.videoGeometry(MAP, size800),
+    { label: 'Направо', distance: '350 м' }, true);
+const fixedAfter = R.sceneFor(size800, 'under', { arrival: '18:42', duration: '12 мин' }, null, moving,
+    { label: 'Направо', distance: '350 м' }, true);
+eq(fixedBefore, fixedAfter, 'fixed anchor ignores map position and pending geometry');
+ok(fixedAfter.every((l) => !l.avoid_video && l.yield && !l.contend && !l.guide_hold && !l.exclusive), 'allow overlap with map, never claim stock guidance or popups');
+const fixedWithoutTurn = R.sceneFor(size800, 'under', { arrival: '18:42', duration: '12 мин' }, null, moving, null, true);
+eq(fixedWithoutTurn[1].y, fixedAfter[1].y, 'missing maneuver cannot move arrival');
+const otherVideo = R.videoGeometry(MAP + status(null, { id: 5, app: 'another-app' }).replace('layer 4 video', 'layer 5 video'), size800);
+eq(R.sceneFor(size800, 'under', { arrival: '18:42' }, null, otherVideo, null, true), [], 'non-map video blocks fixed summary');
 const protocol = new ClusterRender('maps-test-no-socket');
 protocol._replay = () => {};
 protocol._send = () => {};
@@ -145,12 +155,18 @@ eq(r.runtime.status, 'geometry', 'missing geometry is explained');
 r.cr.emit('status', status(null, { known: 0 }));
 eq(r.cr.visible().length, 0, 'unknown map footprint hides all text');
 r.cr.emit('status', MAP);
+const fixedY = r.cr.visible()[0].y;
+r.cr.emit('status', status(null, { py: 220 }));
+eq(r.cr.visible()[0].y, fixedY, 'map movement cannot move summary');
 r.runtime.settings.y = -30;
 r.runtime.refresh();
-eq(r.cr.visible().length, 0, 'manual ETA offset into the video fails closed');
-eq(r.runtime.status, 'space', 'unsafe manual offset has clear status');
+eq(r.cr.visible().length, 2, 'manual ETA offset may overlap the map');
+eq(r.cr.visible()[0].y, fixedY - 30, 'only user offset moves summary');
+r.runtime.settings.y = -480;
+r.runtime.refresh();
+ok(r.cr.visible().every((l) => l.y >= 12 && l.y + l.h <= 480), 'large offsets are clamped inside HUD');
 r.runtime.reset();
-eq(r.cr.visible().length, 2, 'reset uses fresh safe geometry');
+eq(r.cr.visible().length, 2, 'reset restores fixed anchor');
 r.cr.avoidVideo = false;
 r.runtime.refresh();
 eq(r.cr.visible().length, 0, 'old renderer without atomic avoidance is blocked');
@@ -179,8 +195,7 @@ r.cr.targets = 'hud:480x240';
 r.cr.emit('ready');
 eq(r.cr.layers.size, 0, 'reconnect waits for new map evidence');
 r.cr.emit('status', SMALL_MAP);
-eq(r.cr.visible().length, 0, 'actual default 480x240 map leaves no readable annotation space');
-eq(r.runtime.status, 'space', 'small HUD honestly reports no free area');
+eq(r.cr.visible().length, 2, 'small HUD permits fixed readable text over map');
 r.cr.emit('status', SMALL_CUSTOM_MAP);
 ok(r.runtime.refs.every((ref) => oldRefs.indexOf(ref) < 0), 'new native layers after reconnect');
 ok(r.cr.visible().every((l) => l.x + l.w <= 480 && l.y + l.h <= 240), 'new hello dimensions applied');

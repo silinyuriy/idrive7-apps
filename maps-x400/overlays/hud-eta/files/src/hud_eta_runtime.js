@@ -133,12 +133,31 @@ function layoutFor(size, place, offsets, geometry, lines) {
     return box;
 }
 
-/* Pure scene description: used unchanged by runtime and native-renderer
- * visual tests. Text size is fitted by the actual bundled font, never by
- * shortening a number or dropping its unit. Missing fields are empty. */
-function sceneFor(size, place, snapshot, offsets, geometry, navigation) {
+/* Fixed screen anchor requested after the first real-car test. Map motion
+ * does not participate in placement. The map is the only permitted overlap;
+ * other/unknown video producers still block the summary. Reserve all three
+ * rows so missing maneuver or ETA never moves the other values. */
+function fixedLayoutFor(size, place, offsets, geometry, lines) {
+    if (!geometry || !geometry.known || !geometry.map || !geometry.videos.length ||
+        geometry.videos.some((v) => !/^waze-on-cluster(?:[-_.][\w.-]+)?$/.test(v.app))) return null;
+    if (!lines.some(Boolean)) return null;
+    const small = size.w <= 480 || size.h <= 240, margin = 12;
+    const heights = [small ? 25 : 31, small ? 25 : 31, small ? 19 : 23];
+    const w = Math.min(size.w - 2 * margin, small ? 360 : 480);
+    const h = heights.reduce((sum, v) => sum + v, 0);
+    if (w <= 0 || h > size.h - 2 * margin) return null;
+    const dx = offsets && Number.isFinite(offsets.x) ? offsets.x : 0;
+    const dy = offsets && Number.isFinite(offsets.y) ? offsets.y : 0;
+    const x = clamp(Math.round(size.w * 0.90 - w) + dx, margin, size.w - margin - w);
+    const y = clamp(Math.round(size.h * (place === 'over' ? 0.217 : 0.6625)) + dy, margin, size.h - margin - h);
+    return { x, y, w, h, heights };
+}
+
+/* Pure scene description. Text size is fitted by the bundled font, never
+ * by shortening numbers or dropping units. Missing fields remain empty. */
+function sceneFor(size, place, snapshot, offsets, geometry, navigation, fixed) {
     const lines = formatLines(snapshot, navigation);
-    const box = layoutFor(size, place, offsets, geometry, lines), font = createFont();
+    const box = (fixed ? fixedLayoutFor : layoutFor)(size, place, offsets, geometry, lines), font = createFont();
     if (!box) return [];
     let y = box.y, fits = true;
     const rows = lines.map((text, i) => {
@@ -146,10 +165,10 @@ function sceneFor(size, place, snapshot, offsets, geometry, navigation) {
         const width = font.measure(text, h, 0).width;
         const textSize = width > box.w ? Math.max(1, h * (box.w - 2) / width) : h;
         if (text && textSize < (size.w <= 480 ? 17 : 20)) fits = false;
-        const row = Object.assign({}, LAYER_POLICY, { x: box.x, y, w: box.w, h,
+        const row = Object.assign({}, LAYER_POLICY, { avoid_video: !fixed, x: box.x, y, w: box.w, h,
             size: textSize, max: 96, align: 'right', color: [1, 1, 1, i === 2 ? 0.88 : 1], text,
             visible: !!text });
-        if (text) y += h;
+        if (fixed || text) y += h;
         return row;
     });
     return fits ? rows : [];
@@ -395,7 +414,7 @@ class HudEtaRuntime extends EventEmitter {
             this._status(reason);
             return;
         }
-        const rows = sceneFor(this.size, this.placement(), data, this.position(), this.geometry, navigation);
+        const rows = sceneFor(this.size, this.placement(), data, this.position(), this.geometry, navigation, true);
         if (!rows.length) { this._hide(); this._status('space'); return; }
         if (!this.fontRef) this.fontRef = createFont().asset(this.cr, 'hud');
         if (!this.fontRef) { this._status('unsupported'); return; }
@@ -419,4 +438,4 @@ class HudEtaRuntime extends EventEmitter {
 }
 
 module.exports = { HudEtaRuntime, MAP_FRESH_MS, STATUS_EVERY_MS, PLACES, LAYER_POLICY,
-    hudSize, mapShown, videoGeometry, overlaps, layoutFor, formatLines, sceneFor, cleanSettings };
+    hudSize, mapShown, videoGeometry, overlaps, layoutFor, fixedLayoutFor, formatLines, sceneFor, cleanSettings };
