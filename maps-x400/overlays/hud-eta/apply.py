@@ -331,7 +331,7 @@ def apply(root):
     release_path = root / 'release.json'
     release = json.loads(release_path.read_text())
     requires = release.setdefault('requires', {})
-    if 'cluster-render' in requires and requires['cluster-render'] not in ('0.8.24', '0.8.1024', '0.8.2024'):
+    if 'cluster-render' in requires and requires['cluster-render'] not in ('0.8.24', '0.8.1024', '0.8.2024', '0.8.3024'):
         raise ValueError('release.json already has a different cluster-render requirement')
     # The release pipeline remaps this reviewed upstream version to REV2.
     requires['cluster-render'] = '0.8.24'

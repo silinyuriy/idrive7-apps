@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "replacements": [
+    {
+      "file": "src/slots.cpp",
+      "old": "#include \"slots.h\"",
+      "new": "#include \"slots.h\"\n#include \"carplay_guide_policy.h\""
+    },
+    {
+      "file": "src/slots.h",
+      "old": "    void follow(int64_t now_ms);",
+      "new": "    /* X400 ID7 policy: verified CarPlay box is permanently hidden when mapped,\n     * independently of all map layers; the original yielding and loss guards remain. */\n    void follow(int64_t now_ms, bool permanent_carplay = false);"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "void SlotManager::follow(int64_t now_ms)\n{",
+      "new": "void SlotManager::follow(int64_t now_ms, bool permanent_carplay)\n{"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "        const bool declined = lead >= 0 && !t_[lead].guide_hold;",
+      "new": "        const bool permanent = permanent_carplay_guide(specs_[i], permanent_carplay);\n        const bool declined = guide_declined(permanent, lead >= 0, lead >= 0 && t_[lead].guide_hold);"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "        const bool shown = lead_on && !declined && boxed;\n",
+      "new": "        /* The permanent policy is evaluated below, after native warning arbitration. */\n"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "        want(i, shown && !y && !t.given_up, true);",
+      "new": "        want(i, guide_wanted(permanent, lead_on, declined, boxed, y != 0, t.given_up), true);"
+    },
+    {
+      "file": "src/service.cpp",
+      "old": "    slots_.follow(now_ms);",
+      "new": "    // Native presentation policy: does not depend on route or on any client.\n    slots_.follow(now_ms, cfg_.backend == \"id7\");"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "    explicit GuideRig(bool from_table = false, std::vector<uint64_t> map_yield_slots = {}) : Rig(map_yield_slots)",
+      "new": "    explicit GuideRig(bool from_table = false, std::vector<uint64_t> map_yield_slots = {}, bool exact_carplay = false) : Rig(map_yield_slots)"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "        if (from_table)\n            g.table_slots = {0x105, 0x103};",
+      "new": "        if (exact_carplay) g.take_over_contents = {kBox};\n        if (from_table)\n            g.table_slots = {0x105, 0x103};"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "    void pass(int64_t ms = 10)\n    {\n        for (int64_t t = 0; t < ms; t += 10) {\n            now += 10;\n            m.follow(now);",
+      "new": "    void pass(int64_t ms = 10, bool permanent_carplay = false)\n    {\n        for (int64_t t = 0; t < ms; t += 10) {\n            now += 10;\n            m.follow(now, permanent_carplay);"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "static void guide_follows_the_map()\n{",
+      "new": "static void guide_permanent_carplay()\n{\n    GuideRig r(false, {}, true);\n    joined(); logged();\n    r.rows(kGuideSlot, 2, {{kBox, 1}, {kBelt, 3}});\n    r.pass(3000);\n    ok(\"old policy, no map: no request\", requested_none(joined()));\n    r.pass(10, true);\n    ok(\"permanent policy without map or HUD: only guide requested\",\n       calls_are(\"publish guide; request guide\") &&\n       r.state(0) == TargetState::Idle && r.state(2) == TargetState::Idle);\n    r.rows(kGuideSlot, 2, {{kBox, 1}, {kBelt, 3}, {kGuideScene, 3}});\n    r.m.on_parked(kGuideScene, r.now);\n    joined();\n    r.pass(10, true);\n    const auto over = joined();\n    ok(\"permanent policy takes over the CarPlay box only\",\n       over.find(\"take over guide 0x1000310\") != std::string::npos &&\n       over.find(\"0x1000314\") == std::string::npos);\n    r.rows(kGuideSlot, 2, {{kGuideScene, 1}, {kBox, 3}, {kBelt, 3}});\n    r.m.on_shown(kGuideScene, r.now);\n    r.pass(10, true);\n    joined();\n    r.m.want(0, false, false, false);\n    r.pass(10000, true);\n    ok(\"no map and map guide_hold=0 do not release permanent hold\",\n       r.state(GuideRig::kGuide) == TargetState::Shown &&\n       joined().find(\"release guide\") == std::string::npos);\n    r.rows(kGuideSlot, 2, {{kBelt, 1}, {kGuideScene, 3}, {kBox, 3}});\n    r.pass(10, true);\n    const auto yield = joined();\n    ok(\"permanent policy still releases for seat-belt warning\",\n       yield.find(\"release guide\") != std::string::npos &&\n       yield.find(\"take over\") == std::string::npos);\n    r.pass(1000, true);\n    ok(\"no request during warning\", requested_none(joined()));\n    r.rows(kGuideSlot, 2, {{kBox, 1}, {kBelt, 3}});\n    r.pass(2000, true);\n    ok(\"reacquires automatically after warning\", joined().find(\"request guide\") != std::string::npos);\n    r.rows(kGuideSlot, 2, {{kGuideScene, 1}, {kBox, 3}});\n    r.m.on_shown(kGuideScene, r.now);\n    r.pass(10, true);\n    joined();\n    r.rows(kGuideSlot, 2, {{kGuideScene, 1}});\n    r.pass(4000, true);\n    ok(\"no CarPlay box mapped: empty scene released, policy stays on\",\n       joined().find(\"release guide\") != std::string::npos);\n    r.rows(kGuideSlot, 2, {{kBox, 1}});\n    r.pass(2000, true);\n    ok(\"next appearance is suppressed, no route signal required\",\n       joined().find(\"request guide\") != std::string::npos);\n\n    GuideRig unsafe;\n    joined();\n    unsafe.rows(kGuideSlot, 2, {{kBox, 1}});\n    unsafe.pass(3000, true);\n    ok(\"independent hold never applies to extra takeover contents\", requested_none(joined()));\n\n    GuideRig auto_slot(true, {}, true);\n    joined();\n    auto_slot.rows(0x103, 2, {{kBox, 1}});\n    auto_slot.pass(3000, true);\n    ok(\"permanent auto hold follows verified 0x103\",\n       auto_slot.guide_slot() == 0x103 && joined().find(\"request guide\") != std::string::npos);\n}\n\nstatic void guide_follows_the_map()\n{"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "    guide_follows_the_map();",
+      "new": "    guide_follows_the_map();\n    guide_permanent_carplay();"
+    }
+  ]
+}

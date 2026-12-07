@@ -53,6 +53,26 @@ class NativeCollisionTests(unittest.TestCase):
         self.assertIn('avoid_video: 0 failures', result.stdout)
         self.assertIn('fade-out hidden-but-drawn pending map still blocks text', result.stdout)
 
+    def test_permanent_carplay_policy(self):
+        exe = self.root / 'carplay-guide-policy-test'
+        subprocess.run(['c++', '-std=c++14', '-Wall', '-Wextra', '-Werror',
+                        '-I' + str(self.root / 'src'),
+                        str(HERE / 'tests/carplay_guide_policy_test.cpp'), '-o', str(exe)],
+                       check=True, capture_output=True, timeout=60)
+        result = subprocess.check_output([str(exe)], text=True, timeout=20)
+        self.assertIn('47 checks; 0 failures', result)
+
+    def test_permanent_carplay_slot_regressions(self):
+        result = subprocess.run(['make', '-j4', 'build/host/slots_test'],
+                                cwd=self.root, text=True, capture_output=True, timeout=300)
+        self.assertEqual(result.returncode, 0, result.stdout[-3000:] + result.stderr[-3000:])
+        result = subprocess.run([str(self.root / 'build/host/slots_test')],
+                                cwd=self.root, text=True, capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout[-4000:] + result.stderr[-4000:])
+        self.assertIn('permanent policy without map or HUD: only guide requested', result.stdout)
+        self.assertIn('permanent policy still releases for seat-belt warning', result.stdout)
+        self.assertIn('next appearance is suppressed, no route signal required', result.stdout)
+
     def test_preview_default_rectangles_match_native_geometry(self):
         source = self.root / 'geometry-check.cpp'
         source.write_text('''#include "kit/map_geometry.h"

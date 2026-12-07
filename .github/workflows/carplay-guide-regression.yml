@@ -1,0 +1,25 @@
+name: Permanent CarPlay guide regression
+on:
+  push:
+    branches: [carplay-cluster-guide]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          g++ -std=c++14 -Wall -Wextra -Werror -I maps-x400/overlays/hud-collision/files/src maps-x400/overlays/hud-collision/tests/carplay_guide_policy_test.cpp -o /tmp/carplay-guide-policy-test
+          /tmp/carplay-guide-policy-test
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s maps-x400/overlays/hud-collision/tests -p 'test_native.py' -v
+      - run: python3 maps-x400/test_pipeline.py
