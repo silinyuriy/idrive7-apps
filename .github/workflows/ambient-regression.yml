@@ -1,7 +1,7 @@
 name: Ambient focused regression
 on:
   push:
-    branches: [main, ambient-global-readiness, ambient-wake-observation, ambient-wake-observation-v2]
+    branches: [main, ambient-global-readiness, ambient-wake-observation, ambient-wake-observation-v2, ptt-stop-hud-elements]
     paths:
       - 'apps/ambient_config/**'
       - 'kit/tools/test_ambient_*'
@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         node: ['8.16.2', '22']
-        suite: [profiles, favourites, rgb, config, presets, others, lamps, lever, strobe]
+        suite: [profiles, favourites, rgb, config, presets, others, lamps, lever, strobe, voice_stop]
     steps:
       - uses: actions/checkout@v4
         with:

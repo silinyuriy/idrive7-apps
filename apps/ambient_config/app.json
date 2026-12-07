@@ -2,12 +2,18 @@
   "id": "ambient_config",
   "title": "Ambient config",
   "description": "Any colour on the ambient light, animations, and a look for each driving mode",
-  "version": "2.8.33",
+  "version": "2.8.34",
   "vendor": "custom",
   "loggingId": "OAA4",
   "iconGlyph": "ambient",
-  "mguHmi": ["ID7", "ID8"],
-  "requires": { "idrive7-renderd": "2.1.18", "mgu-inputgate": "1.1.0" },
+  "mguHmi": [
+    "ID7",
+    "ID8"
+  ],
+  "requires": {
+    "idrive7-renderd": "2.1.18",
+    "mgu-inputgate": "1.1.0"
+  },
   "autostart": true,
   "signals": {
     "de.bmw.infotainment.misc.ComfortFunctionIuK": {
@@ -48,6 +54,11 @@
       "_optional": "the car's speed: driven (for a car that does not say it is locked and left), and the light show only standing still",
       "statusCarSpeed2": "rs",
       "statusLightStatus": "rs"
+    },
+    "de.bmw.infotainment.controlelements.SteeringWheelPushButton": {
+      "_optional": "voice button: additional strobe stop only",
+      "_instances": "*",
+      "statusPTTButton1": "rs"
     }
   },
   "screens": [
@@ -107,7 +118,16 @@
       "label": "Decor lights (dash, under the door trim) with",
       "type": "choice",
       "default": "upper",
-      "options": [["upper", "Upper lights"], ["lower", "Lower lights (like BMW)"]]
+      "options": [
+        [
+          "upper",
+          "Upper lights"
+        ],
+        [
+          "lower",
+          "Lower lights (like BMW)"
+        ]
+      ]
     },
     {
       "key": "nightDim",
@@ -190,7 +210,11 @@
       "label": "Stealth: headlights dark while parked (only for use on private property)",
       "type": "bool",
       "default": false,
-      "when": { "strobe": [true] }
+      "when": {
+        "strobe": [
+          true
+        ]
+      }
     },
     {
       "key": "stealthMin",
@@ -198,7 +222,20 @@
       "type": "choice",
       "default": "5",
       "hidden": true,
-      "options": [["1", "1 min"], ["5", "5 min"], ["10", "10 min"]]
+      "options": [
+        [
+          "1",
+          "1 min"
+        ],
+        [
+          "5",
+          "5 min"
+        ],
+        [
+          "10",
+          "10 min"
+        ]
+      ]
     },
     {
       "key": "strobeLeverDriving",
@@ -212,7 +249,16 @@
       "type": "choice",
       "default": "all",
       "hidden": true,
-      "options": [["all", "All lights"], ["high", "High beam"]]
+      "options": [
+        [
+          "all",
+          "All lights"
+        ],
+        [
+          "high",
+          "High beam"
+        ]
+      ]
     },
     {
       "key": "strobeEvery",
@@ -220,7 +266,28 @@
       "type": "choice",
       "default": "0",
       "hidden": true,
-      "options": [["0", "Max"], ["250", "4"], ["333", "3"], ["500", "2"], ["1000", "1"]]
+      "options": [
+        [
+          "0",
+          "Max"
+        ],
+        [
+          "250",
+          "4"
+        ],
+        [
+          "333",
+          "3"
+        ],
+        [
+          "500",
+          "2"
+        ],
+        [
+          "1000",
+          "1"
+        ]
+      ]
     },
     {
       "key": "policeBurst",
@@ -228,7 +295,24 @@
       "type": "choice",
       "default": "4",
       "hidden": true,
-      "options": [["1", "1"], ["2", "2"], ["3", "3"], ["4", "4"]]
+      "options": [
+        [
+          "1",
+          "1"
+        ],
+        [
+          "2",
+          "2"
+        ],
+        [
+          "3",
+          "3"
+        ],
+        [
+          "4",
+          "4"
+        ]
+      ]
     },
     {
       "key": "strobeFlashMs",
@@ -236,7 +320,24 @@
       "type": "choice",
       "default": "80",
       "hidden": true,
-      "options": [["50", "50 ms"], ["80", "80 ms"], ["100", "100 ms"], ["150", "150 ms"]]
+      "options": [
+        [
+          "50",
+          "50 ms"
+        ],
+        [
+          "80",
+          "80 ms"
+        ],
+        [
+          "100",
+          "100 ms"
+        ],
+        [
+          "150",
+          "150 ms"
+        ]
+      ]
     },
     {
       "key": "policeOrder",
@@ -244,7 +345,20 @@
       "type": "choice",
       "default": "lbr",
       "hidden": true,
-      "options": [["lbr", "Left, both, right"], ["lrb", "Left, right, both"], ["lr", "Left, right"]]
+      "options": [
+        [
+          "lbr",
+          "Left, both, right"
+        ],
+        [
+          "lrb",
+          "Left, right, both"
+        ],
+        [
+          "lr",
+          "Left, right"
+        ]
+      ]
     },
     {
       "key": "strobePattern",
@@ -252,7 +366,20 @@
       "type": "choice",
       "default": "police",
       "hidden": true,
-      "options": [["police", "Police"], ["both", "Strobe"], ["alternate", "In turn"]]
+      "options": [
+        [
+          "police",
+          "Police"
+        ],
+        [
+          "both",
+          "Strobe"
+        ],
+        [
+          "alternate",
+          "In turn"
+        ]
+      ]
     },
     {
       "key": "strobeLever",
@@ -267,7 +394,20 @@
       "type": "choice",
       "default": "normal",
       "hidden": true,
-      "options": [["fast", "Fast"], ["normal", "Normal"], ["slow", "Slow"]]
+      "options": [
+        [
+          "fast",
+          "Fast"
+        ],
+        [
+          "normal",
+          "Normal"
+        ],
+        [
+          "slow",
+          "Slow"
+        ]
+      ]
     },
     {
       "key": "showRate",
@@ -275,7 +415,16 @@
       "type": "choice",
       "default": "normal",
       "hidden": true,
-      "options": [["fast", "Fast"], ["normal", "Normal"]]
+      "options": [
+        [
+          "fast",
+          "Fast"
+        ],
+        [
+          "normal",
+          "Normal"
+        ]
+      ]
     },
     {
       "key": "drive",
@@ -298,7 +447,16 @@
       "label": "Screen layout",
       "type": "choice",
       "default": "full",
-      "options": [["full", "Full screen"], ["standard", "Standard"]]
+      "options": [
+        [
+          "full",
+          "Full screen"
+        ],
+        [
+          "standard",
+          "Standard"
+        ]
+      ]
     }
   ]
 }

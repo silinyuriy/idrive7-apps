@@ -34,6 +34,7 @@ const { Lamps, stealthWhy, playWhy } = require('./lamps');
 const Presets = require('./presets');
 const { drawSequencer, drawStealth } = require('./seqview');
 const { Lever, beamOf, indicatorStop } = require('./lever');
+const VoiceStop = require('./voice_stop');
 const Parked = require('./kit/parked');
 const { t: translate, format, getLanguage } = require('./kit/i18n');
 const { legendMark } = require('./cabin');
@@ -266,6 +267,13 @@ async function background(bg) {
         }, log, { pollMs: 100 })).catch((e) => { leverWatch = null; log.warn('flasher lever: ' + (e && e.message || e)); });
     };
     watchLever();
+    let voiceWatch=null;
+    const watchVoice=()=>{
+        if(voiceWatch||settings.get('strobe')!==true)return;
+        voiceWatch=VoiceStop.watch(signals,strobe,log,()=>settings.get('strobe')===true)
+            .then(sub=>{if(!sub)voiceWatch=null;return sub;},()=>{voiceWatch=null;});
+    };
+    watchVoice();
     settings.onChange((key) => {
         if (key === 'strobe') { if (settings.get('strobe') === true) findStrobe(); else strobe.stop(); }
         if (key === 'stealth') { if (settings.get('stealth') === true) findStrobe(); else if (strobe.running === 'stealth') strobe.stop(); }
