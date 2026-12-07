@@ -45,4 +45,27 @@ l5.flashEnd(2000);
 ok(!l5.beam(true, 2100) && !l5.beam(false, 2200) && !three(l5, 2300)[2], 'just after the strobe ends: its flashes and pulls start nothing');
 l5.beam(false, 6000);
 ok(three(l5, 7100)[2], 'a while later: three pulls start it again');
+
+/* Independent stop-only path: no new lamp command and no activation on mode changes. */
+const EventEmitter = require('events');
+const { watchModeStop } = require(path.join(__dirname, '..', '..', 'apps', 'ambient_config', 'lever.js'));
+const ambient = new EventEmitter();
+let mode = null, stopped = 0;
+ambient.mode = () => mode;
+const fakeStrobe = { running: null, stop() { stopped++; } };
+watchModeStop(ambient, fakeStrobe, { info() {} });
+const change = (v) => { mode = v; ambient.emit('change'); };
+fakeStrobe.running = 'strobe';
+change('comfort'); ok(stopped === 0, 'first valid observation is not a transition');
+change('comfort'); ok(stopped === 0, 'duplicate mode is ignored');
+change(null); change('comfort'); ok(stopped === 0, 'unknown / repeated mode is ignored');
+change('sport'); ok(stopped === 1, 'confirmed mode transition requests existing strobe stop');
+change('sport'); ok(stopped === 1, 'duplicate does not stop again');
+fakeStrobe.running = null; change('eco'); ok(stopped === 1, 'idle change cannot start or stop');
+fakeStrobe.running = 'show'; change('comfort'); ok(stopped === 1, 'light show unchanged');
+fakeStrobe.running = 'sequence'; change('sport'); ok(stopped === 1, 'sequence unchanged');
+fakeStrobe.running = 'stealth'; change('eco'); ok(stopped === 1, 'stealth unchanged');
+fakeStrobe.running = 'strobe'; change('adaptive'); ok(stopped === 2, 'new run can be stopped');
+change('garbage'); ok(stopped === 2, 'invalid mode ignored');
+
 console.log('ambient lever: ' + n + ' checks pass');
