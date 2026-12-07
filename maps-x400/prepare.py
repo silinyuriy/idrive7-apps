@@ -14,7 +14,7 @@ APP_ID = 'robertn_waze_cluster'
 IDS = ('cluster-render', 'waze-on-cluster', 'robertn_waze_cluster')
 GEOMETRY = '504x368+400+72'
 REV = 1
-COMPONENT_REVISIONS = {'cluster-render': 4, 'waze-on-cluster': 1, APP_ID: 6}
+COMPONENT_REVISIONS = {'cluster-render': 4, 'waze-on-cluster': 1, APP_ID: 7}
 APP_NAMES=json.loads((HERE/'overlays/hud-eta/names.json').read_text(encoding='utf-8'))
 APP_TITLE=APP_NAMES['appTitle']
 SERVICE_TITLE=APP_NAMES['serviceTitle']

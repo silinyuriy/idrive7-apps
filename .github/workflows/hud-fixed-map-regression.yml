@@ -1,7 +1,7 @@
 name: HUD fixed map focused regression
 on:
   push:
-    branches: [hud-fixed-map-v2]
+    branches: [hud-fixed-map-v2, ptt-stop-hud-elements]
 permissions:
   contents: read
 jobs:
