@@ -208,6 +208,151 @@
       "path": "maps-x400/packaged/cluster-render"
     },
     {
+      "id": "waze-on-cluster",
+      "kind": "tool",
+      "title": "Служба карт",
+      "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
+      "requires": {
+        "mgu-deploy": "0.8.35",
+        "cluster-render": "0.5.2003"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "texts": {
+        "ar": {
+          "title": "الخرائط على لوحة العدادات",
+          "description": "يشغّل خريطة لوحة العدادات في الخلفية. يُثبَّت مع تطبيق الخرائط على لوحة العدادات، ومنه تتحكم به."
+        },
+        "cs": {
+          "title": "Mapy na přístrojovém štítu",
+          "description": "Na pozadí spouští mapu na přístrojovém štítu. Instaluje se s aplikací Mapy na přístrojovém štítu, ve které ho ovládáte."
+        },
+        "da": {
+          "title": "Kort i instrumentpanelet",
+          "description": "Kører kortet i instrumentpanelet i baggrunden. Det installeres sammen med appen Kort i instrumentpanelet, som du styrer det fra."
+        },
+        "de": {
+          "title": "Karten im Kombiinstrument",
+          "description": "Betreibt die Karte im Kombiinstrument im Hintergrund. Wird mit der App Karten im Kombiinstrument installiert, über die Sie es steuern."
+        },
+        "el": {
+          "title": "Χάρτες στα όργανα",
+          "description": "Εκτελεί στο παρασκήνιο τον χάρτη στα όργανα. Εγκαθίσταται μαζί με την εφαρμογή Χάρτες στα όργανα, από την οποία το ελέγχετε."
+        },
+        "es-US": {
+          "title": "Mapas en el tablero",
+          "description": "Ejecuta en segundo plano el mapa en el tablero. Se instala con la aplicación Mapas en el tablero, desde la que lo controlas."
+        },
+        "es": {
+          "title": "Mapas en el cuadro",
+          "description": "Ejecuta en segundo plano el mapa en el cuadro. Se instala con la app Mapas en el cuadro, desde la que lo controlas."
+        },
+        "fi": {
+          "title": "Kartat mittaristossa",
+          "description": "Ajaa mittariston karttaa taustalla. Asentuu Kartat mittaristossa -sovelluksen mukana, ja sitä ohjataan sovelluksesta."
+        },
+        "fr-CA": {
+          "title": "Cartes au combiné",
+          "description": "Fait fonctionner en arrière-plan la carte au combiné. Installé avec l'application Cartes au combiné, depuis laquelle vous le contrôlez."
+        },
+        "fr": {
+          "title": "Cartes au combiné",
+          "description": "Fait fonctionner en arrière-plan la carte au combiné. Installé avec l'app Cartes au combiné, depuis laquelle vous le contrôlez."
+        },
+        "he": {
+          "title": "מפות בלוח המחוונים",
+          "description": "מפעיל ברקע את המפה בלוח המחוונים. מותקן יחד עם האפליקציה מפות בלוח המחוונים, שממנה שולטים בו."
+        },
+        "hu": {
+          "title": "Térkép a műszerfalon",
+          "description": "A háttérben futtatja a műszerfal térképét. A Térkép a műszerfalon alkalmazással együtt települ, abból vezérelhető."
+        },
+        "id": {
+          "title": "Peta di panel instrumen",
+          "description": "Menjalankan peta di panel instrumen di latar belakang. Terpasang bersama aplikasi Peta di panel instrumen, tempat Anda mengendalikannya."
+        },
+        "it": {
+          "title": "Mappe sul quadro",
+          "description": "Esegue in background la mappa sul quadro. Si installa con l'app Mappe sul quadro, da cui lo controlli."
+        },
+        "ja": {
+          "title": "地図 メーター表示",
+          "description": "メーターの地図をバックグラウンドで動かします。地図 メーター表示アプリと一緒にインストールされ、アプリから操作します。"
+        },
+        "ko": {
+          "title": "지도 계기판 표시",
+          "description": "계기판 지도를 백그라운드에서 실행합니다. 지도 계기판 표시 앱과 함께 설치되며, 앱에서 제어합니다."
+        },
+        "nb": {
+          "title": "Kart i instrumentpanelet",
+          "description": "Kjører kartet i instrumentpanelet i bakgrunnen. Installeres sammen med appen Kart i instrumentpanelet, som du styrer det fra."
+        },
+        "nl": {
+          "title": "Kaarten in instrumentpaneel",
+          "description": "Laat de kaart in het instrumentpaneel op de achtergrond draaien. Wordt geïnstalleerd met de app Kaarten in instrumentpaneel, waarmee je het bedient."
+        },
+        "pl": {
+          "title": "Mapy na zegarach",
+          "description": "Obsługuje w tle mapę na zegarach. Instaluje się razem z aplikacją Mapy na zegarach, z której nim sterujesz."
+        },
+        "pt-BR": {
+          "title": "Mapas no painel",
+          "description": "Executa em segundo plano o mapa no painel. É instalado com o app Mapas no painel, de onde você o controla."
+        },
+        "pt": {
+          "title": "Mapas no quadrante",
+          "description": "Executa em segundo plano o mapa no quadrante. É instalado com a app Mapas no quadrante, a partir da qual o controla."
+        },
+        "ro": {
+          "title": "Hărți pe bord",
+          "description": "Rulează în fundal harta de pe bord. Se instalează odată cu aplicația Hărți pe bord, din care îl controlați."
+        },
+        "ru": {
+          "title": "Служба карт",
+          "description": "Фоновая служба приложения «Карты на панели и проекции». Устанавливается вместе с приложением и выводит карту CarPlay или Android Auto."
+        },
+        "sk": {
+          "title": "Mapy na prístrojovke",
+          "description": "Na pozadí spúšťa mapu na prístrojovke. Inštaluje sa s aplikáciou Mapy na prístrojovke, v ktorej ho ovládate."
+        },
+        "sl": {
+          "title": "Zemljevidi na armaturi",
+          "description": "V ozadju poganja zemljevid na armaturi. Namesti se skupaj z aplikacijo Zemljevidi na armaturi, v kateri ga upravljate."
+        },
+        "sv": {
+          "title": "Kartor i kombiinstrumentet",
+          "description": "Kör kartan i kombiinstrumentet i bakgrunden. Installeras med appen Kartor i kombiinstrumentet, som du styr den från."
+        },
+        "th": {
+          "title": "แผนที่บนหน้าปัด",
+          "description": "ทำงานเบื้องหลังเพื่อแสดงแผนที่บนหน้าปัด ติดตั้งมาพร้อมแอป แผนที่บนหน้าปัด ซึ่งใช้ควบคุมการทำงาน"
+        },
+        "tr": {
+          "title": "Haritalar göstergede",
+          "description": "Gösterge haritasını arka planda çalıştırır. Haritalar göstergede uygulamasıyla birlikte kurulur ve o uygulamadan kontrol edilir."
+        },
+        "uk": {
+          "title": "Карти на приладах",
+          "description": "Працює у фоні й виводить карту на прилади. Встановлюється разом із застосунком Карти на приладах, через який ним і керують."
+        },
+        "vi": {
+          "title": "Bản đồ trên bảng đồng hồ",
+          "description": "Chạy bản đồ trên bảng đồng hồ ở chế độ nền. Được cài cùng ứng dụng Bản đồ trên bảng đồng hồ, nơi bạn điều khiển nó."
+        },
+        "zh-CN": {
+          "title": "地图仪表盘显示",
+          "description": "在后台运行仪表盘地图。随“地图仪表盘显示”应用一起安装，在应用中进行控制。"
+        },
+        "zh-TW": {
+          "title": "地圖儀表板顯示",
+          "description": "在背景執行儀表板地圖。隨「地圖儀表板顯示」App 一起安裝，並在 App 中控制。"
+        }
+      },
+      "path": "maps-x400/packaged/waze-on-cluster"
+    },
+    {
       "id": "robertn_waze_cluster",
       "kind": "app",
       "title": "Карты на панели и проекции",
@@ -352,151 +497,6 @@
       },
       "path": "maps-x400/packaged/robertn_waze_cluster",
       "build": "unit"
-    },
-    {
-      "id": "waze-on-cluster",
-      "kind": "tool",
-      "title": "Служба карт",
-      "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
-      "requires": {
-        "mgu-deploy": "0.8.35",
-        "cluster-render": "0.5.2003"
-      },
-      "uninstallable": true,
-      "mguHmi": [
-        "ID7"
-      ],
-      "texts": {
-        "ar": {
-          "title": "الخرائط على لوحة العدادات",
-          "description": "يشغّل خريطة لوحة العدادات في الخلفية. يُثبَّت مع تطبيق الخرائط على لوحة العدادات، ومنه تتحكم به."
-        },
-        "cs": {
-          "title": "Mapy na přístrojovém štítu",
-          "description": "Na pozadí spouští mapu na přístrojovém štítu. Instaluje se s aplikací Mapy na přístrojovém štítu, ve které ho ovládáte."
-        },
-        "da": {
-          "title": "Kort i instrumentpanelet",
-          "description": "Kører kortet i instrumentpanelet i baggrunden. Det installeres sammen med appen Kort i instrumentpanelet, som du styrer det fra."
-        },
-        "de": {
-          "title": "Karten im Kombiinstrument",
-          "description": "Betreibt die Karte im Kombiinstrument im Hintergrund. Wird mit der App Karten im Kombiinstrument installiert, über die Sie es steuern."
-        },
-        "el": {
-          "title": "Χάρτες στα όργανα",
-          "description": "Εκτελεί στο παρασκήνιο τον χάρτη στα όργανα. Εγκαθίσταται μαζί με την εφαρμογή Χάρτες στα όργανα, από την οποία το ελέγχετε."
-        },
-        "es-US": {
-          "title": "Mapas en el tablero",
-          "description": "Ejecuta en segundo plano el mapa en el tablero. Se instala con la aplicación Mapas en el tablero, desde la que lo controlas."
-        },
-        "es": {
-          "title": "Mapas en el cuadro",
-          "description": "Ejecuta en segundo plano el mapa en el cuadro. Se instala con la app Mapas en el cuadro, desde la que lo controlas."
-        },
-        "fi": {
-          "title": "Kartat mittaristossa",
-          "description": "Ajaa mittariston karttaa taustalla. Asentuu Kartat mittaristossa -sovelluksen mukana, ja sitä ohjataan sovelluksesta."
-        },
-        "fr-CA": {
-          "title": "Cartes au combiné",
-          "description": "Fait fonctionner en arrière-plan la carte au combiné. Installé avec l'application Cartes au combiné, depuis laquelle vous le contrôlez."
-        },
-        "fr": {
-          "title": "Cartes au combiné",
-          "description": "Fait fonctionner en arrière-plan la carte au combiné. Installé avec l'app Cartes au combiné, depuis laquelle vous le contrôlez."
-        },
-        "he": {
-          "title": "מפות בלוח המחוונים",
-          "description": "מפעיל ברקע את המפה בלוח המחוונים. מותקן יחד עם האפליקציה מפות בלוח המחוונים, שממנה שולטים בו."
-        },
-        "hu": {
-          "title": "Térkép a műszerfalon",
-          "description": "A háttérben futtatja a műszerfal térképét. A Térkép a műszerfalon alkalmazással együtt települ, abból vezérelhető."
-        },
-        "id": {
-          "title": "Peta di panel instrumen",
-          "description": "Menjalankan peta di panel instrumen di latar belakang. Terpasang bersama aplikasi Peta di panel instrumen, tempat Anda mengendalikannya."
-        },
-        "it": {
-          "title": "Mappe sul quadro",
-          "description": "Esegue in background la mappa sul quadro. Si installa con l'app Mappe sul quadro, da cui lo controlli."
-        },
-        "ja": {
-          "title": "地図 メーター表示",
-          "description": "メーターの地図をバックグラウンドで動かします。地図 メーター表示アプリと一緒にインストールされ、アプリから操作します。"
-        },
-        "ko": {
-          "title": "지도 계기판 표시",
-          "description": "계기판 지도를 백그라운드에서 실행합니다. 지도 계기판 표시 앱과 함께 설치되며, 앱에서 제어합니다."
-        },
-        "nb": {
-          "title": "Kart i instrumentpanelet",
-          "description": "Kjører kartet i instrumentpanelet i bakgrunnen. Installeres sammen med appen Kart i instrumentpanelet, som du styrer det fra."
-        },
-        "nl": {
-          "title": "Kaarten in instrumentpaneel",
-          "description": "Laat de kaart in het instrumentpaneel op de achtergrond draaien. Wordt geïnstalleerd met de app Kaarten in instrumentpaneel, waarmee je het bedient."
-        },
-        "pl": {
-          "title": "Mapy na zegarach",
-          "description": "Obsługuje w tle mapę na zegarach. Instaluje się razem z aplikacją Mapy na zegarach, z której nim sterujesz."
-        },
-        "pt-BR": {
-          "title": "Mapas no painel",
-          "description": "Executa em segundo plano o mapa no painel. É instalado com o app Mapas no painel, de onde você o controla."
-        },
-        "pt": {
-          "title": "Mapas no quadrante",
-          "description": "Executa em segundo plano o mapa no quadrante. É instalado com a app Mapas no quadrante, a partir da qual o controla."
-        },
-        "ro": {
-          "title": "Hărți pe bord",
-          "description": "Rulează în fundal harta de pe bord. Se instalează odată cu aplicația Hărți pe bord, din care îl controlați."
-        },
-        "ru": {
-          "title": "Служба карт",
-          "description": "Фоновая служба приложения «Карты на панели и проекции». Устанавливается вместе с приложением и выводит карту CarPlay или Android Auto."
-        },
-        "sk": {
-          "title": "Mapy na prístrojovke",
-          "description": "Na pozadí spúšťa mapu na prístrojovke. Inštaluje sa s aplikáciou Mapy na prístrojovke, v ktorej ho ovládate."
-        },
-        "sl": {
-          "title": "Zemljevidi na armaturi",
-          "description": "V ozadju poganja zemljevid na armaturi. Namesti se skupaj z aplikacijo Zemljevidi na armaturi, v kateri ga upravljate."
-        },
-        "sv": {
-          "title": "Kartor i kombiinstrumentet",
-          "description": "Kör kartan i kombiinstrumentet i bakgrunden. Installeras med appen Kartor i kombiinstrumentet, som du styr den från."
-        },
-        "th": {
-          "title": "แผนที่บนหน้าปัด",
-          "description": "ทำงานเบื้องหลังเพื่อแสดงแผนที่บนหน้าปัด ติดตั้งมาพร้อมแอป แผนที่บนหน้าปัด ซึ่งใช้ควบคุมการทำงาน"
-        },
-        "tr": {
-          "title": "Haritalar göstergede",
-          "description": "Gösterge haritasını arka planda çalıştırır. Haritalar göstergede uygulamasıyla birlikte kurulur ve o uygulamadan kontrol edilir."
-        },
-        "uk": {
-          "title": "Карти на приладах",
-          "description": "Працює у фоні й виводить карту на прилади. Встановлюється разом із застосунком Карти на приладах, через який ним і керують."
-        },
-        "vi": {
-          "title": "Bản đồ trên bảng đồng hồ",
-          "description": "Chạy bản đồ trên bảng đồng hồ ở chế độ nền. Được cài cùng ứng dụng Bản đồ trên bảng đồng hồ, nơi bạn điều khiển nó."
-        },
-        "zh-CN": {
-          "title": "地图仪表盘显示",
-          "description": "在后台运行仪表盘地图。随“地图仪表盘显示”应用一起安装，在应用中进行控制。"
-        },
-        "zh-TW": {
-          "title": "地圖儀表板顯示",
-          "description": "在背景執行儀表板地圖。隨「地圖儀表板顯示」App 一起安裝，並在 App 中控制。"
-        }
-      },
-      "path": "maps-x400/packaged/waze-on-cluster"
     },
     {
       "id": "silin_standby",

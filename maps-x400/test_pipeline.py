@@ -164,6 +164,7 @@ class PipelineTests(unittest.TestCase):
         out,repo,source,staged=self.fixture()
         config,unchanged=publish.stage(out,repo,staged)
         self.assertEqual(len(config['components']),3)
+        self.assertEqual([c['id'] for c in config['components']], list(publish.IDS))
         self.assertFalse(unchanged)
         (staged/prepare.APP_ID/'src/hud.js').write_text('uncommitted HUD revision')
         with self.assertRaisesRegex(ValueError,'source differs'):

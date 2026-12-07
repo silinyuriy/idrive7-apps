@@ -16,7 +16,7 @@
 ## Установка и обновления
 
 Единый источник MGU Store: silinyuriy/idrive7-apps, ветка main.
-В mgu-repo.json сохраняются apps (русская сборка) и tools, а карты добавляются через components. Проверенные пакеты распаковываются в maps-x400/packaged/{robertn_waze_cluster,waze-on-cluster,cluster-render}. Нативные tools публикуются предварительно собранными; интерфейс карт собирается штатным Store из mgu-app.json. Отдельный источник Releases не нужен.
+В mgu-repo.json сохраняются apps (русская сборка) и tools, а карты добавляются через components. Проверенные пакеты распаковываются в maps-x400/packaged/{robertn_waze_cluster,waze-on-cluster,cluster-render}. Нативные tools публикуются предварительно собранными; интерфейс карт собирается штатным Store из mgu-app.json. Отдельный источник Releases и диагностическая ветка maps-install-check не нужны. В main зависимости перечислены перед приложением: cluster-render, waze-on-cluster, затем robertn_waze_cluster. Минимальные требования и версии пакетов не ослаблены. Если Store показывает прежнюю версию или не видит службу, обновите именно источник main и проверьте наличие службы 0.14.1029 и mgu-deploy >= 0.8.35; на конкретной машине причина может зависеть от кэша, версии Store или другого источника с тем же ID.
 Документация: https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md
 
 * Источник: опубликованные стабильные релизы robertnisipeanu/idrive-apps,

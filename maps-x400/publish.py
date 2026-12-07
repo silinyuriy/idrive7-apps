@@ -203,7 +203,8 @@ def stage(out,repo,staged):
     require(not (repo/DEST).exists() or prev_file.exists(),'Unmanaged destination exists')
     entries=[]
     versions={c['id']:semver(c['version']) for c in cat['components']}
-    for c in cat['components']:
+    # List the native dependencies first, then the app; preserve this on every main publication.
+    for c in sorted(cat['components'], key=lambda c: IDS.index(c['id'])):
         localize_component_name(c)
         i=c['id']; a=c['artifact']
         require(c['version']==own_version(cat['upstreamVersions'][i],i), 'Wrong channel version: '+i)
@@ -237,7 +238,7 @@ def stage(out,repo,staged):
     require(all(e.get('id') not in IDS or e.get('path')==(DEST/e['id']).as_posix() for e in old),'Component ID conflict')
     require(not set(IDS).intersection(t.get('id') for t in config.get('tools',[])), 'Tool ID conflict')
     require(not any((repo/'apps'/i/'app.json').exists() for i in IDS),'App pattern ID conflict')
-    config['components']=[e for e in old if e.get('id') not in IDS]+entries
+    config['components']=entries+[e for e in old if e.get('id') not in IDS]
     write(staged/'catalog.json',cat)
     source=out/'x400-source.tar.gz'
     require(source.is_file() and 0<source.stat().st_size<=MAX_FILE,'Missing or oversized corresponding source archive')
