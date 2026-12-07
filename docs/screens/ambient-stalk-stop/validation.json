@@ -1,0 +1,9 @@
+{
+  "version": "2.8.27",
+  "base": "a05d2e75ead931ece7c2a18fd7675f4ebd4ac935",
+  "method": "Actual lever.js regression test and source indicator decoder executed with mock input; no physical BMW, package build or real vehicle verification.",
+  "leverSuite": "ambient lever: 26 checks pass",
+  "decoderChecks": 12,
+  "modeStopRemoved": true,
+  "scope": "strobe only; normal OEM indication is not modified; existing start/stop logic remains; accepts one-sided indication status, not direct physical stalk position"
+}

@@ -46,26 +46,24 @@ ok(!l5.beam(true, 2100) && !l5.beam(false, 2200) && !three(l5, 2300)[2], 'just a
 l5.beam(false, 6000);
 ok(three(l5, 7100)[2], 'a while later: three pulls start it again');
 
-/* Independent stop-only path: no new lamp command and no activation on mode changes. */
-const EventEmitter = require('events');
-const { watchModeStop } = require(path.join(__dirname, '..', '..', 'apps', 'ambient_config', 'lever.js'));
-const ambient = new EventEmitter();
-let mode = null, stopped = 0;
-ambient.mode = () => mode;
+/* Directional-indicator stop-only path (OEM indication state, not lamp PWM). */
+const { indicatorStop } = require(path.join(__dirname, '..', '..', 'apps', 'ambient_config', 'lever.js'));
+let stopped = 0;
 const fakeStrobe = { running: null, stop() { stopped++; } };
-watchModeStop(ambient, fakeStrobe, { info() {} });
-const change = (v) => { mode = v; ambient.emit('change'); };
+const observe = indicatorStop(fakeStrobe, { info() {} });
+ok(!observe('left') && stopped === 0, 'idle direction cannot start or stop');
 fakeStrobe.running = 'strobe';
-change('comfort'); ok(stopped === 0, 'first valid observation is not a transition');
-change('comfort'); ok(stopped === 0, 'duplicate mode is ignored');
-change(null); change('comfort'); ok(stopped === 0, 'unknown / repeated mode is ignored');
-change('sport'); ok(stopped === 1, 'confirmed mode transition requests existing strobe stop');
-change('sport'); ok(stopped === 1, 'duplicate does not stop again');
-fakeStrobe.running = null; change('eco'); ok(stopped === 1, 'idle change cannot start or stop');
-fakeStrobe.running = 'show'; change('comfort'); ok(stopped === 1, 'light show unchanged');
-fakeStrobe.running = 'sequence'; change('sport'); ok(stopped === 1, 'sequence unchanged');
-fakeStrobe.running = 'stealth'; change('eco'); ok(stopped === 1, 'stealth unchanged');
-fakeStrobe.running = 'strobe'; change('adaptive'); ok(stopped === 2, 'new run can be stopped');
-change('garbage'); ok(stopped === 2, 'invalid mode ignored');
-
+ok(!observe('left') && stopped === 0, 'old direction is not a new request');
+ok(!observe(null) && !observe('both') && stopped === 0, 'neutral / hazard do not stop');
+ok(observe('right') && stopped === 1, 'new right indication cancels');
+ok(!observe('right') && stopped === 1, 'duplicate not a new request');
+observe(null);
+ok(observe('left') && stopped === 2, 'new left indication cancels');
+ok(!observe('both') && stopped === 2, 'hazard itself does not cancel');
+fakeStrobe.running = 'show'; ok(!observe('left') && stopped === 2, 'show unchanged');
+observe(null); fakeStrobe.running = 'sequence'; ok(!observe('right') && stopped === 2, 'sequence unchanged');
+observe(null); fakeStrobe.running = 'stealth'; ok(!observe('left') && stopped === 2, 'stealth unchanged');
+fakeStrobe.running = null; observe(null);
+fakeStrobe.running = 'strobe'; ok(observe('left') && stopped === 3, 'a later strobe can be cancelled');
+ok(!observe('unknown') && stopped === 3, 'unknown does not stop');
 console.log('ambient lever: ' + n + ' checks pass');

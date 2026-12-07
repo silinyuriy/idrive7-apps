@@ -32,7 +32,7 @@ const { gateChecks, gateWhy } = require('./strobe');
 const { Lamps, stealthWhy, playWhy } = require('./lamps');
 const Presets = require('./presets');
 const { drawSequencer, drawStealth } = require('./seqview');
-const { Lever, beamOf, watchModeStop } = require('./lever');
+const { Lever, beamOf, indicatorStop } = require('./lever');
 const Parked = require('./kit/parked');
 const { t: translate, format, getLanguage } = require('./kit/i18n');
 const { legendMark } = require('./cabin');
@@ -174,7 +174,12 @@ async function background(bg) {
     }, 30000);
     // the turn signals: that side's door lines blink green; an open door: its line red (settings turnGlow, doorRed, both off
     // until switched on)
-    signals.watch('de.bmw.body.Light', '1', { StatusFunctionsIndicators: (v) => control.turn(turnOf(v)) }, log)
+    let stopFromIndicator = () => {};
+    signals.watch('de.bmw.body.Light', '1', { StatusFunctionsIndicators: (v) => {
+        const side = turnOf(v);
+        stopFromIndicator(side);
+        control.turn(side);
+    } }, log)
         .catch((e) => log.warn('turn signals: ' + (e && e.message || e)));
     signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', { CentralLockingSystemAndPanelStatus: (v) => control.doors(doorsOf(v)) }, log)
         .catch((e) => log.warn('doors: ' + (e && e.message || e)));
@@ -218,8 +223,9 @@ async function background(bg) {
     // private property) start the strobe as the Strobe page has it, while its Lever start is on (off until switched on),
     // and the lever held while it flashes stops it; the light status read only from then on, 10 times a second (a quick pull
     // is shorter than a slower read)
-    // Additional stop-only path using the already subscribed independent FES mode signal.
-    watchModeStop(ambient, strobe, log);
+    // Additional stop-only path on the same physical stalk: one new left/right indication.
+    // Use the existing subscription, never issue an OEM indicator command here.
+    stopFromIndicator = indicatorStop(strobe, log);
     const lever = new Lever();
     let leverWatch = null, leverRun = false;
     let traceAt = 0, traceLast = null, traceEdges = 0;
