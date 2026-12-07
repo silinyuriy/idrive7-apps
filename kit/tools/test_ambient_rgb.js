@@ -400,10 +400,14 @@ ok(Math.round(S.hueOf([0, 0, 255])) === 240 && S.hsv(120, 1, 1).join() === '0,25
         settings.set('dayOff', false);
     }
 
-    for (let i = 0; i < 7; i++) { c.setLook({ upper: { rgb: [i, 0, 0], bright: 50 } }); c.saveFav(); }
-    ok(c.favs().length === 6 && c.favs()[0].upper.rgb[0] === 1, 'favourites: six, the oldest goes');
-    c.useFav(2); ok(c.look().upper.rgb[0] === 3 && values.on, 'a favourite put on');
-    c.dropFav(0); ok(c.favs().length === 5, 'a favourite deleted');
+    for (let i = 0; i < 10; i++) { c.setLook({ upper: { rgb: [i, 0, 0], bright: 50 } }); ok(c.saveFav() === i, 'save favourite in slot ' + i); }
+    const full = JSON.stringify(c.favs());
+    ok(c.favs().length === 10 && c.favs()[0].upper.rgb[0] === 0, 'favourites: ten, oldest retained');
+    c.setLook({ upper: { rgb: [99, 0, 0], bright: 50 } });
+    ok(c.saveFav() === -1 && JSON.stringify(c.favs()) === full, 'full favourites refuse overwrite');
+    c.useFav(2); ok(c.look().upper.rgb[0] === 2 && values.on, 'a favourite put on');
+    c.dropFav(0); ok(c.favs().length === 10 && c.favs()[0] === null && c.favs()[1].upper.rgb[0] === 1, 'a favourite deleted without shifting');
+    ok(c.saveFav() === 0 && c.favs()[0].upper.rgb[0] === 2, 'empty slot reused');
 
     fs.writeFileSync(process.env.MGU_AMBIENT_FLASH, JSON.stringify({ rgb: [0, 255, 0], ms: 900 }));
     await sleep(700);
