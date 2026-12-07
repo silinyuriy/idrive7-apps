@@ -1,8 +1,8 @@
 {
   "id": "silin_cabin_diag",
   "title": "Диагностика салона",
-  "description": "Чтение описания интерфейсов кнопок руля и контурной подсветки. Отчёт в QR-кодах. Без записи в блоки автомобиля.",
-  "version": "1.0.0",
+  "description": "Чтение каталога и короткий тест сигнала голосовой кнопки; отчёт о штатных цветовых зонах. Без записи в автомобиль.",
+  "version": "1.0.1",
   "vendor": "Silin",
   "license": "GPL-3.0-or-later",
   "loggingId": "OSCD",
@@ -35,5 +35,12 @@
       ]
     }
   ],
-  "settings": []
+  "settings": [],
+  "signals": {
+    "de.bmw.infotainment.controlelements.SteeringWheelPushButton": {
+      "_optional": "read-only physical voice button test",
+      "_instances": "*",
+      "statusPTTButton1": "rs"
+    }
+  }
 }

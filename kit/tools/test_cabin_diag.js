@@ -46,11 +46,11 @@ async function uiTest(){
     let impl, clicks={}, frames=[], canvasCalls=[];
     const p=path.join(__dirname,'../../apps/silin_cabin_diag/main.js');
     const fakeCanvas={clear(){return this;},text(s){canvasCalls.push(s);},fillRect(){},textScale:1};
-    const context={require(name){if(name==='./kit/mgu')return{run(v){impl=v;}};if(name==='./kit/qr')return qr;if(name==='./catalog')return{readCatalog:()=>report,reportPages:C.reportPages};throw Error(name);},setImmediate};
+    const context={require(name){if(name==='./kit/mgu')return{run(v){impl=v;}};if(name==='./kit/qr')return qr;if(name==='./catalog')return{readCatalog:()=>report,reportPages:C.reportPages};if(name==='./voice_capture')return require('../../apps/silin_cabin_diag/voice_capture');throw Error(name);},setImmediate};
     vm.runInNewContext(fs.readFileSync(p,'utf8'),context);
     await impl.start({ui:{onClick(k,fn){clicks[k]=fn;},image(k,cv){frames.push(k);return Promise.resolve();}},theme:()=>({bg:'#000',text:'#fff',dim:'#ccc'}),canvas:()=>fakeCanvas,loop(){},onLayout(){}});
     ok(canvasCalls.some(s=>s.includes('Нажмите')),'user explicitly initiates read');
-    await clicks.BTN_REFRESH();ok(canvasCalls.includes('Кнопка голосового управления')&&canvasCalls.some(s=>s.startsWith('Страница 1 из')),'voice QR page drawn');
+    clicks.BTN_REFRESH();await new Promise(r=>setImmediate(()=>setImmediate(r)));ok(canvasCalls.includes('Кнопка голосового управления')&&canvasCalls.some(s=>s.startsWith('Страница 1 из')),'voice QR page drawn');
     if(pages.length>1){await clicks.BTN_NEXT();ok(canvasCalls.some(s=>s.startsWith('Страница 2 из')),'next native button');await clicks.BTN_PREV();}
     await clicks.BTN_MODE();ok(canvasCalls.includes('Контурная подсветка'),'ambient QR page drawn independently');
     ok(frames.length>=4,'native image rendered');

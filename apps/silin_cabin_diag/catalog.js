@@ -118,6 +118,83 @@ function scan(db, mode) {
     if(!selected.length) lines.push('NO_MATCH; no signal identity inferred');
     return lines.join('\n')+'\n';
 }
+
+// Exact targets identified from the owner's complete, checksum-verified report.
+// Report only schema of these fields, never speech or account data.
+const PTT_IFACE='de.bmw.infotainment.controlelements.SteeringWheelPushButton';
+const PTT_FIELD='statusPTTButton1';
+const PTT_MEMBER='operationPushButtonPTTSteeringWheel';
+const COMFORT='de.bmw.infotainment.misc.ComfortFunctionIuK';
+const BODY='de.bmw.body.interiorillumination.AmbientLight';
+const shortType=(s)=>safe(s)?s.split('.').pop():'?';
+function instances(db,name){
+    const row=db.instanceIDs&&db.instanceIDs[name];
+    return obj(row)?Object.keys(row).filter(k=>safe(k)&&row[k]!==null&&row[k]!==undefined&&row[k]!==false).sort().slice(0,16):[];
+}
+function schemaLines(db,iface,name){
+    const i=db.interfaces[iface],f=i&&i.fields&&i.fields[name];
+    if(!obj(f))return ['missing '+name];
+    const lines=[name+' get='+id(f.getter)+' notify='+id(f.notifier)+' set='+id(f.setter)];
+    const seen=new Set();
+    function visit(ref,depth){
+        if(!safe(ref)||seen.has(ref)||depth>12)return;
+        seen.add(ref);const d=db.datatypes[ref];
+        if(!obj(d)){lines.push(' type '+shortType(ref));return;}
+        lines.push(' type '+shortType(ref)+' kind='+(safe(d.type)||'?')+' base='+shortType(d.baseType));
+        for(const k of ['size','length','bitLength','byteLength','min','max','minimum','maximum']){
+            if(d[k]!==undefined&&num(d[k])!=='-')lines.push('  '+k+'='+num(d[k]));
+        }
+        // Keep member order and every safe enum entry of the selected type.
+        for(const m of Array.isArray(d.members)?d.members:[]){
+            if(obj(m)&&safe(m.name)){
+                const meta=['offset','position','size','bitLength','byteLength'].filter(k=>num(m[k])!=='-').map(k=>k+'='+num(m[k]));
+                lines.push('  '+m.name+':'+shortType(m.dataRef)+(meta.length?' '+meta.join(' '):''));
+            }
+        }
+        if(obj(d.items))for(const k of Object.keys(d.items)){
+            if(safe(k))lines.push('  '+k+'='+num(obj(d.items[k])?d.items[k].value:d.items[k]));
+        }
+        for(const r of [d.extends,d.dataRef,d.elementDataRef,d.baseType])visit(r,depth+1);
+        for(const m of Array.isArray(d.members)?d.members:[])if(obj(m))visit(m.dataRef,depth+1);
+    }
+    visit(f.dataRef||f.typeRef,0);
+    return lines;
+}
+function exactPtt(db){
+    const i=db.interfaces[PTT_IFACE],f=i&&i.fields&&i.fields[PTT_FIELD];
+    if(!obj(f))return null;
+    const inst=instances(db,PTT_IFACE);
+    const lines=['schema=2 voice; exact PTT field','interface='+PTT_IFACE,
+        'svc='+id(i.serviceId)+' instances='+inst.join(',')].concat(schemaLines(db,PTT_IFACE,PTT_FIELD));
+    const verified=Number(i.serviceId)===46341&&Number(id(f.notifier))===32772&&Number(id(f.getter))===4;
+    const symbols0=symbols(db,f);
+    const allowed=symbols0.filter(s=>/^PTT_[A-Z0-9_]+=/.test(s)||/^SIGNAL_[A-Z0-9_]+=/.test(s))
+        .map(s=>s.split('=')[0]);
+    // No assumed instance, no subscription to different firmware identifiers.
+    return {text:lines.join('\n')+'\n',instance:verified&&inst.length===1?inst[0]:null,allowed,verified};
+}
+function exactAmbient(db){
+    const lines=['schema=2 ambient; native palette metadata only'];
+    for(const iface of [COMFORT,BODY]){
+        const i=db.interfaces[iface];if(!obj(i)){lines.push('missing '+iface);continue;}
+        lines.push('interface='+iface+' svc='+id(i.serviceId)+' instances='+instances(db,iface).join(','));
+        for(const name of Object.keys(i.fields||{})){
+            if(!safe(name))continue;
+            const f=i.fields[name];if(!obj(f))continue;
+            if(iface===COMFORT){
+                if(!/^(?:status)?AmbientLightInterior(?:Colour|UserSetting)$/i.test(name))continue;
+                // Colour wrapper is the key hypothesis; user settings only list access.
+                if(/Colour$/i.test(name))lines.push(...schemaLines(db,iface,name));
+                else lines.push(name+' get='+id(f.getter)+' notify='+id(f.notifier)+' set='+id(f.setter));
+            }else{
+                // All fields on this *specific* illumination interface, not arbitrary fields.
+                lines.push(name+' get='+id(f.getter)+' notify='+id(f.notifier)+' set='+id(f.setter)+' type='+shortType(f.dataRef));
+            }
+        }
+    }
+    return lines.join('\n')+'\n';
+}
+
 function readCatalog(io) {
     const f=io||fs;
     let fd;
@@ -129,7 +206,10 @@ function readCatalog(io) {
         while(pos<b.length){const n=f.readSync(fd,b,pos,b.length-pos,pos);if(!Number.isSafeInteger(n)||n<=0||n>b.length-pos)throw Error('READ');pos+=n;}
         if(f.fstatSync(fd).size!==b.length)throw Error('CHANGED');
         let db;try{db=JSON.parse(b.toString('utf8'));}catch(e){throw Error('JSON');}
-        return {ok:true,voice:scan(db,'voice'),ambient:scan(db,'ambient')};
+        if(!obj(db)||!obj(db.interfaces)||!obj(db.datatypes))throw Error('SCHEMA');
+        const ptt=exactPtt(db);
+        // Keep the original generic fallback for a different vehicle/schema.
+        return {ok:true,voice:ptt?ptt.text:scan(db,'voice'),ambient:db.interfaces[COMFORT]?exactAmbient(db):scan(db,'ambient'),ptt};
     }catch(e){
         const reason=['EACCES','EPERM','ENOENT','SIZE','READ','CHANGED','JSON','SCHEMA'].indexOf(e.code||e.message)>=0 ? e.code||e.message:'UNAVAILABLE';
         return {ok:false,reason,voice:'catalog unavailable: '+reason+'\n',ambient:'catalog unavailable: '+reason+'\n'};
@@ -147,4 +227,4 @@ function reportPages(text, mode, capacity) {
     if(count>999)throw Error('report too large');
     return Array.from({length:count},(_,i)=>Buffer.from(head(i+1,count)+text.slice(i*room,(i+1)*room),'ascii'));
 }
-module.exports={PATH,MAX_BYTES,scan,readCatalog,reportPages};
+module.exports={PATH,MAX_BYTES,scan,readCatalog,reportPages,exactPtt,exactAmbient,PTT_IFACE,PTT_FIELD,PTT_MEMBER};
