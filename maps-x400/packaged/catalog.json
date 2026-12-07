@@ -1,17 +1,17 @@
 {
   "schema": 2,
-  "commit": "1f0dd1db95205a4e4060d2be222b03ca7c8e26ac",
+  "commit": "656b85b3aa878b83432ab98682b5ee370c131753",
   "components": [
     {
       "id": "cluster-render",
       "kind": "tool",
       "title": "Cluster renderer",
       "description": "Draws every app's layers on the instrument cluster and the HUD, sharing the display slots and one upload budget",
-      "version": "0.8.3024",
+      "version": "0.8.4024",
       "artifact": {
-        "name": "cluster-render@0.8.3024.tgz",
-        "size": 1083997,
-        "sha256": "dde907f3af611d01e5c1aa8787b9fec77a456a44f87db3252ce4bc55b028c984"
+        "name": "cluster-render@0.8.4024.tgz",
+        "size": 1085513,
+        "sha256": "730cca82a48e4fd4bdceb4223cd7c42afd00c085d579d2b7f4b88e9f73e9c653"
       },
       "requires": {
         "mgu-deploy": "0.4.0"
@@ -157,16 +157,16 @@
       "kind": "app",
       "title": "Карты на панели и проекции",
       "description": "Shows the CarPlay or Android Auto map on the instrument cluster, and on the HUD if you choose. On supported cars it turns on by itself after you install it and restart the head unit.",
-      "version": "0.6.5021",
+      "version": "0.6.6021",
       "artifact": {
-        "name": "robertn_waze_cluster@0.6.5021.tgz",
-        "size": 194968,
-        "sha256": "27d91677b6186aa9146786f403f2c456ffdc301541b35ac70a8925bcb2fdc645"
+        "name": "robertn_waze_cluster@0.6.6021.tgz",
+        "size": 195366,
+        "sha256": "6bce010df1bb5b12e7c3d54128a6a7007ef72d11cf2656114e6a9bb567090f8b"
       },
       "build": "unit",
       "requires": {
         "waze-on-cluster": "0.14.1019",
-        "cluster-render": "0.8.3024"
+        "cluster-render": "0.8.4024"
       },
       "mguHmi": [
         "ID7"
@@ -462,16 +462,16 @@
     "waze-on-cluster": 1796425698
   },
   "componentRevisions": {
-    "cluster-render": 3,
-    "robertn_waze_cluster": 5,
+    "cluster-render": 4,
+    "robertn_waze_cluster": 6,
     "waze-on-cluster": 1
   },
   "geometry": "504x368+400+72",
   "hudCollisionOverlay": {
-    "sha256": "19841210fbbfa8dacface6a04663f459b2f666e5d2c12134f168689b2f6e030e"
+    "sha256": "09838ac8ac602085f9c2eef3bf2f93f9db8226a706e15a564fb2a44ea6fe5344"
   },
   "hudEtaOverlay": {
-    "sha256": "5bc1a8e4e7a007ac4d33a8a30bda4f635af2c40942ab5700b68eaa35923d85cf"
+    "sha256": "28e336bba1d0d4b3fe3526e348996151ef8591026ea91f6d9f78903a0bc40f61"
   },
   "reviewedUpstream": {
     "components": {
@@ -510,7 +510,7 @@
   "x400Revision": 1,
   "correspondingSource": {
     "name": "x400-source.tar.gz",
-    "size": 3492903,
-    "sha256": "73bc91905a1372710e825b704741d48b074c420fb9c2e40b8473da9d21d7fafc"
+    "size": 3494952,
+    "sha256": "de2a7963416dbfb541ac5622cfd282a8105fa61d81abd9c1f5ecd4ce62a3bcb2"
   }
 }
