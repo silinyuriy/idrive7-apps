@@ -321,7 +321,7 @@ function modelMatches(app, palette) {
             bright: 100} : null, 'G11 rendered group at location ' + lamp.loc));
     });
 }
-function writesMatch(app, from, palette) {
+function writesMatch(app, from, palette, alreadyRestored) {
     const frames = app.colourWrites(from), wanted = FIXTURE.filter((lamp) => EXPECTED[lamp.loc]);
     const received = [];
     frames.forEach((row) => {
@@ -335,11 +335,20 @@ function writesMatch(app, from, palette) {
     });
     equal(received.sort((a, b) => a - b), wanted.map((lamp) => lamp.loc).sort((a, b) => a - b),
         'each mapped fixture module receives its colour exactly once');
-    [0, 1].forEach((bus) => {
-        const rows = app.transport.slice(from || 0).filter((row) => row.data[0] === LIN.BUSES[bus].write[0]);
-        check(rows.length && rows[0].data[2] === 0 && rows[0].data[3] === 0,
-            'each bus releases the old general colour before individual profile writes');
-    });
+    const changes = app.transport.slice(from || 0).filter((row) => row.sid === 0x2e);
+    if (alreadyRestored) {
+        check(changes.length && changes.every((row) => row.data[2] > 0 && row.data[3] === 1),
+            'switching between confirmed scoped profiles never resets either bus');
+        check(app.background.lights.profileReady(), 'the previously confirmed global barrier is still open');
+    } else {
+        const firstColour = changes.findIndex((row) => row.data[3] === 1);
+        check(firstColour >= 0, 'there is a colour write after restore');
+        [0, 1].forEach((bus) => {
+            check(changes.slice(0, firstColour).some((row) => row.data[0] === LIN.BUSES[bus].write[0]
+                && row.data[2] === 0 && row.data[3] === 0),
+                'both buses release the old general colour before the first individual colour write');
+        });
+    }
 }
 function waiting(app, name, image) {
     equal(app.colourWrites().length, 0, name + ': no colour writes without a usable map');
@@ -393,7 +402,7 @@ async function run() {
         presetButtons(selected, 'champagne-indigo');
         equal(selected.values.look.profile, 'champagne-indigo-v1', 'controller activates Champagne/Indigo');
         equal(selected.values.favs, saved.favs, 'selecting Champagne/Indigo retains favourites');
-        modelMatches(selected, CHAMPAGNE); writesMatch(selected, next, CHAMPAGNE);
+        modelMatches(selected, CHAMPAGNE); writesMatch(selected, next, CHAMPAGNE, true);
         selected.layout('champagne-indigo-selected', 'Champagne/Indigo · выбор готовой схемы');
         champagneSaved = copy(selected.values);
         const beforeScarlet = selected.transport.length;
@@ -402,7 +411,7 @@ async function run() {
         equal(selected.values.look.profile, 'scarlet-petrol-v1', 'controller activates Scarlet/Petrol');
         equal(selected.values.favs, saved.favs, 'selecting Scarlet/Petrol retains favourites');
         check(selected.frame().ambientTexts.indexOf('Алый') >= 0, 'the colour picker names the selected scarlet');
-        modelMatches(selected, SCARLET); writesMatch(selected, beforeScarlet, SCARLET);
+        modelMatches(selected, SCARLET); writesMatch(selected, beforeScarlet, SCARLET, true);
         selected.layout('scarlet-petrol-selected', 'Scarlet/Petrol · выбор готовой схемы');
         scarletSaved = copy(selected.values);
         const beforeAmber = selected.transport.length;
@@ -410,14 +419,14 @@ async function run() {
         presetButtons(selected, 'amber-plum');
         equal(selected.values.look.profile, 'amber-plum-v1', 'controller activates Amber/Plum');
         equal(selected.values.favs, saved.favs, 'selecting Amber/Plum retains favourites');
-        modelMatches(selected, AMBER); writesMatch(selected, beforeAmber, AMBER);
+        modelMatches(selected, AMBER); writesMatch(selected, beforeAmber, AMBER, true);
         selected.layout('amber-plum-selected', 'Amber/Plum · выбор готовой схемы');
         amberSaved = copy(selected.values);
         const back = selected.transport.length;
         await selected.selectWithController('tiffany-pink');
         presetButtons(selected, 'tiffany-pink');
         equal(selected.values.look, saved.look, 'returning to Tiffany/Pink restores its original colours and brightness');
-        modelMatches(selected, TIFFANY); writesMatch(selected, back, TIFFANY);
+        modelMatches(selected, TIFFANY); writesMatch(selected, back, TIFFANY, true);
         remember('separate-preset-targets-and-rotary-switching');
         remember('real-button-selection-and-g11-zones'); remember('full-brightness-modes-and-favourites-preserved');
     } finally { selected.close(); }

@@ -401,10 +401,10 @@ ok(Math.round(S.hueOf([0, 0, 255])) === 240 && S.hsv(120, 1, 1).join() === '0,25
     }
 
     for (let i = 0; i < 10; i++) { c.setLook({ upper: { rgb: [i, 0, 0], bright: 50 } }); ok(c.saveFav() === i, 'save favourite in slot ' + i); }
-    const full = JSON.stringify(c.favs());
+    const savedFavourites = JSON.stringify(c.favs());
     ok(c.favs().length === 10 && c.favs()[0].upper.rgb[0] === 0, 'favourites: ten, oldest retained');
     c.setLook({ upper: { rgb: [99, 0, 0], bright: 50 } });
-    ok(c.saveFav() === -1 && JSON.stringify(c.favs()) === full, 'full favourites refuse overwrite');
+    ok(c.saveFav() === -1 && JSON.stringify(c.favs()) === savedFavourites, 'full favourites refuse overwrite');
     c.useFav(2); ok(c.look().upper.rgb[0] === 2 && values.on, 'a favourite put on');
     c.dropFav(0); ok(c.favs().length === 10 && c.favs()[0] === null && c.favs()[1].upper.rgb[0] === 1, 'a favourite deleted without shifting');
     ok(c.saveFav() === 0 && c.favs()[0].upper.rgb[0] === 2, 'empty slot reused');
