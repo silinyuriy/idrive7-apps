@@ -1,0 +1,51 @@
+{
+  "base": "7d8cfd4c669befe1d0e997910f7d34f561518634",
+  "mode": "isolated repository listing, same original IDs and exact packaged files as main; no changes to binaries, app code, version or minimum dependencies",
+  "components": [
+    {
+      "id": "cluster-render",
+      "version": "0.8.2024",
+      "manifest": "maps-x400/packaged/cluster-render/component.json",
+      "declaredFiles": 8,
+      "missing": [],
+      "requires": {
+        "mgu-deploy": "0.4.0"
+      }
+    },
+    {
+      "id": "waze-on-cluster",
+      "version": "0.14.1029",
+      "manifest": "maps-x400/packaged/waze-on-cluster/component.json",
+      "declaredFiles": 45,
+      "missing": [],
+      "requires": {
+        "mgu-deploy": "0.8.35",
+        "cluster-render": "0.5.2003"
+      }
+    },
+    {
+      "id": "robertn_waze_cluster",
+      "version": "0.6.3021",
+      "manifest": "maps-x400/packaged/robertn_waze_cluster/mgu-app.json",
+      "declaredFiles": 16,
+      "missing": [],
+      "requires": {
+        "waze-on-cluster": "0.14.1019",
+        "cluster-render": "0.8.2024"
+      }
+    }
+  ],
+  "external": [
+    {
+      "component": "cluster-render",
+      "id": "mgu-deploy",
+      "min": "0.4.0"
+    },
+    {
+      "component": "waze-on-cluster",
+      "id": "mgu-deploy",
+      "min": "0.8.35"
+    }
+  ],
+  "limits": "Git tree presence, manifest identity and semver check only. No live MGU Store install, no verification of car state or cached/blocked entries."
+}

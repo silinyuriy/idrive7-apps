@@ -1,66 +1,5 @@
 {
   "schema": 1,
-  "apps": {
-    "path": "apps/*",
-    "manifest": "app.json",
-    "icon": "icon.png",
-    "build": {
-      "python": "kit/tools/build.py",
-      "args": [
-        "{id}",
-        "--language",
-        "ru"
-      ],
-      "sdk": "oap-sdk",
-      "output": "dist/{id}@{version}.tgz",
-      "network": [
-        "doom"
-      ],
-      "shared": [
-        "kit/runtime",
-        "kit/platform",
-        "kit/localization",
-        "kit/tools/build.py",
-        "kit/tools/pack_data.py",
-        "kit/tools/localize.py",
-        "kit/tools/locale-revisions.json",
-        "kit/tools/oapgen",
-        "oap-sdk",
-        "kit/tools/build_diagnostic_ru.py",
-        "kit/tools/build_diagnostic_zh.py"
-      ]
-    },
-    "exclude": [
-      "silin_standby"
-    ]
-  },
-  "tools": [
-    {
-      "id": "idrive7-renderd",
-      "path": "kit/renderd/prebuilt",
-      "title": "GPU renderer",
-      "description": "The apps' own GPU renderer (mgu-render): draws them at 60 fps, beside the MGU Store's Renderer; installed with the apps (iDrive 7 and iDrive 8)",
-      "mguHmi": [
-        "ID7",
-        "ID8"
-      ]
-    },
-    {
-      "id": "mgu-inputgate",
-      "path": "kit/renderd/inputgate/tool",
-      "title": "Controller gate",
-      "description": "Lets the apps have the iDrive controller (tabs, page buttons, settings, Doom); loads into the HMI at the next start (iDrive 7 and iDrive 8)",
-      "needs": [
-        "renderer"
-      ],
-      "optional": false,
-      "uninstallable": true,
-      "mguHmi": [
-        "ID7",
-        "ID8"
-      ]
-    }
-  ],
   "components": [
     {
       "id": "cluster-render",
@@ -208,152 +147,6 @@
       "path": "maps-x400/packaged/cluster-render"
     },
     {
-      "id": "robertn_waze_cluster",
-      "kind": "app",
-      "title": "Карты на панели и проекции",
-      "description": "Shows the CarPlay or Android Auto map on the instrument cluster, and on the HUD if you choose. On supported cars it turns on by itself after you install it and restart the head unit.",
-      "requires": {
-        "waze-on-cluster": "0.14.1019",
-        "cluster-render": "0.8.2024"
-      },
-      "uninstallable": true,
-      "mguHmi": [
-        "ID7"
-      ],
-      "texts": {
-        "ar": {
-          "title": "الخرائط على لوحة العدادات",
-          "description": "يعرض خريطة CarPlay أو Android Auto على لوحة العدادات، وعلى HUD إذا اخترت ذلك. في السيارات المدعومة يعمل تلقائيًا بعد تثبيته وإعادة تشغيل الوحدة الرئيسية."
-        },
-        "cs": {
-          "title": "Mapy na přístrojovém štítu",
-          "description": "Zobrazí mapu CarPlay nebo Android Auto na přístrojovém štítu a podle volby i na HUD. U podporovaných vozů se zapne sám po instalaci a restartu hlavní jednotky."
-        },
-        "da": {
-          "title": "Kort i instrumentpanelet",
-          "description": "Viser CarPlay- eller Android Auto-kortet i instrumentpanelet og, hvis du vælger det, på HUD. På understøttede biler slår det sig selv til, når du har installeret det og genstartet hovedenheden."
-        },
-        "de": {
-          "title": "Karten im Kombiinstrument",
-          "description": "Zeigt die CarPlay- oder Android-Auto-Karte im Kombiinstrument und auf Wunsch im HUD. Bei unterstützten Fahrzeugen schaltet sie sich nach der Installation und einem Neustart der Headunit von selbst ein."
-        },
-        "el": {
-          "title": "Χάρτες στα όργανα",
-          "description": "Εμφανίζει τον χάρτη του CarPlay ή του Android Auto στα όργανα και, αν το επιλέξετε, στο HUD. Στα υποστηριζόμενα αυτοκίνητα ενεργοποιείται μόνο του μετά την εγκατάσταση και την επανεκκίνηση της μονάδας."
-        },
-        "es-US": {
-          "title": "Mapas en el tablero",
-          "description": "Muestra el mapa de CarPlay o Android Auto en el tablero de instrumentos y, si lo eliges, en el HUD. En los autos compatibles se activa solo después de instalarlo y reiniciar la unidad principal."
-        },
-        "es": {
-          "title": "Mapas en el cuadro",
-          "description": "Muestra el mapa de CarPlay o Android Auto en el cuadro de instrumentos y, si lo eliges, en el HUD. En los coches compatibles se activa solo tras instalarlo y reiniciar la unidad principal."
-        },
-        "fi": {
-          "title": "Kartat mittaristossa",
-          "description": "Näyttää CarPlayn tai Android Auton kartan mittaristossa ja halutessasi HUD-näytössä. Tuetuissa autoissa se kytkeytyy päälle itsestään asennuksen ja pääyksikön uudelleenkäynnistyksen jälkeen."
-        },
-        "fr-CA": {
-          "title": "Cartes au combiné",
-          "description": "Affiche la carte CarPlay ou Android Auto sur le combiné d'instruments et, si vous le souhaitez, sur le HUD. Sur les véhicules pris en charge, elle s'active d'elle-même après l'installation et un redémarrage du système."
-        },
-        "fr": {
-          "title": "Cartes au combiné",
-          "description": "Affiche la carte CarPlay ou Android Auto sur le combiné d'instruments et, si vous le souhaitez, sur le HUD. Sur les véhicules pris en charge, elle s'active d'elle-même après l'installation et un redémarrage du système."
-        },
-        "he": {
-          "title": "מפות בלוח המחוונים",
-          "description": "מציג את המפה של CarPlay או Android Auto בלוח המחוונים, וב-HUD אם תבחרו. ברכבים נתמכים היא מופעלת מעצמה לאחר ההתקנה והפעלה מחדש של המערכת."
-        },
-        "hu": {
-          "title": "Térkép a műszerfalon",
-          "description": "Megjeleníti a CarPlay vagy Android Auto térképet a műszerfalon, és ha kéri, a HUD-on is. Támogatott autókon a telepítés és a fejegység újraindítása után magától bekapcsol."
-        },
-        "id": {
-          "title": "Peta di panel instrumen",
-          "description": "Menampilkan peta CarPlay atau Android Auto di panel instrumen, dan di HUD jika Anda memilihnya. Pada mobil yang didukung, peta aktif dengan sendirinya setelah dipasang dan head unit dimulai ulang."
-        },
-        "it": {
-          "title": "Mappe sul quadro",
-          "description": "Mostra la mappa di CarPlay o Android Auto sul quadro strumenti e, se vuoi, sull'HUD. Sulle auto supportate si attiva da sola dopo l'installazione e il riavvio del sistema."
-        },
-        "ja": {
-          "title": "地図 メーター表示",
-          "description": "CarPlay または Android Auto の地図をメーターに表示します。選べば HUD にも表示します。対応車両では、インストールしてヘッドユニットを再起動すると自動でオンになります。"
-        },
-        "ko": {
-          "title": "지도 계기판 표시",
-          "description": "CarPlay 또는 Android Auto 지도를 계기판에 표시하고, 선택하면 HUD에도 표시합니다. 지원되는 차량에서는 설치 후 헤드 유닛을 재시작하면 자동으로 켜집니다."
-        },
-        "nb": {
-          "title": "Kart i instrumentpanelet",
-          "description": "Viser CarPlay- eller Android Auto-kartet i instrumentpanelet og, om du vil, på HUD. På støttede biler slår det seg på av seg selv etter installering og omstart av hovedenheten."
-        },
-        "nl": {
-          "title": "Kaarten in instrumentpaneel",
-          "description": "Toont de CarPlay- of Android Auto-kaart in het instrumentpaneel en, als je dat kiest, op de HUD. Op ondersteunde auto's gaat hij vanzelf aan na de installatie en een herstart van de headunit."
-        },
-        "pl": {
-          "title": "Mapy na zegarach",
-          "description": "Wyświetla mapę CarPlay lub Android Auto na zegarach, a jeśli wybierzesz, także na HUD. W obsługiwanych autach włącza się sama po instalacji i ponownym uruchomieniu jednostki głównej."
-        },
-        "pt-BR": {
-          "title": "Mapas no painel",
-          "description": "Mostra o mapa do CarPlay ou do Android Auto no painel de instrumentos e, se você quiser, no HUD. Em carros compatíveis, liga sozinho depois de instalar e reiniciar a unidade principal."
-        },
-        "pt": {
-          "title": "Mapas no quadrante",
-          "description": "Mostra o mapa do CarPlay ou do Android Auto no quadrante e, se quiser, no HUD. Em carros compatíveis, liga-se sozinho depois de o instalar e reiniciar a unidade principal."
-        },
-        "ro": {
-          "title": "Hărți pe bord",
-          "description": "Afișează harta CarPlay sau Android Auto pe bord și, dacă alegeți, pe HUD. Pe mașinile compatibile pornește singură după instalare și repornirea unității."
-        },
-        "ru": {
-          "title": "Карты на панели и проекции",
-          "description": "Показывает карту CarPlay или Android Auto на приборной панели, а по желанию — на HUD. На поддерживаемых автомобилях включается сама после установки и перезапуска головного устройства."
-        },
-        "sk": {
-          "title": "Mapy na prístrojovke",
-          "description": "Zobrazí mapu CarPlay alebo Android Auto na prístrojovom paneli a podľa voľby aj na HUD. Na podporovaných autách sa zapne sám po inštalácii a reštarte jednotky."
-        },
-        "sl": {
-          "title": "Zemljevidi na armaturi",
-          "description": "Prikaže zemljevid CarPlay ali Android Auto na armaturi in po želji na HUD. Na podprtih avtomobilih se vklopi sam po namestitvi in ponovnem zagonu enote."
-        },
-        "sv": {
-          "title": "Kartor i kombiinstrumentet",
-          "description": "Visar CarPlay- eller Android Auto-kartan i kombiinstrumentet och, om du vill, på HUD. På bilar som stöds slås den på av sig själv efter installationen och en omstart av huvudenheten."
-        },
-        "th": {
-          "title": "แผนที่บนหน้าปัด",
-          "description": "แสดงแผนที่ CarPlay หรือ Android Auto บนหน้าปัด และบน HUD หากคุณเลือก ในรถที่รองรับ จะเปิดใช้งานเองหลังติดตั้งและรีสตาร์ทเฮดยูนิต"
-        },
-        "tr": {
-          "title": "Haritalar göstergede",
-          "description": "CarPlay veya Android Auto haritasını göstergede, isterseniz HUD'da da gösterir. Desteklenen araçlarda kurulumdan ve ana ünitenin yeniden başlatılmasından sonra kendiliğinden açılır."
-        },
-        "uk": {
-          "title": "Карти на приладах",
-          "description": "Показує карту CarPlay або Android Auto на приладовій панелі, а за бажанням — на HUD. На підтримуваних автомобілях вмикається сама після встановлення та перезапуску головного пристрою."
-        },
-        "vi": {
-          "title": "Bản đồ trên bảng đồng hồ",
-          "description": "Hiển thị bản đồ CarPlay hoặc Android Auto trên bảng đồng hồ, và trên HUD nếu bạn chọn. Trên xe được hỗ trợ, tự bật sau khi cài đặt và khởi động lại hệ thống."
-        },
-        "zh-CN": {
-          "title": "地图仪表盘显示",
-          "description": "在仪表盘上显示 CarPlay 或 Android Auto 地图，也可选择显示在 HUD 上。在支持的车辆上，安装并重启主机后自动开启。"
-        },
-        "zh-TW": {
-          "title": "地圖儀表板顯示",
-          "description": "在儀表板上顯示 CarPlay 或 Android Auto 地圖，也可選擇顯示在 HUD 上。在支援的車輛上，安裝並重新啟動主機後自動開啟。"
-        }
-      },
-      "path": "maps-x400/packaged/robertn_waze_cluster",
-      "build": "unit"
-    },
-    {
       "id": "waze-on-cluster",
       "kind": "tool",
       "title": "Служба карт",
@@ -499,43 +292,150 @@
       "path": "maps-x400/packaged/waze-on-cluster"
     },
     {
-      "id": "silin_standby",
+      "id": "robertn_waze_cluster",
       "kind": "app",
-      "path": "apps/silin_standby",
-      "manifest": "app.json",
-      "icon": "icon.png",
+      "title": "Карты на панели и проекции",
+      "description": "Shows the CarPlay or Android Auto map on the instrument cluster, and on the HUD if you choose. On supported cars it turns on by itself after you install it and restart the head unit.",
+      "requires": {
+        "waze-on-cluster": "0.14.1019",
+        "cluster-render": "0.8.2024"
+      },
+      "uninstallable": true,
       "mguHmi": [
         "ID7"
       ],
-      "requires": {
-        "p96-renderd": "0.3.3",
-        "idrive7-renderd": "2.1.18",
-        "mgu-inputgate": "1.1.0"
+      "texts": {
+        "ar": {
+          "title": "الخرائط على لوحة العدادات",
+          "description": "يعرض خريطة CarPlay أو Android Auto على لوحة العدادات، وعلى HUD إذا اخترت ذلك. في السيارات المدعومة يعمل تلقائيًا بعد تثبيته وإعادة تشغيل الوحدة الرئيسية."
+        },
+        "cs": {
+          "title": "Mapy na přístrojovém štítu",
+          "description": "Zobrazí mapu CarPlay nebo Android Auto na přístrojovém štítu a podle volby i na HUD. U podporovaných vozů se zapne sám po instalaci a restartu hlavní jednotky."
+        },
+        "da": {
+          "title": "Kort i instrumentpanelet",
+          "description": "Viser CarPlay- eller Android Auto-kortet i instrumentpanelet og, hvis du vælger det, på HUD. På understøttede biler slår det sig selv til, når du har installeret det og genstartet hovedenheden."
+        },
+        "de": {
+          "title": "Karten im Kombiinstrument",
+          "description": "Zeigt die CarPlay- oder Android-Auto-Karte im Kombiinstrument und auf Wunsch im HUD. Bei unterstützten Fahrzeugen schaltet sie sich nach der Installation und einem Neustart der Headunit von selbst ein."
+        },
+        "el": {
+          "title": "Χάρτες στα όργανα",
+          "description": "Εμφανίζει τον χάρτη του CarPlay ή του Android Auto στα όργανα και, αν το επιλέξετε, στο HUD. Στα υποστηριζόμενα αυτοκίνητα ενεργοποιείται μόνο του μετά την εγκατάσταση και την επανεκκίνηση της μονάδας."
+        },
+        "es-US": {
+          "title": "Mapas en el tablero",
+          "description": "Muestra el mapa de CarPlay o Android Auto en el tablero de instrumentos y, si lo eliges, en el HUD. En los autos compatibles se activa solo después de instalarlo y reiniciar la unidad principal."
+        },
+        "es": {
+          "title": "Mapas en el cuadro",
+          "description": "Muestra el mapa de CarPlay o Android Auto en el cuadro de instrumentos y, si lo eliges, en el HUD. En los coches compatibles se activa solo tras instalarlo y reiniciar la unidad principal."
+        },
+        "fi": {
+          "title": "Kartat mittaristossa",
+          "description": "Näyttää CarPlayn tai Android Auton kartan mittaristossa ja halutessasi HUD-näytössä. Tuetuissa autoissa se kytkeytyy päälle itsestään asennuksen ja pääyksikön uudelleenkäynnistyksen jälkeen."
+        },
+        "fr-CA": {
+          "title": "Cartes au combiné",
+          "description": "Affiche la carte CarPlay ou Android Auto sur le combiné d'instruments et, si vous le souhaitez, sur le HUD. Sur les véhicules pris en charge, elle s'active d'elle-même après l'installation et un redémarrage du système."
+        },
+        "fr": {
+          "title": "Cartes au combiné",
+          "description": "Affiche la carte CarPlay ou Android Auto sur le combiné d'instruments et, si vous le souhaitez, sur le HUD. Sur les véhicules pris en charge, elle s'active d'elle-même après l'installation et un redémarrage du système."
+        },
+        "he": {
+          "title": "מפות בלוח המחוונים",
+          "description": "מציג את המפה של CarPlay או Android Auto בלוח המחוונים, וב-HUD אם תבחרו. ברכבים נתמכים היא מופעלת מעצמה לאחר ההתקנה והפעלה מחדש של המערכת."
+        },
+        "hu": {
+          "title": "Térkép a műszerfalon",
+          "description": "Megjeleníti a CarPlay vagy Android Auto térképet a műszerfalon, és ha kéri, a HUD-on is. Támogatott autókon a telepítés és a fejegység újraindítása után magától bekapcsol."
+        },
+        "id": {
+          "title": "Peta di panel instrumen",
+          "description": "Menampilkan peta CarPlay atau Android Auto di panel instrumen, dan di HUD jika Anda memilihnya. Pada mobil yang didukung, peta aktif dengan sendirinya setelah dipasang dan head unit dimulai ulang."
+        },
+        "it": {
+          "title": "Mappe sul quadro",
+          "description": "Mostra la mappa di CarPlay o Android Auto sul quadro strumenti e, se vuoi, sull'HUD. Sulle auto supportate si attiva da sola dopo l'installazione e il riavvio del sistema."
+        },
+        "ja": {
+          "title": "地図 メーター表示",
+          "description": "CarPlay または Android Auto の地図をメーターに表示します。選べば HUD にも表示します。対応車両では、インストールしてヘッドユニットを再起動すると自動でオンになります。"
+        },
+        "ko": {
+          "title": "지도 계기판 표시",
+          "description": "CarPlay 또는 Android Auto 지도를 계기판에 표시하고, 선택하면 HUD에도 표시합니다. 지원되는 차량에서는 설치 후 헤드 유닛을 재시작하면 자동으로 켜집니다."
+        },
+        "nb": {
+          "title": "Kart i instrumentpanelet",
+          "description": "Viser CarPlay- eller Android Auto-kartet i instrumentpanelet og, om du vil, på HUD. På støttede biler slår det seg på av seg selv etter installering og omstart av hovedenheten."
+        },
+        "nl": {
+          "title": "Kaarten in instrumentpaneel",
+          "description": "Toont de CarPlay- of Android Auto-kaart in het instrumentpaneel en, als je dat kiest, op de HUD. Op ondersteunde auto's gaat hij vanzelf aan na de installatie en een herstart van de headunit."
+        },
+        "pl": {
+          "title": "Mapy na zegarach",
+          "description": "Wyświetla mapę CarPlay lub Android Auto na zegarach, a jeśli wybierzesz, także na HUD. W obsługiwanych autach włącza się sama po instalacji i ponownym uruchomieniu jednostki głównej."
+        },
+        "pt-BR": {
+          "title": "Mapas no painel",
+          "description": "Mostra o mapa do CarPlay ou do Android Auto no painel de instrumentos e, se você quiser, no HUD. Em carros compatíveis, liga sozinho depois de instalar e reiniciar a unidade principal."
+        },
+        "pt": {
+          "title": "Mapas no quadrante",
+          "description": "Mostra o mapa do CarPlay ou do Android Auto no quadrante e, se quiser, no HUD. Em carros compatíveis, liga-se sozinho depois de o instalar e reiniciar a unidade principal."
+        },
+        "ro": {
+          "title": "Hărți pe bord",
+          "description": "Afișează harta CarPlay sau Android Auto pe bord și, dacă alegeți, pe HUD. Pe mașinile compatibile pornește singură după instalare și repornirea unității."
+        },
+        "ru": {
+          "title": "Карты на панели и проекции",
+          "description": "Показывает карту CarPlay или Android Auto на приборной панели, а по желанию — на HUD. На поддерживаемых автомобилях включается сама после установки и перезапуска головного устройства."
+        },
+        "sk": {
+          "title": "Mapy na prístrojovke",
+          "description": "Zobrazí mapu CarPlay alebo Android Auto na prístrojovom paneli a podľa voľby aj na HUD. Na podporovaných autách sa zapne sám po inštalácii a reštarte jednotky."
+        },
+        "sl": {
+          "title": "Zemljevidi na armaturi",
+          "description": "Prikaže zemljevid CarPlay ali Android Auto na armaturi in po želji na HUD. Na podprtih avtomobilih se vklopi sam po namestitvi in ponovnem zagonu enote."
+        },
+        "sv": {
+          "title": "Kartor i kombiinstrumentet",
+          "description": "Visar CarPlay- eller Android Auto-kartan i kombiinstrumentet och, om du vill, på HUD. På bilar som stöds slås den på av sig själv efter installationen och en omstart av huvudenheten."
+        },
+        "th": {
+          "title": "แผนที่บนหน้าปัด",
+          "description": "แสดงแผนที่ CarPlay หรือ Android Auto บนหน้าปัด และบน HUD หากคุณเลือก ในรถที่รองรับ จะเปิดใช้งานเองหลังติดตั้งและรีสตาร์ทเฮดยูนิต"
+        },
+        "tr": {
+          "title": "Haritalar göstergede",
+          "description": "CarPlay veya Android Auto haritasını göstergede, isterseniz HUD'da da gösterir. Desteklenen araçlarda kurulumdan ve ana ünitenin yeniden başlatılmasından sonra kendiliğinden açılır."
+        },
+        "uk": {
+          "title": "Карти на приладах",
+          "description": "Показує карту CarPlay або Android Auto на приладовій панелі, а за бажанням — на HUD. На підтримуваних автомобілях вмикається сама після встановлення та перезапуску головного пристрою."
+        },
+        "vi": {
+          "title": "Bản đồ trên bảng đồng hồ",
+          "description": "Hiển thị bản đồ CarPlay hoặc Android Auto trên bảng đồng hồ, và trên HUD nếu bạn chọn. Trên xe được hỗ trợ, tự bật sau khi cài đặt và khởi động lại hệ thống."
+        },
+        "zh-CN": {
+          "title": "地图仪表盘显示",
+          "description": "在仪表盘上显示 CarPlay 或 Android Auto 地图，也可选择显示在 HUD 上。在支持的车辆上，安装并重启主机后自动开启。"
+        },
+        "zh-TW": {
+          "title": "地圖儀表板顯示",
+          "description": "在儀表板上顯示 CarPlay 或 Android Auto 地圖，也可選擇顯示在 HUD 上。在支援的車輛上，安裝並重新啟動主機後自動開啟。"
+        }
       },
-      "build": {
-        "python": "third_party/standby-runtime/build_ru.py",
-        "args": [
-          "{id}",
-          "--language",
-          "ru"
-        ],
-        "sdk": "oap-sdk",
-        "output": "dist/{id}@{version}.tgz",
-        "shared": [
-          "kit/runtime",
-          "kit/platform",
-          "kit/localization",
-          "kit/tools/build.py",
-          "kit/tools/pack_data.py",
-          "kit/tools/localize.py",
-          "kit/tools/locale-revisions.json",
-          "kit/tools/oapgen",
-          "oap-sdk",
-          "kit/tools/build_diagnostic_ru.py",
-          "kit/tools/build_diagnostic_zh.py",
-          "third_party/standby-runtime"
-        ]
-      }
+      "path": "maps-x400/packaged/robertn_waze_cluster",
+      "build": "unit"
     }
   ]
 }
