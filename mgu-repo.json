@@ -508,7 +508,6 @@
         "ID7"
       ],
       "requires": {
-        "p96-renderd": "0.3.3",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
@@ -533,7 +532,8 @@
           "oap-sdk",
           "kit/tools/build_diagnostic_ru.py",
           "kit/tools/build_diagnostic_zh.py",
-          "third_party/standby-runtime"
+          "third_party/standby-runtime",
+          "kit/tools/make_icon.js"
         ]
       }
     }

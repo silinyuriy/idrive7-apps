@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -15,7 +16,6 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OVERLAY = ROOT / "third_party" / "standby-runtime"
-ID = "silin_standby"
 
 def verify_overlay():
     info = json.loads((OVERLAY / "UPSTREAM.json").read_text(encoding="utf-8"))
@@ -32,14 +32,17 @@ def copy_file(src, dst):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("app", choices=[ID])
+    parser.add_argument("app")
     parser.add_argument("--language", choices=["ru"], default="ru")
     parser.add_argument("--preview-only", action="store_true")
     args = parser.parse_args()
+    app_id = args.app
+    if not re.fullmatch(r"silin_standby(?:[2-9]|[1-9][0-9]+)?", app_id):
+        parser.error("Expected silin_standby or the Store-assigned numeric suffix")
     info = verify_overlay()
-    app = ROOT / "apps" / ID
+    app = ROOT / "apps" / app_id
     spec = json.loads((app / "app.json").read_text(encoding="utf-8"))
-    if spec["id"] != ID:
+    if spec["id"] != app_id:
         raise SystemExit("Unexpected app ID")
     if not args.preview_only and not all((ROOT / "oap-sdk" / n).is_file() for n in ("index.js", "package.json")):
         raise SystemExit("Missing BMW oap-sdk; use the SDK from your own head unit or --preview-only")
@@ -56,24 +59,24 @@ def main():
                 copy_file(source, stage / "kit" / "tools" / name)
         for item in info["files"]:
             copy_file(OVERLAY / item["name"], stage / "kit" / "runtime" / item["name"])
-        shutil.copytree(str(app), str(stage / "apps" / ID))
+        shutil.copytree(str(app), str(stage / "apps" / app_id))
         sdk = ROOT / "oap-sdk"
         if sdk.is_dir():
             shutil.copytree(str(sdk), str(stage / "oap-sdk"))
-        argv = [sys.executable, str(stage / "kit/tools/build.py"), ID, "--language", "ru"]
+        argv = [sys.executable, str(stage / "kit/tools/build.py"), app_id, "--language", "ru"]
         if args.preview_only:
             argv.append("--preview-only")
         subprocess.check_call(argv, cwd=str(stage))
-        built = stage / "dist" / ID
+        built = stage / "dist" / app_id
         if not (built / "source/javascript/kit/app-spec.json").is_file():
             raise SystemExit("Missing staged app")
         for filename in ("app.js", "pages.js", "model.js", "garage_ui.js", "LICENSE", "NOTICE"):
             if not (built / "source/javascript" / filename).is_file():
                 raise SystemExit("Missing staged file: " + filename)
-        package = stage / "dist" / (ID + "@" + spec["version"] + ".tgz")
+        package = stage / "dist" / (app_id + "@" + spec["version"] + ".tgz")
         if not args.preview_only and not package.is_file():
             raise SystemExit("Missing installable package")
-        target = dist / ID
+        target = dist / app_id
         if target.exists():
             shutil.rmtree(str(target))
         shutil.move(str(built), str(target))

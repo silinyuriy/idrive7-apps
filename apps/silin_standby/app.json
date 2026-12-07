@@ -2,7 +2,7 @@
   "id": "silin_standby",
   "title": "Часы и поездки",
   "description": "Крупные часы, наружная температура и предупреждение о гололёде, АКБ 12 В, запас хода, двери, обогрев сидений и руля, климат, поездка и статистика за день. Русская модификация Standby.",
-  "version": "1.1.72",
+  "version": "1.1.73",
   "vendor": "custom",
   "loggingId": "SBS1",
   "iconGlyph": "clock",
@@ -10,7 +10,6 @@
     "ID7"
   ],
   "requires": {
-    "p96-renderd": "0.3.3",
     "idrive7-renderd": "2.1.18",
     "mgu-inputgate": "1.1.0"
   },
