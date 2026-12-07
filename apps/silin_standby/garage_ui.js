@@ -1870,7 +1870,7 @@ function put(buf, i, x, y) { let p = buf[i]; if (!p) { p = buf[i] = [0, 0]; } p[
 const I18N = (function () { try { return kit('i18n'); } catch (e) { return null; } })();
 const RU = {
   "Renderer": "Графический движок",
-  "Garage GPU": "Garage GPU",
+  "Garage GPU": "GPU приложения",
   "Store GPU": "GPU магазина",
   "Software": "Программный",
   "Frame rate": "Частота кадров",
@@ -1928,7 +1928,7 @@ const RU = {
   "The code holds only the link. Nothing is sent until you press Submit on the phone.": "QR-код содержит ссылку. Данные не отправляются до подтверждения на телефоне.",
   "Nothing is sent until you press Submit on your phone.": "Отчёт отправляется только после подтверждения на телефоне.",
   "Off by default. Nothing is sent yet": "По умолчанию выключено. Данные не отправляются.",
-  "Garage GPU: ours, with the whole screen. Store GPU: the Store's renderer. Software if the screen flickers": "Garage GPU — полноэкранный режим. GPU магазина — движок MGU Store. Программный — при мерцании.",
+  "Garage GPU: ours, with the whole screen. Store GPU: the Store's renderer. Software if the screen flickers": "GPU приложения — полноэкранный режим. GPU магазина — движок MGU Store. Программный — при мерцании.",
   "Auto: 60 while you touch or the page moves, 30 otherwise; 60 keeps everything smooth": "Авто: 60 кадров/с при движении или касании, иначе 30.",
   "Sunrise / sunset follows the car's own day and night": "По штатному дневному и ночному режиму BMW.",
   "The whole app in the colour of the front ambient light": "Цвет интерфейса по передней подсветке салона.",

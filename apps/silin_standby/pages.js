@@ -203,7 +203,7 @@ function glanceCards(v) {
             history: U.imperial && v.outsideHist ? v.outsideHist.map(U.temp) : v.outsideHist, minSpan: 2, spanLabel: '−10 мин', seq: v.histSeq, slots: 60, every: 10000, info: INFO.outside } });
     }
     if (v.has('volts')) {
-        out.push({ kind: 'stat', g: { label: 'АКБ 12 В', value: v.volts, decimals: 1, unit: 'V', color: voltColour(v.volts),
+        out.push({ kind: 'stat', g: { label: 'АКБ 12 В', value: v.volts, decimals: 1, unit: 'В', color: voltColour(v.volts),
             sub: ({ ok: 'В норме', warm: 'Снижается', bad: 'Нужна зарядка' }[E.batteryLevel(v.volts)] || '') + (v.has('charge') ? ', заряд ' + f(v.charge) + ' %' : ''),
             history: v.voltsHist, minSpan: 2, spanLabel: '−10 мин', seq: v.histSeq, slots: 60, every: 10000, info: INFO.battery } });
     } else if (v.has('charge')) {
@@ -287,7 +287,7 @@ function pageDrive(cv, v, st) {
         cv.text('Сегодня ещё не было поездок', L + lw / 2, T + 190, 30, C.dim, { font: 'bold', align: 'center', literal: true });
         cv.text('Учёт начнётся автоматически при движении.', L + lw / 2, T + 226, 16, C.dim, { align: 'center', literal: true });
     } else {
-        const rows = [['Расстояние', dist(s.km, 1)], ['Time', hm(s.min)]];
+        const rows = [['Расстояние', dist(s.km, 1)], ['Время', hm(s.min)]];
         if (isNum(s.avg)) rows.push(['Средняя скорость', f(U.speed(s.avg), 0) + ' ' + U.speedU]);
         if (isNum(s.fuel)) rows.push(['Расход по БК', f(s.fuel, 1) + ' л/100 км']);
         if (isNum(s.lo)) { const lo = U.temp(s.lo), hi = U.temp(s.hi); rows.push(['За бортом', Math.round(lo) === Math.round(hi) ? deg(s.lo) : f(lo) + ' – ' + deg(s.hi)]); }
