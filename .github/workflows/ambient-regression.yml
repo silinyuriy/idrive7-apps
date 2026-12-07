@@ -1,7 +1,7 @@
 name: Ambient focused regression
 on:
   push:
-    branches: [main, ambient-global-readiness]
+    branches: [main, ambient-global-readiness, ambient-wake-observation]
     paths:
       - 'apps/ambient_config/**'
       - 'kit/tools/test_ambient_*'

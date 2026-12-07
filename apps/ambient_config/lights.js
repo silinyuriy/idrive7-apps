@@ -35,6 +35,7 @@ const EventEmitter = require('events');
 const { BDC, BUSES, BDC_G11, parseStatus, writeFrame, releaseFrame } = require('./lin');
 const S = require('./scenes');
 const Profiles = require('./profiles');
+const { WakeTrace, eligible } = require('./wake_trace');
 
 const HOLD_S = 60, RENEW_MS = 40000, MOVE_HOLD_S = 5, MOVE_RENEW_MS = 3000;
 const PAUSE_MS = 10000, FAILS = 4, RELEASE_TRIES = 3;
@@ -72,6 +73,7 @@ class Lights extends EventEmitter {
         this._profileBuses = new Set(); // buses released when a restricted scene takes over from an older whole-car colour
         this._profileReadyBuses = new Set(); // only a successful OFF reply opens the bus for the profile's ON writes
         this._profileFailedBuses = new Set();
+        this._wakeTrace = null;
         this.bdc = BDC;                // where the body module's light functions answer (0x40; another address: _findBdc)
         this.writeFirst = !!o.writeFirst;
         this.blind = this.lights.length > 0 && this.lights.every((l) => l.blind);
@@ -268,7 +270,8 @@ class Lights extends EventEmitter {
         return v ? { rgb: v.rgb, bright: Math.round(v.bright * this._dim) } : null;
     }
 
-    show(scene) {
+    show(scene, reason) {
+        this._finishWake('scene-change');
         const once = S.lasts(scene);
         // A confirmed restricted bus remains safe across restricted scenes: no scoped ON is broadcast.
         // Releases for newly excluded modules are still queued below; switching from BMW or a legacy scene resets all.
@@ -291,11 +294,29 @@ class Lights extends EventEmitter {
         this._sentNow.clear();
         this._checks = S.moves(scene) ? 0 : 1; this._checkAt = 0; this._checkOff = false;
         if (this.lights.length) this.state = 'ours';
+        if ((reason === 'startup' || reason === 'wake') && Profiles.scoped(scene) && scene.kind === 'solid') {
+            this._wakeTrace = new WakeTrace(reason, scene.profile, this.now(), this._wakeTargets());
+        }
         this.emit('change');
         this._kick();
     }
 
+    _wakeTargets() {
+        return eligible(this.lights, (l) => !this.carOwns(l));
+    }
+
+    _finishWake(reason) {
+        const trace = this._wakeTrace;
+        if (!trace) return;
+        this._wakeTrace = null;
+        try {
+            trace.map(this._wakeTargets());
+            trace.lines(reason, this.now(), this.bdc, this.kind, this.profileStatus()).forEach((line) => this.log.info(line));
+        } catch (e) { /* telemetry must not affect colour control */ }
+    }
+
     carColour() {
+        this._finishWake('car-colour');
         clearTimeout(this._onceTimer);
         this.scene = null;
         this._frame = null;
@@ -425,7 +446,7 @@ class Lights extends EventEmitter {
         return new Promise((res) => { this._cmds.push({ data, res }); this._kick(); });
     }
 
-    stop() { this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
+    stop() { this._finishWake('stop'); this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
 
     /** Every bus with a light of ours on it given back (one write each), then once more. */
     _giveBack() {
@@ -560,6 +581,7 @@ class Lights extends EventEmitter {
                 if (this._checkAt && this.now() >= this._checkAt && !this._release.length) { this._checkAt = 0; this._again(); continue; }
                 const w = this._next();
                 if (!w) {
+                    this._finishWake('first-drain');
                     // all written: a still colour (or giving back) sent once more a little later
                     if (this._checks > 0 && !this._checkAt) { this._checks--; this._checkAt = this.now() + (this.checkMs || AGAIN_MS); }
                     // nothing due: a moving scene looks again soon, a still one when its next renewal is due
@@ -569,8 +591,13 @@ class Lights extends EventEmitter {
                     return;
                 }
                 let reply = null;
+                const wakeTrace = this._wakeTrace;
+                if (wakeTrace) { try { wakeTrace.map(this._wakeTargets()); } catch (e) {} }
                 // one write at a time (the gateway takes no second); a busy gateway is asked again soon, not after 1 s
                 try { reply = await this.diag.physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame), { retryBaseMs: 20, maxRetries: 10 }); } catch (e) { this.error = String(e && e.message || e); }
+                if (wakeTrace && wakeTrace === this._wakeTrace) {
+                    try { wakeTrace.record(w, reply, this.now()); } catch (e) { /* passive telemetry */ }
+                }
                 if (reply && reply[0] === 0x6e) {
                     this._fails = 0; this.writes++; this._times.push(this.now());
                     // (a bus given back: once more later; one not taken is not)

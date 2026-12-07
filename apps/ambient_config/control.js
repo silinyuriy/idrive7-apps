@@ -90,7 +90,7 @@ class Control {
         this._mode = this.ambient ? this.ambient.mode() : null;
         const t = this.target();
         if (this.settings.get('welcome') && t.look) this._show(Object.assign(copy(t.look), { kind: 'welcome', then: t.look }));
-        else this.apply();
+        else this.apply('startup');
         if (this.ambient) this.ambient.on('change', () => this.mode(this.ambient.mode()));
         this._poll = setInterval(() => this._flashFile(), 300);
     }
@@ -119,7 +119,7 @@ class Control {
         this.signals();
         const t = this.target();
         if (!on && this.settings.get('welcome') && t.look) this._show(Object.assign(copy(t.look), { kind: 'welcome', then: t.look }));
-        else this.apply();
+        else this.apply(on ? undefined : 'wake');
     }
 
     /** The turn signals: 'left', 'right', 'both' (hazards) or null. */
@@ -211,16 +211,16 @@ class Control {
         this.lights.dim(day && this.settings.get('dayOff') === true ? 0 : this._night && this.settings.get('nightDim') !== false ? NIGHT : 1);
     }
 
-    apply() {
+    apply(reason) {
         const t = this.target();
-        if (t.look) this._show(t.look); else { this._shown = null; this.lights.carColour(); }
+        if (t.look) this._show(t.look, reason); else { this._shown = null; this.lights.carColour(); }
     }
 
-    _show(scene) {
+    _show(scene, reason) {
         const key = JSON.stringify(scene);
         if (key === this._shown && this.lights.scene) return;
         this._shown = key;
-        this.lights.show(scene);
+        this.lights.show(scene, reason);
     }
 
     /** By hand: change the driver's look (a part of it) and put it on. */
