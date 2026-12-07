@@ -23,7 +23,7 @@ const fixture = () => [lamp(0x05, 1, 0), lamp(0x06, 2, 0), lamp(0x01, 3, 0), lam
 
 function rig(known, opts) {
     opts = opts || {};
-    const r = { calls: [], pending: [], shown: [{}, {}], discovered: clone(known), now: 100000, failOff: opts.failOff || null };
+    const r = { calls: [], pending: [], shown: [{}, {}], discovered: clone(known), now: 100000, failOff: opts.failOff || null, log: [] };
     known.forEach((l) => { if (l.nad > 0) r.shown[l.bus][l.nad] = [9, 8, 7]; });
     // Two physical lamps absent from a partial discovery: a legacy broadcast reaches these too.
     r.shown[0][26] = [9, 8, 7]; r.shown[1][26] = [9, 8, 7];
@@ -54,7 +54,7 @@ function rig(known, opts) {
         apply();
         return Promise.resolve([0x6e, data[0], data[1]]);
     } };
-    r.lights = new Lights({ diag, known, log: quiet, now: () => r.now, sleep: () => Promise.resolve() });
+    r.lights = new Lights({ diag, known, log: {info(s){r.log.push(s);},warn(){},error(){}}, now: () => r.now, sleep: () => Promise.resolve() });
     running.push(r.lights);
     r.idle = async () => {
         for (let i = 0; i < 1000 && r.lights._running; i++) await next();
@@ -332,6 +332,25 @@ async function main() {
     await blindRace.lights._tryBlind('test');
     eq(blindRace.writes().length, 1, 'hold acquired during first blind write prevents any second direct write');
     ok(blindRace.writes().every((w) => !w.on), 'blind probe can only give BMW control back');
+
+    // The wake trace instruments exactly the previous serial command plan.
+    const plain = rig(fixture()), measured = rig(fixture());
+    plain.lights.show(scene); await plain.idle();
+    const wake = controller({look:clone(scene),on:true,keep:true,follow:false},measured.lights);
+    wake.c.start(); await measured.idle();
+    eq(measured.writes(), plain.writes(), 'startup measurement does not add or change a diagnostic write');
+    ok(measured.log.some(s=>s.includes('wake trace startup')&&s.includes('gate=ready')), 'startup trace is in normal app log');
+    ok(measured.log.some(s=>s.includes('wake trace ACK ms:')&&s.includes('modules=7/7')&&s.includes('transport only')), 'trace labels acknowledgements not optics');
+    wake.c.away(true); await measured.idle();
+    wake.c.away(false); await measured.idle();
+    ok(measured.log.some(s=>s.includes('wake trace wake')), 'return from sleep is separately traced');
+    ok(measured.on().every(w=>w.nad>0), 'trace never introduces a broadcast colour');
+    eq(wake.values.look, scene, 'trace never modifies the saved look');
+    const blocked = rig(fixture(),{failOff:(b)=>b===1});
+    blocked.lights.show(scene,'wake'); await blocked.idle();
+    ok(blocked.log.some(s=>s.includes('gate=failed')), 'failed restore is reported');
+    ok(blocked.log.some(s=>s.includes('modules=0/7')), 'failure not advertised as applied');
+    eq(blocked.on().length,0,'telemetry preserves global readiness gate');
 
     console.log('ambient profiles: ' + checks + ' checks, 0 failed');
 }
