@@ -37,7 +37,7 @@ function slotsArt(cv, x, y, w, h, t) {
         const q = sl.slots[i < 2 ? i : i + 1];
         cv.line(x0 + q.x + 10, cy + 92, x0 + q.x + q.w - 10, cy + 92, 4, C.orange);
     }
-    cv.text('Ячейки цифр одинаковой ширины', cx, y + h - 26, 15, C.dim, lit);
+    cv.text('Пример: ячейки цифр одинаковой ширины', cx, y + h - 26, 15, C.dim, lit);
 }
 
 /** Day to night: the sky turns, the sun sets and the moon rises, the clock fades to the warm dark colour. */

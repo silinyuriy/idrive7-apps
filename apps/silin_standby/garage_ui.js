@@ -1870,7 +1870,8 @@ function put(buf, i, x, y) { let p = buf[i]; if (!p) { p = buf[i] = [0, 0]; } p[
 const I18N = (function () { try { return kit('i18n'); } catch (e) { return null; } })();
 const RU = {
   "Renderer": "Графический движок",
-  "Garage GPU": "GPU приложения",
+  "Garage GPU": "GPU Garage",
+  "Auto (Store GPU)": "Авто (GPU магазина)",
   "Store GPU": "GPU магазина",
   "Software": "Программный",
   "Frame rate": "Частота кадров",
@@ -3239,8 +3240,8 @@ function usageStatsOn(values) { return !!values && values.usageStats === true; }
  * the name on our Settings page.
  */
 const DISPLAY_SETTINGS = [
-    { key: 'renderer', label: 'Renderer', type: 'choice', default: 'auto', aliases: { garage: 'auto' }, options: [['auto', 'Garage GPU'], ['store', 'Store GPU'], ['software', 'Software']],
-        hint: 'Garage GPU — полноэкранный режим. GPU магазина — движок MGU Store. Программный — при мерцании.' },
+    { key: 'renderer', label: 'Renderer', type: 'choice', default: 'auto', options: [['auto', 'Auto (Store GPU)'], ['garage', 'Garage GPU'], ['store', 'Store GPU'], ['software', 'Software']],
+        hint: 'Авто — GPU магазина; Garage — отдельный движок p96-renderd. Программный — при мерцании.' },
     { key: 'fps', label: 'Frame rate', type: 'choice', default: 'auto', options: [['auto', 'Auto'], [15, '15'], [30, '30'], [60, '60 fps']],
         hint: 'Авто: 60 кадров/с при движении или касании, иначе 30.' },
     { key: 'theme', label: 'Theme', type: 'choice', default: 'auto', options: [['auto', 'Sunrise / sunset'], ['dark', 'Dark'], ['light', 'Light']],
@@ -3854,16 +3855,7 @@ function attach(ctx) {
     // always the whole screen (owner 2026-11-26 21:20: the page jumped between the car's frame and full screen when the
     // setting got a stray tap; 2026-12-04 21:53: no Car frame either): there is no layout setting, and a value saved
     // under that name by an older version, of any kind, is ignored
-    // once, over whatever was chosen before (owner 2026-12-04 04:18: "sad slobodno prepisi sve"): our renderer and the
-    // Auto frame rate; a choice made after this is kept. The marker file in the app's data folder says it was done
-    try {
-        const fs = require('fs'), path = require('path'), mark = path.join(ctx.dataDir || '.', '.p96-defaults-2026-12-04');
-        if (s && s.set && ctx.dataDir && !fs.existsSync(mark)) {
-            if (s.get('renderer') !== 'auto') s.set('renderer', 'auto');
-            if (s.get('fps') !== 'auto') s.set('fps', 'auto');
-            fs.writeFileSync(mark, new Date().toISOString());
-        }
-    } catch (e) { /* a read-only folder: the defaults apply anyway to anyone who never chose */ }
+    // Keep the user's renderer and frame-rate settings across updates.
     // one Units choice for every Garage app (T52): the newest change made in any of them is taken here too
     try { if (ctx.dataDir) unitsLib().sync(s, (ctx.spec || {}).id, ctx.dataDir); } catch (e) { /* the app keeps its own choice */ }
     // the header menu holds the tabs, so the empty band where our header was is not shown: the page is cut from y 96,

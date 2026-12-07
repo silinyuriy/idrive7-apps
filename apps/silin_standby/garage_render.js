@@ -16,10 +16,8 @@
  *   4. software      the kit draws into the HMI's image when no socket answers (as today)
  * A socket file nobody listens on (a stopped renderer) passes to the next one: the kit's own fallback. A car with
  * only the Store's renderer sees no change at all: our socket is not there, so the list is the kit's.
- * The kit stays on whichever socket it reached, so a restart of the renderer ahead (each Store update of it, a
- * crash) used to leave every app on the next one until the app itself restarted. Back home (below, after mgu-store
- * PR 230): while an app is on a socket further down the list, the one ahead is looked for every 2 s, and once
- * something has listened there for 5 s the app reconnects to it.
+ * Standby keeps its working socket until a real disconnection or an explicit renderer change. Do not proactively
+ * migrate to a higher-priority socket while the screen is in use. This avoids unnecessary HMI layout changes.
  *
  * P9, our protocol extensions (renderer/src/proto.h): the app asks for them in its HELLO ("p96=1" beside
  * "proto=mgu-render/1"; other renderers ignore the field) and p96-renderd answers P9_READY with what it can draw. Only
@@ -53,17 +51,15 @@ let renderd = null;
 try { renderd = kit('renderd'); } catch (e) { renderd = null; }
 
 /**
- * Put our socket first in the kit's list, once. Not when the kit is pointed at one renderer on purpose
+ * Put the Store socket first in the kit's list, once. Not when the kit is pointed at one renderer on purpose
  * (MGU_RENDERD_SOCKET: the emulator, a test): that one stays the only one.
  */
 function preferOurs() {
     if (!renderd || !Array.isArray(renderd.SOCKETS) || process.env.MGU_RENDERD_SOCKET) return false;
     if (process.env.P96_RENDERD === 'off') return false;
     const list = renderd.SOCKETS;
-    // ours first (owner 2026-12-04 04:04: "stavi nas render kao default u svim aplikacijama"); Settings, Display,
-    // Renderer, GPU puts the Store's first again (pickRenderer). Before: the Store's first (2026-11-26 20:57, no page tap
-    // arrived with ours first then)
-    [MGU_RENDER_SOCKET, P96_SOCKET].forEach((sock) => {
+    // Prefer the Store renderer by default; Garage is available by explicit choice.
+    [P96_SOCKET, MGU_RENDER_SOCKET].forEach((sock) => {
         const at = list.indexOf(sock);
         if (at >= 0) list.splice(at, 1);
         list.unshift(sock);
@@ -198,7 +194,7 @@ function patchHome() {
     RC.connect = function () { const r = connect.apply(this, arguments); watchHome(this); return r; };
     return true;
 }
-const home = patchHome();
+const home = false; // Standby: real disconnect recovery remains in the kit, no proactive migration.
 
 let display = null;
 try { display = kit('display'); } catch (e) { display = null; }
@@ -224,20 +220,26 @@ function patchDisplay() {
 }
 
 /*
- * Which renderer draws (Settings, Display, Renderer; owner 2026-12-04 04:01: the car's report showed every app on the
- * Store's renderer, in layer mode, so nothing of p96-renderd's whole-screen page ran): 'garage' puts p96-renderd
- * first, anything else the Store's renderer first (as before). A change reconnects once, to the first one there.
+ * Auto and Store prefer the MGU Store renderer; Garage explicitly prefers p96-renderd.
+ * A working fallback is not interrupted by the first Auto frame. Explicit changes reconnect once.
  */
 let rendererWant = null;
 function pickRenderer(gpu, v) {
-    // 'auto' is ours (an install that saved the old default 'auto' gets ours too, owner 2026-12-04 04:12); 'store' the Store's
-    const want = v === 'store' ? 'store' : v === 'software' ? rendererWant || 'garage' : 'garage';
-    if (want === rendererWant || !renderd || !Array.isArray(renderd.SOCKETS) || process.env.MGU_RENDERD_SOCKET) return;
-    rendererWant = want;
-    const list = renderd.SOCKETS, order = want === 'garage' ? [MGU_RENDER_SOCKET, P96_SOCKET] : [P96_SOCKET, MGU_RENDER_SOCKET];
+    if (!renderd || !Array.isArray(renderd.SOCKETS) || process.env.MGU_RENDERD_SOCKET ||
+        (gpu.opts && (gpu.opts.socket || gpu.opts.file))) return;
+    const mode = v === 'garage' ? 'garage' : v === 'store' ? 'store' : v === 'software' ? 'software' : 'auto';
+    if (mode === rendererWant) return;
+    const firstChoice = rendererWant === null;
+    rendererWant = mode;
+    if (mode === 'software') return; // the kit owns software mode
+    const list = renderd.SOCKETS;
+    const order = process.env.P96_RENDERD === 'off' ? [MGU_RENDER_SOCKET] :
+        mode === 'garage' ? [MGU_RENDER_SOCKET, P96_SOCKET] : [P96_SOCKET, MGU_RENDER_SOCKET];
     order.forEach((sock) => { const at = list.indexOf(sock); if (at >= 0) list.splice(at, 1); list.unshift(sock); });
-    const first = list.filter((p) => { try { return require('fs').statSync(p).isSocket(); } catch (e) { return false; } })[0];
-    if (first && gpu.path && gpu.path !== first && typeof gpu.reconnect === 'function') gpu.reconnect();
+    if (firstChoice && mode === 'auto' && gpu.path) return;
+    const first = list.filter(isSocketFile)[0];
+    if (!gpu.path) { gpu.at = 0; return; }
+    if (first && gpu.path !== first && typeof gpu.reconnect === 'function') { gpu.at = 0; gpu.reconnect(); }
 }
 
 /**

@@ -42,6 +42,7 @@ mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
         UI.attach(ctx);         // the layout setting, and touch in the Standard layout
+        if (typeof ctx.onLayout === 'function') ctx.onLayout(() => UI.frameWake());
         const cfg = ctx.spec.config || {}, S = cfg.scaling || {};
         const sc = (k, raw) => {
             const c = S[k];
@@ -161,7 +162,7 @@ mgu.run({
         const st = { page: 'main', tab: 0, topic: 0, settings: {}, status: 'WAIT', statusColor: 'dim', demo: false, now: 0, menuA: 1, nightP: 0 };
         st.report = Report.forApp(ctx);  // Settings, Send a report (lib/report.js)
         let lastTap = now(), shown = false;
-        const touch = () => { lastTap = now(); };
+        const touch = () => { lastTap = now(); UI.frameWake(); };
 
         /* ---------- the 12 V voltage: one read, only while Clock or Glance is shown ---------- */
         const dme = cfg.dme || {};
@@ -223,7 +224,7 @@ mgu.run({
             help: () => { st.page = 'help'; touch(); },
             settings: () => { st.page = 'settings'; touch(); },
             back: () => { st.page = 'main'; touch(); },
-            topic: (i) => { st.topic = i; },
+            topic: (i) => { st.topic = i; touch(); },
             set: (k, v) => settings.set(k, v, 'user'),
             wake: () => touch(),
             // the DEMO pill (or badge, with the menu hidden): tapped or pressed, the demo goes off at once
