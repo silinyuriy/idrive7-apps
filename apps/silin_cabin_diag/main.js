@@ -6,6 +6,8 @@ const qr = require('./kit/qr');
 const {readCatalog,reportPages} = require('./catalog');
 const {capture} = require('./voice_capture');
 const VER=15, ECL='M', W=1600, H=520;
+const MODES=['voice','ambient','cluster'];
+const TITLES={voice:'Кнопка голосового управления',ambient:'Контурная подсветка',cluster:'Приборная панель'};
 mgu.run({
     async start(ctx){
         const {ui}=ctx;
@@ -18,7 +20,7 @@ mgu.run({
             dirty=false;
             const t=ctx.theme(),cv=ctx.canvas(W,H).clear(t.bg);
             const tx=555;
-            cv.text(mode==='voice'?'Кнопка голосового управления':'Контурная подсветка',tx,88,31,t.text,{font:'bold',literal:true});
+            cv.text(TITLES[mode],tx,88,31,t.text,{font:'bold',literal:true});
             if(pages.length){
                 if(!code) code=qr.encode(pages[page],{version:VER,ecl:ECL});
                 const n=code.size+8, sc=cv.textScale||1, dev=Math.max(1,Math.floor(414*sc/n)), step=dev/sc;
@@ -81,7 +83,7 @@ mgu.run({
         function move(d){if(!pages.length)return;const next=Math.max(0,Math.min(pages.length-1,page+d));if(next!==page){page=next;code=null;dirty=true;}return render();}
         ui.onClick('BTN_PREV',()=>move(-1));
         ui.onClick('BTN_NEXT',()=>move(1));
-        ui.onClick('BTN_MODE',()=>{if(busy)return;mode=mode==='voice'?'ambient':'voice';rebuild();return render();});
+        ui.onClick('BTN_MODE',()=>{if(busy)return;mode=MODES[(MODES.indexOf(mode)+1)%MODES.length];rebuild();return render();});
         ui.onClick('BTN_REFRESH',()=>{refresh().catch(e=>{if(ctx.log)ctx.log.warn('cabin diag: '+e.message);});return null;});
         if(ctx.onLayout)ctx.onLayout(()=>{dirty=true;});
         ctx.loop('MAIN',1,render);

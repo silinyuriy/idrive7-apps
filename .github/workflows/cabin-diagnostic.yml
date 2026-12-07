@@ -1,11 +1,12 @@
 name: Cabin diagnostics regression
 on:
   push:
-    branches: [main, mgu-catalog-diagnostic, cabin-exact-ptt]
+    branches: [main, mgu-catalog-diagnostic, cabin-exact-ptt, cluster-display-audit]
     paths:
       - 'apps/silin_cabin_diag/**'
       - 'kit/tools/test_cabin_diag.js'
       - 'kit/tools/test_cabin_exact_ptt.js'
+      - 'kit/tools/test_cluster_display_audit.js'
       - '.github/workflows/cabin-diagnostic.yml'
   workflow_dispatch:
 permissions:
@@ -26,6 +27,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: node kit/tools/test_cabin_diag.js
       - run: node kit/tools/test_cabin_exact_ptt.js
+      - run: node kit/tools/test_cluster_display_audit.js
   preview:
     runs-on: ubuntu-latest
     steps:
