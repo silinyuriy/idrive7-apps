@@ -1,0 +1,40 @@
+name: Import original Standby renderer
+on:
+  workflow_dispatch:
+    inputs:
+      redistribution_confirmed:
+        description: Confirm rights to mirror the original renderer and bundled rendered images
+        type: boolean
+        default: false
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: import-p96-renderer-main
+  cancel-in-progress: false
+jobs:
+  import:
+    if: github.repository == 'silinyuriy/idrive7-apps' && github.ref == 'refs/heads/main' && inputs.redistribution_confirmed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Fetch and verify exact original renderer and corresponding source
+        run: python3 kit/tools/import_p96_renderer.py
+      - name: Publish complete component in one ordinary fast-forward commit
+        run: |
+          set -euo pipefail
+          git add -f -- third_party/paget96-garage mgu-repo.json
+          if git diff --cached --quiet; then
+            echo "Original renderer already imported"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Import original Paget96 Garage renderer 0.3.3"
+          git push origin HEAD:main
