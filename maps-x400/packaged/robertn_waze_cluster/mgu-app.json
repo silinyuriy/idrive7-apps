@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "robertn_waze_cluster",
-  "version": "0.6.3021",
+  "version": "0.6.4021",
   "tree": "robertn_waze_cluster@0.6.3021",
   "modules": [
     "src/robertn_waze_cluster.js",
@@ -18,7 +18,7 @@
     "src/hud_eta_route.js",
     "src/hud_eta_runtime.js",
     "src/hud_nav_route.js",
-    "src/vendor/redline_nav.js"
+    "src/redline_nav.js"
   ],
   "onDemand": [
     "src/qrcodegen.js"

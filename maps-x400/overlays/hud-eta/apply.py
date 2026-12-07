@@ -307,6 +307,9 @@ def apply(root):
     if root not in tree.parents:
         raise ValueError('mgu-app tree must be inside the app')
     outputs = {}
+    # The Store linker indexes modules by basename including .js, not by path.
+    legacy_decoder = root / 'src/vendor/redline_nav.js'
+    spec['modules'] = [m for m in spec['modules'] if m != 'src/vendor/redline_nav.js']
     entry = root / 'src/robertn_waze_cluster.js'
     outputs[entry] = wire_entry(entry.read_text()).encode()
     page_test = root / 'tools/test_page.js'
@@ -374,6 +377,8 @@ def apply(root):
     for destination, content in outputs.items():
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(content)
+    if legacy_decoder.is_file():
+        legacy_decoder.unlink()
     print(json.dumps({'overlay': 'hud-eta', 'files': len(outputs), 'root': str(root)}, ensure_ascii=False))
 
 

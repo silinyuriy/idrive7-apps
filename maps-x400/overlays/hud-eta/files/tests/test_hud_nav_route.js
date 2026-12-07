@@ -17,7 +17,7 @@ function reply(events) { return { GuidanceEventListError: 'NO_ERROR', viewConten
 function turn(dir, distance, unit) { return { intersection: { direction: dir, formattedDistance: { distance: distance, unit: unit }, unreliable: false } }; }
 
 function parserTests() {
-    const bytes = fs.readFileSync(path.join(__dirname, '../src/vendor/redline_nav.js'));
+    const bytes = fs.readFileSync(path.join(__dirname, '../src/redline_nav.js'));
     eq(crypto.createHash('sha256').update(bytes).digest('hex'), '2d26bb40d6656342a3866c984216513b0e98bc585cf7f4ff5107da36cf7325ed', 'complete Redline decoder copied without alteration');
     eq(recorded.samples.length, 149, 'all recorded G21/Apple Maps event replies included');
     const counts = {};
@@ -90,7 +90,7 @@ function gateTests() {
 
 function trackerTests() {
     const monotonic = new N.HudNavRoute({}, {});
-    eq(monotonic.now, require('../src/vendor/redline_nav').mono, 'production freshness uses Redline monotonic clock, not the system date');
+    eq(monotonic.now, require('../src/redline_nav').mono, 'production freshness uses Redline monotonic clock, not the system date');
     const t = new N.NavigationTracker();
     t.receive(sample(), 0, t.sequence);
     eq(t.snapshot(0), null, 'inactive cannot display a maneuver');

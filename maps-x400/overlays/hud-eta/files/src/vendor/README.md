@@ -1,6 +1,6 @@
 # Redline navigation decoder
 
-`redline_nav.js` is the complete, unchanged `apps/redline/nav.js` from:
+`../redline_nav.js` (flat Store module name) is the complete, unchanged `apps/redline/nav.js` from:
 
 https://github.com/silinyuriy/idrive7-apps/blob/67bbf1aac6a1c5e5a1095c59621921efd3c2084c/apps/redline/nav.js
 

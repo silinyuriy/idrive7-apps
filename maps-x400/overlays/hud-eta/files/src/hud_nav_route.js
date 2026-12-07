@@ -6,8 +6,8 @@
  * See tests/README.md for the method schema, fixture and license provenance.
  */
 const EventEmitter = require('events');
-const nav = require('./vendor/redline_nav');
-const distanceOf = require('./hud_eta_route').distanceOf;
+const nav = require('./redline_nav.js');
+const distanceOf = require('./hud_eta_route.js').distanceOf;
 
 const STALE_MS = nav.STALE_MS;
 const QUERY_MS = 1000;
