@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "replacements": [
+    {
+      "file": "src/slots.cpp",
+      "old": "#include \"slots.h\"",
+      "new": "#include \"slots.h\"\n#include \"carplay_guide_lease.h\""
+    },
+    {
+      "file": "src/slots.h",
+      "old": "    void follow(int64_t now_ms);",
+      "new": "    /* A fresh CarPlay route lease may hold only the verified stock maneuver box,\n     * even if the cluster map is not shown. Existing yield/loss guards stay. */\n    void follow(int64_t now_ms, bool carplay_guide = false);\n    bool supports_carplay_guide() const;"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "void SlotManager::follow(int64_t now_ms)\n{",
+      "new": "bool SlotManager::supports_carplay_guide() const\n{\n    return std::any_of(specs_.begin(), specs_.end(), [](const TargetSpec &s) {\n        return carplay_guide_scope(s);\n    });\n}\n\nvoid SlotManager::follow(int64_t now_ms, bool carplay_guide)\n{"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "        const bool declined = lead >= 0 && !t_[lead].guide_hold;",
+      "new": "        const bool route_hold = carplay_guide && carplay_guide_scope(specs_[i]);\n        const bool declined = !route_hold && lead >= 0 && !t_[lead].guide_hold;"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "        const bool shown = lead_on && !declined && boxed;",
+      "new": "        const bool shown = (lead_on || route_hold) && !declined && boxed;"
+    },
+    {
+      "file": "src/server.h",
+      "old": "#include \"recv_buffer.h\"",
+      "new": "#include \"recv_buffer.h\"\n#include \"carplay_guide_lease.h\""
+    },
+    {
+      "file": "src/server.h",
+      "old": "    size_t clients() const { return clients_.size(); }",
+      "new": "    size_t clients() const { return clients_.size(); }\n    bool carplay_guide_requested(int64_t now_ms) const;"
+    },
+    {
+      "file": "src/server.h",
+      "old": "        std::string app;\n        RecvBuffer in;",
+      "new": "        std::string app;\n        CarplayGuideLease carplay_guide;\n        RecvBuffer in;"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "        c.app = str(j, \"app\", \"?\").substr(0, 64);",
+      "new": "        c.app = str(j, \"app\", \"?\").substr(0, 64);\n        c.carplay_guide = CarplayGuideLease();"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "                                 {\"backend\", cr::json_quote(backend_)},",
+      "new": "                                 {\"backend\", cr::json_quote(backend_)},\n                                 {\"carplay_guide_lease\", backend_ == \"id7\" && slots_->supports_carplay_guide() ? \"1\" : \"0\"},"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "    if (op == \"layer\") {\n        op_layer(c, j, now_ms);",
+      "new": "    if (op == \"carplay_guide\") {\n        // This is a fixed-scope presentation request on the existing local\n        // renderer socket, not a way to select arbitrary slots or content.\n        if (backend_ != \"id7\" || c.app != \"maps_x400_eta\" ||\n            !slots_->supports_carplay_guide() || !c.carplay_guide.renew(str(j, \"hide\"), now_ms)) {\n            error(c, op, 0, \"unsupported CarPlay guide lease or invalid hide\");\n        }\n        return;\n    }\n    if (op == \"layer\") {\n        op_layer(c, j, now_ms);"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "std::string Server::status_text(int64_t now_ms) const\n{",
+      "new": "bool Server::carplay_guide_requested(int64_t now_ms) const\n{\n    if (backend_ != \"id7\" || !slots_->supports_carplay_guide())\n        return false;\n    return std::any_of(clients_.begin(), clients_.end(), [now_ms](const Client &c) {\n        return !c.closing && c.app == \"maps_x400_eta\" && c.carplay_guide.live(now_ms);\n    });\n}\n\nstd::string Server::status_text(int64_t now_ms) const\n{"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "    if (ceiling_text)\n        s += ceiling_text();",
+      "new": "    if (ceiling_text)\n        s += ceiling_text();\n    if (carplay_guide_requested(now_ms))\n        s += \"carplay guide lease: active\\n\";"
+    },
+    {
+      "file": "src/service.cpp",
+      "old": "    slots_.follow(now_ms);",
+      "new": "    slots_.follow(now_ms, server_->carplay_guide_requested(now_ms));"
+    },
+    {
+      "file": "js/cluster_render_client.js",
+      "old": "            this.overOrder = ev.over_order === 1;",
+      "new": "            this.carplayGuideLease = ev.carplay_guide_lease === 1;\n            this.overOrder = ev.over_order === 1;"
+    },
+    {
+      "file": "js/cluster_render_client.js",
+      "old": "    status() { this._send({ op: 'status' }); }",
+      "new": "    /* Never retained or replayed. A stalled/disconnected client loses the lease. */\n    setCarplayGuide(hide) {\n        if (!this.ready || !this.connected || !this.sock || !this.carplayGuideLease || (hide && this.blocked)) return false;\n        this._send({ op: 'carplay_guide', hide: hide ? 1 : 0 });\n        return true;\n    }\n    status() { this._send({ op: 'status' }); }"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "#include \"../src/slots.h\"",
+      "new": "#include \"../src/slots.h\"\n#include \"../src/carplay_guide_lease.h\""
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "    explicit GuideRig(bool from_table = false, std::vector<uint64_t> map_yield_slots = {}) : Rig(map_yield_slots)",
+      "new": "    explicit GuideRig(bool from_table = false, std::vector<uint64_t> map_yield_slots = {}, bool exact_carplay = false) : Rig(map_yield_slots)"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "        if (from_table)\n            g.table_slots = {0x105, 0x103};",
+      "new": "        if (exact_carplay) g.take_over_contents = {kBox};\n        if (from_table)\n            g.table_slots = {0x105, 0x103};"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "    void pass(int64_t ms = 10)\n    {\n        for (int64_t t = 0; t < ms; t += 10) {\n            now += 10;\n            m.follow(now);",
+      "new": "    void pass(int64_t ms = 10, bool route_hold = false)\n    {\n        for (int64_t t = 0; t < ms; t += 10) {\n            now += 10;\n            m.follow(now, route_hold);"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "static void guide_follows_the_map()\n{",
+      "new": "static void guide_active_carplay_route()\n{\n    CarplayGuideLease lease;\n    ok(\"guide lease starts off\", !lease.live(100));\n    ok(\"guide lease accepts hide=1\", lease.renew(\"1\", 100) && lease.live(3599));\n    ok(\"guide lease expires, and backwards time cannot hold it\", !lease.live(3600) && !lease.live(99));\n    ok(\"guide lease rejects arbitrary values\", !lease.renew(\"yes\", 5000) && !lease.live(5000));\n    ok(\"guide lease clears immediately\", lease.renew(\"1\", 5000) && lease.renew(\"0\", 5100) && !lease.live(5100));\n    GuideRig r(false, {}, true);\n    ok(\"verified CarPlay box is eligible\", r.m.supports_carplay_guide());\n    r.rows(kGuideSlot, 2, {{kBox, 1}, {kBelt, 3}});\n    r.pass(3000);\n    ok(\"without lease or map, no guide request\", requested_none(joined()));\n    r.pass(10, true);\n    ok(\"active route with map off acquires only guide\", calls_are(\"publish guide; request guide\") &&\n        r.state(0) == TargetState::Idle && r.state(2) == TargetState::Idle);\n    r.rows(kGuideSlot, 2, {{kBox, 1}, {kBelt, 3}, {kGuideScene, 3}});\n    r.m.on_parked(kGuideScene, r.now);\n    joined();\n    r.pass(10, true);\n    const auto over = joined();\n    ok(\"route lease unmaps only CarPlay box\", over.find(\"take over guide 0x1000310\") != std::string::npos &&\n        over.find(\"0x1000314\") == std::string::npos);\n    r.rows(kGuideSlot, 2, {{kGuideScene, 1}, {kBox, 3}, {kBelt, 3}});\n    r.m.on_shown(kGuideScene, r.now);\n    r.pass(10, true);\n    joined();\n    r.rows(kGuideSlot, 2, {{kBelt, 1}, {kGuideScene, 3}, {kBox, 3}});\n    r.pass(10, true);\n    const auto yield = joined();\n    ok(\"active route still yields immediately to seat-belt warning\", yield.find(\"release guide\") != std::string::npos &&\n        yield.find(\"take over\") == std::string::npos);\n    r.pass(1000, true);\n    ok(\"no request while warning shown\", requested_none(joined()));\n    r.rows(kGuideSlot, 2, {{kBox, 1}, {kBelt, 3}});\n    r.pass(2000, true);\n    ok(\"resume hold after warning leaves\", joined().find(\"request guide\") != std::string::npos);\n    r.rows(kGuideSlot, 2, {{kGuideScene, 1}, {kBox, 3}, {kBelt, 3}});\n    r.m.on_shown(kGuideScene, r.now);\n    r.pass(10, true);\n    joined();\n    r.pass(30, false);\n    ok(\"lease ended: release with HUD and map untouched\", joined().find(\"release guide\") != std::string::npos &&\n        r.state(0) == TargetState::Idle && r.state(2) == TargetState::Idle);\n    GuideRig unsafe;\n    ok(\"extra take-over content never eligible for independent hold\", !unsafe.m.supports_carplay_guide());\n    unsafe.rows(kGuideSlot, 2, {{kBox, 1}});\n    unsafe.pass(3000, true);\n    ok(\"custom takeover list not requested by route lease\", requested_none(joined()));\n    GuideRig auto_slot(true, {}, true);\n    ok(\"auto slot eligible before box observed\", auto_slot.m.supports_carplay_guide());\n    auto_slot.rows(0x103, 2, {{kBox, 1}});\n    auto_slot.pass(3000, true);\n    ok(\"lease follows actual verified 0x103 slot\", auto_slot.guide_slot() == 0x103 &&\n        joined().find(\"request guide\") != std::string::npos);\n}\n\nstatic void guide_follows_the_map()\n{"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "    guide_follows_the_map();",
+      "new": "    guide_follows_the_map();\n    guide_active_carplay_route();"
+    },
+    {
+      "file": "PROTOCOL.md",
+      "old": "## HUD annotations that avoid video",
+      "new": "## CarPlay cluster guide lease (X400 extension)\n\nID7 renderers advertising `carplay_guide_lease: 1` accept\n`{\"op\":\"carplay_guide\",\"hide\":1}` from the existing local Maps ETA client\n(`maps_x400_eta`), renewed once per second while current CarPlay guidance is\nconfirmed. `hide:0`, socket close, or 3.5 seconds without renewal ends the\nrequest. There is no saved or replayed request. The independent hold is only\neligible for the existing verified maneuver-box takeover list (sole content\n0x01000310, slots 0x103/0x105). Existing safety yielding and loss limits remain.\nNo map, HUD, guidance metadata, warning or speed target is modified.\nThe original map-following hold still works as before.\n\n## HUD annotations that avoid video"
+    }
+  ]
+}

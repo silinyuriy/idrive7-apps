@@ -13,23 +13,27 @@ ROOT = Path(__file__).resolve().parent
 
 def planned(root):
     out = {}
-    edits = json.loads((ROOT / 'patches.json').read_text())['replacements']
-    initial = {root / edit['file']: (root / edit['file']).read_text() for edit in edits}
-    # A partially edited prior overlay is corruption, not an upstream tree to
-    # patch again. Many anchors are intentionally retained in the new block.
-    already = any(edit['new'] in initial[root / edit['file']] for edit in edits)
-    for edit in edits:
-        dest = root / edit['file']
-        value = out.get(dest, initial[dest])
-        old, new = edit['old'], edit['new']
-        if new in value:
-            if value.count(new) != 1:
-                raise ValueError('ambiguous applied anchor: ' + edit['file'])
-        elif not already and value.count(old) == 1:
-            value = value.replace(old, new, 1)
-        else:
-            raise ValueError('upstream anchor changed: ' + edit['file'])
-        out[dest] = value
+    # Each extension has its own idempotence check: corresponding source may
+    # already include the first extension but not the newer route lease.
+    for patch in ('patches.json', 'carplay-guide.json'):
+        edits = json.loads((ROOT / patch).read_text())['replacements']
+        initial = {}
+        for edit in edits:
+            dest = root / edit['file']
+            initial[dest] = out[dest] if dest in out else dest.read_text()
+        already = any(edit['new'] in initial[root / edit['file']] for edit in edits)
+        for edit in edits:
+            dest = root / edit['file']
+            value = out.get(dest, initial[dest])
+            old, new = edit['old'], edit['new']
+            if new in value:
+                if value.count(new) != 1:
+                    raise ValueError('ambiguous applied anchor: ' + edit['file'])
+            elif not already and value.count(old) == 1:
+                value = value.replace(old, new, 1)
+            else:
+                raise ValueError('upstream anchor changed: ' + edit['file'])
+            out[dest] = value
     for source in sorted((ROOT / 'files').rglob('*')):
         if not source.is_file():
             continue
