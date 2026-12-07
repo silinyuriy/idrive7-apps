@@ -294,15 +294,21 @@ class Lights extends EventEmitter {
         this._sentNow.clear();
         this._checks = S.moves(scene) ? 0 : 1; this._checkAt = 0; this._checkOff = false;
         if (this.lights.length) this.state = 'ours';
-        if ((reason === 'startup' || reason === 'wake') && Profiles.scoped(scene) && scene.kind === 'solid') {
-            this._wakeTrace = new WakeTrace(reason, scene.profile, this.now(), this._wakeTargets());
+        if (reason === 'startup' || reason === 'wake') {
+            try {
+                this._wakeTrace = new WakeTrace(reason, scene.profile, this.now(), this._wakeTargets(), scene.kind);
+                const counts = BUSES.map((_, b) => this.lights.filter(l=>l.bus===b).length);
+                this.log.info('wake trace start '+reason+': known buses='+counts.join('/')+
+                    '; eligible='+this._wakeTrace.expected.length+'; holds='+Array.from(this._holds).join(',')+
+                    '; gate='+this.profileStatus());
+            } catch (e) { this._wakeTrace=null; }
         }
         this.emit('change');
         this._kick();
     }
 
     _wakeTargets() {
-        return eligible(this.lights, (l) => !this.carOwns(l));
+        return eligible(this.lights, (l) => !this.carOwns(l) && !l.blind && Number.isInteger(l.nad) && l.nad > 0 && l.nad <= 26);
     }
 
     _finishWake(reason) {
