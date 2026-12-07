@@ -53,6 +53,16 @@ class NativeCollisionTests(unittest.TestCase):
         self.assertIn('avoid_video: 0 failures', result.stdout)
         self.assertIn('fade-out hidden-but-drawn pending map still blocks text', result.stdout)
 
+    def test_fixed_map_overlap(self):
+        result = subprocess.run(['make', '-j4', 'build/host/fixed_map_overlap_test'],
+                                cwd=self.root, text=True, capture_output=True, timeout=300)
+        self.assertEqual(result.returncode, 0, result.stdout[-3000:] + result.stderr[-3000:])
+        result = subprocess.run([str(self.root / 'build/host/fixed_map_overlap_test')],
+                                cwd=self.root, text=True, capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('fixed_map_overlap: 0 failures', result.stdout)
+        self.assertIn('unrelated video remains protected', result.stdout)
+
     def test_permanent_carplay_policy(self):
         exe = self.root / 'carplay-guide-policy-test'
         subprocess.run(['c++', '-std=c++14', '-Wall', '-Wextra', '-Werror',
@@ -98,7 +108,8 @@ int main() {
     def test_changed_anchor_fails_before_writes(self):
         with tempfile.TemporaryDirectory(prefix='maps-hud-anchor-') as tmp:
             root = Path(tmp)
-            for name in {e['file'] for e in json.loads((HERE / 'patches.json').read_text())['replacements']}:
+            for name in {e['file'] for f in ('patches.json','carplay-guide.json','hud-fixed-map.json')
+                         for e in json.loads((HERE / f).read_text())['replacements']}:
                 dest = root / name
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes((self.root / name).read_bytes())

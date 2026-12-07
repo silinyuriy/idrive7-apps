@@ -1,0 +1,34 @@
+name: HUD fixed map focused regression
+on:
+  push:
+    branches: [hud-fixed-map-v2]
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['8.16.2', '22']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node maps-x400/overlays/hud-eta/files/tests/test_hud_eta_runtime.js
+      - run: node maps-x400/overlays/hud-eta/files/tests/test_hud_eta_route.js
+      - run: node maps-x400/overlays/hud-eta/files/tests/test_hud_nav_route.js
+  native-and-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 maps-x400/test_pipeline.py
+      - run: python3 maps-x400/test_overlay.py

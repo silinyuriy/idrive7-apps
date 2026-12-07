@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "replacements": [
+    {
+      "file": "src/layer.h",
+      "old": "    uint32_t others_fps = 0;",
+      "new": "    uint32_t others_fps = 0;\n    // X400 HUD: service assigns these at creation; clients cannot change them.\n    bool x400_map_video = false;\n    bool x400_eta_over_map = false;"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "    uint32_t id = 0;\n    double v;\n    if (kind == \"video\") {",
+      "new": "    // Only the reviewed HUD map producer is exempt from the annotation guard.\n    // Keep class/priority/yield/claim and every other video unchanged.\n    lp.x400_map_video = spec.name == \"hud\" && kind == \"video\" &&\n        (c.app == \"waze-on-cluster\" || c.app == \"waze-on-cluster-hud\");\n    if (j.count(\"map_overlap\")) {\n        double allow = 0;\n        if (!num(j, \"map_overlap\", 0, 1, &allow, &err) ||\n            (allow != 0 && (c.app != \"maps_x400_eta\" || kind != \"text\" ||\n                            spec.name != \"hud\" || !lp.avoid_video))) {\n            error(c, \"layer\", ref, \"map overlap is only for guarded X400 HUD text\");\n            return;\n        }\n        lp.x400_eta_over_map = allow != 0;\n    }\n    uint32_t id = 0;\n    double v;\n    if (kind == \"video\") {"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "        if (!b.known)\n            return true;\n        const auto covered = [&](const Rect &r) {",
+      "new": "        if (!b.known)\n            return true;\n        // A known WOC map is the sole video allowed behind fixed ETA text.\n        if (p.x400_eta_over_map && kv.second.layer->params.x400_map_video)\n            continue;\n        const auto covered = [&](const Rect &r) {"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "                                 {\"video_geometry\", \"1\"},",
+      "new": "                                 {\"video_geometry\", \"1\"},\n                                 {\"map_overlap\", \"1\"},"
+    },
+    {
+      "file": "js/cluster_render_client.js",
+      "old": "    'guide_hold', 'yield', 'avoid_video', 'others_fps', 'hosted', 'opacity', 'rotate', 'sx', 'sy', 'px', 'py'];",
+      "new": "    'guide_hold', 'yield', 'avoid_video', 'map_overlap', 'others_fps', 'hosted', 'opacity', 'rotate', 'sx', 'sy', 'px', 'py'];"
+    },
+    {
+      "file": "js/cluster_render_client.js",
+      "old": "            this.avoidVideo = ev.avoid_video === 1 && ev.video_geometry === 1;",
+      "new": "            this.avoidVideo = ev.avoid_video === 1 && ev.video_geometry === 1;\n            this.mapOverlap = this.avoidVideo && ev.map_overlap === 1;"
+    },
+    {
+      "file": "Makefile",
+      "old": "CPP_TESTS = $(H)/avoid_video_test $(H)/log_test $(H)/slots_test",
+      "new": "CPP_TESTS = $(H)/fixed_map_overlap_test $(H)/avoid_video_test $(H)/log_test $(H)/slots_test"
+    },
+    {
+      "file": "Makefile",
+      "old": "$(H)/compositor_test: $(O)/test/compositor_test.o $(CORE_OBJ)",
+      "new": "$(H)/fixed_map_overlap_test: $(O)/test/fixed_map_overlap_test.o $(CORE_OBJ)\n\t$(CXX) $(CXXFLAGS) -o $@ $^ -lpthread\n\n$(H)/compositor_test: $(O)/test/compositor_test.o $(CORE_OBJ)"
+    },
+    {
+      "file": "PROTOCOL.md",
+      "old": "## Service to client",
+      "new": "## X400 fixed HUD annotations\n\nWhen hello advertises `map_overlap: 1`, the X400 ETA text client may\ncreate guarded text on HUD with `avoid_video:1,map_overlap:1`. Its\nposition is independent of the WOC map placement. The service recognises\nonly the exact WOC HUD video producer, not other video or unknown geometry.\nThe exception is assigned at creation; layer set messages cannot alter it.\nAll other video overlap is still guarded in the scene transaction.\nYield/contend/priority/stock guidance behavior is unchanged.\nOlder clients remain strictly non-overlapping.\n\n## Service to client"
+    }
+  ]
+}
