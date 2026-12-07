@@ -36,7 +36,7 @@ WORDS = dict(PREVIOUS_WORDS)
 WORDS.update({
     'HUD ETA': 'Навигация на проекции',
     'Show arrival on HUD': 'Подсказки на проекции',
-    'ETA placement': 'Расположение подсказок',
+    'ETA placement': 'Положение',
     'ETA offset: {0}, {1}': 'Сдвиг подсказок: {0}, {1}',
     'Move ETA left': 'Подсказки влево', 'Move ETA right': 'Подсказки вправо',
     'Move ETA up': 'Подсказки вверх', 'Move ETA down': 'Подсказки вниз',
@@ -331,7 +331,7 @@ def apply(root):
     release_path = root / 'release.json'
     release = json.loads(release_path.read_text())
     requires = release.setdefault('requires', {})
-    if 'cluster-render' in requires and requires['cluster-render'] not in ('0.8.24', '0.8.1024', '0.8.2024', '0.8.3024'):
+    if 'cluster-render' in requires and requires['cluster-render'] not in ('0.8.24', '0.8.1024', '0.8.2024', '0.8.3024', '0.8.4024'):
         raise ValueError('release.json already has a different cluster-render requirement')
     # The release pipeline remaps this reviewed upstream version to REV2.
     requires['cluster-render'] = '0.8.24'
@@ -356,7 +356,7 @@ def apply(root):
         words = value['words'] if locale_path.parent == root / 'locales' else value
         for en, ru in WORDS.items():
             new = ru if locale_path.stem == 'ru' else en
-            if en in words and words[en] not in (en, new, PREVIOUS_WORDS.get(en)):
+            if en in words and words[en] not in (en, new, PREVIOUS_WORDS.get(en), 'Расположение подсказок' if en == 'ETA placement' else None):
                 raise ValueError(f'{locale_path}: different translation for {en}')
             words[en] = new
         outputs[locale_path] = encoded(value)

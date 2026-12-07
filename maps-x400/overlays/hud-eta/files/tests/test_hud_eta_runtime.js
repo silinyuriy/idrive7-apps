@@ -32,6 +32,7 @@ class Route extends EventEmitter {
 class Client extends EventEmitter {
     constructor() { super(); this.targets = 'map:1088x480 panel:1920x720 hud:800x480'; this.texts = true;
         this.avoidVideo = true;
+        this.mapOverlap = true;
         this.layers = new Map(); this.calls = []; this.ref = 1; this.asks = 0; this.closes = 0; }
     connect() { this.calls.push(['connect']); }
     close() { this.closes++; this.calls.push(['close']); }
@@ -75,17 +76,28 @@ eq(moving.rects, [{ x: 173, y: 220, w: 453, h: 200 }, MAP_RECT], 'both shown and
 const movedRows = R.sceneFor(size800, 'under', { arrival: '18:42', duration: '12 мин' }, null, moving,
     { label: 'Направо', distance: '350 м' });
 ok(movedRows.filter((l) => l.visible).every((l) => !moving.rects.some((v) => R.overlaps(l, v))),
-    'pending map move relocates the entire summary outside both rectangles');
+    'legacy layout remains available only for legacy pure scene tests');
+const snap={arrival:'18:42',duration:'12 мин',distance:'8,4 км'},nav={label:'Направо',distance:'350 м'};
+const fixed0=R.sceneFor(size800,'under',snap,null,R.videoGeometry(MAP,size800),nav,true);
+const fixed1=R.sceneFor(size800,'under',snap,null,moving,nav,true);
+eq(fixed0,fixed1,'fixed summary ignores pending and flushed map movement');
+ok(fixed1.every(l=>l.map_overlap&&l.avoid_video&&l.yield&&!l.contend&&!l.exclusive),'native exception only for map, other video and BMW priority unchanged');
+const fixedMissing=R.sceneFor(size800,'under',snap,null,moving,null,true);
+eq(fixedMissing[1].y,fixed1[1].y,'absent maneuver does not move arrival');
+eq(fixedMissing[2].y,fixed1[2].y,'absent maneuver does not move remaining data');
+const foreign=status(null,{id:5,app:'another-app'}).replace('layer 4 video','layer 5 video');
+eq(R.sceneFor(size800,'under',snap,null,R.videoGeometry(MAP+foreign,size800),nav,true),[],'foreign video blocks fixed summary');
 const protocol = new ClusterRender('maps-test-no-socket');
 protocol._replay = () => {};
 protocol._send = () => {};
-protocol._event({ ev: 'hello', text: 1, avoid_video: 1, video_geometry: 1 });
-ok(protocol.avoidVideo, 'actual vendored client understands both new capabilities');
+protocol._event({ ev: 'hello', text: 1, avoid_video: 1, video_geometry: 1, map_overlap: 1 });
+ok(protocol.avoidVideo && protocol.mapOverlap, 'actual client understands all three capabilities');
 const wire = {};
-protocol._setFields(wire, { avoid_video: true });
+protocol._setFields(wire, { avoid_video: true, map_overlap: true });
+eq(wire.map_overlap,1,'fixed map exception is requested explicitly');
 eq(wire.avoid_video, 1, 'actual client transmits the safety flag as the native numeric protocol requires');
 protocol._event({ ev: 'hello', text: 1 });
-ok(!protocol.avoidVideo, 'reconnect to an older renderer clears the capability');
+ok(!protocol.avoidVideo && !protocol.mapOverlap, 'reconnect to older renderer clears both capabilities');
 eq(R.formatLines({ arrival: '18:42', duration: '12 мин', distance: '8,4 км' }),
     ['', 'Прибытие 18:42', '12 мин · 8,4 км'], 'explicit meaning of arrival');
 eq(R.formatLines({ duration: '12 мин' }), ['', '', '12 мин'], 'no guessed ETA or distance');
@@ -145,12 +157,21 @@ eq(r.runtime.status, 'geometry', 'missing geometry is explained');
 r.cr.emit('status', status(null, { known: 0 }));
 eq(r.cr.visible().length, 0, 'unknown map footprint hides all text');
 r.cr.emit('status', MAP);
+const fixedY=r.cr.visible()[0].y;
+r.cr.emit('status', status(null,{py:220}));
+eq(r.cr.visible()[0].y,fixedY,'map move leaves actual runtime rows fixed');
 r.runtime.settings.y = -30;
 r.runtime.refresh();
-eq(r.cr.visible().length, 0, 'manual ETA offset into the video fails closed');
-eq(r.runtime.status, 'space', 'unsafe manual offset has clear status');
+eq(r.cr.visible().length, 2, 'manual offset may overlap known map');
+eq(r.cr.visible()[0].y,fixedY-30,'only independent ETA offset moves text');
+r.runtime.settings.y = -480;r.runtime.refresh();
+ok(r.cr.visible().every(l=>l.y>=12&&l.y+l.h<=480),'manual position remains within bounds');
 r.runtime.reset();
-eq(r.cr.visible().length, 2, 'reset uses fresh safe geometry');
+eq(r.cr.visible().length, 2, 'reset restores fixed anchor');
+r.cr.mapOverlap=false;r.runtime.refresh();
+eq(r.runtime.status,'update','older renderer cannot silently lose map-only guard');
+eq(r.cr.visible().length,0,'older renderer does not use unrestricted overlap');
+r.cr.mapOverlap=true;r.runtime.refresh();
 r.cr.avoidVideo = false;
 r.runtime.refresh();
 eq(r.cr.visible().length, 0, 'old renderer without atomic avoidance is blocked');
@@ -179,8 +200,7 @@ r.cr.targets = 'hud:480x240';
 r.cr.emit('ready');
 eq(r.cr.layers.size, 0, 'reconnect waits for new map evidence');
 r.cr.emit('status', SMALL_MAP);
-eq(r.cr.visible().length, 0, 'actual default 480x240 map leaves no readable annotation space');
-eq(r.runtime.status, 'space', 'small HUD honestly reports no free area');
+eq(r.cr.visible().length, 2, 'small HUD allows text over its known map');
 r.cr.emit('status', SMALL_CUSTOM_MAP);
 ok(r.runtime.refs.every((ref) => oldRefs.indexOf(ref) < 0), 'new native layers after reconnect');
 ok(r.cr.visible().every((l) => l.x + l.w <= 480 && l.y + l.h <= 240), 'new hello dimensions applied');
