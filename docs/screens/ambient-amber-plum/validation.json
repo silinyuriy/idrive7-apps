@@ -1,0 +1,29 @@
+{
+  "version": "2.8.24",
+  "base": "af5206bb7663b761eb798f8165e9db5c56fa6dbf",
+  "checks": 830,
+  "buttons": [
+    {
+      "x": 132,
+      "w": 128,
+      "name": "Tiffany/Pink"
+    },
+    {
+      "x": 268,
+      "w": 184,
+      "name": "Champagne/Indigo"
+    },
+    {
+      "x": 460,
+      "w": 140,
+      "name": "Scarlet/Petrol"
+    },
+    {
+      "x": 608,
+      "w": 134,
+      "name": "Amber/Plum"
+    }
+  ],
+  "method": "Source syntax, real profile/scenes/controller logic with fake lights, all 128 location codes, button rectangle checks. No SDK, real rendering or vehicle verification.",
+  "lever": "Only bounded read-only trace; existing lever semantics unchanged."
+}

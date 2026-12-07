@@ -220,6 +220,7 @@ async function background(bg) {
     // is shorter than a slower read)
     const lever = new Lever();
     let leverWatch = null, leverRun = false;
+    let traceAt = 0, traceLast = null, traceEdges = 0;
     const watchLever = () => {
         if (leverWatch || settings.get('strobeLever') !== true) return;
         leverWatch = Promise.resolve(signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
@@ -228,6 +229,11 @@ async function background(bg) {
                 // while the lights flash the signal follows them: the lever held stops it (however it was started;
                 // stopping needs no checks), and their flashes are no pulls, then or just after
                 if (strobe.running) {
+                    if (!leverRun) { traceAt = t; traceLast = null; traceEdges = 0; }
+                    if (strobe.running === 'strobe' && (traceEdges === 0 || on !== traceLast) && traceEdges < 80) {
+                        traceLast = on; traceEdges++;
+                        log.info('lever trace +' + Math.max(0, t - traceAt) + ' ms: ' + (on === null ? 'unknown' : on ? 'on' : 'off'));
+                    }
                     leverRun = true;
                     if (lever.flashing(on, t)) { log.info('strobe: stopped with the flasher lever held'); strobe.stop(); }
                     return;
@@ -264,6 +270,7 @@ async function background(bg) {
 const PROFILE_COLOURS = [
     ['Tiffany', Profiles.TIFFANY], ['Champagne', Profiles.CHAMPAGNE], ['Indigo', Profiles.INDIGO],
     ['Scarlet', Profiles.SCARLET], ['Deep teal', Profiles.PETROL],
+    ['Amber', Profiles.AMBER], ['Plum', Profiles.PLUM],
 ];
 const nearest = (rgb) => {
     const exact = PROFILE_COLOURS.find((entry) => entry[1].every((component, i) => component === rgb[i]));
@@ -371,15 +378,18 @@ mgu.run({
             G.panel(cv, t, 24, 44, 736, 468, editing ? format("Colour for {0}", MODE_NAMES[editing]) : 'Colour');
             if (!editing) {
                 const selected = control.target().look;
-                G.button(cv, t, 132, 51, 136, 38, 'Tiffany/Pink', () => {
+                G.button(cv, t, 132, 51, 128, 38, 'Tiffany/Pink', () => {
                     control.useTiffanyPink(); part = 'upper'; return redraw();
                 }, { primary: Profiles.isTiffanyPink(selected), key: 'tiffany-pink' });
-                G.button(cv, t, 278, 51, 194, 38, 'Champagne/Indigo', () => {
+                G.button(cv, t, 268, 51, 184, 38, 'Champagne/Indigo', () => {
                     control.useChampagneIndigo(); part = 'upper'; return redraw();
                 }, { primary: Profiles.isChampagneIndigo(selected), key: 'champagne-indigo' });
-                G.button(cv, t, 482, 51, 144, 38, 'Scarlet/Petrol', () => {
+                G.button(cv, t, 460, 51, 140, 38, 'Scarlet/Petrol', () => {
                     control.useScarletPetrol(); part = 'upper'; return redraw();
                 }, { primary: Profiles.isScarletPetrol(selected), key: 'scarlet-petrol' });
+                G.button(cv, t, 608, 51, 134, 38, 'Amber/Plum', () => {
+                    control.useAmberPlum(); part = 'upper'; return redraw();
+                }, { primary: Profiles.isAmberPlum(selected), key: 'amber-plum' });
             }
             cv.arc(RING.cx, RING.cy, RING.r, RING.R, 0, 360, '#ff0000', { ramp: ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ff0000'], rampFrom: 0, rampTo: 360 });
             const h = S.hueOf(c.rgb), a = (90 - h) * Math.PI / 180, rm = (RING.R + RING.r) / 2;
