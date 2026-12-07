@@ -87,12 +87,14 @@ async function main() {
     ok(P.scoped({ profile: null }) && P.partOf({ profile: null }, lamp(0x05, 1)) === null, 'malformed marker fails closed');
     const champagne = P.createChampagneIndigo(scene);
     const scarlet = P.createScarletPetrol(champagne);
+    const amber = P.createAmberPlum(scarlet);
     eq(champagne.profile, 'champagne-indigo-v1', 'Champagne/Indigo has its own saved profile identity');
     eq(scarlet.profile, 'scarlet-petrol-v1', 'Scarlet/Petrol has its own saved profile identity');
     const palettes = [
         { look: scene, upper: [129, 216, 208], lower: [255, 105, 180], matches: P.isTiffanyPink },
         { look: champagne, upper: [255, 216, 156], lower: [66, 55, 166], matches: P.isChampagneIndigo },
         { look: scarlet, upper: [255, 24, 24], lower: [8, 117, 130], matches: P.isScarletPetrol },
+        { look: amber, upper: [255, 176, 0], lower: [89, 45, 115], matches: P.isAmberPlum },
     ];
     for (const palette of palettes) {
         eq(palettes.filter((p) => p.matches(palette.look)), [palette], 'only the selected palette matches ' + palette.look.profile);

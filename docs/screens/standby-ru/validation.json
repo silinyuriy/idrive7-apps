@@ -1,0 +1,215 @@
+{
+  "method": "offline recording-canvas smoke test; approximate text widths, no real renderer, no SDK, no physical vehicle",
+  "cases": [
+    {
+      "label": "clock",
+      "texts": 216,
+      "targets": 6
+    },
+    {
+      "label": "night",
+      "texts": 217,
+      "targets": 1
+    },
+    {
+      "label": "glance",
+      "texts": 82,
+      "targets": 11
+    },
+    {
+      "label": "drive",
+      "texts": 70,
+      "targets": 7
+    },
+    {
+      "label": "empty glance",
+      "texts": 46,
+      "targets": 5
+    },
+    {
+      "label": "empty drive",
+      "texts": 51,
+      "targets": 7
+    },
+    {
+      "label": "clock 12h",
+      "texts": 217,
+      "targets": 6
+    },
+    {
+      "label": "demo",
+      "texts": 88,
+      "targets": 12
+    },
+    {
+      "label": "open doors",
+      "texts": 82,
+      "targets": 11
+    },
+    {
+      "label": "help 0",
+      "texts": 61,
+      "targets": 8
+    },
+    {
+      "label": "help 1",
+      "texts": 52,
+      "targets": 8
+    },
+    {
+      "label": "help 2",
+      "texts": 55,
+      "targets": 8
+    },
+    {
+      "label": "help 3",
+      "texts": 56,
+      "targets": 8
+    },
+    {
+      "label": "help 4",
+      "texts": 53,
+      "targets": 8
+    },
+    {
+      "label": "help 5",
+      "texts": 53,
+      "targets": 8
+    },
+    {
+      "label": "help 6",
+      "texts": 62,
+      "targets": 8
+    },
+    {
+      "label": "help 7",
+      "texts": 52,
+      "targets": 8
+    },
+    {
+      "label": "help 8",
+      "texts": 60,
+      "targets": 8
+    },
+    {
+      "label": "settings Часы и поездки",
+      "texts": 66,
+      "targets": 21
+    },
+    {
+      "label": "settings Экран",
+      "texts": 70,
+      "targets": 23
+    },
+    {
+      "label": "settings Демо",
+      "texts": 59,
+      "targets": 18
+    },
+    {
+      "label": "settings Время",
+      "texts": 49,
+      "targets": 10
+    },
+    {
+      "label": "settings Статистика",
+      "texts": 50,
+      "targets": 10
+    },
+    {
+      "label": "settings О приложении",
+      "texts": 62,
+      "targets": 9
+    },
+    {
+      "label": "info clock",
+      "texts": 15,
+      "targets": 2
+    },
+    {
+      "label": "info outside",
+      "texts": 13,
+      "targets": 2
+    },
+    {
+      "label": "info battery",
+      "texts": 13,
+      "targets": 2
+    },
+    {
+      "label": "info range",
+      "texts": 7,
+      "targets": 2
+    },
+    {
+      "label": "info doors",
+      "texts": 7,
+      "targets": 2
+    },
+    {
+      "label": "info heat",
+      "texts": 9,
+      "targets": 2
+    },
+    {
+      "label": "info climate",
+      "texts": 6,
+      "targets": 2
+    },
+    {
+      "label": "info drive",
+      "texts": 12,
+      "targets": 2
+    },
+    {
+      "label": "info electric",
+      "texts": 10,
+      "targets": 2
+    },
+    {
+      "label": "info today",
+      "texts": 7,
+      "targets": 2
+    },
+    {
+      "label": "report explain",
+      "texts": 56,
+      "targets": 5
+    },
+    {
+      "label": "report qr",
+      "texts": 51,
+      "targets": 5
+    },
+    {
+      "label": "report log",
+      "texts": 48,
+      "targets": 8
+    },
+    {
+      "label": "rail 0",
+      "texts": 215,
+      "targets": 7
+    },
+    {
+      "label": "rail 1",
+      "texts": 81,
+      "targets": 12
+    },
+    {
+      "label": "rail 2",
+      "texts": 69,
+      "targets": 8
+    },
+    {
+      "label": "rail help",
+      "texts": 21,
+      "targets": 7
+    },
+    {
+      "label": "rail settings",
+      "texts": 31,
+      "targets": 21
+    }
+  ]
+}

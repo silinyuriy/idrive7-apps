@@ -27,7 +27,7 @@ const locale = JSON.parse(fs.readFileSync(path.join(KIT, 'locale.json'), 'utf8')
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const copy = (value) => value == null ? value : JSON.parse(JSON.stringify(value));
 const RENDER = ['record.js', 'canvas.js', 'gauges.js', 'i18n.js', 'fonts.js', 'themes.js', 'text-layout.js', 'display.js'];
-const evidence = {app: 'ambient_config', version: SPEC.version, profiles: ['tiffany-pink-v2', 'champagne-indigo-v1', 'scarlet-petrol-v1'], synthetic: true,
+const evidence = {app: 'ambient_config', version: SPEC.version, profiles: ['tiffany-pink-v2', 'champagne-indigo-v1', 'scarlet-petrol-v1', 'amber-plum-v1'], synthetic: true,
     carVerified: false, renderer: 'staged ambient_config + kit Recorder/Canvas',
     note: 'Реальный интерфейс приложения на демонстрационной карте BDC_G11. Ответы диагностики имитируются; физическая подсветка автомобиля не проверялась.',
     sourceSHA256: {}, stagedSHA256: {}, assertions: 0, checks: [], frames: [], screens: [], errors: []};
@@ -90,10 +90,12 @@ const PRESET_BUTTONS = {
     'tiffany-pink': 'Tiffany/Pink',
     'champagne-indigo': 'Champagne/Indigo',
     'scarlet-petrol': 'Scarlet/Petrol',
+    'amber-plum': 'Amber/Plum',
 };
 const TIFFANY = {upper: [129, 216, 208], lower: [255, 105, 180], lowerName: 'Розовый'};
 const CHAMPAGNE = {upper: [255, 216, 156], lower: [66, 55, 166], lowerName: 'Индиго'};
 const SCARLET = {upper: [255, 24, 24], lower: [8, 117, 130], lowerName: 'Сине-зелёный'};
+const AMBER = {upper: [255, 176, 0], lower: [89, 45, 115], lowerName: 'Сливовый'};
 
 // Explicit location replies, not the G20 sample() picture and not data read from a vehicle.
 function demoG11() {
@@ -360,7 +362,7 @@ async function run() {
         presetButtons(fresh, null);
         fresh.layout('fresh-install'); remember('explicit-selection-only');
     } finally { fresh.close(); }
-    let saved, champagneSaved, scarletSaved;
+    let saved, champagneSaved, scarletSaved, amberSaved;
     const selected = await open({lightsKnown: FIXTURE, look: old, on: true, keep: false, follow: true,
         mode_comfort: mode, mode_sport: 'original', favs: [old]});
     try {
@@ -403,6 +405,14 @@ async function run() {
         modelMatches(selected, SCARLET); writesMatch(selected, beforeScarlet, SCARLET);
         selected.layout('scarlet-petrol-selected', 'Scarlet/Petrol · выбор готовой схемы');
         scarletSaved = copy(selected.values);
+        const beforeAmber = selected.transport.length;
+        await selected.selectWithController('amber-plum');
+        presetButtons(selected, 'amber-plum');
+        equal(selected.values.look.profile, 'amber-plum-v1', 'controller activates Amber/Plum');
+        equal(selected.values.favs, saved.favs, 'selecting Amber/Plum retains favourites');
+        modelMatches(selected, AMBER); writesMatch(selected, beforeAmber, AMBER);
+        selected.layout('amber-plum-selected', 'Amber/Plum · выбор готовой схемы');
+        amberSaved = copy(selected.values);
         const back = selected.transport.length;
         await selected.selectWithController('tiffany-pink');
         presetButtons(selected, 'tiffany-pink');
@@ -419,7 +429,8 @@ async function run() {
         remember('restart-restores-explicit-choice');
     } finally { restored.close(); }
     for (const entry of [{key: 'champagne-indigo', saved: champagneSaved, palette: CHAMPAGNE},
-        {key: 'scarlet-petrol', saved: scarletSaved, palette: SCARLET}]) {
+        {key: 'scarlet-petrol', saved: scarletSaved, palette: SCARLET},
+        {key: 'amber-plum', saved: amberSaved, palette: AMBER}]) {
         const afterRestart = await open(entry.saved);
         try {
             equal(afterRestart.values.look, entry.saved.look, 'restart restores ' + entry.key);
@@ -486,6 +497,7 @@ async function run() {
     for (const fixture of [{name: 'small-text-policy-selected', seed: saved},
         {name: 'small-text-policy-champagne', seed: champagneSaved, active: 'champagne-indigo'},
         {name: 'small-text-policy-scarlet', seed: scarletSaved, active: 'scarlet-petrol'},
+        {name: 'small-text-policy-amber', seed: amberSaved, active: 'amber-plum'},
         {name: 'small-text-policy-conflict', seed: saved, comfort: true},
         {name: 'small-text-policy-waiting', seed: Object.assign({}, saved, {lightsKnown: []})}]) {
         const app = await open(fixture.seed, {minText: 21, comfort: !!fixture.comfort});
@@ -495,7 +507,7 @@ async function run() {
         } finally { app.close(); }
     }
     remember('new-labels-fit-small-display-text-policy');
-    equal(evidence.screens.length, 5, 'five published, explicitly synthetic examples');
+    equal(evidence.screens.length, 6, 'six explicitly synthetic examples');
     restoreClock();
     if (OUTPUT) fs.writeFileSync(path.join(OUTPUT, 'evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
     console.log('ambient profile: ' + evidence.assertions + ' assertions, ' + evidence.frames.length + ' rendered frames, ' + evidence.screens.length + ' example PNGs; synthetic data, no vehicle verification');

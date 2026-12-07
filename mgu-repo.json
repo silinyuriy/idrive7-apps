@@ -29,7 +29,10 @@
         "kit/tools/build_diagnostic_ru.py",
         "kit/tools/build_diagnostic_zh.py"
       ]
-    }
+    },
+    "exclude": [
+      "silin_standby"
+    ]
   },
   "tools": [
     {
@@ -494,6 +497,45 @@
         }
       },
       "path": "maps-x400/packaged/waze-on-cluster"
+    },
+    {
+      "id": "silin_standby",
+      "kind": "app",
+      "path": "apps/silin_standby",
+      "manifest": "app.json",
+      "icon": "icon.png",
+      "mguHmi": [
+        "ID7"
+      ],
+      "requires": {
+        "p96-renderd": "0.3.3",
+        "idrive7-renderd": "2.1.18",
+        "mgu-inputgate": "1.1.0"
+      },
+      "build": {
+        "python": "third_party/standby-runtime/build_ru.py",
+        "args": [
+          "{id}",
+          "--language",
+          "ru"
+        ],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz",
+        "shared": [
+          "kit/runtime",
+          "kit/platform",
+          "kit/localization",
+          "kit/tools/build.py",
+          "kit/tools/pack_data.py",
+          "kit/tools/localize.py",
+          "kit/tools/locale-revisions.json",
+          "kit/tools/oapgen",
+          "oap-sdk",
+          "kit/tools/build_diagnostic_ru.py",
+          "kit/tools/build_diagnostic_zh.py",
+          "third_party/standby-runtime"
+        ]
+      }
     }
   ]
 }

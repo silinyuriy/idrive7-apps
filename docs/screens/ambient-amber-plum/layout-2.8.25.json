@@ -1,0 +1,12 @@
+{
+  "version": "2.8.25",
+  "previousVersion": "2.8.24",
+  "change": "selector labels and buttons moved down 20-21px to leave header row clear",
+  "presetsBottom": 89,
+  "headingBaseline": 113,
+  "headingSize": 20,
+  "firstZoneButtonTop": 124,
+  "whiteBottom": 338,
+  "dialTop": 346,
+  "method": "Source syntax and logical rectangle review only; real glyph/render checks not run. Earlier 830 profile assertions apply to unchanged profiles/control logic."
+}

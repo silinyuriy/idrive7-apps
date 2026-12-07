@@ -282,9 +282,10 @@ def main():
             'missing-map-has-no-colours-or-applied-claim', 'blind-and-unmapped-modules-fail-closed',
             'new-labels-fit-small-display-text-policy', 'separate-preset-targets-and-rotary-switching',
             'champagne-indigo-persistence-and-g11-zones', 'scarlet-petrol-persistence-and-g11-zones',
+            'amber-plum-persistence-and-g11-zones',
         }
         if (evidence.get('app') != 'ambient_config' or evidence.get('version') != version
-                or evidence.get('profiles') != ['tiffany-pink-v2', 'champagne-indigo-v1', 'scarlet-petrol-v1']
+                or evidence.get('profiles') != ['tiffany-pink-v2', 'champagne-indigo-v1', 'scarlet-petrol-v1', 'amber-plum-v1']
                 or evidence.get('synthetic') is not True
                 or evidence.get('carVerified') is not False or evidence.get('errors')
                 or evidence.get('renderer') != 'staged ambient_config + kit Recorder/Canvas'
@@ -316,6 +317,7 @@ def main():
                 raise ValueError('Ambient preview differs from the staged package: ' + filename)
         required_frames = {
             'scarlet-petrol-selected', 'scarlet-petrol-restored', 'small-text-policy-scarlet',
+            'amber-plum-selected', 'amber-plum-restored', 'small-text-policy-amber',
             'fresh-install', 'tiffany-pink-selected', 'selected-lower-zone', 'tiffany-pink-restored',
             'profile-apply-pending', 'profile-apply-failed', 'tiffany-pink-conflict', 'conflict-animations',
             'tiffany-pink-waiting-map', 'missing-map-animations', 'blind-map', 'blind-map-animations',
@@ -329,6 +331,7 @@ def main():
             raise ValueError('Ambient interaction layout evidence is incomplete')
         titles = {
             'scarlet-petrol-selected': 'Scarlet/Petrol · выбор готовой схемы',
+            'amber-plum-selected': 'Amber/Plum · выбор готовой схемы',
             'champagne-indigo-selected': 'Champagne/Indigo · выбор готовой схемы',
             'tiffany-pink-selected': 'Tiffany/Pink · выбор готовой схемы',
             'tiffany-pink-restored': 'Tiffany/Pink · восстановление после запуска',
