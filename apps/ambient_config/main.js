@@ -222,8 +222,8 @@ async function background(bg) {
     findStrobe();
     // the flasher lever (lever.js): three quick pulls while parked (also while driving with strobeLeverDriving, for
     // private property) start the strobe as the Strobe page has it, while its Lever start is on (off until switched on),
-    // and the lever held while it flashes stops it; the light status read only from then on, 10 times a second (a quick pull
-    // is shorter than a slower read)
+    // and an experimental single pull / the existing long hold can stop it. Read light status 10 times a second
+    // when the strobe or lever start is enabled; stopping need not enable lever start.
     // Additional stop-only path on the same physical stalk: one new left/right indication.
     // Use the existing subscription, never issue an OEM indicator command here.
     stopFromIndicator = indicatorStop(strobe, log);
@@ -231,7 +231,7 @@ async function background(bg) {
     let leverWatch = null, leverRun = false;
     let traceAt = 0, traceLast = null, traceEdges = 0;
     const watchLever = () => {
-        if (leverWatch || settings.get('strobeLever') !== true) return;
+        if (leverWatch || (settings.get('strobe') !== true && settings.get('strobeLever') !== true)) return;
         leverWatch = Promise.resolve(signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
             statusLightStatus: (v) => {
                 const t = Date.now(), on = beamOf(v && v.statusMainBeam_headlightFlasher);
@@ -244,7 +244,14 @@ async function background(bg) {
                         log.info('lever trace +' + Math.max(0, t - traceAt) + ' ms: ' + (on === null ? 'unknown' : on ? 'on' : 'off'));
                     }
                     leverRun = true;
-                    if (lever.flashing(on, t)) { log.info('strobe: stopped with the flasher lever held'); strobe.stop(); }
+                    if (strobe.running !== 'strobe') lever.quickReset();
+                    if (strobe.running === 'strobe' && lever.quickStop(on, t)) {
+                        log.info('strobe: experimental single-pull stop (combined beam signal)');
+                        strobe.stop();
+                    } else if ((strobe.running === 'strobe' || settings.get('strobeLever') === true) && lever.flashing(on, t)) {
+                        log.info('strobe: stopped with the flasher lever held');
+                        strobe.stop();
+                    }
                     return;
                 }
                 if (leverRun) { leverRun = false; lever.flashEnd(t); }
@@ -262,7 +269,7 @@ async function background(bg) {
     settings.onChange((key) => {
         if (key === 'strobe') { if (settings.get('strobe') === true) findStrobe(); else strobe.stop(); }
         if (key === 'stealth') { if (settings.get('stealth') === true) findStrobe(); else if (strobe.running === 'stealth') strobe.stop(); }
-        if (key === 'strobeLever') watchLever();
+        if (key === 'strobeLever' || key === 'strobe') watchLever();
     });
     // Stop all: the strobe or light show stops (its own stop gives the lamps back) and the ambient lights hold their
     // writes, as for the Strobe tab, until it ends

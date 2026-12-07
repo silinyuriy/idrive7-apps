@@ -17,6 +17,7 @@
  *   lv.flashing(on, t) -> true once when the lever is held while the strobe flashes; lv.flashEnd(t)
  */
 const ARM_MS = 1000, PULSE_MS = 1500, GAP_MS = 1200, PULLS = 3, COOL_MS = 2000, HOLD_MS = 2000;
+const QUICK_MIN_MS = 500, QUICK_MARGIN_MS = 200, QUICK_IDLE_MS = 1000, QUICK_SAMPLE_GAP_MS = 400;
 
 /* The signal's value: true on, false off, null not known (names or wire numbers). */
 const beamOf = (v) => (v === 'EIN' || v === 1 ? true : v === 'AUS' || v === 0 ? false : null);
@@ -64,8 +65,48 @@ class Lever {
         return true;
     }
 
+    /**
+     * Experimental stop only: the OEM status combines the flasher lever and
+     * the high beam. This is not a direct measurement of stalk position.
+     * Cancel only on an on period longer than observed flashes, after two
+     * completed pulses or a quiet off period. Do not infer a pull from stale
+     * or unknown samples. This detector must never start a strobe.
+     */
+    quickStop(on, t) {
+        if (on !== true && on !== false) { this.quickReset(); return false; }
+        if (!this.quick) this.quick = { last: null, offAt: null, onAt: null, observed: false, armed: false, longest: 0, pulses: 0, fired: false };
+        const q = this.quick;
+        if (q.last !== null && (t < q.last || t - q.last > QUICK_SAMPLE_GAP_MS)) {
+            this.quickReset();
+            return this.quickStop(on, t);
+        }
+        q.last = t;
+        if (!on) {
+            if (q.onAt !== null && q.observed && !q.fired) {
+                q.longest = Math.max(q.longest, t - q.onAt);
+                q.pulses++;
+            }
+            q.onAt = null;
+            q.armed = false;
+            q.observed = false;
+            if (q.offAt === null) q.offAt = t;
+            return false;
+        }
+        if (q.onAt === null) {
+            q.observed = q.offAt !== null;
+            q.armed = q.observed && (q.pulses >= 2 || t - q.offAt >= QUICK_IDLE_MS);
+            q.onAt = t;
+            q.offAt = null;
+        }
+        if (!q.armed || q.fired || t - q.onAt < Math.max(QUICK_MIN_MS, 2 * q.longest + QUICK_MARGIN_MS)) return false;
+        q.fired = true;
+        return true;
+    }
+
+    quickReset() { this.quick = null; }
+
     /** The strobe ended: its flashes are not pulls, and the next set starts after the beam was off ARM_MS. */
-    flashEnd(t) { this.run = null; this.onAt = null; this.offAt = null; this.cool(t); }
+    flashEnd(t) { this.run = null; this.quickReset(); this.onAt = null; this.offAt = null; this.cool(t); }
 }
 
 /** Additional stop-only input from the car's directional-indicator status.
