@@ -37,7 +37,9 @@ jobs:
         with:
           node-version: '22.12.0'
       - name: Test X400 source and release safeguards
-        run: python3 maps-x400/test_pipeline.py
+        run: |
+          python3 maps-x400/test_pipeline.py
+          python3 maps-x400/test_reviewed_capture.py
       - name: Test HUD ETA overlay
         run: python3 maps-x400/test_overlay.py
       - name: Fetch released upstream versions
@@ -56,7 +58,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
           CR_REQUIRE_GL=1 make -C native/cluster-render test
-          make -C native/waze-on-cluster test
+          python3 "$GITHUB_WORKSPACE/maps-x400/reviewed_capture_tests.py" --source "$PWD"
           make -C native/cluster-render test-x86
           make -C native/waze-on-cluster test-x86 test-preload
           for name in control page profiles i18n; do
