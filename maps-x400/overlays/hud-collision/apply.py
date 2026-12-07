@@ -13,9 +13,18 @@ ROOT = Path(__file__).resolve().parent
 
 def planned(root):
     out = {}
+    fixed = json.loads((ROOT / 'hud-fixed-map.json').read_text())['replacements']
+    current = {root / e['file']: (root / e['file']).read_text() for e in fixed}
+    if any(e['new'] in current[root / e['file']] for e in fixed):
+        for e in reversed(fixed):
+            dest = root / e['file']
+            value = out.get(dest, current[dest])
+            if value.count(e['new']) != 1:
+                raise ValueError('upstream anchor changed: ' + e['file'])
+            out[dest] = value.replace(e['new'], e['old'], 1)
     # Each extension has its own idempotence check: a published source
     # archive may include collision avoidance but not the newer policy.
-    for patch in ('patches.json', 'carplay-guide.json'):
+    for patch in ('patches.json', 'carplay-guide.json', 'hud-fixed-map.json'):
         edits = json.loads((ROOT / patch).read_text())['replacements']
         initial = {}
         for edit in edits:
