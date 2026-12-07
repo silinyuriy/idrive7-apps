@@ -263,6 +263,7 @@ async function background(bg) {
 
 const PROFILE_COLOURS = [
     ['Tiffany', Profiles.TIFFANY], ['Champagne', Profiles.CHAMPAGNE], ['Indigo', Profiles.INDIGO],
+    ['Scarlet', Profiles.SCARLET], ['Deep teal', Profiles.PETROL],
 ];
 const nearest = (rgb) => {
     const exact = PROFILE_COLOURS.find((entry) => entry[1].every((component, i) => component === rgb[i]));
@@ -370,12 +371,15 @@ mgu.run({
             G.panel(cv, t, 24, 44, 736, 468, editing ? format("Colour for {0}", MODE_NAMES[editing]) : 'Colour');
             if (!editing) {
                 const selected = control.target().look;
-                G.button(cv, t, 146, 51, 162, 38, 'Tiffany/Pink', () => {
+                G.button(cv, t, 132, 51, 136, 38, 'Tiffany/Pink', () => {
                     control.useTiffanyPink(); part = 'upper'; return redraw();
                 }, { primary: Profiles.isTiffanyPink(selected), key: 'tiffany-pink' });
-                G.button(cv, t, 320, 51, 220, 38, 'Champagne/Indigo', () => {
+                G.button(cv, t, 278, 51, 194, 38, 'Champagne/Indigo', () => {
                     control.useChampagneIndigo(); part = 'upper'; return redraw();
                 }, { primary: Profiles.isChampagneIndigo(selected), key: 'champagne-indigo' });
+                G.button(cv, t, 482, 51, 144, 38, 'Scarlet/Petrol', () => {
+                    control.useScarletPetrol(); part = 'upper'; return redraw();
+                }, { primary: Profiles.isScarletPetrol(selected), key: 'scarlet-petrol' });
             }
             cv.arc(RING.cx, RING.cy, RING.r, RING.R, 0, 360, '#ff0000', { ramp: ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ff0000'], rampFrom: 0, rampTo: 360 });
             const h = S.hueOf(c.rgb), a = (90 - h) * Math.PI / 180, rm = (RING.R + RING.r) / 2;
@@ -388,7 +392,7 @@ mgu.run({
             G.button(cv, t, 44, 446, 56, 48, '<', () => stepHue(-15), { key: 'h-' });
             G.button(cv, t, 480, 446, 56, 48, '>', () => stepHue(15), { key: 'h+' });
 
-            cv.text('Colouring', 566, 92, 20, t.dim);
+            cv.text('Colouring', 742, 92, 20, t.dim, { align: 'right' });
             [['all', Profiles.scoped(l) ? 'Both groups' : 'Whole car'], ['upper', 'Upper lights'], ['lower', lowerLabel]].forEach(([k, n], i) => {
                 G.button(cv, t, 566, 104 + i * 56, 176, 46, n, () => { part = k; return redraw(); }, { primary: part === k, key: 'part-' + k });
             });

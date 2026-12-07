@@ -6,10 +6,13 @@ const Lin = require('./lin');
 const ID = 'tiffany-pink-v2';
 const LEGACY_ID = 'tiffany-pink-v1';
 const CHAMPAGNE_ID = 'champagne-indigo-v1';
+const SCARLET_ID = 'scarlet-petrol-v1';
 const TIFFANY = Object.freeze([129, 216, 208]);
 const PINK = Object.freeze([255, 105, 180]);
 const CHAMPAGNE = Object.freeze([255, 216, 156]);
 const INDIGO = Object.freeze([66, 55, 166]);
+const SCARLET = Object.freeze([255, 24, 24]);
+const PETROL = Object.freeze([8, 117, 130]);
 // Four upper door lines. On the owner's G30 the dash has a driver-side contour and a long
 // centre-to-passenger-door contour. Location codes select whichever modules the car reports.
 const UPPER = Object.freeze([0x05, 0x09, 0x0c, 0x10, 0x13, 0x15, 0x17]);
@@ -28,13 +31,15 @@ const LEGACY_LOWER = Object.freeze([
 
 const scoped = (scene) => !!scene && Object.prototype.hasOwnProperty.call(scene, 'profile');
 const same = (a, b) => Array.isArray(a) && a.length === b.length && a.every((v, i) => v === b[i]);
-const usesAllOtherZones = (scene) => !!scene && (scene.profile === ID || scene.profile === CHAMPAGNE_ID);
+const fullMapProfiles = [ID, CHAMPAGNE_ID, SCARLET_ID];
+const usesAllOtherZones = (scene) => !!scene && fullMapProfiles.indexOf(scene.profile) >= 0;
 function matches(scene, id, upper, lower) {
     return !!scene && scene.profile === id && scene.kind === 'solid'
         && !!scene.upper && !!scene.lower && same(scene.upper.rgb, upper) && same(scene.lower.rgb, lower);
 }
 const isTiffanyPink = (scene) => matches(scene, ID, TIFFANY, PINK);
 const isChampagneIndigo = (scene) => matches(scene, CHAMPAGNE_ID, CHAMPAGNE, INDIGO);
+const isScarletPetrol = (scene) => matches(scene, SCARLET_ID, SCARLET, PETROL);
 
 /** A profile never guesses a physical module from the picture or a broadcast-only discovery. */
 function partOf(scene, light) {
@@ -57,6 +62,7 @@ function createSolid(existing, id, upper, lower) {
 }
 const create = (existing) => createSolid(existing, ID, TIFFANY, PINK);
 const createChampagneIndigo = (existing) => createSolid(existing, CHAMPAGNE_ID, CHAMPAGNE, INDIGO);
+const createScarletPetrol = (existing) => createSolid(existing, SCARLET_ID, SCARLET, PETROL);
 
-module.exports = { ID, TIFFANY, PINK, CHAMPAGNE, INDIGO, UPPER, LOWER, scoped, usesAllOtherZones,
-    isTiffanyPink, isChampagneIndigo, partOf, create, createChampagneIndigo };
+module.exports = { ID, TIFFANY, PINK, CHAMPAGNE, INDIGO, SCARLET, PETROL, UPPER, LOWER, scoped, usesAllOtherZones,
+    isTiffanyPink, isChampagneIndigo, isScarletPetrol, partOf, create, createChampagneIndigo, createScarletPetrol };

@@ -1,9 +1,10 @@
 {
   "app": "ambient_config",
-  "version": "2.8.20",
+  "version": "2.8.21",
   "profiles": [
     "tiffany-pink-v2",
-    "champagne-indigo-v1"
+    "champagne-indigo-v1",
+    "scarlet-petrol-v1"
   ],
   "synthetic": true,
   "carVerified": false,
@@ -13,21 +14,21 @@
     "apps/ambient_config/ambient.js": "040dcf39c8011fdd22247406eacc1a5f08ca935da14859968265b4bf907b5e7f",
     "apps/ambient_config/cabin.js": "b947ba35a338ce410df193444fda5c21046f17b5f33d5fa992f3595b0675d12a",
     "apps/ambient_config/carview.js": "07b4d3b24cdc1217a3b70c6d99feb7abe26cf962194f5b3b1344cca028a70ce3",
-    "apps/ambient_config/control.js": "da39e4e2e0d309b871f2e536fe491d8918736ee66a3f4232d8d4b2d5c682eafa",
+    "apps/ambient_config/control.js": "0d5c0f592c6889259624d38e88ae77b4d41cd8d86aa2efaf1b2ab4727ba7c7f3",
     "apps/ambient_config/lamps.js": "c92afe886ec320e83a8cb3aab427bb052b4ab27282495ca250b7b0f80d6499fd",
     "apps/ambient_config/lever.js": "8118848e0aa1a1c6db7023a07c238ed3bee1b41052321f9f5408519623f4ba7c",
     "apps/ambient_config/lights.js": "65cf214c31bbcddf465ff2b30ef06819c67e7d15afa606adcfe279a26dc49e9d",
     "apps/ambient_config/lin.js": "58054dc178ddf3e809584b9f5f43f41774db64c216bb4643d372ad70c20b5231",
-    "apps/ambient_config/main.js": "267881c8f4fffcdfc3d6b7e04c72522be2dad995a67e2fbddc8fe43ff087c619",
+    "apps/ambient_config/main.js": "395559657a6d27217c8e3869d7c32bd3260e5b5036e091e6af91d97fd54df340",
     "apps/ambient_config/others.js": "a5a243eaead4f8b058664a41c78a781bee920c46fbff78500e56910d85caf49c",
     "apps/ambient_config/presets.js": "861d0aadd57e78cd5946552412546b7a611e501a5eb5247552311d7620d1160b",
-    "apps/ambient_config/profiles.js": "d7faa09fa10e2df771026aa1e27ad7ff9cc9a1fbcad529695828a76c6cfb9315",
+    "apps/ambient_config/profiles.js": "6920e66bc5c0ad7e6310c555f27b8ed7b866d8e193c685aa3d8eb67c792d6070",
     "apps/ambient_config/scenes.js": "00cb75b02cbdf268175fb0b0ebb73668655ebcc19a456b17a4c44640b93e2672",
     "apps/ambient_config/seqview.js": "7975d311352461e158ea4673b66abd74f4250a1dd556b3ba088ec403848d8104",
     "apps/ambient_config/strobe.js": "20b4e7ef2f5b26f576bf2a30caa68bbff75aef528532e7425d7feecce38aeb1d",
-    "apps/ambient_config/app.json": "faa184549e3468761b2bdb58d3be2ac6eedd5a3b039a9295ed69b8905d6f22ed",
-    "kit/runtime/locales/ru.json": "be298049c2a45bb61642eb7ca066629bad589290d7d7f62e8131851a558fe0e4",
-    "kit/tools/test_ambient_profile_layout.js": "c2c4133125eee8385f92a6546e0282eb3625e0204d5a9b596177f0b16f08494b",
+    "apps/ambient_config/app.json": "385dface5a81b20addf25a155ccb120ffb3f3aa0b26ac6461314a3d63db16707",
+    "kit/runtime/locales/ru.json": "876354dbf84245522bff0c63c811010c7926812047c901006d88e52bb4779923",
+    "kit/tools/test_ambient_profile_layout.js": "19d8de8793e6542d1b338ab0ac9ab73cd60007f35e67c80e3e19a4c8e4799aa6",
     "kit/runtime/record.js": "1c368d0f258d1e4b80f4a9941353f7b9a61c812b42b0f5300cb6c02219231988",
     "kit/runtime/canvas.js": "879bdc336d6e3106d3c40410b6c795d1ea16a993f389a4fa0b3cc05e61aad4a6",
     "kit/runtime/gauges.js": "b4b1eb2d829b0690c70687b3792b7f267e763e3a62a2686f0023538c14d332f9",
@@ -48,15 +49,15 @@
     "ambient.js": "040dcf39c8011fdd22247406eacc1a5f08ca935da14859968265b4bf907b5e7f",
     "cabin.js": "b947ba35a338ce410df193444fda5c21046f17b5f33d5fa992f3595b0675d12a",
     "carview.js": "07b4d3b24cdc1217a3b70c6d99feb7abe26cf962194f5b3b1344cca028a70ce3",
-    "control.js": "da39e4e2e0d309b871f2e536fe491d8918736ee66a3f4232d8d4b2d5c682eafa",
+    "control.js": "0d5c0f592c6889259624d38e88ae77b4d41cd8d86aa2efaf1b2ab4727ba7c7f3",
     "lamps.js": "c92afe886ec320e83a8cb3aab427bb052b4ab27282495ca250b7b0f80d6499fd",
     "lever.js": "8118848e0aa1a1c6db7023a07c238ed3bee1b41052321f9f5408519623f4ba7c",
     "lights.js": "65cf214c31bbcddf465ff2b30ef06819c67e7d15afa606adcfe279a26dc49e9d",
     "lin.js": "58054dc178ddf3e809584b9f5f43f41774db64c216bb4643d372ad70c20b5231",
-    "app.js": "afa2860bd0ac86c39bd133c4775b533e86ab2c0c40340d0d4f552298f46ca62a",
+    "app.js": "fdda6e3cd1b79e31a1d73033427e4a58cc9fe7dea9a0500c312dbe7477af6b89",
     "others.js": "a5a243eaead4f8b058664a41c78a781bee920c46fbff78500e56910d85caf49c",
     "presets.js": "861d0aadd57e78cd5946552412546b7a611e501a5eb5247552311d7620d1160b",
-    "profiles.js": "d7faa09fa10e2df771026aa1e27ad7ff9cc9a1fbcad529695828a76c6cfb9315",
+    "profiles.js": "6920e66bc5c0ad7e6310c555f27b8ed7b866d8e193c685aa3d8eb67c792d6070",
     "scenes.js": "00cb75b02cbdf268175fb0b0ebb73668655ebcc19a456b17a4c44640b93e2672",
     "seqview.js": "7975d311352461e158ea4673b66abd74f4250a1dd556b3ba088ec403848d8104",
     "strobe.js": "20b4e7ef2f5b26f576bf2a30caa68bbff75aef528532e7425d7feecce38aeb1d",
@@ -75,10 +76,10 @@
     "kit/fonts/label.json": "4dd985232ef36675f30ec855e8c4d5e6db5d44c8a0e04d82d50adc56c9eaf4cf",
     "kit/fonts/light.json": "961ac19e874ed013c4cdfaaf009e85977e47889cbf3d470901f3d33b4bf4e0df",
     "kit/fonts/num.json": "02a02e0c8e8da9c7bed35d66fce8c993998adf93080050e47511b602dbbcf9fc",
-    "kit/locale.json": "01aecac880cd9bad0aed5799b740a88422cb0b1d764b8f124caed337d184861d",
-    "kit/app-spec.json": "faf8df9ca5581fc1a9385c9264eabe25f2b6e1995ea0155b08cea8b0f6174023"
+    "kit/locale.json": "45810cd54bdd0155a8d386354c13ae4175a5748c08bbbeda351f0baddfd5c354",
+    "kit/app-spec.json": "eea76a2ecd4996c334c73b65cf875d20cc4c0ffde814b47796504d31f2dd7451"
   },
-  "assertions": 983,
+  "assertions": 1376,
   "checks": [
     "explicit-selection-only",
     "separate-preset-targets-and-rotary-switching",
@@ -86,6 +87,7 @@
     "brightness-modes-and-favourites-preserved",
     "restart-restores-explicit-choice",
     "champagne-indigo-persistence-and-g11-zones",
+    "scarlet-petrol-persistence-and-g11-zones",
     "pending-and-refused-release-ui-and-explicit-retry",
     "startup-and-active-iterio-hold",
     "missing-map-has-no-colours-or-applied-claim",
@@ -96,55 +98,67 @@
     {
       "name": "fresh-install",
       "minText": 0,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": []
     },
     {
       "name": "tiffany-pink-selected",
       "minText": 0,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": []
     },
     {
       "name": "selected-lower-zone",
       "minText": 0,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": []
     },
     {
       "name": "champagne-indigo-selected",
       "minText": 0,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": []
     },
     {
-      "name": "tiffany-pink-restored",
-      "minText": 0,
-      "textRuns": 24,
-      "problems": []
-    },
-    {
-      "name": "champagne-indigo-restored",
-      "minText": 0,
-      "textRuns": 24,
-      "problems": []
-    },
-    {
-      "name": "profile-apply-pending",
-      "minText": 0,
-      "textRuns": 24,
-      "problems": []
-    },
-    {
-      "name": "profile-apply-failed",
+      "name": "scarlet-petrol-selected",
       "minText": 0,
       "textRuns": 25,
       "problems": []
     },
     {
+      "name": "tiffany-pink-restored",
+      "minText": 0,
+      "textRuns": 25,
+      "problems": []
+    },
+    {
+      "name": "champagne-indigo-restored",
+      "minText": 0,
+      "textRuns": 25,
+      "problems": []
+    },
+    {
+      "name": "scarlet-petrol-restored",
+      "minText": 0,
+      "textRuns": 25,
+      "problems": []
+    },
+    {
+      "name": "profile-apply-pending",
+      "minText": 0,
+      "textRuns": 25,
+      "problems": []
+    },
+    {
+      "name": "profile-apply-failed",
+      "minText": 0,
+      "textRuns": 26,
+      "problems": []
+    },
+    {
       "name": "tiffany-pink-conflict",
       "minText": 0,
-      "textRuns": 28,
+      "textRuns": 29,
       "problems": []
     },
     {
@@ -156,7 +170,7 @@
     {
       "name": "tiffany-pink-waiting-map",
       "minText": 0,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": []
     },
     {
@@ -168,7 +182,7 @@
     {
       "name": "blind-map",
       "minText": 0,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": []
     },
     {
@@ -180,7 +194,7 @@
     {
       "name": "only-unmapped-modules",
       "minText": 0,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": []
     },
     {
@@ -192,25 +206,31 @@
     {
       "name": "small-text-policy-selected",
       "minText": 21,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": []
     },
     {
       "name": "small-text-policy-champagne",
       "minText": 21,
-      "textRuns": 24,
+      "textRuns": 25,
+      "problems": []
+    },
+    {
+      "name": "small-text-policy-scarlet",
+      "minText": 21,
+      "textRuns": 25,
       "problems": []
     },
     {
       "name": "small-text-policy-conflict",
       "minText": 21,
-      "textRuns": 28,
+      "textRuns": 29,
       "problems": []
     },
     {
       "name": "small-text-policy-waiting",
       "minText": 21,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": []
     }
   ],
@@ -222,9 +242,9 @@
       "synthetic": true,
       "width": 1600,
       "height": 520,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": [],
-      "sha256": "bb5d8e2bfb637979155b1fbc8fbe6cf2245548890215aaa4a758add817977c3e"
+      "sha256": "b713bbf0b22b12db03fca932b6912a8287a80bda7e6c1d098c98ce46f88c3d2b"
     },
     {
       "name": "champagne-indigo-selected",
@@ -233,9 +253,20 @@
       "synthetic": true,
       "width": 1600,
       "height": 520,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": [],
-      "sha256": "e816c7e3b013f7fef99204cd5f1cd8c21e812216d8dac083ccbbd4e40ab48bb5"
+      "sha256": "9d65c8c88c81021f6b0ebbdb125062b84b7d572fdab3ad624471463cb8c72bff"
+    },
+    {
+      "name": "scarlet-petrol-selected",
+      "file": "scarlet-petrol-selected.png",
+      "title": "Scarlet/Petrol · выбор готовой схемы",
+      "synthetic": true,
+      "width": 1600,
+      "height": 520,
+      "textRuns": 25,
+      "problems": [],
+      "sha256": "55754c397811624155bcb762fbc8db91035b1aa8d3efa8e1f426a5cc77e1bcfe"
     },
     {
       "name": "tiffany-pink-restored",
@@ -244,9 +275,9 @@
       "synthetic": true,
       "width": 1600,
       "height": 520,
-      "textRuns": 24,
+      "textRuns": 25,
       "problems": [],
-      "sha256": "f4c325f918cf62d213edaae2fa1eed2a7fc6b070a74e13f15d5f35a0aa4b8cc8"
+      "sha256": "9315906079c4e247aed7270f477273e64cbe4aeaa3db66d7c93b19fc30ff8503"
     },
     {
       "name": "tiffany-pink-conflict",
@@ -255,20 +286,9 @@
       "synthetic": true,
       "width": 1600,
       "height": 520,
-      "textRuns": 28,
+      "textRuns": 29,
       "problems": [],
-      "sha256": "29870220d090bf1bc90507b4554fd5693ba4dcd99b3a7684f4769c48cf5cfe49"
-    },
-    {
-      "name": "tiffany-pink-waiting-map",
-      "file": "tiffany-pink-waiting-map.png",
-      "title": "Tiffany/Pink · карта модулей ещё не определена",
-      "synthetic": true,
-      "width": 1600,
-      "height": 520,
-      "textRuns": 24,
-      "problems": [],
-      "sha256": "3813bf6e1670a2266e3a399e6b97de2e6879e827f0729eb69624148de8bcf6a1"
+      "sha256": "8674242cf1342a2940096a4b38f56f43fb9243bf2277547b499a80e5022c8976"
     }
   ],
   "errors": []

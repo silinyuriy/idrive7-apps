@@ -237,6 +237,10 @@ class Control {
         return this._useLook(Profiles.createChampagneIndigo(this.target().look || this.look()));
     }
 
+    useScarletPetrol() {
+        return this._useLook(Profiles.createScarletPetrol(this.target().look || this.look()));
+    }
+
     /** A complete saved scene replaces the previous one, including its optional per-scene zone marker. */
     _useLook(look) {
         const l = copy(look);

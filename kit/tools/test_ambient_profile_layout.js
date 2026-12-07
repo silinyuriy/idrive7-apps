@@ -27,7 +27,7 @@ const locale = JSON.parse(fs.readFileSync(path.join(KIT, 'locale.json'), 'utf8')
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const copy = (value) => value == null ? value : JSON.parse(JSON.stringify(value));
 const RENDER = ['record.js', 'canvas.js', 'gauges.js', 'i18n.js', 'fonts.js', 'themes.js', 'text-layout.js', 'display.js'];
-const evidence = {app: 'ambient_config', version: SPEC.version, profiles: ['tiffany-pink-v2', 'champagne-indigo-v1'], synthetic: true,
+const evidence = {app: 'ambient_config', version: SPEC.version, profiles: ['tiffany-pink-v2', 'champagne-indigo-v1', 'scarlet-petrol-v1'], synthetic: true,
     carVerified: false, renderer: 'staged ambient_config + kit Recorder/Canvas',
     note: 'Реальный интерфейс приложения на демонстрационной карте BDC_G11. Ответы диагностики имитируются; физическая подсветка автомобиля не проверялась.',
     sourceSHA256: {}, stagedSHA256: {}, assertions: 0, checks: [], frames: [], screens: [], errors: []};
@@ -86,8 +86,14 @@ const Profiles = require(path.join(JS, 'profiles'));
 const realCarView = require(path.join(JS, 'carview'));
 const {Display} = require(path.join(KIT, 'display'));
 const Gauges = require(path.join(KIT, 'gauges'));
+const PRESET_BUTTONS = {
+    'tiffany-pink': 'Tiffany/Pink',
+    'champagne-indigo': 'Champagne/Indigo',
+    'scarlet-petrol': 'Scarlet/Petrol',
+};
 const TIFFANY = {upper: [129, 216, 208], lower: [255, 105, 180], lowerName: 'Розовый'};
 const CHAMPAGNE = {upper: [255, 216, 156], lower: [66, 55, 166], lowerName: 'Индиго'};
+const SCARLET = {upper: [255, 24, 24], lower: [8, 117, 130], lowerName: 'Сине-зелёный'};
 
 // Explicit location replies, not the G20 sample() picture and not data read from a vehicle.
 function demoG11() {
@@ -174,7 +180,7 @@ async function open(seed, options) {
             if (request === './others') return {Others: FixtureOthers};
             if (request === './kit/gauges') return Object.assign({}, Gauges, {
                 button(cv, th, x, y, w, h, label, run, opts) {
-                    if (label === 'Tiffany/Pink' || label === 'Champagne/Indigo') {
+                    if (opts && Object.prototype.hasOwnProperty.call(PRESET_BUTTONS, opts.key)) {
                         cv.presetButtons.push({key: opts.key, primary: !!opts.primary});
                     }
                     return Gauges.button.apply(Gauges, arguments);
@@ -207,7 +213,13 @@ async function open(seed, options) {
             const text = r.text.bind(r);
             r.text = (source, x, y, size, colour, opts) => {
                 r.ambientTexts.push(opts && opts.literal ? String(source) : t(source));
-                return text(source, x, y, size, colour, opts);
+                const width = text(source, x, y, size, colour, opts);
+                if (source === 'Colouring') {
+                    const align = opts && opts.align;
+                    const left = align === 'right' ? x - width : align === 'center' ? x - width / 2 : x;
+                    r.zonePickerHeading = {x: left, y: y - size, w: width, h: size * 1.25};
+                }
+                return width;
             };
             return r;
         },
@@ -272,14 +284,18 @@ function presetButtons(app, activeKey) {
     const frame = app.frame();
     equal(frame.presetButtons.filter((button) => button.primary).map((button) => button.key),
         activeKey ? [activeKey] : [], 'only the selected preset is highlighted');
-    const buttons = ['tiffany-pink', 'champagne-indigo'].map((key) => {
+    const buttons = Object.keys(PRESET_BUTTONS).map((key) => {
         const matches = frame.targets.filter((target) => target.key === key);
         equal(matches.length, 1, 'one visible, enabled target for ' + key);
+        check(frame.ambientTexts.indexOf(PRESET_BUTTONS[key]) >= 0, 'complete preset name fits on the screen: ' + key);
         return matches[0];
     });
-    ['Tiffany/Pink', 'Champagne/Indigo'].forEach((label) =>
-        check(frame.ambientTexts.indexOf(label) >= 0, 'complete preset name fits on the screen: ' + label));
+    const heading = frame.zonePickerHeading;
+    check(heading && heading.w > 0, 'rendered zone picker heading has measured bounds');
     buttons.forEach((button) => {
+        check(button.x + button.w <= heading.x || heading.x + heading.w <= button.x ||
+            button.y + button.h <= heading.y || heading.y + heading.h <= button.y,
+            'preset button keeps clear of the zone picker heading: ' + button.key);
         check(button.w > 0 && button.h > 0 && button.x >= 0 && button.x + button.w <= frame.w &&
             button.y >= 0 && button.y + button.h <= frame.h, 'reachable preset: ' + button.key);
         check(frame.targets.every((other) => other === button || button.x + button.w <= other.x ||
@@ -344,7 +360,7 @@ async function run() {
         presetButtons(fresh, null);
         fresh.layout('fresh-install'); remember('explicit-selection-only');
     } finally { fresh.close(); }
-    let saved, champagneSaved;
+    let saved, champagneSaved, scarletSaved;
     const selected = await open({lightsKnown: FIXTURE, look: old, on: true, keep: false, follow: true,
         mode_comfort: mode, mode_sport: 'original', favs: [old]});
     try {
@@ -378,6 +394,15 @@ async function run() {
         modelMatches(selected, CHAMPAGNE); writesMatch(selected, next, CHAMPAGNE);
         selected.layout('champagne-indigo-selected', 'Champagne/Indigo · выбор готовой схемы');
         champagneSaved = copy(selected.values);
+        const beforeScarlet = selected.transport.length;
+        await selected.selectWithController('scarlet-petrol');
+        presetButtons(selected, 'scarlet-petrol');
+        equal(selected.values.look.profile, 'scarlet-petrol-v1', 'controller activates Scarlet/Petrol');
+        equal(selected.values.favs, saved.favs, 'selecting Scarlet/Petrol retains favourites');
+        check(selected.frame().ambientTexts.indexOf('Алый') >= 0, 'the colour picker names the selected scarlet');
+        modelMatches(selected, SCARLET); writesMatch(selected, beforeScarlet, SCARLET);
+        selected.layout('scarlet-petrol-selected', 'Scarlet/Petrol · выбор готовой схемы');
+        scarletSaved = copy(selected.values);
         const back = selected.transport.length;
         await selected.selectWithController('tiffany-pink');
         presetButtons(selected, 'tiffany-pink');
@@ -393,14 +418,17 @@ async function run() {
         restored.layout('tiffany-pink-restored', 'Tiffany/Pink · восстановление после запуска');
         remember('restart-restores-explicit-choice');
     } finally { restored.close(); }
-    const champagneRestored = await open(champagneSaved);
-    try {
-        equal(champagneRestored.values.look, champagneSaved.look, 'restart restores Champagne/Indigo');
-        presetButtons(champagneRestored, 'champagne-indigo');
-        modelMatches(champagneRestored, CHAMPAGNE); writesMatch(champagneRestored, 0, CHAMPAGNE);
-        champagneRestored.layout('champagne-indigo-restored');
-        remember('champagne-indigo-persistence-and-g11-zones');
-    } finally { champagneRestored.close(); }
+    for (const entry of [{key: 'champagne-indigo', saved: champagneSaved, palette: CHAMPAGNE},
+        {key: 'scarlet-petrol', saved: scarletSaved, palette: SCARLET}]) {
+        const afterRestart = await open(entry.saved);
+        try {
+            equal(afterRestart.values.look, entry.saved.look, 'restart restores ' + entry.key);
+            presetButtons(afterRestart, entry.key);
+            modelMatches(afterRestart, entry.palette); writesMatch(afterRestart, 0, entry.palette);
+            afterRestart.layout(entry.key + '-restored');
+            remember(entry.key + '-persistence-and-g11-zones');
+        } finally { afterRestart.close(); }
+    }
     const pending = await open(saved, {deferRelease: true});
     try {
         equal(pending.background.lights.profileStatus(), 'pending', 'profile waits for the synthetic release acknowledgement');
@@ -441,7 +469,7 @@ async function run() {
     } finally { conflict.close(); }
     const missing = await open(Object.assign({}, saved, {lightsKnown: []}));
     try {
-        waiting(missing, 'tiffany-pink-waiting-map', 'Tiffany/Pink · карта модулей ещё не определена');
+        waiting(missing, 'tiffany-pink-waiting-map');
         await missing.tab(1); waiting(missing, 'missing-map-animations');
         remember('missing-map-has-no-colours-or-applied-claim');
     } finally { missing.close(); }
@@ -456,12 +484,13 @@ async function run() {
     remember('blind-and-unmapped-modules-fail-closed');
     // New labels and the conflict paragraph must also fit the smallest text policy used by the 8.8-inch display.
     for (const fixture of [{name: 'small-text-policy-selected', seed: saved},
-        {name: 'small-text-policy-champagne', seed: champagneSaved},
+        {name: 'small-text-policy-champagne', seed: champagneSaved, active: 'champagne-indigo'},
+        {name: 'small-text-policy-scarlet', seed: scarletSaved, active: 'scarlet-petrol'},
         {name: 'small-text-policy-conflict', seed: saved, comfort: true},
         {name: 'small-text-policy-waiting', seed: Object.assign({}, saved, {lightsKnown: []})}]) {
         const app = await open(fixture.seed, {minText: 21, comfort: !!fixture.comfort});
         try {
-            if (fixture.seed === champagneSaved) presetButtons(app, 'champagne-indigo');
+            if (fixture.active) presetButtons(app, fixture.active);
             app.layout(fixture.name);
         } finally { app.close(); }
     }

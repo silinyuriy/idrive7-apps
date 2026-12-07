@@ -84,7 +84,7 @@ PROFILES = {
 # strings identify programs, not UI labels; no word-wide exception is allowed.
 REVIEWED_IDENTIFIERS = {
     # The owner chose these exact names for the ambient preset buttons.
-    'ambient_config': {'Tiffany/Pink', 'Champagne/Indigo'},
+    'ambient_config': {'Tiffany/Pink', 'Champagne/Indigo', 'Scarlet/Petrol'},
     'sys_monitor': {
         'включая MainApp', 'HmiMain3D, mgu-render', 'HmiMain3D', 'MainApp',
         'Spotify', 'MGU STORE', 'MGU Store', 'M-Copilot', 'mgu-render',

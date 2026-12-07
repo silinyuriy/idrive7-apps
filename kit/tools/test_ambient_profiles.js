@@ -86,25 +86,34 @@ async function main() {
     ok(P.scoped({ profile: 'future-v2' }) && P.partOf({ profile: 'future-v2' }, lamp(0x05, 1)) === null, 'unknown version fails closed');
     ok(P.scoped({ profile: null }) && P.partOf({ profile: null }, lamp(0x05, 1)) === null, 'malformed marker fails closed');
     const champagne = P.createChampagneIndigo(scene);
+    const scarlet = P.createScarletPetrol(champagne);
     eq(champagne.profile, 'champagne-indigo-v1', 'Champagne/Indigo has its own saved profile identity');
-    ok(P.isChampagneIndigo(champagne) && !P.isTiffanyPink(champagne) && !P.isChampagneIndigo(scene),
-        'only the current colour pair is selected');
-    ok(P.usesAllOtherZones(champagne) && P.usesAllOtherZones(scene) && !P.usesAllOtherZones(v1),
-        'both current buttons share the full map and older favourites retain their map');
+    eq(scarlet.profile, 'scarlet-petrol-v1', 'Scarlet/Petrol has its own saved profile identity');
+    const palettes = [
+        { look: scene, upper: [129, 216, 208], lower: [255, 105, 180], matches: P.isTiffanyPink },
+        { look: champagne, upper: [255, 216, 156], lower: [66, 55, 166], matches: P.isChampagneIndigo },
+        { look: scarlet, upper: [255, 24, 24], lower: [8, 117, 130], matches: P.isScarletPetrol },
+    ];
+    for (const palette of palettes) {
+        eq(palettes.filter((p) => p.matches(palette.look)), [palette], 'only the selected palette matches ' + palette.look.profile);
+    }
+    ok(palettes.every((p) => P.usesAllOtherZones(p.look)) && !P.usesAllOtherZones(v1),
+        'current buttons share the full map and older favourites retain their map');
     // Expected locations from the reviewed cabin map, independent of the production lookup tables.
     const top = [0x05, 0x09, 0x0c, 0x10, 0x13, 0x15, 0x17];
     for (let loc = 0; loc <= 0xff; loc++) {
         const known = (loc >= 0x01 && loc <= 0x22) || (loc >= 0x2b && loc <= 0x4c) || (loc >= 0x62 && loc <= 0x65);
         const lampAtLocation = lamp(loc, 1);
-        const rgb = top.indexOf(loc) >= 0 ? [129, 216, 208] : [255, 105, 180];
-        const colour = S.lightAt(scene, lampAtLocation, 0);
-        eq(colour && colour.rgb, known ? rgb : null, 'Tiffany/Pink RGB for location ' + loc);
-        const champagneColour = S.lightAt(champagne, lampAtLocation, 0);
-        const champagneRGB = top.indexOf(loc) >= 0 ? [255, 216, 156] : [66, 55, 166];
-        eq(champagneColour && champagneColour.rgb, known ? champagneRGB : null, 'Champagne/Indigo RGB for location ' + loc);
+        const upper = top.indexOf(loc) >= 0;
+        for (const palette of palettes) {
+            const rgb = upper ? palette.upper : palette.lower;
+            const colour = S.lightAt(palette.look, lampAtLocation, 0);
+            eq(colour && colour.rgb, known ? rgb : null, palette.look.profile + ' RGB for location ' + loc);
+        }
         const newToProfile = (loc >= 0x19 && loc <= 0x1c) || (loc >= 0x33 && loc <= 0x3e) || (loc >= 0x62 && loc <= 0x65);
         const oldColour = S.lightAt(v1, lampAtLocation, 0);
-        eq(oldColour && oldColour.rgb, known && !newToProfile ? rgb : null, 'saved v1 RGB for location ' + loc);
+        const oldRgb = upper ? [129, 216, 208] : [255, 105, 180];
+        eq(oldColour && oldColour.rgb, known && !newToProfile ? oldRgb : null, 'saved v1 RGB for location ' + loc);
     }
     [0, -1, 1.5, 27, NaN].forEach((nad) => eq(P.partOf(scene, lamp(0x05, nad)), null, 'invalid/broadcast NAD is never coloured'));
     eq(P.partOf(scene, Object.assign(lamp(0x05, 1), { blind: true })), null, 'blind module is not a map');
@@ -203,6 +212,20 @@ async function main() {
         && twoContours.shown[1][4] === null, 'only the six discovered and supported modules receive colour');
     const champagneFav = dual.c.saveFav();
     const savedChampagne = clone(dual.values);
+    const previousWrites = twoContours.on().length;
+    const chosenScarlet = dual.c.useScarletPetrol(); await twoContours.idle();
+    eq(chosenScarlet, scarlet, 'switching to Scarlet/Petrol preserves both brightness levels and exact RGB');
+    const scarletWrites = twoContours.on().slice(previousWrites);
+    eq(scarletWrites.length, 6, 'only the six mapped modules receive new colours');
+    ok(scarletWrites.every((w) => w.nad > 0), 'Scarlet/Petrol uses individual module addresses');
+    eq([twoContours.shown[0][1], twoContours.shown[0][2], twoContours.shown[1][1]],
+        [[254, 24, 24], [254, 24, 24], [254, 24, 24]], 'both dash contours and the upper door line receive Scarlet');
+    eq([twoContours.shown[0][3], twoContours.shown[1][2], twoContours.shown[1][3], twoContours.shown[1][4]],
+        [[8, 117, 130], [8, 117, 130], [8, 117, 130], null], 'other known modules receive Petrol and the unknown module stays with BMW');
+    eq(dual.values.favs, savedChampagne.favs, 'choosing Scarlet/Petrol preserves earlier favourites');
+    const scarletFav = dual.c.saveFav();
+    const afterRestart = controller(clone(dual.values)); afterRestart.c.start();
+    ok(P.isScarletPetrol(afterRestart.lights.scene), 'restart restores Scarlet/Petrol');
     dual.c.useTiffanyPink(); await twoContours.idle();
     eq(twoContours.shown[0][1], [129, 216, 208], 'selecting Tiffany/Pink switches the upper colour back');
     eq(twoContours.shown[1][3], [254, 105, 180], 'recalling Tiffany/Pink replaces Indigo on other RGB modules');
@@ -212,6 +235,8 @@ async function main() {
     dual.c.setLook({ lower: { rgb: [8, 21, 52], bright: 41 } }); await twoContours.idle();
     ok(P.usesAllOtherZones(dual.c.look()) && !P.isChampagneIndigo(dual.c.look()), 'a manual edit retains the map but clears the named selection');
     eq(dual.values.favs[champagneFav], chosen, 'editing the current colours leaves the saved favourite intact');
+    dual.c.useFav(scarletFav); await twoContours.idle();
+    ok(P.isScarletPetrol(dual.c.look()), 'recalling Scarlet/Petrol restores its own pair');
     const champagneRestart = controller(savedChampagne); champagneRestart.c.start();
     ok(P.isChampagneIndigo(champagneRestart.lights.scene), 'a fresh startup applies the previously selected Champagne/Indigo scene');
 
