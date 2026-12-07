@@ -53,7 +53,9 @@ async function uiTest(){
     clicks.BTN_REFRESH();await new Promise(r=>setImmediate(()=>setImmediate(r)));ok(canvasCalls.includes('Кнопка голосового управления')&&canvasCalls.some(s=>s.startsWith('Страница 1 из')),'voice QR page drawn');
     if(pages.length>1){await clicks.BTN_NEXT();ok(canvasCalls.some(s=>s.startsWith('Страница 2 из')),'next native button');await clicks.BTN_PREV();}
     await clicks.BTN_MODE();ok(canvasCalls.includes('Контурная подсветка'),'ambient QR page drawn independently');
-    ok(frames.length>=4,'native image rendered');
+    await clicks.BTN_MODE();ok(canvasCalls.includes('Приборная панель'),'third independent read-only diagnostic');
+    await clicks.BTN_MODE();ok(canvasCalls[canvasCalls.length-2]!==undefined&&canvasCalls.includes('Кнопка голосового управления'),'cycle returns to voice');
+    ok(frames.length>=6,'native image rendered');
     console.log('Cabin diagnostic: '+n+' checks passed (fixture and mock UI, no MGU access)');
 }
 uiTest().catch(e=>{console.error(e.stack);process.exitCode=1;});

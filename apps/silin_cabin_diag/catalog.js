@@ -195,6 +195,58 @@ function exactAmbient(db){
     return lines.join('\n')+'\n';
 }
 
+
+// Search only the interface schema for an independent stock navigation
+// presentation preference. A candidate is NOT evidence that writing it
+// will preserve the M badge. Never read vehicle values or invoke methods.
+function clusterAudit(db) {
+    const nav=/navigation|guidance|guiding|maneuver|manoeuvre|turn.?box|turn.?by.?turn|route.?preview|carplay/i;
+    const screen=/kombi|instrument.?cluster|head.?up|\bhud\b|display|presentation|anzeige/i;
+    const pref=/display|show|visible|visibility|enable|disable|suppress|presentation|position|placement|location|target|configuration|setting|mode/i;
+    const warning=/warn|alert|check.?control|seat.?belt|collision|speed.?limit|speed.?warning|emergency|safety|driver.?assist|lane.?departure|fault|airbag/i;
+    const rows=[];
+    for(const iface of Object.keys(db.interfaces).sort()){
+        if(!safe(iface)||!/^de\.bmw\./.test(iface)||!(nav.test(iface)||screen.test(iface)))continue;
+        const i=db.interfaces[iface];
+        if(!obj(i))continue;
+        for(const group of ['fields','methods']){
+            if(!obj(i[group]))continue;
+            for(const name of Object.keys(i[group]).sort()){
+                const f=i[group][name];
+                if(!safe(name)||!obj(f)||warning.test(name)||warning.test(iface))continue;
+                // Don't export route data, distance, current guidance state,
+                // or ordinary vehicle warnings. A visible/display setting
+                // must be present in the member name or the type itself.
+                const t=symbols(db,f);
+                const direct=iface+' '+name;
+                const types=t.join(' ');
+                const both=direct+' '+types;
+                if(!nav.test(both)||!screen.test(both)||!pref.test(name+' '+types))continue;
+                const score=10*Number(nav.test(name))+10*Number(screen.test(name))+8*Number(pref.test(name))+
+                    7*Number(f.setter!==undefined||group==='methods')+4*Number(/setting|configuration|visibility|enable|disable|suppress/i.test(name));
+                // No generic route-state flags or methods that change the route.
+                if(/^(?:projectedGuidance(?:Active|MetadataAvailable)|guidingProvider|waypoints)$/i.test(name)||
+                    /^(?:start|stop|cancel|calculate|recalculate|setDestination|reqMapContent|reqUnmapContent)/i.test(name))continue;
+                const evidence=t.filter(s=>safe(s.split('=')[0])&&!warning.test(s)&&(nav.test(s)||screen.test(s)||pref.test(s))).slice(0,3);
+                rows.push({iface,name,group,score,svc:id(i.serviceId),access:group==='fields'?'r='+id(f.getter)+' s='+id(f.notifier)+' w='+id(f.setter):'method='+id(f.id),type:evidence.map(s=>s.split('.').pop()).join(',')});
+            }
+        }
+    }
+    rows.sort((a,b)=>b.score-a.score||(a.iface+'.'+a.name).localeCompare(b.iface+'.'+b.name));
+    const header=['schema=3 cluster display audit','metadata only; no commands; i.=de.bmw.infotainment.','candidates='+rows.length];
+    const lines=header.slice(); let used=0;
+    for(const r of rows){
+        const compact=r.iface.replace(/^de\.bmw\.infotainment\./,'i.');
+        const line=compact+' '+r.name+' '+r.group[0]+' svc='+r.svc+' '+r.access;
+        const detail=r.type&&r.type.length<=92?' type='+r.type:'';
+        if(lines.join('\n').length+line.length+detail.length+45>1010)break;
+        lines.push(line+detail);used++;
+    }
+    if(!rows.length)lines.push('NO_MATCH in exposed schema; not proof of no native setting');
+    lines.push('exported='+used+' omitted='+String(rows.length-used));
+    return lines.join('\n')+'\n';
+}
+
 function readCatalog(io) {
     const f=io||fs;
     let fd;
@@ -209,10 +261,10 @@ function readCatalog(io) {
         if(!obj(db)||!obj(db.interfaces)||!obj(db.datatypes))throw Error('SCHEMA');
         const ptt=exactPtt(db);
         // Keep the original generic fallback for a different vehicle/schema.
-        return {ok:true,voice:ptt?ptt.text:scan(db,'voice'),ambient:db.interfaces[COMFORT]?exactAmbient(db):scan(db,'ambient'),ptt};
+        return {ok:true,voice:ptt?ptt.text:scan(db,'voice'),ambient:db.interfaces[COMFORT]?exactAmbient(db):scan(db,'ambient'),cluster:clusterAudit(db),ptt};
     }catch(e){
         const reason=['EACCES','EPERM','ENOENT','SIZE','READ','CHANGED','JSON','SCHEMA'].indexOf(e.code||e.message)>=0 ? e.code||e.message:'UNAVAILABLE';
-        return {ok:false,reason,voice:'catalog unavailable: '+reason+'\n',ambient:'catalog unavailable: '+reason+'\n'};
+        return {ok:false,reason,voice:'catalog unavailable: '+reason+'\n',ambient:'catalog unavailable: '+reason+'\n',cluster:'catalog unavailable: '+reason+'\n'};
     }finally{if(fd!==undefined)try{f.closeSync(fd);}catch(e){}}
 }
 function reportPages(text, mode, capacity) {
@@ -227,4 +279,4 @@ function reportPages(text, mode, capacity) {
     if(count>999)throw Error('report too large');
     return Array.from({length:count},(_,i)=>Buffer.from(head(i+1,count)+text.slice(i*room,(i+1)*room),'ascii'));
 }
-module.exports={PATH,MAX_BYTES,scan,readCatalog,reportPages,exactPtt,exactAmbient,PTT_IFACE,PTT_FIELD,PTT_MEMBER};
+module.exports={PATH,MAX_BYTES,scan,readCatalog,reportPages,exactPtt,exactAmbient,clusterAudit,PTT_IFACE,PTT_FIELD,PTT_MEMBER};
