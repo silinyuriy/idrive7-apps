@@ -27,7 +27,7 @@ const locale = JSON.parse(fs.readFileSync(path.join(KIT, 'locale.json'), 'utf8')
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const copy = (value) => value == null ? value : JSON.parse(JSON.stringify(value));
 const RENDER = ['record.js', 'canvas.js', 'gauges.js', 'i18n.js', 'fonts.js', 'themes.js', 'text-layout.js'];
-const evidence = {app: 'ambient_config', version: SPEC.version, profile: 'tiffany-pink-v1', synthetic: true,
+const evidence = {app: 'ambient_config', version: SPEC.version, profile: 'tiffany-pink-v2', synthetic: true,
     carVerified: false, renderer: 'staged ambient_config + kit Recorder/Canvas',
     note: 'Реальный интерфейс приложения на демонстрационной карте BDC_G11. Ответы диагностики имитируются; физическая подсветка автомобиля не проверялась.',
     sourceSHA256: {}, stagedSHA256: {}, assertions: 0, checks: [], frames: [], screens: [], errors: []};
@@ -95,9 +95,15 @@ function demoG11() {
     }, []);
 }
 const FIXTURE = demoG11();
-const EXPECTED = {5: 'upper', 6: 'lower', 7: 'lower', 19: 'upper', 20: 'lower', 1: 'lower',
-    12: 'upper', 13: 'lower', 14: 'lower', 23: 'upper', 24: 'lower', 3: 'lower',
-    9: 'upper', 10: 'lower', 2: 'lower', 21: 'upper', 22: 'lower', 16: 'upper', 17: 'lower', 4: 'lower'};
+// Expected groups for this fixture are independent of the production profiles.js mapping.
+const EXPECTED = {
+    0x05: 'upper', 0x09: 'upper', 0x0c: 'upper', 0x10: 'upper',             // four door tops
+    0x13: 'upper', 0x15: 'upper', 0x17: 'upper',                           // three dashboard tops
+    0x06: 'lower', 0x07: 'lower', 0x0a: 'lower', 0x0d: 'lower', 0x0e: 'lower', 0x11: 'lower',
+    0x14: 'lower', 0x16: 'lower', 0x18: 'lower',
+    0x01: 'lower', 0x02: 'lower', 0x03: 'lower', 0x04: 'lower',           // footwells
+    0x1b: 'lower', 0x35: 'lower', 0x3c: 'lower',                           // seat back and sunroof RGB
+};
 equal(FIXTURE.length, 24, 'fixture contains twenty-four explicit module addresses');
 equal(FIXTURE.find((l) => l.loc === 6).name, 'Driver front door middle', 'G11 middle strip is represented');
 equal(FIXTURE.find((l) => l.loc === 6).part, 'upper', 'fixture catches the G11 middle-strip legacy grouping');
@@ -237,8 +243,11 @@ async function open(seed, options) {
 
 function modelMatches(app) {
     const painted = app.colours(); check(painted.length > 0, 'known G11 modules use the actual car renderer');
-    check(app.frame().ambientTexts.indexOf(format('Controlled light modules: {0}', 20)) >= 0,
-        'the translated status counts only the twenty controlled fixture modules');
+    const labels = app.frame().ambientTexts;
+    ['Остальные зоны', 'Остальные зоны: Розовый, 43%', 'Остальная цветная подсветка салона'].forEach((label) =>
+        check(labels.indexOf(label) >= 0, 'the Russian picker and legend describe every other mapped zone: ' + label));
+    check(labels.indexOf(format('Controlled light modules: {0}', 23)) >= 0,
+        'the translated status counts all 23 known fixture modules and excludes the unknown one');
     check(!app.frame().ambientTexts.some((text) => /^On in the car:/.test(text)), 'the former English status is absent');
     FIXTURE.forEach((lamp) => {
         const found = painted.filter((row) => row.bus === lamp.bus && row.nad === lamp.nad);
@@ -250,15 +259,18 @@ function modelMatches(app) {
 }
 function writesMatch(app, from) {
     const frames = app.colourWrites(from), wanted = FIXTURE.filter((lamp) => EXPECTED[lamp.loc]);
-    equal(frames.length, wanted.length, 'only twenty addressable fixture modules receive a colour command');
+    const received = [];
     frames.forEach((row) => {
         const bus = LIN.BUSES.findIndex((entry) => entry.write[0] === row.data[0] && entry.write[1] === row.data[1]);
         const lamp = FIXTURE.find((item) => item.bus === bus && item.nad === row.data[2]);
-        check(lamp && EXPECTED[lamp.loc], 'no broadcast, roof, unknown or seat-back colour write');
+        check(lamp && EXPECTED[lamp.loc], 'each colour write targets a known addressed fixture module');
+        received.push(lamp.loc);
         const upper = EXPECTED[lamp.loc] === 'upper';
         equal(row.data.slice(3), [1, upper ? 67 : 43].concat(upper ? [129, 216, 208] : [254, 105, 180], [60]),
             'exact G11 RGB/brightness on the synthetic transport at ' + lamp.loc);
     });
+    equal(received.sort((a, b) => a - b), wanted.map((lamp) => lamp.loc).sort((a, b) => a - b),
+        'each mapped fixture module receives its colour exactly once');
     [0, 1].forEach((bus) => {
         const rows = app.transport.slice(from || 0).filter((row) => row.data[0] === LIN.BUSES[bus].write[0]);
         check(rows.length && rows[0].data[2] === 0 && rows[0].data[3] === 0,
@@ -289,19 +301,24 @@ async function run() {
     const selected = await open({lightsKnown: FIXTURE, look: old, on: true, keep: false, follow: true,
         mode_comfort: mode, mode_sport: 'original', favs: [old]});
     try {
+        check(selected.frame().ambientTexts.indexOf('Tiffany/Pink') >= 0,
+            'the Russian selection screen displays the exact preset name');
         const from = selected.transport.length;
         await selected.tap('tiffany-pink');
         const stored = selected.values.look;
-        equal(stored.profile, 'tiffany-pink-v1', 'actual button persists the named profile');
+        equal(stored.profile, 'tiffany-pink-v2', 'actual button persists the named profile');
         equal([stored.upper.bright, stored.lower.bright], [67, 43], 'active driving-mode brightness is retained');
         equal([selected.values.on, selected.values.keep, selected.values.follow], [true, true, false], 'explicit selection is restored and not replaced by a mode');
         equal(selected.values.mode_comfort, mode, 'saved Comfort scene is preserved');
         equal(selected.values.mode_sport, 'original', 'other saved driving-mode assignment is preserved');
         equal(selected.values.favs, [old], 'saved favourites are preserved');
         modelMatches(selected); writesMatch(selected, from);
-        selected.layout('tiffany-pink-selected', 'Tiffany / розовый · выбор готовой схемы');
+        selected.layout('tiffany-pink-selected', 'Tiffany/Pink · выбор готовой схемы');
         const writes = selected.transport.length;
-        await selected.tap('part-lower'); selected.layout('selected-lower-zone');
+        await selected.tap('part-lower');
+        equal(selected.frame().ambientTexts.filter((text) => text === 'Остальные зоны').length, 2,
+            'both the selected colour ring and the zone button display the Russian group name');
+        selected.layout('selected-lower-zone');
         equal(selected.transport.length, writes, 'selecting the lower editor does not recolour any module');
         await selected.tap('part-upper');
         saved = copy(selected.values);
@@ -311,7 +328,7 @@ async function run() {
     try {
         equal(restored.values.look, saved.look, 'serialized scene survives a fresh background startup');
         modelMatches(restored); writesMatch(restored, 0);
-        restored.layout('tiffany-pink-restored', 'Tiffany / розовый · восстановление после запуска');
+        restored.layout('tiffany-pink-restored', 'Tiffany/Pink · восстановление после запуска');
         remember('restart-restores-explicit-choice');
     } finally { restored.close(); }
     const pending = await open(saved, {deferRelease: true});
@@ -345,7 +362,7 @@ async function run() {
         equal(conflict.transport.length, 0, 'selecting the profile while held sends no diagnostic writes');
         check(conflict.colours().every((row) => row.colour === null), 'conflict model never depicts the saved colour as applied');
         check(conflict.frame().ambientTexts.some((text) => /Ambient Light/.test(text)), 'the conflicting application is named on screen');
-        conflict.layout('tiffany-pink-conflict', 'Tiffany / розовый · другое приложение управляет подсветкой');
+        conflict.layout('tiffany-pink-conflict', 'Tiffany/Pink · другое приложение управляет подсветкой');
         await conflict.tab(1); conflict.layout('conflict-animations');
         check(conflict.colours().every((row) => row.colour === null), 'animation tab also leaves conflict colours unknown');
         conflict.background.others.comfort = false; conflict.background.others.emit('change'); await settle();
@@ -354,7 +371,7 @@ async function run() {
     } finally { conflict.close(); }
     const missing = await open(Object.assign({}, saved, {lightsKnown: []}));
     try {
-        waiting(missing, 'tiffany-pink-waiting-map', 'Tiffany / розовый · карта модулей ещё не определена');
+        waiting(missing, 'tiffany-pink-waiting-map', 'Tiffany/Pink · карта модулей ещё не определена');
         await missing.tab(1); waiting(missing, 'missing-map-animations');
         remember('missing-map-has-no-colours-or-applied-claim');
     } finally { missing.close(); }

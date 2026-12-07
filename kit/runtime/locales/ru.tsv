@@ -2439,7 +2439,10 @@ changes kept|changes kept	изменение сохранено|изменени
 Cooled - OK to switch off	Охлаждено — можно выключить двигатель
 Violet	Фиолетовый
 Tiffany	Tiffany
-Tiffany / Pink	Tiffany / розовый
+Tiffany/Pink	Tiffany/Pink
+Other zones	Остальные зоны
+Other zones: {0}	Остальные зоны: {0:text}
+All other mapped ambient lights	Остальная цветная подсветка салона
 Controlled light modules: {0}	Управляемых модулей: {0}
 Both groups	Обе зоны
 Top lines of doors and dash	Верхние полосы дверей и панели

@@ -79,17 +79,27 @@ async function main() {
     eq(old, before, 'creating a built-in sample never mutates the current look');
     eq(scene.upper, { rgb: [129, 216, 208], bright: 73 }, 'Tiffany keeps upper brightness');
     eq(scene.lower, { rgb: [255, 105, 180], bright: 41 }, 'pink keeps lower brightness');
-    ok(scene.kind === 'solid' && scene.profile === 'tiffany-pink-v1' && P.isTiffanyPink(scene), 'stable persisted scene marker');
+    ok(scene.kind === 'solid' && scene.profile === 'tiffany-pink-v2' && P.isTiffanyPink(scene), 'explicit selection creates the current profile');
+    const v1 = Object.assign(clone(scene), { profile: 'tiffany-pink-v1' });
+    ok(P.scoped(v1) && !P.isTiffanyPink(v1), 'a saved 2.8.18 scene keeps its own grouping without highlighting the new button');
     eq(P.create({ upper: { bright: 0 }, lower: { bright: 100 } }).upper.bright, 0, 'black/zero brightness is not replaced by 80');
     ok(P.scoped({ profile: 'future-v2' }) && P.partOf({ profile: 'future-v2' }, lamp(0x05, 1)) === null, 'unknown version fails closed');
     ok(P.scoped({ profile: null }) && P.partOf({ profile: null }, lamp(0x05, 1)) === null, 'malformed marker fails closed');
-    [0x05, 0x09, 0x0c, 0x10, 0x13, 0x15, 0x17].forEach((loc) => eq(S.lightAt(scene, lamp(loc, 1), 0).rgb, [129, 216, 208], 'only named top strips take Tiffany: ' + loc));
-    [0x06, 0x0d, 0x07, 0x0a, 0x0e, 0x11, 0x14, 0x16, 0x18, 0x01, 0x21, 0x2b, 0x32, 0x3f, 0x4c]
-        .forEach((loc) => eq(S.lightAt(scene, lamp(loc, 1), 0).rgb, [255, 105, 180], 'known middle/lower/cabin zone takes pink: ' + loc));
-    [0x19, 0x1a, 0x1b, 0x1c, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x62, 0x7e]
-        .forEach((loc) => eq(S.lightAt(scene, lamp(loc, 1), 0), null, 'unrequested or unknown zone stays BMW: ' + loc));
+    // Expected locations from the reviewed cabin map, independent of the production lookup tables.
+    const top = [0x05, 0x09, 0x0c, 0x10, 0x13, 0x15, 0x17];
+    for (let loc = 0; loc <= 0xff; loc++) {
+        const known = (loc >= 0x01 && loc <= 0x22) || (loc >= 0x2b && loc <= 0x4c) || (loc >= 0x62 && loc <= 0x65);
+        const lampAtLocation = lamp(loc, 1);
+        const rgb = top.indexOf(loc) >= 0 ? [129, 216, 208] : [255, 105, 180];
+        const colour = S.lightAt(scene, lampAtLocation, 0);
+        eq(colour && colour.rgb, known ? rgb : null, 'Tiffany/Pink RGB for location ' + loc);
+        const newToProfile = (loc >= 0x19 && loc <= 0x1c) || (loc >= 0x33 && loc <= 0x3e) || (loc >= 0x62 && loc <= 0x65);
+        const oldColour = S.lightAt(v1, lampAtLocation, 0);
+        eq(oldColour && oldColour.rgb, known && !newToProfile ? rgb : null, 'saved v1 RGB for location ' + loc);
+    }
     [0, -1, 1.5, 27, NaN].forEach((nad) => eq(P.partOf(scene, lamp(0x05, nad)), null, 'invalid/broadcast NAD is never coloured'));
     eq(P.partOf(scene, Object.assign(lamp(0x05, 1), { blind: true })), null, 'blind module is not a map');
+    eq(P.partOf(scene, lamp(0x35, 1, 2)), null, 'unsupported bus is never coloured');
     eq(P.partOf(scene, { loc: 0x05, part: 'upper' }), null, 'picture alone is not an addressable lamp');
     [false, true].forEach((lowerDecor) => {
         S.setDecor(lowerDecor ? 'lower' : 'upper');
@@ -101,7 +111,7 @@ async function main() {
     });
     S.setDecor('upper');
     ['solid', 'rainbow', 'breathing', 'fade', 'wave', 'welcome', 'pulse'].forEach((kind) => {
-        eq(S.lightAt(Object.assign({}, scene, { kind }), lamp(0x35, 4), 500), null, 'animations cannot escape the profile zone filter');
+        eq(S.lightAt(Object.assign({}, scene, { kind }), lamp(0x7e, 4), 500), null, 'animations cannot escape the profile zone filter');
     });
 
     const initial = { look: legacy(), on: false, keep: true, follow: true, favs: [legacy()], mode_sport: legacy() };
@@ -141,10 +151,10 @@ async function main() {
     eq(r.shown[0][1], [129, 216, 208], 'physical top request is Tiffany');
     eq(r.shown[0][2], [254, 105, 180], 'physical middle request is pink with protocol FE limit');
     eq(r.shown[0][3], [254, 105, 180], 'physical footwell request is pink');
-    [r.shown[0][4], r.shown[0][5], r.shown[0][26], r.shown[1][4], r.shown[1][26]].forEach((v) => eq(v, null, 'roof, unknown and undiscovered former broadcast recipients return to BMW'));
+    eq(r.shown[0][4], [254, 105, 180], 'a discovered RGB sunroof strip gets pink');
+    [r.shown[0][5], r.shown[0][26], r.shown[1][4], r.shown[1][26]].forEach((v) => eq(v, null, 'unknown and undiscovered former broadcast recipients return to BMW'));
     r.lights._flash = { rgb: [255, 0, 0], until: r.now + 1000 };
     r.lights._overs = new Map([['test', { test: () => true, at: () => ({ rgb: [10, 20, 30], bright: 100 }), t0: r.now }]]);
-    eq(r.lights.at(r.lights.lights[3]), null, 'roof excluded before a flash/overlay');
     eq(r.lights.at(r.lights.lights[4]), null, 'unknown excluded before a flash/overlay');
     ok(r.lights._plan(0).every((p) => p.nad > 0), 'flash/overlay plan cannot re-enable a broadcast');
     r.lights._flash = null; r.lights._overs.clear();
@@ -152,6 +162,19 @@ async function main() {
     eq(r.shown[0][3], null, 'car-owned entry light is released within a restricted profile');
     r.lights.carOwn('footwell', null); await r.idle();
     eq(r.shown[0][3], [254, 105, 180], 'closing the door restores only that profile colour');
+
+    const upgrade = rig(fixture());
+    const prior = { look: clone(v1), on: true, keep: true, follow: false, favs: [clone(v1)] };
+    const switching = controller(prior, upgrade.lights);
+    switching.c.start(); await upgrade.idle();
+    eq(upgrade.shown[0][4], null, 'after updating, the restored v1 scene still gives the roof to BMW');
+    switching.c.useTiffanyPink(); await upgrade.idle();
+    eq(upgrade.shown[0][4], [254, 105, 180], 'selecting the new button adds the discovered roof strip');
+    eq(prior.favs[0], v1, 'selecting v2 preserves the saved v1 favourite');
+    switching.c.useFav(0); await upgrade.idle();
+    eq(upgrade.shown[0][4], null, 'recalling a v1 favourite releases the additional v2 zone to BMW');
+    eq(upgrade.shown[0][1], [129, 216, 208], 'the primary door line retains Tiffany across profile changes');
+    ok(upgrade.on().every((w) => w.nad > 0), 'switching versions only colours individual discovered modules');
 
     const corrupt = rig([lamp(0x05, 0), lamp(0x06, 27), Object.assign(lamp(0x15, 1, 1), { blind: true })]);
     corrupt.lights.show(scene); await corrupt.idle();

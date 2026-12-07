@@ -362,8 +362,9 @@ mgu.run({
 
         function drawColour(cv, t) {
             const l = look(), c = partColour(l), sel = nearest(c.rgb);
+            const lowerLabel = l.profile === Profiles.ID ? 'Other zones' : 'Lower lights';
             G.panel(cv, t, 24, 44, 736, 468, editing ? format("Colour for {0}", MODE_NAMES[editing]) : 'Colour');
-            if (!editing) G.button(cv, t, 218, 54, 322, 38, 'Tiffany / Pink', () => {
+            if (!editing) G.button(cv, t, 218, 54, 322, 38, 'Tiffany/Pink', () => {
                 control.useTiffanyPink(); part = 'upper'; return redraw();
             }, { primary: control.on() && Profiles.isTiffanyPink(l), key: 'tiffany-pink' });
             cv.arc(RING.cx, RING.cy, RING.r, RING.R, 0, 360, '#ff0000', { ramp: ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ff0000'], rampFrom: 0, rampTo: 360 });
@@ -373,12 +374,12 @@ mgu.run({
             const shownRgb = c.rgb.map((x) => Math.round(x * (0.35 + 0.65 * c.bright / 100)));
             cv.arc(RING.cx, RING.cy, 0, RING.r - 18, 0, 360, shownRgb);
             cv.text(nearest(c.rgb), RING.cx, RING.cy + 4, 38, textOn(shownRgb), { align: 'center', font: 'bold' });
-            cv.text(part === 'all' ? (Profiles.scoped(l) ? 'Both groups' : 'Whole car') : part === 'upper' ? 'Upper lights' : 'Lower lights', RING.cx, RING.cy + 40, 20, textOn(shownRgb), { align: 'center' });
+            cv.text(part === 'all' ? (Profiles.scoped(l) ? 'Both groups' : 'Whole car') : part === 'upper' ? 'Upper lights' : lowerLabel, RING.cx, RING.cy + 40, 20, textOn(shownRgb), { align: 'center' });
             G.button(cv, t, 44, 446, 56, 48, '<', () => stepHue(-15), { key: 'h-' });
             G.button(cv, t, 480, 446, 56, 48, '>', () => stepHue(15), { key: 'h+' });
 
             cv.text('Colouring', 566, 92, 20, t.dim);
-            [['all', Profiles.scoped(l) ? 'Both groups' : 'Whole car'], ['upper', 'Upper lights'], ['lower', 'Lower lights']].forEach(([k, n], i) => {
+            [['all', Profiles.scoped(l) ? 'Both groups' : 'Whole car'], ['upper', 'Upper lights'], ['lower', lowerLabel]].forEach(([k, n], i) => {
                 G.button(cv, t, 566, 104 + i * 56, 176, 46, n, () => { part = k; return redraw(); }, { primary: part === k, key: 'part-' + k });
             });
             // the ring has every colour at its fullest: white is its own button
@@ -404,12 +405,15 @@ mgu.run({
 
         // the key to the car's picture: each part's mark, its colour (and brightness), where its lights are
         function legend(cv, t, x, l, bright) {
-            const scoped = Profiles.scoped(l);
+            const scoped = Profiles.scoped(l), allOthers = l.profile === Profiles.ID;
+            const lowerWhere = allOthers ? 'All other mapped ambient lights'
+                : scoped ? 'Lower doors, dash, console and footwells' : 'Footwells, door pockets and handles';
             [['upper', 'Upper', l.upper, scoped ? 'Top lines of doors and dash' : 'Dash and door lines'],
-                ['lower', 'Lower', l.lower, scoped ? 'Lower doors, dash, console and footwells' : 'Footwells, door pockets and handles']].forEach(([k, n, v, where], i) => {
+                ['lower', 'Lower', l.lower, lowerWhere]].forEach(([k, n, v, where], i) => {
                 const y = 100 + i * 46;
                 legendMark(cv, k, x, y + 12, v.rgb);
-                cv.text(n + ': ' + nearest(v.rgb) + (bright ? ', ' + v.bright + '%' : ''), x + 40, y + 19, 20, t.text);
+                const label = allOthers && k === 'lower' ? format('Other zones: {0}', nearest(v.rgb)) : n + ': ' + nearest(v.rgb);
+                cv.text(label + (bright ? ', ' + v.bright + '%' : ''), x + 40, y + 19, 20, t.text);
                 G.boundedText(cv, where, x + 40, y + 37, 15, t.dim, 370);
             });
         }

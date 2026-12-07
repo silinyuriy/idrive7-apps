@@ -283,7 +283,7 @@ def main():
             'new-labels-fit-small-display-text-policy',
         }
         if (evidence.get('app') != 'ambient_config' or evidence.get('version') != version
-                or evidence.get('profile') != 'tiffany-pink-v1' or evidence.get('synthetic') is not True
+                or evidence.get('profile') != 'tiffany-pink-v2' or evidence.get('synthetic') is not True
                 or evidence.get('carVerified') is not False or evidence.get('errors')
                 or evidence.get('renderer') != 'staged ambient_config + kit Recorder/Canvas'
                 or set(evidence.get('checks', [])) != required_checks or not evidence.get('assertions')):
@@ -324,17 +324,18 @@ def main():
                 or any(frame.get('problems') or not frame.get('textRuns') for frame in frames)):
             raise ValueError('Ambient interaction layout evidence is incomplete')
         titles = {
-            'tiffany-pink-selected': 'Tiffany / розовый · выбор готовой схемы',
-            'tiffany-pink-restored': 'Tiffany / розовый · восстановление после запуска',
-            'tiffany-pink-conflict': 'Tiffany / розовый · другое приложение управляет подсветкой',
-            'tiffany-pink-waiting-map': 'Tiffany / розовый · карта модулей ещё не определена',
+            'tiffany-pink-selected': 'Tiffany/Pink · выбор готовой схемы',
+            'tiffany-pink-restored': 'Tiffany/Pink · восстановление после запуска',
+            'tiffany-pink-conflict': 'Tiffany/Pink · другое приложение управляет подсветкой',
+            'tiffany-pink-waiting-map': 'Tiffany/Pink · карта модулей ещё не определена',
         }
         screens = evidence.get('screens', [])
         if len(screens) != 4 or {screen.get('name') for screen in screens} != set(titles):
             raise ValueError('Ambient examples must contain the four reviewed scenarios')
         for screen in screens:
             name, filename = screen['name'], screen['file']
-            if (filename != name + '.png' or screen.get('synthetic') is not True or screen.get('problems')
+            if (filename != name + '.png' or screen.get('title') != titles[name]
+                    or screen.get('synthetic') is not True or screen.get('problems')
                     or not screen.get('textRuns') or screen.get('width') != 1600 or screen.get('height') != 520):
                 raise ValueError('Invalid ambient screenshot evidence')
             source = args.ambient_profile_examples / filename

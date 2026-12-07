@@ -1,14 +1,17 @@
 'use strict';
 /**
- * Named ambient looks. The persisted profile marker belongs to a scene, never to the car's global zone map.
- * Tiffany / pink colours only the explicitly known door, dash, console and footwell modules. Other modules,
- * including the roof, stay with BMW. A future/unknown marker is deliberately not treated as an unrestricted look.
+ * Named ambient looks. Saved scenes and favourites retain the zone map of their profile version.
  */
-const ID = 'tiffany-pink-v1';
+const Lin = require('./lin');
+const ID = 'tiffany-pink-v2';
+const LEGACY_ID = 'tiffany-pink-v1';
 const TIFFANY = Object.freeze([129, 216, 208]);
 const PINK = Object.freeze([255, 105, 180]);
 const UPPER = Object.freeze([0x05, 0x09, 0x0c, 0x10, 0x13, 0x15, 0x17]);
-const LOWER = Object.freeze([
+// Four primary door lines and the driver, centre and passenger sections of the upper dash.
+// Every other RGB location in the map uses the second colour when discovered on the car.
+const LOWER = Object.freeze(Object.keys(Lin.PLACES).map(Number).filter((loc) => UPPER.indexOf(loc) < 0));
+const LEGACY_LOWER = Object.freeze([
     0x01, 0x02, 0x03, 0x04,                 // footwells
     0x06, 0x07, 0x08, 0x0a, 0x0b,         // driver's door middle/bottom, decor, pocket
     0x0d, 0x0e, 0x0f, 0x11, 0x12,         // passenger's door middle/bottom, decor, pocket
@@ -26,10 +29,11 @@ const isTiffanyPink = (scene) => !!scene && scene.profile === ID && scene.kind =
 
 /** A profile never guesses a physical module from the picture or a broadcast-only discovery. */
 function partOf(scene, light) {
-    if (!scene || scene.profile !== ID || !light || light.blind || (light.bus !== 0 && light.bus !== 1)
+    if (!scene || (scene.profile !== ID && scene.profile !== LEGACY_ID) || !light || light.blind || (light.bus !== 0 && light.bus !== 1)
         || !Number.isInteger(light.nad) || light.nad < 1 || light.nad > 26 || !Number.isInteger(light.loc)) return null;
     if (UPPER.indexOf(light.loc) >= 0) return 'upper';
-    if (LOWER.indexOf(light.loc) >= 0) return 'lower';
+    const lower = scene.profile === LEGACY_ID ? LEGACY_LOWER : LOWER;
+    if (lower.indexOf(light.loc) >= 0) return 'lower';
     return null;
 }
 

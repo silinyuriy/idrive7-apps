@@ -1,7 +1,7 @@
 {
   "app": "ambient_config",
-  "version": "2.8.18",
-  "profile": "tiffany-pink-v1",
+  "version": "2.8.19",
+  "profile": "tiffany-pink-v2",
   "synthetic": true,
   "carVerified": false,
   "renderer": "staged ambient_config + kit Recorder/Canvas",
@@ -15,16 +15,16 @@
     "apps/ambient_config/lever.js": "8118848e0aa1a1c6db7023a07c238ed3bee1b41052321f9f5408519623f4ba7c",
     "apps/ambient_config/lights.js": "65cf214c31bbcddf465ff2b30ef06819c67e7d15afa606adcfe279a26dc49e9d",
     "apps/ambient_config/lin.js": "58054dc178ddf3e809584b9f5f43f41774db64c216bb4643d372ad70c20b5231",
-    "apps/ambient_config/main.js": "d869b0df2eb2a3f9e48fffb1c1d41680be4bc4344eea574c5e23ebc3c5c855e2",
+    "apps/ambient_config/main.js": "2405939e55bdc1917ba5932039674461b10c5ffac47d4d393664721111d1bc5f",
     "apps/ambient_config/others.js": "a5a243eaead4f8b058664a41c78a781bee920c46fbff78500e56910d85caf49c",
     "apps/ambient_config/presets.js": "861d0aadd57e78cd5946552412546b7a611e501a5eb5247552311d7620d1160b",
-    "apps/ambient_config/profiles.js": "85aa4ec539d549640fd7e5defab8a6971b0572ceb54c4b5885e32477162e8856",
+    "apps/ambient_config/profiles.js": "84ff791432de6d3e6bc86f3a05991fc515bfc4dfe50f918e8023eaceef8875fc",
     "apps/ambient_config/scenes.js": "00cb75b02cbdf268175fb0b0ebb73668655ebcc19a456b17a4c44640b93e2672",
     "apps/ambient_config/seqview.js": "7975d311352461e158ea4673b66abd74f4250a1dd556b3ba088ec403848d8104",
     "apps/ambient_config/strobe.js": "20b4e7ef2f5b26f576bf2a30caa68bbff75aef528532e7425d7feecce38aeb1d",
-    "apps/ambient_config/app.json": "d7b68e350ac5219dd93f96ba603dc38a7fadf552a401d3eb1fdfcd8c260f0ef0",
-    "kit/runtime/locales/ru.json": "b530b3bf4c2c08effff40577b748d90e35b89ef22149ddb28343ac14a46f33ce",
-    "kit/tools/test_ambient_profile_layout.js": "43f5b4d10bceddb85812d2cd6961b327274ddebc493976bfb80a6acdb9f4a14d",
+    "apps/ambient_config/app.json": "dce93193cf3aacf6e9647b5c79c5a2a0f98fc70ec544935ffa2329376f8f3450",
+    "kit/runtime/locales/ru.json": "36267c223538449d780506310092c0d0e38f7a8a825e65be1184f4a553abe07f",
+    "kit/tools/test_ambient_profile_layout.js": "1d391b5f4ba151056a51f9de908db2fe51597a5eb5f1879d742c0a135105fd4c",
     "kit/runtime/record.js": "1c368d0f258d1e4b80f4a9941353f7b9a61c812b42b0f5300cb6c02219231988",
     "kit/runtime/canvas.js": "879bdc336d6e3106d3c40410b6c795d1ea16a993f389a4fa0b3cc05e61aad4a6",
     "kit/runtime/gauges.js": "b4b1eb2d829b0690c70687b3792b7f267e763e3a62a2686f0023538c14d332f9",
@@ -49,10 +49,10 @@
     "lever.js": "8118848e0aa1a1c6db7023a07c238ed3bee1b41052321f9f5408519623f4ba7c",
     "lights.js": "65cf214c31bbcddf465ff2b30ef06819c67e7d15afa606adcfe279a26dc49e9d",
     "lin.js": "58054dc178ddf3e809584b9f5f43f41774db64c216bb4643d372ad70c20b5231",
-    "app.js": "de4e9a5ff556ada489dd09202abc605eecf2d34679f98aeb9ff9bc70ddd0909d",
+    "app.js": "ab67d3893dc751eba65b26725a66c19e11b4c4debe59e7a6b14154d9b6b4bd8d",
     "others.js": "a5a243eaead4f8b058664a41c78a781bee920c46fbff78500e56910d85caf49c",
     "presets.js": "861d0aadd57e78cd5946552412546b7a611e501a5eb5247552311d7620d1160b",
-    "profiles.js": "85aa4ec539d549640fd7e5defab8a6971b0572ceb54c4b5885e32477162e8856",
+    "profiles.js": "84ff791432de6d3e6bc86f3a05991fc515bfc4dfe50f918e8023eaceef8875fc",
     "scenes.js": "00cb75b02cbdf268175fb0b0ebb73668655ebcc19a456b17a4c44640b93e2672",
     "seqview.js": "7975d311352461e158ea4673b66abd74f4250a1dd556b3ba088ec403848d8104",
     "strobe.js": "20b4e7ef2f5b26f576bf2a30caa68bbff75aef528532e7425d7feecce38aeb1d",
@@ -70,10 +70,10 @@
     "kit/fonts/label.json": "4dd985232ef36675f30ec855e8c4d5e6db5d44c8a0e04d82d50adc56c9eaf4cf",
     "kit/fonts/light.json": "961ac19e874ed013c4cdfaaf009e85977e47889cbf3d470901f3d33b4bf4e0df",
     "kit/fonts/num.json": "02a02e0c8e8da9c7bed35d66fce8c993998adf93080050e47511b602dbbcf9fc",
-    "kit/locale.json": "0deada4b218eea5b90dda3d22bae0e4e053367824d2d83af882b19579cc84e26",
-    "kit/app-spec.json": "9bb1f2e68d717e9ffafd8fd70ec5179ec83b62ae04bea2b987bc3e2d277f0745"
+    "kit/locale.json": "aff2f9582b09c62dfb0be0dc00b97473701fb8d3cf1dcdc5e7e942d029a1a113",
+    "kit/app-spec.json": "5a729979ec137833795a78198725eaa0f494e11d4372ae4de8acbbcc6f1b24d2"
   },
-  "assertions": 470,
+  "assertions": 505,
   "checks": [
     "explicit-selection-only",
     "real-button-selection-and-g11-zones",
@@ -193,46 +193,46 @@
     {
       "name": "tiffany-pink-selected",
       "file": "tiffany-pink-selected.png",
-      "title": "Tiffany / розовый · выбор готовой схемы",
+      "title": "Tiffany/Pink · выбор готовой схемы",
       "synthetic": true,
       "width": 1600,
       "height": 520,
       "textRuns": 23,
       "problems": [],
-      "sha256": "567db2e5af96a4f0bd96b6ec39a8f47f8402fad31e8b3d89e1dc2ef01fd14e43"
+      "sha256": "200e3a186ab64f3f38f56b2693cc9db54cdaf5ad94344b81b41eb22ee1fd3bca"
     },
     {
       "name": "tiffany-pink-restored",
       "file": "tiffany-pink-restored.png",
-      "title": "Tiffany / розовый · восстановление после запуска",
+      "title": "Tiffany/Pink · восстановление после запуска",
       "synthetic": true,
       "width": 1600,
       "height": 520,
       "textRuns": 23,
       "problems": [],
-      "sha256": "90a953f66b029e248894e6846b988efb26a2ef5fa34485f0cbdccb991703c5f0"
+      "sha256": "ea8f2e10b0da1700c97f8ccd982966bfd2fd1b976a7fba02d06f00597c63cf05"
     },
     {
       "name": "tiffany-pink-conflict",
       "file": "tiffany-pink-conflict.png",
-      "title": "Tiffany / розовый · другое приложение управляет подсветкой",
+      "title": "Tiffany/Pink · другое приложение управляет подсветкой",
       "synthetic": true,
       "width": 1600,
       "height": 520,
       "textRuns": 27,
       "problems": [],
-      "sha256": "2abf58addd5115c11d94bfc69a04076d063c573fc92fce0849f711e5575a097f"
+      "sha256": "f7e55bcdb05abd9ef568459256a2f8802fc10b7e51a6857be20704e51ae02773"
     },
     {
       "name": "tiffany-pink-waiting-map",
       "file": "tiffany-pink-waiting-map.png",
-      "title": "Tiffany / розовый · карта модулей ещё не определена",
+      "title": "Tiffany/Pink · карта модулей ещё не определена",
       "synthetic": true,
       "width": 1600,
       "height": 520,
       "textRuns": 23,
       "problems": [],
-      "sha256": "56e1d743cf75e8ce64b8beb83fe1ebbc4f3a2ce122ea647ccd37ba15867f0ad9"
+      "sha256": "f71119db8f171721019519e74cea0f0aafe0a21b081c0d638af62b997cf176a1"
     }
   ],
   "errors": []
