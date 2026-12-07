@@ -46,7 +46,7 @@ class FavouriteView {
             cv.text(String(slot + 1), x + 12, y + 169, 20, t.dim, { font: 'bold' });
             if (!f) {
                 cv.text('Empty', x + w / 2, y + 72, 25, t.dim, { align: 'center', font: 'bold' });
-                G.button(cv, t, x + 54, y + 128, 226, 48, 'Save', () => {
+                G.button(cv, t, x + 54, y + 128, 226, 48, tr('Save'), () => {
                     this.reset(); c.saveFav(slot); return this.redraw();
                 }, { key: 'fav-save-' + slot });
                 continue;

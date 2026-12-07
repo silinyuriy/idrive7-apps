@@ -18,6 +18,9 @@
  */
 const ARM_MS = 1000, PULSE_MS = 1500, GAP_MS = 1200, PULLS = 3, COOL_MS = 2000, HOLD_MS = 2000;
 const QUICK_MIN_MS = 500, QUICK_MARGIN_MS = 200, QUICK_IDLE_MS = 1000, QUICK_SAMPLE_GAP_MS = 400;
+// Timed BDC flashes are capped at 150 ms. At a 100 ms sample interval a 500 ms physical pull
+// can expose only 300 ms between its first and last ON samples. Stop-only; never a start command.
+const TIMED_STOP_MS = 300, TIMED_SAMPLE_GAP_MS = 250;
 
 /* The signal's value: true on, false off, null not known (names or wire numbers). */
 const beamOf = (v) => (v === 'EIN' || v === 1 ? true : v === 'AUS' || v === 0 ? false : null);
@@ -72,7 +75,8 @@ class Lever {
      * completed pulses or a quiet off period. Do not infer a pull from stale
      * or unknown samples. This detector must never start a strobe.
      */
-    quickStop(on, t) {
+    quickStop(on, t, timed) {
+        if (timed) return this.timedStop(on, t);
         if (on !== true && on !== false) { this.quickReset(); return false; }
         if (!this.quick) this.quick = { last: null, offAt: null, onAt: null, observed: false, armed: false, longest: 0, pulses: 0, fired: false };
         const q = this.quick;
@@ -103,7 +107,22 @@ class Lever {
         return true;
     }
 
-    quickReset() { this.quick = null; }
+    timedStop(on, t) {
+        if (on !== true && on !== false) { this.timed = null; return false; }
+        if (!this.timed || (this.timed.last != null && (t < this.timed.last || t - this.timed.last > TIMED_SAMPLE_GAP_MS))) {
+            this.timed = { last: null, off: false, from: null, fired: false };
+        }
+        const q = this.timed;
+        q.last = t;
+        if (!on) { q.off = true; q.from = null; return false; }
+        if (!q.off || q.fired) return false;
+        if (q.from === null) q.from = t;
+        if (t - q.from < TIMED_STOP_MS) return false;
+        q.fired = true;
+        return true;
+    }
+
+    quickReset() { this.quick = null; this.timed = null; }
 
     /** The strobe ended: its flashes are not pulls, and the next set starts after the beam was off ARM_MS. */
     flashEnd(t) { this.run = null; this.quickReset(); this.onAt = null; this.offAt = null; this.cool(t); }

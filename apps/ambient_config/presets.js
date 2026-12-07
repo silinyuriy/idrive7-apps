@@ -44,21 +44,44 @@ const EFFECTS = [
     ['sparkle', 'Sparkle', (i) => [KNOWN[(i * 7 + 3) % KNOWN.length]]],
 ];
 
+const effectName = (p) => (EFFECTS.find((e) => e[1] === p.name) || [])[1] || null;
+const cloneBeats = (beats) => mk((i) => (Array.isArray(beats[i]) ? beats[i].filter((f) => KNOWN.indexOf(f) >= 0) : []));
 function fill(p, id) {
     const e = EFFECTS.find((x) => x[0] === id);
     if (!e) return false;
+    if (!effectName(p) && !p.effectBase) p.effectBase = { name: p.name, beats: cloneBeats(p.beats) };
     p.name = e[1];
     p.beats = mk((i) => Array.from(new Set(e[2](i))));
     return true;
 }
 
+function clearEffect(p, fallback) {
+    if (!effectName(p) && !p.effectBase) return false;
+    const old = p.effectBase || fallback;
+    if (!old || !Array.isArray(old.beats)) return false;
+    p.name = old.name;
+    p.beats = cloneBeats(old.beats);
+    delete p.effectBase;
+    return true;
+}
+
+function nextEffect(p, fallback) {
+    const k = EFFECTS.findIndex((e) => e[1] === p.name);
+    if (k === EFFECTS.length - 1) return clearEffect(p, fallback);
+    return fill(p, EFFECTS[k + 1][0]);
+}
+
 function clean(p, d) {
     const beats = Array.isArray(p && p.beats) ? p.beats : d.beats;
-    return {
+    const out = {
         name: p && typeof p.name === 'string' && p.name.length < 24 ? p.name : d.name,
         beatMs: [200, 250, 300, 400, 500].indexOf(p && p.beatMs) >= 0 ? p.beatMs : d.beatMs,
-        beats: mk((i) => (Array.isArray(beats[i]) ? beats[i].filter((f) => KNOWN.indexOf(f) >= 0) : [])),
+        beats: cloneBeats(beats),
     };
+    if (p && p.effectBase && typeof p.effectBase.name === 'string' && p.effectBase.name.length < 24 && Array.isArray(p.effectBase.beats)) {
+        out.effectBase = { name: p.effectBase.name, beats: cloneBeats(p.effectBase.beats) };
+    }
+    return out;
 }
 
 function load(file) {
@@ -78,4 +101,4 @@ function toggle(p, beat, fn) {
 
 const lit = (p, beat) => new Set(p && p.beats[beat] ? p.beats[beat] : []);
 
-module.exports = { BEATS, SLOTS, LIGHTS, DEFAULTS, EFFECTS, load, save, toggle, lit, clean, fill };
+module.exports = { BEATS, SLOTS, LIGHTS, DEFAULTS, EFFECTS, load, save, toggle, lit, clean, fill, effectName, nextEffect, clearEffect };

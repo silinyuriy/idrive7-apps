@@ -270,7 +270,9 @@ class Lights extends EventEmitter {
 
     show(scene) {
         const once = S.lasts(scene);
-        if (!Profiles.scoped(scene) || !Profiles.scoped(this.scene) || scene.profile !== this.scene.profile) this.resetProfile();
+        // A confirmed restricted bus remains safe across restricted scenes: no scoped ON is broadcast.
+        // Releases for newly excluded modules are still queued below; switching from BMW or a legacy scene resets all.
+        if (!Profiles.scoped(scene) || !Profiles.scoped(this.scene)) this.resetProfile();
         this.scene = scene; this.t0 = this.now(); this._frame = null;
         clearTimeout(this._onceTimer);
         // a once-only scene (welcome, pulse) runs, then its "then" (null: the car's colour), else its still colour
@@ -485,6 +487,9 @@ class Lights extends EventEmitter {
             if (most) items.push({ lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL });
             on.forEach((l, i) => { if (!most || key(wants[i]) !== top) items.push({ lights: [l], need: [l], want: wants[i], nad: l.nad }); });
         }
+        // Interleave the two buses by physical position, rather than finishing an entire bus first.
+        // This is still one acknowledged gateway write at a time; it does not change module ownership or colours.
+        if (Profiles.scoped(this.scene) && !moving) items.sort((a, b) => a.lights[0].y - b.lights[0].y || a.lights[0].bus - b.lights[0].bus);
         return items;
     }
 

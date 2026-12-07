@@ -256,7 +256,7 @@ class Control {
         this.settings.set('on', true);
         if (Profiles.scoped(l)) {
             this._shown = null; // the same button/favourite is also an explicit retry after a refused restore
-            if (this.lights.resetProfile) this.lights.resetProfile();
+            if (this.lights.resetProfile && (!Profiles.scoped(this.lights.scene) || (this.lights.profileStatus && this.lights.profileStatus() === 'failed'))) this.lights.resetProfile();
             this.settings.set('keep', true);
             // Written last: the settings listener may immediately apply the newly selected look.
             this.settings.set('follow', false);

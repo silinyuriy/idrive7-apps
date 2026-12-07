@@ -16,7 +16,7 @@ function rig(seed) {
     const G = {panel(){}, boundedText(cv,s,x,y,size,color,width){cv.labels.push({s,x,y,width});},
         button(cv,t,x,y,w,h,label,run,opts){cv.labels.push({s:label,key:opts.key});cv.target(x,y,w,h,run,opts.key);}};
     const v = new FavouriteView({control:c,G,withAlpha:(s)=>s,nearest:rgb=>rgb[0]===255?'Cyan':'Red',
-        translate:s=>({Red:'Красный',Cyan:'Бирюзовый',Solid:'Постоянный'}[s]||s),names:{solid:'Solid'},
+        translate:s=>({Red:'Красный',Cyan:'Бирюзовый',Solid:'Постоянный',Save:'Сохранить'}[s]||s),names:{solid:'Solid'},
         redraw:()=>{redraws++;},now:()=>now});
     const frame = () => {const cv={labels:[],targets:[],roundRect(){},text(){},target(x,y,w,h,run,key){this.targets.push({x,y,w,h,run,key});}};
         v.draw(cv,{accent:'#f00',text:'#fff',dim:'#ccc',crit:'#f00'},c.look());return cv;};

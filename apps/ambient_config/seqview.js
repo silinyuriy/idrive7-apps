@@ -10,10 +10,19 @@
  *
  *   drawSequencer(cv, t, s)   drawStealth(cv, t, s)   carView(cv, t, x, y, w, h, lit, o)
  */
-const { format } = require('./kit/i18n');
+const { format, getLanguage, t: translate } = require('./kit/i18n');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const { LIGHTS, BEATS } = require('./presets');
+const RU_NAMES = {
+    'Welcome': 'Приветствие', 'Left right': 'Слева направо', 'Pulse': 'Пульсация',
+    'Rear only': 'Только сзади', 'Wave': 'Волна', 'Hazard style': 'Аварийная сигнализация',
+    'Wig-Wag': 'Лево / право', 'Dual Flash': 'Двойная вспышка', 'Chase': 'Бегущий огонь',
+    'Knight Rider': 'Маятник', 'Front-Rear Wave': 'Спереди назад', 'All Flash': 'Все одновременно',
+    'Alternating': 'Чередование', 'Heartbeat': 'Двойной импульс', 'Sparkle': 'Искры'
+};
+const isRu = () => getLanguage() === 'ru';
+const nameOf = (s) => isRu() && RU_NAMES[s] ? RU_NAMES[s] : translate(s);
 
 const GO = '#2fd27a', AMBER = '#ffb020', RED = '#ff3b3b', WHITE = '#f4f6ff';
 const COLOR = { high: WHITE, cornL: WHITE, cornR: WHITE, fog: '#fff4c8', indL: AMBER, indR: AMBER, parkL: '#dfe8ff', parkR: '#dfe8ff',
@@ -62,17 +71,17 @@ function carView(cv, t, x, y, w, h, lit, o) {
  */
 function drawSequencer(cv, t, s) {
     const p = s.preset;
-    G.panel(cv, t, 24, 44, 1112, 468, format("Sequence: {0}, {1} ms a beat", p.name, p.beatMs));
+    G.panel(cv, t, 24, 44, 1112, 468, isRu() ? 'Сценарий «' + nameOf(p.name) + '», шаг ' + p.beatMs + ' мс' : format('Sequence: {0}, {1} ms a beat', nameOf(p.name), p.beatMs));
     s.presets.forEach((q, i) => {
         const x = 44 + i * 178, on = i === s.slot;
         cv.roundRect(x, 102, 168, 32, 8, on ? withAlpha(t.accent, 0.35) : withAlpha('#ffffff', 0.06));
-        cv.text((i + 1) + ' ' + q.name, x + 84, 124, 16, on ? t.text : t.dim, { align: 'center', font: 'bold' });
+        G.boundedText(cv, (i + 1) + ' ' + nameOf(q.name), x + 84, 124, 16, on ? t.text : t.dim, 156, { align: 'center', font: 'bold', literal: true });
         if (cv.target && cv.own) cv.target(x, 102, 168, 32, () => s.pick(i), 'seq-slot' + i, 8);
     });
     const gx = 306, gy = 146, cw = 50, rh = 27;
     LIGHTS.forEach((l, r) => {
         const y = gy + r * rh;
-        cv.text(l[1], gx - 12, y + 19, 15, t.dim, { align: 'right' });
+        G.boundedText(cv, l[1], gx - 12, y + 19, 15, t.dim, 250, { align: 'right' });
         for (let b = 0; b < BEATS; b++) {
             const x = gx + b * cw, on = p.beats[b].indexOf(l[0]) >= 0;
             cv.roundRect(x + 2, y + 3, cw - 4, rh - 6, 5, on ? COLOR[l[0]] : withAlpha('#ffffff', b % 4 === 0 ? 0.09 : 0.05));
@@ -83,16 +92,18 @@ function drawSequencer(cv, t, s) {
         cv.strokeRoundRect(gx + s.beat * cw, gy - 4, cw, LIGHTS.length * rh + 8, 6, 2, s.playing ? t.warn : withAlpha('#ffffff', 0.7));
     }
     for (let b = 0; b < BEATS; b += 4) cv.text(String(b + 1), gx + b * cw + cw / 2, gy + LIGHTS.length * rh + 22, 14, t.dim, { align: 'center' });
-    cv.text('Tap a cell to switch that light in that beat. Saved by itself.', 44, 494, 17, t.dim);
-    G.button(cv, t, 896, 462, 220, 44, s.effectName ? 'Effect: ' + s.effectName : 'Effect', s.effect, { key: 'seq-effect', busy: s.playing });
+    G.boundedText(cv, isRu() ? 'Коснитесь ячейки — свет на этом шаге. Сохраняется автоматически.' : 'Tap a cell to switch that light in that beat. Saved by itself.', 44, 496, 17, t.dim, 620);
+    G.button(cv, t, 680, 474, 202, 34, isRu() ? 'Без эффекта' : 'No effect', s.clearEffect, { key: 'seq-no-effect', primary: !s.effectName, busy: s.playing || !s.effectName });
+    const effect = s.effectName ? (isRu() ? 'Эффект: ' : 'Effect: ') + nameOf(s.effectName) : (isRu() ? 'Эффект' : 'Effect');
+    G.button(cv, t, 896, 474, 220, 34, effect, s.effect, { key: 'seq-effect', busy: s.playing });
     G.panel(cv, t, 1152, 44, 424, 468, s.playing ? 'Playing on the car' : 'Preview');
     carView(cv, t, 1160, 100, 408, 290, s.lit, {});
-    cv.text('Only for use on private property.', 1172, 404, 16, t.warn, { font: 'bold' });
+    G.boundedText(cv, 'Only for use on private property.', 1172, 404, 16, t.warn, 384, { font: 'bold' });
     G.button(cv, t, 1172, 414, 186, 50, s.playing ? 'Stop' : 'Play sequence', s.playing ? s.stop : s.play,
         { primary: true, color: s.playing ? t.crit : null, confirm: !s.playing, busy: !s.playing && !!s.blocked, key: 'seq-play' });
     G.button(cv, t, 1370, 414, 186, 50, p.beatMs + ' ms', s.beatLen, { key: 'seq-beat' });
     const line = !s.playing && s.blocked ? s.blocked : s.note && /Sequence/.test(s.note) ? s.note : 'Parked only, 30 s at most a press.';
-    cv.text(line, 1172, 494, 15, !s.playing && s.blocked ? t.crit : s.noteType === 'warn' ? t.warn : t.dim);
+    G.boundedText(cv, line, 1172, 494, 15, !s.playing && s.blocked ? t.crit : s.noteType === 'warn' ? t.warn : t.dim, 384);
 }
 
 /*

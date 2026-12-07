@@ -245,7 +245,7 @@ async function background(bg) {
                     }
                     leverRun = true;
                     if (strobe.running !== 'strobe') lever.quickReset();
-                    if (strobe.running === 'strobe' && lever.quickStop(on, t)) {
+                    if (strobe.running === 'strobe' && lever.quickStop(on, t, strobe.kind === 'fn')) {
                         log.info('strobe: experimental single-pull stop (combined beam signal)');
                         strobe.stop();
                     } else if ((strobe.running === 'strobe' || settings.get('strobeLever') === true) && lever.flashing(on, t)) {
@@ -311,7 +311,7 @@ mgu.run({
         const { ambient, lights, control, active, others, strobe, checks, lookAgain } = ctx.background || await background(ctx);
         // the Strobe tab only with its experimental setting on
         // and Sequencer with it; Stealth only with its own setting as well
-        const tabs = () => TABS.concat(settings.get('strobe') === true ? ['Strobe', 'Sequencer'].concat(settings.get('stealth') === true ? ['Stealth'] : []) : []);
+        const tabs = () => TABS.concat(settings.get('strobe') === true ? ['Strobe', getLanguage() === 'ru' ? 'Сценарии' : 'Sequencer'].concat(settings.get('stealth') === true ? ['Stealth'] : []) : []);
         // editing: null (the driver's own look) or a driving mode whose look the Colour and Animations tabs change
         let page = 0, part = 'all', dirty = true, editing = null;
         const T0 = Date.now();
@@ -333,7 +333,7 @@ mgu.run({
         const carAt = (x, y) => page <= 1 && x >= CAR_BOX[page].x && x < CAR_BOX[page].x + CAR_BOX[page].w && y >= CAR_BOX[page].y && y < CAR_BOX[page].y + CAR_BOX[page].h;
         // (a tap: the app in use - the car is not left, also for a car that does not say so)
         const redraw = () => { dirty = true; if (active) active(); return render(); };
-        const favView = new FavouriteView({ control, G, withAlpha, nearest, translate, names: S.NAMES, redraw });
+        const favView = new FavouriteView({ control, G, withAlpha, nearest, translate: (s) => getLanguage() === 'ru' && s === 'Save' ? 'Сохранить' : translate(s), names: S.NAMES, redraw });
 
         const setRgb = (rgb) => {
             const l = look(), b = partColour(l).bright;
@@ -608,19 +608,19 @@ mgu.run({
                     : format('Lamps: {0} · high beam not learned yet', strobe.kindName))
                     : format('Lamps: {0}', strobe.kindName))
                 : 'Looking for the headlights\' lamp control...';
-            cv.text(kindText, 44, 112, 18, t.dim);
+            G.boundedText(cv, kindText, 44, 112, 18, t.dim, 696);
             // (three checks in the room two had: 26 px apart, the warning and the note under them)
             checks().filter((c) => !c[3] || c[3] === 'show').forEach(([label, ok, why], i) => {
                 const y = 140 + i * 26;
                 cv.arc(52, y - 6, 0, 7, 0, 360, ok ? '#2fd27a' : t.crit);
-                cv.text(label + (!ok && why ? ' · ' + why : ''), 70, y, 20, ok ? t.text : t.dim);
+                G.boundedText(cv, label + (!ok && why ? ' · ' + why : ''), 70, y, 20, ok ? t.text : t.dim, 438);
             });
             cv.text('Only for use on private property.', 44, 222, 20, t.warn, { font: 'bold' });
             // three quick pulls of the flasher lever while parked start it, the lever held stops it (lever.js), only while this is on
             const lever = settings.get('strobeLever') === true;
             G.button(cv, t, 520, 190, 220, 42, lever ? 'Lever start: On' : 'Lever start: Off', () => { settings.set('strobeLever', !lever); return redraw(); },
                 { primary: lever, key: 'strobe-lever', busy: !strobe });
-            if (strobe && strobe.note) cv.text(strobeNote(strobe.note), 44, 248, 18, strobe.noteType === 'warn' ? t.warn : t.dim);
+            if (strobe && strobe.note) G.boundedText(cv, strobeNote(strobe.note), 44, 248, 18, strobe.noteType === 'warn' ? t.warn : t.dim, 696);
             const pat = ['both', 'alternate', 'police'].indexOf(settings.get('strobePattern')) >= 0 ? settings.get('strobePattern') : 'police';
             const rate = settings.get('strobeRate') || 'normal';
             // the headlight units can flash every front light; the body controller only the high beams
@@ -632,7 +632,7 @@ mgu.run({
             const order = cyc('policeOrder', ['lbr', 'lrb', 'lr'], 'lbr');
             const next = (vals, v) => vals[(vals.indexOf(v) + 1) % vals.length];
             if (policeTune) {
-                cv.text('Police: flashes a burst · flash · order (tap to change)', 44, 274, 18, t.dim);
+                G.boundedText(cv, 'Police: flashes a burst · flash · order (tap to change)', 44, 274, 18, t.dim, 696);
                 const ORDER_NAMES = { lrb: 'L R Both', lr: 'L R', lbr: 'L Both R' };
                 [['policeBurst', burst + (burst === '1' ? ' flash' : ' flashes'), ['1', '2', '3', '4'], burst],
                     ['strobeFlashMs', flashMs + ' ms', ['50', '80', '100', '150'], flashMs],
@@ -646,7 +646,7 @@ mgu.run({
                 });
                 // the body controller's flashes take their length for every pattern, not only police (issue #157)
                 if (strobe.kind === 'fn') {
-                    cv.text('Flash length (tap to change)', 520, 274, 18, t.dim);
+                    G.boundedText(cv, getLanguage() === 'ru' ? 'Длительность вспышки' : 'Flash length (tap to change)', 520, 274, 18, t.dim, 220);
                     G.button(cv, t, 520, 284, 220, 42, flashMs + ' ms', () => { settings.set('strobeFlashMs', next(['50', '80', '100', '150'], flashMs)); return redraw(); }, { key: 'tune-strobeFlashMs' });
                 }
             }
@@ -687,12 +687,12 @@ mgu.run({
             G.panel(cv, t, 776, 44, 800, 468, 'Light show');
             (strobe && strobe.kind === 'fn' ? ['Every outside light flashes in turn for 15 s: high beam,', 'cornering, fog, indicators, brake, reverse and more.']
                 : strobe && strobe.head ? ['The headlights flash fully on and dark, left and right in', 'turn, for 15 s.']
-                : ['Every lamp output flashes for 15 s, run by the body controller', 'itself (BDC_G11 and BDC_G05).']).forEach((l, i) => cv.text(l, 796, 112 + i * 26, 18, t.dim));
+                : ['Every lamp output flashes for 15 s, run by the body controller', 'itself (BDC_G11 and BDC_G05).']).forEach((l, i) => G.boundedText(cv, l, 796, 112 + i * 26, 18, t.dim, 760));
             cv.text('Only for use on private property.', 796, 190, 20, t.warn, { font: 'bold' });
-            ['Flashing headlights on public roads is illegal and dangerous', 'to other drivers.'].forEach((l, i) => cv.text(l, 796, 220 + i * 26, 18, t.text));
+            ['Flashing headlights on public roads is illegal and dangerous', 'to other drivers.'].forEach((l, i) => G.boundedText(cv, l, 796, 220 + i * 26, 18, t.text, 760));
             if (paused) {
-                cv.text(paused.moving ? 'Ambient animation paused while this tab is open.' : 'Ambient light updates paused while this tab is open.', 796, 300, 20, t.warn, { font: 'bold' });
-                cv.text('They carry on when you leave the Strobe tab.', 796, 326, 18, t.dim);
+                G.boundedText(cv, paused.moving ? 'Ambient animation paused while this tab is open.' : 'Ambient light updates paused while this tab is open.', 796, 300, 20, t.warn, 760, { font: 'bold' });
+                G.boundedText(cv, 'They carry on when you leave the Strobe tab.', 796, 326, 18, t.dim, 760);
             }
             const srate = settings.get('showRate') === 'fast' ? 'fast' : 'normal';
             cv.text('Speed', 796, 414, 18, t.dim);
@@ -725,8 +725,9 @@ mgu.run({
                 toggle: (b, fn) => { Presets.toggle(p, b, fn); savePresets(); return redraw(); },
                 play: () => { strobe.play(p.beats, { beatMs: p.beatMs, loops: 10 }).catch((e) => log.warn('sequence: ' + e)); return redraw(); },
                 stop: () => { strobe.stop(); return redraw(); },
-                effectName: (Presets.EFFECTS.find((e) => e[1] === p.name) || [])[1],
-                effect: () => { const E = Presets.EFFECTS, k = E.findIndex((e) => e[1] === p.name); Presets.fill(p, E[(k + 1) % E.length][0]); savePresets(); return redraw(); },
+                effectName: Presets.effectName(p),
+                effect: () => { if (!playing) { Presets.nextEffect(p, Presets.DEFAULTS[slot]); savePresets(); } return redraw(); },
+                clearEffect: () => { if (!playing && Presets.clearEffect(p, Presets.DEFAULTS[slot])) savePresets(); return redraw(); },
                 beatLen: () => { const v = [200, 250, 300, 400, 500]; p.beatMs = v[(v.indexOf(p.beatMs) + 1) % v.length]; savePresets(); return redraw(); },
             });
         }

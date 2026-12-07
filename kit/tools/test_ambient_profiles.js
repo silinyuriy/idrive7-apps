@@ -273,6 +273,15 @@ async function main() {
     eq(repeat.writes().filter((w) => !w.on && w.nad === 0).map((w) => w.bus), [0, 1], 'second show preserves the queued restore of bus 1');
     eq(repeat.shown[1][26], null, 'second show cannot strand an undiscovered lamp on the other bus');
 
+    const fast = rig(fixture());
+    const fastControl = controller({look: clone(scene), on: true, keep: true, follow: false}, fast.lights);
+    fastControl.c.start(); await fast.idle();
+    const beforeFast = fast.writes().length;
+    fastControl.c.useScarletPetrol(); await fast.idle();
+    const switched = fast.writes().slice(beforeFast);
+    ok(switched.length > 0 && switched.every((w) => w.on && w.nad > 0), 'confirmed scoped switch sends new individual RGB without bus reset');
+    eq(fast.shown[0][26], null, 'fast scoped switch never colours an unknown module');
+    eq(fast.shown[1][26], null, 'other bus unknown module remains BMW-owned');
     const refused = rig(fixture(), { failOff: (bus) => bus === 1 });
     refused.lights.show(scene); await refused.idle();
     eq(refused.lights.profileStatus(), 'failed', 'exhausted restore is visible as a failure');
