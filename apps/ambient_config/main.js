@@ -558,10 +558,41 @@ mgu.run({
          * Learn high beam finds a headlight's high beam channels; and the light show, 15 s. Only with the setting on and someone in the car;
          * a press arms, a second starts; Stop, the setting off or the car locked and left stops it and gives the lamps back.
          */
+        // Translate only the displayed note; keep strobe.note and every diagnostic/gate value unchanged.
+        function strobeNote(note) {
+            if (getLanguage() !== 'ru') return note;
+            const source = String(note);
+            const plain = translate(source);
+            if (plain !== source && !/[a-zA-Z]{3,}/.test(plain.replace(/\b(?:NRC|BDC|FLM01|FLM02|FLE)\b/g, ''))) return plain;
+            const forms = [
+                [/^(Strobe|Light show) stopped: refused \((.+)\)$/, (x) => format(x[1] + ' stopped: refused ({0})', x[2])],
+                [/^Strobe: refused \((.+)\)$/, (x) => format('Strobe: refused ({0})', x[1])],
+                [/^Light show: the body controller refused \((.+)\)$/, (x) => format('Light show: the body controller refused ({0})', x[1])],
+                [/^(Strobe|Light show) not started: the headlights are hot \(([\d.]+) °C\)$/, (x) => format(x[1] + ' not started: the headlights are hot ({0} °C)', x[2])],
+                [/^Strobe stopped: the headlights got hot \(([\d.]+) °C\)$/, (x) => format('Strobe stopped: the headlights got hot ({0} °C)', x[1])],
+                [/^(Strobe|Light show): no channel reading from the headlight ([A-Fa-f0-9]+)$/, (x) => format(x[1] + ': no channel reading from the headlight {0}', x[2])],
+                [/^Strobe: ([A-Fa-f0-9]+) refused the diagnostic session$/, (x) => format('Strobe: {0} refused the diagnostic session', x[1])],
+                [/^(Strobe|Light show) done \((\d+) s\)$/, (x) => format(x[1] + ' done ({0} s)', x[2])],
+                [/^Learning: switch the high beam on with the stalk now \((\d+) s\)$/, (x) => format('Learning: switch the high beam on with the stalk now ({0} s)', x[1])],
+                [/^High beam learned: channel ([\d, ]+)\. Switch it off again\.$/, (x) => format('High beam learned: channel {0}. Switch it off again.', x[1])],
+                [/^the lights rest (\d+) s more$/, (x) => format('the lights rest {0} s more', x[1])],
+                [/^the lights have flashed (\d+) min in the last (\d+) min; rest (\d+) min$/, (x) => format('the lights have flashed {0} min in the last {1} min; rest {2} min', x[1], x[2], x[3])],
+                [/^(Strobe|Light show) (not started|stopped): (.+)$/, (x) => format(x[1] + ' ' + x[2] + ': {0}', strobeNote(x[3]))],
+            ];
+            for (const pair of forms) {
+                const match = pair[0].exec(source);
+                if (match) return pair[1](match);
+            }
+            return plain;
+        }
+
         function drawStrobe(cv, t) {
             G.panel(cv, t, 24, 44, 736, 468, 'Strobe');
-            const kindText = !strobe ? 'Not available' : strobe.kind ? 'Lamps: ' + strobe.kindName
-                + (strobe.head ? (strobe.high ? ' · high beam channel ' + strobe.high.map((c) => c.ch).join(', ') : ' · high beam not learned yet') : '')
+            const kindText = !strobe ? 'Not available' : strobe.kind
+                ? (strobe.head ? (strobe.high
+                    ? format('Lamps: {0} · high beam channel {1}', strobe.kindName, strobe.high.map((c) => c.ch).join(', '))
+                    : format('Lamps: {0} · high beam not learned yet', strobe.kindName))
+                    : format('Lamps: {0}', strobe.kindName))
                 : 'Looking for the headlights\' lamp control...';
             cv.text(kindText, 44, 112, 18, t.dim);
             // (three checks in the room two had: 26 px apart, the warning and the note under them)
@@ -575,7 +606,7 @@ mgu.run({
             const lever = settings.get('strobeLever') === true;
             G.button(cv, t, 520, 190, 220, 42, lever ? 'Lever start: On' : 'Lever start: Off', () => { settings.set('strobeLever', !lever); return redraw(); },
                 { primary: lever, key: 'strobe-lever', busy: !strobe });
-            if (strobe && strobe.note) cv.text(strobe.note, 44, 248, 18, strobe.noteType === 'warn' ? t.warn : t.dim);
+            if (strobe && strobe.note) cv.text(strobeNote(strobe.note), 44, 248, 18, strobe.noteType === 'warn' ? t.warn : t.dim);
             const pat = ['both', 'alternate', 'police'].indexOf(settings.get('strobePattern')) >= 0 ? settings.get('strobePattern') : 'police';
             const rate = settings.get('strobeRate') || 'normal';
             // the headlight units can flash every front light; the body controller only the high beams
