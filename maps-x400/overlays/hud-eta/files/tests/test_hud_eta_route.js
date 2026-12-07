@@ -414,6 +414,27 @@ async function adapterTests() {
 
 async function main() {
     parserTests(); trackerTests(); clockTests(); await adapterTests();
+    const g = activeTracker();
+    ok(g.carplayGuidanceFresh(0), 'explicit active CarPlay route without a waypoint');
+    ok(g.carplayGuidanceFresh(15000), 'parked route stays confirmed');
+    ok(!g.carplayGuidanceFresh(R.GUIDE_STATE_STALE_MS), 'missing state refresh expires');
+    g.field('guidance', 'guidingProvider', 'CAR_PLAY', 15000);
+    g.field('carplay', 'projectedGuidanceActive', true, 15000);
+    ok(g.carplayGuidanceFresh(26000), 'successful repeated getters renew state, not route ETA');
+    g.field('carplay', 'projectedGuidanceMetadataAvailable', false, 26001);
+    ok(g.carplayGuidanceFresh(26001), 'temporary missing maneuver metadata does not release active route');
+    g.field('carplay', 'projectedGuidanceActive', false, 26002);
+    ok(!g.carplayGuidanceFresh(26002), 'route stop releases immediately');
+    g.field('carplay', 'projectedGuidanceActive', true, 26003);
+    g.field('guidance', 'guidingProvider', 'OTHER', 26003);
+    ok(!g.carplayGuidanceFresh(26003), 'native BMW or unknown provider is never suppressed');
+    g.field('guidance', 'guidingProvider', 'CAR_PLAY', 26004);
+    g.field('androidauto', 'projectedGuidanceActive', true, 26004);
+    ok(!g.carplayGuidanceFresh(26004), 'conflicting provider fails closed');
+    g.field('androidauto', 'projectedGuidanceActive', false, 26005);
+    ok(g.carplayGuidanceFresh(26005), 'confirmed CarPlay restored');
+    g.available('guidance', false);
+    ok(!g.carplayGuidanceFresh(26006), 'lost provider service releases');
     process.stdout.write('HUD ETA route: ' + assertions + ' assertions passed on ' + process.version + '\n');
 }
 main().catch((e) => { process.stderr.write((e && e.stack || e) + '\n'); process.exitCode = 1; });

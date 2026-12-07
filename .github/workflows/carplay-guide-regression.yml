@@ -1,0 +1,41 @@
+name: CarPlay cluster guide regression
+on:
+  push:
+    branches: [carplay-cluster-guide]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['8.16.2', '22']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node maps-x400/overlays/hud-eta/files/tests/test_hud_eta_route.js
+      - run: node maps-x400/overlays/hud-eta/files/tests/test_hud_eta_runtime.js
+      - run: node maps-x400/overlays/hud-eta/files/tests/test_hud_nav_route.js
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 maps-x400/test_overlay.py
+      - name: Native slot safety tests on corresponding source
+        run: |
+          work=$(mktemp -d)
+          tar -xzf maps-x400/packaged/x400-source.tar.gz -C "$work" ./native/cluster-render
+          python3 maps-x400/overlays/hud-collision/apply.py "$work/native/cluster-render"
+          make -C "$work/native/cluster-render" -j2 build/host/slots_test
+          "$work/native/cluster-render/build/host/slots_test"

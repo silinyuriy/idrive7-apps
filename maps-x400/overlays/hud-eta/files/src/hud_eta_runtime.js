@@ -14,6 +14,7 @@ const { HudNavRoute } = require('./hud_nav_route.js');
 
 const MAP_FRESH_MS = 3000;
 const STATUS_EVERY_MS = 1000;
+const GUIDE_RENEW_MS = 1000;
 const PLACES = ['under', 'over'];
 const LAYER_POLICY = Object.freeze({ target: 'hud', klass: 'overlay', z: 1,
     exclusive: false, contend: false, yield: true, guide_hold: false, prewarm: false, preload: false,
@@ -157,7 +158,7 @@ function sceneFor(size, place, snapshot, offsets, geometry, navigation) {
 
 function cleanSettings(raw) {
     raw = raw && typeof raw === 'object' ? raw : {};
-    return { enabled: raw.enabled !== false, place: raw.place === 'over' ? 'over' : 'under',
+    return { enabled: raw.enabled !== false, hideCluster: raw.hideCluster !== false, place: raw.place === 'over' ? 'over' : 'under',
         x: Number.isInteger(raw.x) ? clamp(raw.x, -800, 800) : 0,
         y: Number.isInteger(raw.y) ? clamp(raw.y, -480, 480) : 0 };
 }
@@ -185,6 +186,8 @@ class HudEtaRuntime extends EventEmitter {
         this.mapOnHud = false;
         this.geometry = null;
         this.lastAsk = -Infinity;
+        this.guideSent = false;
+        this.guideAt = null;
         this.refs = [];
         this.fontRef = null;
         this.renderShown = new Set();
@@ -193,9 +196,11 @@ class HudEtaRuntime extends EventEmitter {
         this.status = 'off';
         this.lastRows = [];
         this.route.on('change', () => this.refresh());
+        this.route.on('navigation', () => this.refresh());
         this.navigation.on('change', () => this.refresh());
         this.cr.on('ready', () => {
             this.connected = true;
+            this.guideSent = false; this.guideAt = null;
             this.size = hudSize(this.cr.targets);
             this.mapAt = null;
             this.mapOnHud = false;
@@ -207,6 +212,7 @@ class HudEtaRuntime extends EventEmitter {
         });
         this.cr.on('disconnected', () => {
             this.connected = false;
+            this.guideSent = false; this.guideAt = null;
             this.mapAt = null;
             this.mapOnHud = false;
             this.geometry = null;
@@ -248,6 +254,8 @@ class HudEtaRuntime extends EventEmitter {
     }
 
     enabled() { return this.settings.enabled; }
+    hideCluster() { return this.settings.hideCluster; }
+    needed() { return this.enabled() || this.hideCluster(); }
     placement() { return this.settings.place; }
     position() { return { x: this.settings.x, y: this.settings.y }; }
 
@@ -271,11 +279,31 @@ class HudEtaRuntime extends EventEmitter {
     setEnabled(on) {
         on = !!on;
         if (this.settings.enabled === on) return;
+        const was = this.needed();
         this.settings.enabled = on;
         this._save();
         if (this.started) {
-            if (on) this._startWork();
-            else this._stopWork();
+            if (!was && this.needed()) this._startWork();
+            else if (was && !this.needed()) this._stopWork();
+            else if (on) this._startNavigation();
+            else {
+                this._dropScene();
+                this._stopNavigation();
+            }
+        }
+        this.refresh();
+        this.emit('settings');
+    }
+
+    setHideCluster(on) {
+        on = !!on;
+        if (this.settings.hideCluster === on) return;
+        const was = this.needed();
+        this.settings.hideCluster = on;
+        this._save();
+        if (this.started) {
+            if (!was && this.needed()) this._startWork();
+            else if (was && !this.needed()) this._stopWork();
         }
         this.refresh();
         this.emit('settings');
@@ -316,17 +344,43 @@ class HudEtaRuntime extends EventEmitter {
         this.started = true;
         this.timer = this._every(() => this.refresh(), 250);
         if (this.timer && this.timer.unref) this.timer.unref();
-        if (this.enabled()) this._startWork();
+        if (this.needed()) this._startWork();
         this.refresh();
     }
 
     _startWork() {
         Promise.resolve(this.route.start()).catch((e) => this.log.warn('HUD ETA navigation: ' + e.message));
-        Promise.resolve(this.navigation.start()).catch((e) => this.log.warn('HUD maneuver: ' + e.message));
+        if (this.enabled()) this._startNavigation();
         this.cr.connect();
     }
 
+    _startNavigation() {
+        if (this.navigationRunning) return;
+        this.navigationRunning = true;
+        Promise.resolve(this.navigation.start()).catch((e) => this.log.warn('HUD maneuver: ' + e.message));
+    }
+
+    _stopNavigation() {
+        if (!this.navigationRunning) return;
+        this.navigationRunning = false;
+        Promise.resolve(this.navigation.stop()).catch((e) => this.log.warn('HUD maneuver stop: ' + e.message));
+    }
+
+    _updateGuide(now, forceOff) {
+        if (!this.connected || !this.cr.carplayGuideLease || typeof this.cr.setCarplayGuide !== 'function') return;
+        const want = !forceOff && this.started && this.hideCluster() &&
+            typeof this.route.carplayGuidanceFresh === 'function' && this.route.carplayGuidanceFresh(now);
+        if (!want && !this.guideSent) return;
+        if (want && this.guideSent && this.guideAt !== null && now >= this.guideAt && now - this.guideAt < GUIDE_RENEW_MS) return;
+        if (this.cr.setCarplayGuide(want)) {
+            this.guideSent = want;
+            this.guideAt = want ? now : null;
+        }
+    }
+
     _stopWork() {
+        this._updateGuide(this.now(), true);
+        this.guideSent = false; this.guideAt = null;
         this._dropScene();
         this.connected = false;
         this.mapAt = null;
@@ -335,7 +389,7 @@ class HudEtaRuntime extends EventEmitter {
         this.size = null;
         this.refused = false;
         this.cr.close();
-        Promise.resolve(this.navigation.stop()).catch((e) => this.log.warn('HUD maneuver stop: ' + e.message));
+        this._stopNavigation();
         Promise.resolve(this.route.stop()).catch((e) => this.log.warn('HUD ETA stop: ' + e.message));
     }
 
@@ -375,6 +429,8 @@ class HudEtaRuntime extends EventEmitter {
 
     refresh() {
         const now = this.now();
+        // Independent of the map's target, video geometry, HUD text or ETA.
+        this._updateGuide(now, false);
         const data = this.started && this.enabled() ? this.route.snapshot(now) : null;
         const navigation = this.started && this.enabled() ? this.navigation.snapshot() : null;
         if (this.connected && (data || navigation) && now - this.lastAsk >= STATUS_EVERY_MS) {

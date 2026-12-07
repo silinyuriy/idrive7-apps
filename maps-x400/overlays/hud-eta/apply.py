@@ -86,7 +86,24 @@ def replace_once(text, old, new, name):
     raise ValueError(f'{name}: expected one unchanged anchor (found {text.count(old)})')
 
 
+GUIDE_WIRING = [
+    ("            if (this._eta.enabled()) Promise.resolve().then(() => this.registerActive())", "            if (this._eta.needed()) Promise.resolve().then(() => this.registerActive())"),
+    ("        if (this._eta.enabled()) this.registerActive();", "        if (this._eta.needed()) this.registerActive();"),
+    ("[this.unregisterHmiVisible(), this._eta.enabled() ? this.registerActive() : this.registerInactive()];", "[this.unregisterHmiVisible(), this._eta.needed() ? this.registerActive() : this.registerInactive()];"),
+    ("            this._control.toggleGuidance();\n        });\n        this._bind(HUD_KEEP_NAME,", "            const next = !this._eta.hideCluster();\n            this._eta.setHideCluster(next);\n            // Preserve the daemon's original map-following checkbox too, if it is available.\n            const current = this._control.hideGuidance();\n            if (current !== null && current !== next && !this._control.guidanceUnavailable()) this._control.toggleGuidance();\n            this._render();\n        });\n        this._bind(HUD_KEEP_NAME,"),
+    ("        /* the turn box's hold follows the map on the cluster */\n        this._setEnabled(GUIDE_NAME, hide !== null && !unavailable && c.clusterOn() !== false);\n        this._write(GUIDE_NAME, t(\"Hide BMW's turn box\"));\n        this._setSelected(GUIDE_NAME, !!hide && !unavailable);", "        /* Independent CarPlay-route preference; usable with HUD-only or no map.\n         * Old native services retain only their original map-following behavior. */\n        this._setEnabled(GUIDE_NAME, true);\n        this._write(GUIDE_NAME, t(\"Hide BMW's turn box\"));\n        this._setSelected(GUIDE_NAME, this._eta.hideCluster());"),
+]
+
+
 def wire_entry(text):
+    # Normalize this independently versioned extension before replaying the
+    # earlier anchored ETA wiring, so both a prior archive and a rebuilt
+    # archive work without duplicate handlers.
+    for old, new in GUIDE_WIRING:
+        if new in text:
+            if text.count(new) != 1:
+                raise ValueError('ambiguous CarPlay guide wiring')
+            text = text.replace(new, old, 1)
     # Normalize our previous release's exact status block, then apply the
     # same anchored baseline wiring. This permits an archive from either
     # release to be rebuilt without duplicated RHMI bindings.
@@ -182,7 +199,10 @@ def wire_entry(text):
     ]
     for i, (old, new) in enumerate(replacements):
         text = replace_once(text, old, new, f'entry hook {i + 1}')
-    return replace_once(text, old_status, new_status, 'status upgrade')
+    text = replace_once(text, old_status, new_status, 'status upgrade')
+    for i, (old, new) in enumerate(GUIDE_WIRING):
+        text = replace_once(text, old, new, f'CarPlay guide hook {i + 1}')
+    return text
 
 
 def component(kind, name, word='', focus=0):
