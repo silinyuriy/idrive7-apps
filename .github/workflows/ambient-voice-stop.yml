@@ -1,0 +1,22 @@
+name: Voice stop research tests
+on:
+  push:
+    branches: [ambient-voice-stop]
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['8.16.2', '22']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node kit/tools/test_voice_button_catalog.js
+      - run: node kit/tools/test_ambient_voice_stop.js
+      - run: node kit/tools/test_ambient_lever.js
