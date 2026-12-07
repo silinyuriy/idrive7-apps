@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('assert'),V=require('../../apps/ambient_config/voice_stop');
-const db={interfaces:{[V.IFACE]:{serviceId:46341,fields:{[V.FIELD]:{dataRef:'Wrap',getter:{id:4},notifier:{id:32772}}}},instanceIDs:{[V.IFACE]:{'1':1}},datatypes:{Wrap:{members:[{name:V.MEMBER,dataRef:'PTT'}]},PTT:{items:{PTT_RELEASED:0,PTT_PRESSED:7,SIGNAL_INVALID:255}}}};
+const db={interfaces:{[V.IFACE]:{serviceId:46341,fields:{[V.FIELD]:{dataRef:'Wrap',getter:{id:4},notifier:{id:32772}}}}},instanceIDs:{[V.IFACE]:{'1':1}},datatypes:{Wrap:{members:[{name:V.MEMBER,dataRef:'PTT'}]},PTT:{items:{PTT_RELEASED:0,PTT_PRESSED:7,SIGNAL_INVALID:255}}}};
 const s=V.resolve(db);assert(s&&s.instance==='1');assert.strictEqual(s.decode({[V.MEMBER]:'PTT_PRESSED'}),7);assert.strictEqual(s.decode(255),null);assert.strictEqual(s.decode('UNKNOWN'),null);
 let stops=0,enabled=true;const strobe={running:null,stop(){stops++;this.running=null;}};const h=V.handler(strobe,s.decode,{info(){}},()=>enabled);
 h(0);h(7);assert.strictEqual(stops,0);strobe.running='strobe';h(7);assert.strictEqual(stops,0);h(0);assert.strictEqual(stops,1);
