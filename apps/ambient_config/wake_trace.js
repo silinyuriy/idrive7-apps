@@ -46,9 +46,9 @@ class WakeTrace {
         const code=typeof kind==='string'&&/^[0-9A-F]{6}$/.test(kind)?kind:'unknown';
         const address=Number.isInteger(bdc)&&bdc>=0&&bdc<=255?bdc.toString(16):'?';
         const clean=(v)=>typeof v==='string'&&/^[a-z0-9-]{1,60}$/.test(v)?v:'none';
-        const profile=clean(this.profile),kind=clean(this.kind);
+        const profile=clean(this.profile),sceneKind=clean(this.kind);
         return [
-            'wake trace '+this.reason+' '+profile+' kind='+kind+': BDC='+address+'/'+code+'; map='+this.initial.length+'->'+this.expected.length+'; changed='+Number(this.changed)+'; gate='+readiness+'; end='+reason,
+            'wake trace '+this.reason+' '+profile+' kind='+sceneKind+': BDC='+address+'/'+code+'; map='+this.initial.length+'->'+this.expected.length+'; changed='+Number(this.changed)+'; gate='+readiness+'; end='+reason,
             'wake trace ACK ms: release='+this.restore.map(n).join('/')+'; first='+n(this.first)+'; last='+n(this.last)+'; elapsed='+n(this.elapsed(now))+'; modules='+count+'/'+this.expected.length+'; broadcasts='+this.broadcasts+'; colourACKs='+this.onAttempts+'; failures='+this.refused+'; transport only'
         ];
     }
