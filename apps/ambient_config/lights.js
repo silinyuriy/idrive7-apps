@@ -257,7 +257,7 @@ class Lights extends EventEmitter {
         const sc = scene || this.scene;
         // A per-scene exclusion also applies to flashes and overlays, not only to its base RGB.
         if (this.carOwns(light, sc)) return null;
-        if (Profiles.scoped(sc) && !this._profileReadyBuses.has(light.bus)) return null;
+        if (Profiles.scoped(sc) && (!this._profileGateOpen() || !this._profileReadyBuses.has(light.bus))) return null;
         if (this._flash && now < this._flash.until) return { rgb: this._flash.rgb, bright: 100 };
         // the overlay set last wins
         const ov = this._overs ? Array.from(this._overs.values()).reverse().find((o) => o.test(light)) : null;
@@ -371,11 +371,17 @@ class Lights extends EventEmitter {
         this._frame = null;
     }
 
+    /** Readiness of the entire scoped transport, not proof that the LEDs have staged a colour. */
+    _profileGateOpen() {
+        return !this._profileFailedBuses.size && this._profileBuses.size > 0
+            && Array.from(this._profileBuses).every((bus) => this._profileReadyBuses.has(bus));
+    }
+
     profileReady(light) {
         if (!Profiles.scoped(this.scene)) return true;
+        if (!this._profileGateOpen()) return false;
         if (light) return Profiles.partOf(this.scene, light) !== null && this._profileReadyBuses.has(light.bus);
-        return this.lights.some((l) => Profiles.partOf(this.scene, l) !== null)
-            && this._profileBuses.size > 0 && Array.from(this._profileBuses).every((bus) => this._profileReadyBuses.has(bus));
+        return this.lights.some((l) => Profiles.partOf(this.scene, l) !== null);
     }
 
     profileStatus() {
@@ -440,6 +446,13 @@ class Lights extends EventEmitter {
             const r = this._release.shift();
             return r.light ? { r, lights: [r.light], frame: releaseFrame(r.light.bus, r.light.nad), off: true }
                 : { r, lights: Array.from(new Set(this.lights.concat(Array.from(this._last.keys())))).filter((l) => l.bus === r.bus), frame: releaseFrame(r.bus, ALL), off: true };
+        }
+        // A scoped profile must not start on one bus while another bus has failed its restore.
+        // Discard any old frame plan, including one built before a newly discovered bus was added.
+        // Release writes above remain available for BMW-owned lights and recovery.
+        if (Profiles.scoped(this.scene) && !this.profileReady()) {
+            this._frame = null;
+            return null;
         }
         const now = this.now(), flashing = !!(this._flash && now < this._flash.until + 50), over = !!(this._overs && this._overs.size);
         if (!this.scene && !flashing && !over) return null;
