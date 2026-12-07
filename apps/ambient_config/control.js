@@ -88,9 +88,7 @@ class Control {
     start() {
         if (this.settings.get('keep') === false) this.settings.set('on', false);
         this._mode = this.ambient ? this.ambient.mode() : null;
-        const t = this.target();
-        if (this.settings.get('welcome') && t.look) this._show(Object.assign(copy(t.look), { kind: 'welcome', then: t.look }));
-        else this.apply('startup');
+        this._restore('startup');
         if (this.ambient) this.ambient.on('change', () => this.mode(this.ambient.mode()));
         this._poll = setInterval(() => this._flashFile(), 300);
     }
@@ -117,9 +115,8 @@ class Control {
         this._away = on;
         this.log.info('ambient: ' + (on ? 'the car is parked: the car\'s own light' : 'someone is in the car: our colour again'));
         this.signals();
-        const t = this.target();
-        if (!on && this.settings.get('welcome') && t.look) this._show(Object.assign(copy(t.look), { kind: 'welcome', then: t.look }));
-        else this.apply(on ? undefined : 'wake');
+        if (on) this.apply();
+        else this._restore('wake');
     }
 
     /** The turn signals: 'left', 'right', 'both' (hazards) or null. */
@@ -209,6 +206,20 @@ class Control {
         if (on != null) { this._night = !!on; this._dayKnown = true; }
         const day = this._dayKnown && !this._night;
         this.lights.dim(day && this.settings.get('dayOff') === true ? 0 : this._night && this.settings.get('nightDim') !== false ? NIGHT : 1);
+    }
+
+    // Record the actual selected kind on every startup/wake, including
+    // BMW-owned colour, generic favourites and welcome animations. No new I/O.
+    _restore(reason) {
+        const t = this.target();
+        try {
+            const clean = (v) => typeof v === 'string' && /^[a-z0-9-]{1,60}$/.test(v) ? v : 'none';
+            this.log.info('wake selection '+reason+': target='+clean(t.why)+' kind='+clean(t.look&&t.look.kind)+
+                ' profile='+clean(t.look&&t.look.profile)+' on='+Number(this.on())+' keep='+Number(this.settings.get('keep')!==false)+
+                ' follow='+Number(this.settings.get('follow')!==false)+' welcome='+Number(!!this.settings.get('welcome')));
+        } catch (e) { /* telemetry must not affect control */ }
+        if (this.settings.get('welcome') && t.look) this._show(Object.assign(copy(t.look), { kind: 'welcome', then: t.look }), reason);
+        else this.apply(reason);
     }
 
     apply(reason) {

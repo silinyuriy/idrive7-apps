@@ -352,6 +352,23 @@ async function main() {
     ok(blocked.log.some(s=>s.includes('modules=0/7')), 'failure not advertised as applied');
     eq(blocked.on().length,0,'telemetry preserves global readiness gate');
 
+    const generic = rig(fixture()), gm = rig(fixture());
+    generic.lights.show(legacy()); await generic.idle();
+    gm.lights.show(legacy(), 'startup'); await gm.idle();
+    eq(gm.writes(),generic.writes(),'legacy wake measurement never changes command plan');
+    ok(gm.log.some(s=>s.includes('wake trace startup none kind=solid')), 'ordinary saved RGB is measured');
+    ok(gm.log.some(s=>s.includes('broadcasts=2')&&s.includes('transport only')), 'broadcast ACK separate from individual confirmations');
+    const captureLogs=[];
+    const off=controller({look:clone(scene),on:false,keep:true,follow:false});
+    off.c.log={info(s){captureLogs.push(s);},warn(){}};
+    off.c.start();off.c.stop();
+    ok(captureLogs.some(s=>s.includes('wake selection startup: target=car')&&s.includes('on=0')), 'BMW-owned selection has explicit explanation');
+    const heldWake=rig(fixture());await heldWake.lights.hold('comfort',true);
+    heldWake.lights.show(scene,'wake');
+    ok(heldWake.log.some(s=>s.includes('wake trace start wake')&&s.includes('holds=comfort')), 'waiting for other app visible before first command');
+    eq(heldWake.calls.length,0,'telemetry does not bypass hold');
+    heldWake.lights.hold('comfort',false);await heldWake.idle();
+
     console.log('ambient profiles: ' + checks + ' checks, 0 failed');
 }
 

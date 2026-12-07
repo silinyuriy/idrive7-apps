@@ -8,11 +8,11 @@ function eligible(lights, select) {
     return lights.filter(select).map(key).sort().filter((k,i,a)=>i===0||k!==a[i-1]);
 }
 class WakeTrace {
-    constructor(reason, profile, now, expected) {
-        this.reason=reason; this.profile=profile; this.start=now;
+    constructor(reason, profile, now, expected, kind) {
+        this.reason=reason; this.profile=profile; this.kind=kind; this.start=now;
         this.initial=expected.slice(); this.expected=expected.slice();
         this.changed=false; this.acked=new Set(); this.restore=[null,null];
-        this.first=null; this.last=null; this.refused=0; this.onAttempts=0;
+        this.first=null; this.last=null; this.refused=0; this.onAttempts=0; this.broadcasts=0;
     }
     map(expected) {
         if(this.expected.join()!==expected.join()) this.changed=true;
@@ -29,23 +29,27 @@ class WakeTrace {
             if((b===0||b===1)&&this.restore[b]===null)this.restore[b]=ms;
             return;
         }
-        if(!w.frame||w.frame[2]===0||!w.lights||w.lights.length!==1)return;
+        if(!w.frame||!w.lights||!w.lights.length)return;
         this.onAttempts++;
-        const k=key(w.lights[0]);
-        if(!this.expected.includes(k)||this.acked.has(k))return;
-        this.acked.add(k);
         if(this.first===null)this.first=ms;
         this.last=ms;
+        // A broadcast ACK proves the transport accepted one command, not
+        // the intended final RGB on each physical lamp.
+        if(w.frame[2]===0){this.broadcasts++;return;}
+        if(w.lights.length!==1)return;
+        const k=key(w.lights[0]);
+        if(this.expected.includes(k))this.acked.add(k);
     }
     lines(reason, now, bdc, kind, readiness) {
         const n=(v)=>v===null?'?':String(v);
         const count=this.expected.filter(k=>this.acked.has(k)).length;
         const code=typeof kind==='string'&&/^[0-9A-F]{6}$/.test(kind)?kind:'unknown';
         const address=Number.isInteger(bdc)&&bdc>=0&&bdc<=255?bdc.toString(16):'?';
-        const profile=typeof this.profile==='string'&&/^[a-z0-9-]{1,60}$/.test(this.profile)?this.profile:'unknown';
+        const clean=(v)=>typeof v==='string'&&/^[a-z0-9-]{1,60}$/.test(v)?v:'none';
+        const profile=clean(this.profile),sceneKind=clean(this.kind);
         return [
-            'wake trace '+this.reason+' '+profile+': BDC='+address+'/'+code+'; map='+this.initial.length+'->'+this.expected.length+'; changed='+Number(this.changed)+'; gate='+readiness+'; end='+reason,
-            'wake trace ACK ms: release='+this.restore.map(n).join('/')+'; first='+n(this.first)+'; last='+n(this.last)+'; elapsed='+n(this.elapsed(now))+'; modules='+count+'/'+this.expected.length+'; failures='+this.refused+'; transport only'
+            'wake trace '+this.reason+' '+profile+' kind='+sceneKind+': BDC='+address+'/'+code+'; map='+this.initial.length+'->'+this.expected.length+'; changed='+Number(this.changed)+'; gate='+readiness+'; end='+reason,
+            'wake trace ACK ms: release='+this.restore.map(n).join('/')+'; first='+n(this.first)+'; last='+n(this.last)+'; elapsed='+n(this.elapsed(now))+'; modules='+count+'/'+this.expected.length+'; broadcasts='+this.broadcasts+'; colourACKs='+this.onAttempts+'; failures='+this.refused+'; transport only'
         ];
     }
 }
