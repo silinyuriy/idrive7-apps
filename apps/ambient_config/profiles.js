@@ -8,14 +8,14 @@ const LEGACY_ID = 'tiffany-pink-v1';
 const CHAMPAGNE_ID = 'champagne-indigo-v1';
 const SCARLET_ID = 'scarlet-petrol-v1';
 const AMBER_ID = 'amber-plum-v1';
-const TIFFANY = Object.freeze([129, 216, 208]);
-const PINK = Object.freeze([255, 105, 180]);
-const CHAMPAGNE = Object.freeze([255, 216, 156]);
-const INDIGO = Object.freeze([66, 55, 166]);
-const SCARLET = Object.freeze([255, 24, 24]);
-const PETROL = Object.freeze([8, 117, 130]);
-const AMBER = Object.freeze([255, 176, 0]);
-const PLUM = Object.freeze([89, 45, 115]);
+const TIFFANY = Object.freeze([22, 255, 225]);
+const PINK = Object.freeze([255, 45, 170]);
+const CHAMPAGNE = Object.freeze([255, 224, 122]);
+const INDIGO = Object.freeze([53, 68, 255]);
+const SCARLET = Object.freeze([255, 8, 8]);
+const PETROL = Object.freeze([0, 213, 232]);
+const AMBER = Object.freeze([255, 182, 0]);
+const PLUM = Object.freeze([181, 42, 255]);
 // Four upper door lines. On the owner's G30 the dash has a driver-side contour and a long
 // centre-to-passenger-door contour. Location codes select whichever modules the car reports.
 const UPPER = Object.freeze([0x05, 0x09, 0x0c, 0x10, 0x13, 0x15, 0x17]);
@@ -55,19 +55,17 @@ function partOf(scene, light) {
     return null;
 }
 
-const brightness = (part) => part && typeof part.bright === 'number' && Number.isFinite(part.bright)
-    && part.bright >= 0 && part.bright <= 100 ? part.bright : 80;
-
-/** A fresh value: no favourite, driving-mode assignment or existing scene is modified. */
-function createSolid(existing, id, upper, lower) {
-    const old = existing || {};
-    return { profile: id, kind: 'solid', upper: { rgb: upper.slice(), bright: brightness(old.upper) },
-        lower: { rgb: lower.slice(), bright: brightness(old.lower) }, speed: 2 };
+// The four buttons deliberately select the revised colours at the documented maximum
+// brightness (100%). Existing favourites and mode assignments retain their actual RGB and
+// brightness values; the shared nightDim setting still controls the real output.
+function createSolid(id, upper, lower) {
+    return { profile: id, kind: 'solid', upper: { rgb: upper.slice(), bright: 100 },
+        lower: { rgb: lower.slice(), bright: 100 }, speed: 2 };
 }
-const create = (existing) => createSolid(existing, ID, TIFFANY, PINK);
-const createChampagneIndigo = (existing) => createSolid(existing, CHAMPAGNE_ID, CHAMPAGNE, INDIGO);
-const createScarletPetrol = (existing) => createSolid(existing, SCARLET_ID, SCARLET, PETROL);
-const createAmberPlum = (existing) => createSolid(existing, AMBER_ID, AMBER, PLUM);
+const create = () => createSolid(ID, TIFFANY, PINK);
+const createChampagneIndigo = () => createSolid(CHAMPAGNE_ID, CHAMPAGNE, INDIGO);
+const createScarletPetrol = () => createSolid(SCARLET_ID, SCARLET, PETROL);
+const createAmberPlum = () => createSolid(AMBER_ID, AMBER, PLUM);
 
 module.exports = { ID, TIFFANY, PINK, CHAMPAGNE, INDIGO, SCARLET, PETROL, AMBER, PLUM, UPPER, LOWER, scoped, usesAllOtherZones,
     isTiffanyPink, isChampagneIndigo, isScarletPetrol, isAmberPlum, partOf, create, createChampagneIndigo, createScarletPetrol, createAmberPlum };

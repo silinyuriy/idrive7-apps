@@ -68,4 +68,26 @@ class Lever {
     flashEnd(t) { this.run = null; this.onAt = null; this.offAt = null; this.cool(t); }
 }
 
-module.exports = { Lever, beamOf, ARM_MS, PULSE_MS, GAP_MS, PULLS, COOL_MS, HOLD_MS };
+/** A confirmed change of the BMW driving mode is an independent, stop-only input.
+ * The ambient object's change event also fires for other reasons, so compare its
+ * normalized mode. The first valid observation, duplicate and unknown values
+ * cannot trigger a stop. Never start, toggle or alter the car's mode here.
+ */
+function watchModeStop(ambient, strobe, log) {
+    const known = (m) => ['sport', 'comfort', 'eco', 'adaptive', 'hybrid', 'electric'].indexOf(m) >= 0;
+    let last = known(ambient.mode()) ? ambient.mode() : null;
+    const listener = () => {
+        const mode = ambient.mode();
+        if (!known(mode)) return;
+        const changed = last !== null && mode !== last;
+        last = mode;
+        if (changed && strobe.running === 'strobe') {
+            if (log) log.info('strobe: stop requested by driving mode change');
+            strobe.stop();
+        }
+    };
+    ambient.on('change', listener);
+    return listener;
+}
+
+module.exports = { Lever, beamOf, watchModeStop, ARM_MS, PULSE_MS, GAP_MS, PULLS, COOL_MS, HOLD_MS };

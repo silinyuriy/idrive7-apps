@@ -32,7 +32,7 @@ const { gateChecks, gateWhy } = require('./strobe');
 const { Lamps, stealthWhy, playWhy } = require('./lamps');
 const Presets = require('./presets');
 const { drawSequencer, drawStealth } = require('./seqview');
-const { Lever, beamOf } = require('./lever');
+const { Lever, beamOf, watchModeStop } = require('./lever');
 const Parked = require('./kit/parked');
 const { t: translate, format, getLanguage } = require('./kit/i18n');
 const { legendMark } = require('./cabin');
@@ -218,6 +218,8 @@ async function background(bg) {
     // private property) start the strobe as the Strobe page has it, while its Lever start is on (off until switched on),
     // and the lever held while it flashes stops it; the light status read only from then on, 10 times a second (a quick pull
     // is shorter than a slower read)
+    // Additional stop-only path using the already subscribed independent FES mode signal.
+    watchModeStop(ambient, strobe, log);
     const lever = new Lever();
     let leverWatch = null, leverRun = false;
     let traceAt = 0, traceLast = null, traceEdges = 0;
@@ -271,6 +273,10 @@ const PROFILE_COLOURS = [
     ['Tiffany', Profiles.TIFFANY], ['Champagne', Profiles.CHAMPAGNE], ['Indigo', Profiles.INDIGO],
     ['Scarlet', Profiles.SCARLET], ['Deep teal', Profiles.PETROL],
     ['Amber', Profiles.AMBER], ['Plum', Profiles.PLUM],
+    // Older favourites keep their actual colour and their familiar label.
+    ['Tiffany', [129, 216, 208]], ['Pink', [255, 105, 180]], ['Champagne', [255, 216, 156]],
+    ['Indigo', [66, 55, 166]], ['Scarlet', [255, 24, 24]], ['Deep teal', [8, 117, 130]],
+    ['Amber', [255, 176, 0]], ['Plum', [89, 45, 115]],
 ];
 const nearest = (rgb) => {
     const exact = PROFILE_COLOURS.find((entry) => entry[1].every((component, i) => component === rgb[i]));
@@ -425,6 +431,8 @@ mgu.run({
             G.button(cv, t, x, 210, 268, 48, 'Original colour', () => { control.carColour(); return redraw(); }, { primary: !control.on(), key: 'car' });
             G.button(cv, t, x, 270, 268, 48, 'Save favourite', () => { control.saveFav(); return redraw(); }, { key: 'save' });
             status(cv, t, x, 352);
+            if (isOn() && Profiles.scoped(l) && control._night && settings.get('nightDim') !== false)
+                G.boundedText(cv, 'Night dimming: half brightness', x, 430, 17, t.dim, 410);
         }
 
         // the key to the car's picture: each part's mark, its colour (and brightness), where its lights are

@@ -92,10 +92,10 @@ const PRESET_BUTTONS = {
     'scarlet-petrol': 'Scarlet/Petrol',
     'amber-plum': 'Amber/Plum',
 };
-const TIFFANY = {upper: [129, 216, 208], lower: [255, 105, 180], lowerName: 'Розовый'};
-const CHAMPAGNE = {upper: [255, 216, 156], lower: [66, 55, 166], lowerName: 'Индиго'};
-const SCARLET = {upper: [255, 24, 24], lower: [8, 117, 130], lowerName: 'Сине-зелёный'};
-const AMBER = {upper: [255, 176, 0], lower: [89, 45, 115], lowerName: 'Сливовый'};
+const TIFFANY = {upper: [22, 255, 225], lower: [255, 45, 170], lowerName: 'Розовый'};
+const CHAMPAGNE = {upper: [255, 224, 122], lower: [53, 68, 255], lowerName: 'Индиго'};
+const SCARLET = {upper: [255, 8, 8], lower: [0, 213, 232], lowerName: 'Сине-зелёный'};
+const AMBER = {upper: [255, 182, 0], lower: [181, 42, 255], lowerName: 'Сливовый'};
 
 // Explicit location replies, not the G20 sample() picture and not data read from a vehicle.
 function demoG11() {
@@ -308,7 +308,7 @@ function presetButtons(app, activeKey) {
 function modelMatches(app, palette) {
     const painted = app.colours(); check(painted.length > 0, 'known G11 modules use the actual car renderer');
     const labels = app.frame().ambientTexts;
-    ['Остальные зоны', 'Остальные зоны: ' + palette.lowerName + ', 43%', 'Остальная цветная подсветка салона'].forEach((label) =>
+    ['Остальные зоны', 'Остальные зоны: ' + palette.lowerName + ', 100%', 'Остальная цветная подсветка салона'].forEach((label) =>
         check(labels.indexOf(label) >= 0, 'the Russian picker and legend describe every other mapped zone: ' + label));
     check(labels.indexOf(format('Controlled light modules: {0}', 23)) >= 0,
         'the translated status counts all 23 known fixture modules and excludes the unknown one');
@@ -318,7 +318,7 @@ function modelMatches(app, palette) {
         check(found.length > 0, 'car renderer includes location ' + lamp.loc);
         const group = EXPECTED[lamp.loc];
         found.forEach((row) => equal(row.colour, group ? {rgb: palette[group],
-            bright: group === 'upper' ? 67 : 43} : null, 'G11 rendered group at location ' + lamp.loc));
+            bright: 100} : null, 'G11 rendered group at location ' + lamp.loc));
     });
 }
 function writesMatch(app, from, palette) {
@@ -330,7 +330,7 @@ function writesMatch(app, from, palette) {
         check(lamp && EXPECTED[lamp.loc], 'each colour write targets a known addressed fixture module');
         received.push(lamp.loc);
         const upper = EXPECTED[lamp.loc] === 'upper';
-        equal(row.data.slice(3), [1, upper ? 67 : 43].concat(palette[EXPECTED[lamp.loc]].map((value) => Math.min(value, 254)), [60]),
+        equal(row.data.slice(3), [1, 100].concat(palette[EXPECTED[lamp.loc]].map((value) => Math.min(value, 254)), [60]),
             'exact G11 RGB/brightness on the synthetic transport at ' + lamp.loc);
     });
     equal(received.sort((a, b) => a - b), wanted.map((lamp) => lamp.loc).sort((a, b) => a - b),
@@ -372,7 +372,7 @@ async function run() {
         await selected.tap('tiffany-pink');
         const stored = selected.values.look;
         equal(stored.profile, 'tiffany-pink-v2', 'actual button persists the named profile');
-        equal([stored.upper.bright, stored.lower.bright], [67, 43], 'active driving-mode brightness is retained');
+        equal([stored.upper.bright, stored.lower.bright], [100, 100], 'explicit selection sets full brightness for both groups');
         equal([selected.values.on, selected.values.keep, selected.values.follow], [true, true, false], 'explicit selection is restored and not replaced by a mode');
         equal(selected.values.mode_comfort, mode, 'saved Comfort scene is preserved');
         equal(selected.values.mode_sport, 'original', 'other saved driving-mode assignment is preserved');
@@ -419,7 +419,7 @@ async function run() {
         equal(selected.values.look, saved.look, 'returning to Tiffany/Pink restores its original colours and brightness');
         modelMatches(selected, TIFFANY); writesMatch(selected, back, TIFFANY);
         remember('separate-preset-targets-and-rotary-switching');
-        remember('real-button-selection-and-g11-zones'); remember('brightness-modes-and-favourites-preserved');
+        remember('real-button-selection-and-g11-zones'); remember('full-brightness-modes-and-favourites-preserved');
     } finally { selected.close(); }
     const restored = await open(saved);
     try {

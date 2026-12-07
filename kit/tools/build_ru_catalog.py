@@ -277,7 +277,7 @@ def main():
         version = next(app['version'] for app in apps if app['id'] == 'ambient_config')
         required_checks = {
             'explicit-selection-only', 'real-button-selection-and-g11-zones',
-            'brightness-modes-and-favourites-preserved', 'restart-restores-explicit-choice',
+            'full-brightness-modes-and-favourites-preserved', 'restart-restores-explicit-choice',
             'pending-and-refused-release-ui-and-explicit-retry', 'startup-and-active-iterio-hold',
             'missing-map-has-no-colours-or-applied-claim', 'blind-and-unmapped-modules-fail-closed',
             'new-labels-fit-small-display-text-policy', 'separate-preset-targets-and-rotary-switching',

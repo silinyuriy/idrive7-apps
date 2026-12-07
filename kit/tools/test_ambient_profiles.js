@@ -77,12 +77,12 @@ function controller(values, lights, mode) {
 async function main() {
     const old = legacy(), before = clone(old), scene = P.create(old);
     eq(old, before, 'creating a built-in sample never mutates the current look');
-    eq(scene.upper, { rgb: [129, 216, 208], bright: 73 }, 'Tiffany keeps upper brightness');
-    eq(scene.lower, { rgb: [255, 105, 180], bright: 41 }, 'pink keeps lower brightness');
+    eq(scene.upper, { rgb: [22, 255, 225], bright: 100 }, 'Tiffany selects full upper brightness');
+    eq(scene.lower, { rgb: [255, 45, 170], bright: 100 }, 'pink selects full lower brightness');
     ok(scene.kind === 'solid' && scene.profile === 'tiffany-pink-v2' && P.isTiffanyPink(scene), 'explicit selection creates the current profile');
-    const v1 = Object.assign(clone(scene), { profile: 'tiffany-pink-v1' });
+    const v1 = { profile: 'tiffany-pink-v1', kind: 'solid', upper: { rgb: [129, 216, 208], bright: 73 }, lower: { rgb: [255, 105, 180], bright: 41 }, speed: 2 };
     ok(P.scoped(v1) && !P.isTiffanyPink(v1), 'a saved 2.8.18 scene keeps its own grouping without highlighting the new button');
-    eq(P.create({ upper: { bright: 0 }, lower: { bright: 100 } }).upper.bright, 0, 'black/zero brightness is not replaced by 80');
+    eq(P.create({ upper: { bright: 0 }, lower: { bright: 100 } }).upper.bright, 100, 'explicit preset choice resets even zero brightness to 100');
     ok(P.scoped({ profile: 'future-v2' }) && P.partOf({ profile: 'future-v2' }, lamp(0x05, 1)) === null, 'unknown version fails closed');
     ok(P.scoped({ profile: null }) && P.partOf({ profile: null }, lamp(0x05, 1)) === null, 'malformed marker fails closed');
     const champagne = P.createChampagneIndigo(scene);
@@ -91,10 +91,10 @@ async function main() {
     eq(champagne.profile, 'champagne-indigo-v1', 'Champagne/Indigo has its own saved profile identity');
     eq(scarlet.profile, 'scarlet-petrol-v1', 'Scarlet/Petrol has its own saved profile identity');
     const palettes = [
-        { look: scene, upper: [129, 216, 208], lower: [255, 105, 180], matches: P.isTiffanyPink },
-        { look: champagne, upper: [255, 216, 156], lower: [66, 55, 166], matches: P.isChampagneIndigo },
-        { look: scarlet, upper: [255, 24, 24], lower: [8, 117, 130], matches: P.isScarletPetrol },
-        { look: amber, upper: [255, 176, 0], lower: [89, 45, 115], matches: P.isAmberPlum },
+        { look: scene, upper: [22, 255, 225], lower: [255, 45, 170], matches: P.isTiffanyPink },
+        { look: champagne, upper: [255, 224, 122], lower: [53, 68, 255], matches: P.isChampagneIndigo },
+        { look: scarlet, upper: [255, 8, 8], lower: [0, 213, 232], matches: P.isScarletPetrol },
+        { look: amber, upper: [255, 182, 0], lower: [181, 42, 255], matches: P.isAmberPlum },
     ];
     for (const palette of palettes) {
         eq(palettes.filter((p) => p.matches(palette.look)), [palette], 'only the selected palette matches ' + palette.look.profile);
@@ -144,7 +144,7 @@ async function main() {
     const h = controller(values, null, 'sport'); h.c.start();
     const selected = h.c.useTiffanyPink();
     ok(values.on && values.keep && values.follow === false, 'explicit selection enables persistence and disables mode-following');
-    eq([selected.upper.bright, selected.lower.bright], [62, 24], 'brightness follows the look actually active before selection');
+    eq([selected.upper.bright, selected.lower.bright], [100, 100], 'explicit preset selection sets both groups to full brightness');
     eq(values.favs, keepFavs, 'all six existing favourites survive selection');
     eq(values.mode_sport, keepMode, 'existing Sport assignment survives');
     eq(values.mode_comfort, 'original', 'other mode assignments survive');
@@ -168,10 +168,10 @@ async function main() {
     eq(r.lights.profileStatus(), 'ready', 'positive restore replies make the profile ready');
     ok(r.on().length > 0 && r.on().every((w) => w.nad > 0), 'profile never broadcasts ON');
     r.on().forEach((w) => ok(r.writes().slice(0, r.writes().indexOf(w)).some((x) => x.bus === w.bus && x.nad === 0 && !x.on), 'bus OFF precedes every profile bus first ON'));
-    eq(r.shown[0][1], [129, 216, 208], 'physical top request is Tiffany');
-    eq(r.shown[0][2], [254, 105, 180], 'physical middle request is pink with protocol FE limit');
-    eq(r.shown[0][3], [254, 105, 180], 'physical footwell request is pink');
-    eq(r.shown[0][4], [254, 105, 180], 'a discovered RGB sunroof strip gets pink');
+    eq(r.shown[0][1], [22, 254, 225], 'physical top request is Tiffany');
+    eq(r.shown[0][2], [254, 45, 170], 'physical middle request is pink with protocol FE limit');
+    eq(r.shown[0][3], [254, 45, 170], 'physical footwell request is pink');
+    eq(r.shown[0][4], [254, 45, 170], 'a discovered RGB sunroof strip gets pink');
     [r.shown[0][5], r.shown[0][26], r.shown[1][4], r.shown[1][26]].forEach((v) => eq(v, null, 'unknown and undiscovered former broadcast recipients return to BMW'));
     r.lights._flash = { rgb: [255, 0, 0], until: r.now + 1000 };
     r.lights._overs = new Map([['test', { test: () => true, at: () => ({ rgb: [10, 20, 30], bright: 100 }), t0: r.now }]]);
@@ -181,7 +181,7 @@ async function main() {
     r.lights.carOwn('footwell', (l) => l.loc === 1); await r.idle();
     eq(r.shown[0][3], null, 'car-owned entry light is released within a restricted profile');
     r.lights.carOwn('footwell', null); await r.idle();
-    eq(r.shown[0][3], [254, 105, 180], 'closing the door restores only that profile colour');
+    eq(r.shown[0][3], [254, 45, 170], 'closing the door restores only that profile colour');
 
     const upgrade = rig(fixture());
     const prior = { look: clone(v1), on: true, keep: true, follow: false, favs: [clone(v1)] };
@@ -189,8 +189,8 @@ async function main() {
     switching.c.start(); await upgrade.idle();
     eq(upgrade.shown[0][4], null, 'after updating, the restored v1 scene still gives the roof to BMW');
     switching.c.useTiffanyPink(); await upgrade.idle();
-    eq(upgrade.shown[0][4], [254, 105, 180], 'selecting the new button adds the discovered roof strip');
-    eq(prior.favs[0], v1, 'selecting v2 preserves the saved v1 favourite');
+    eq(upgrade.shown[0][4], [254, 45, 170], 'selecting the new button adds the discovered roof strip');
+    eq(prior.favs[0], v1, 'selecting the revised preset preserves the saved v1 favourite');
     switching.c.useFav(0); await upgrade.idle();
     eq(upgrade.shown[0][4], null, 'recalling a v1 favourite releases the additional v2 zone to BMW');
     eq(upgrade.shown[0][1], [129, 216, 208], 'the primary door line retains Tiffany across profile changes');
@@ -202,38 +202,38 @@ async function main() {
     const dual = controller({ look: clone(scene), on: true, keep: true, follow: false,
         favs: [clone(v1), clone(scene)], mode_sport: clone(old) }, twoContours.lights);
     const chosen = dual.c.useChampagneIndigo(); await twoContours.idle();
-    eq([chosen.upper.bright, chosen.lower.bright], [73, 41], 'Champagne/Indigo retains both saved brightness levels');
+    eq([chosen.upper.bright, chosen.lower.bright], [100, 100], 'Champagne/Indigo uses full brightness in both groups');
     eq(dual.values.favs, [v1, scene], 'switching schemes leaves both existing favourite versions available');
     eq(dual.values.mode_sport, old, 'Champagne/Indigo leaves the existing driving mode assignment available');
-    eq([twoContours.shown[0][1], twoContours.shown[0][2]], [[254, 216, 156], [254, 216, 156]],
+    eq([twoContours.shown[0][1], twoContours.shown[0][2]], [[254, 224, 122], [254, 224, 122]],
         'both installed upper dashboard contours receive Champagne without requiring a middle location');
-    eq(twoContours.shown[1][1], [254, 216, 156], 'upper door and dash share the Champagne colour on the bus');
+    eq(twoContours.shown[1][1], [254, 224, 122], 'upper door and dash share the Champagne colour on the bus');
     eq([twoContours.shown[0][3], twoContours.shown[1][2], twoContours.shown[1][3]],
-        [[66, 55, 166], [66, 55, 166], [66, 55, 166]], 'lower dash, footwell and known roof RGB module all receive Indigo');
+        [[53, 68, 254], [53, 68, 254], [53, 68, 254]], 'lower dash, footwell and known roof RGB module all receive Indigo');
     ok(twoContours.on().length === 6 && twoContours.on().every((w) => w.nad > 0)
         && twoContours.shown[1][4] === null, 'only the six discovered and supported modules receive colour');
     const champagneFav = dual.c.saveFav();
     const savedChampagne = clone(dual.values);
     const previousWrites = twoContours.on().length;
     const chosenScarlet = dual.c.useScarletPetrol(); await twoContours.idle();
-    eq(chosenScarlet, scarlet, 'switching to Scarlet/Petrol preserves both brightness levels and exact RGB');
+    eq(chosenScarlet, scarlet, 'switching to Scarlet/Petrol selects full brightness and exact RGB');
     const scarletWrites = twoContours.on().slice(previousWrites);
     eq(scarletWrites.length, 6, 'only the six mapped modules receive new colours');
     ok(scarletWrites.every((w) => w.nad > 0), 'Scarlet/Petrol uses individual module addresses');
     eq([twoContours.shown[0][1], twoContours.shown[0][2], twoContours.shown[1][1]],
-        [[254, 24, 24], [254, 24, 24], [254, 24, 24]], 'both dash contours and the upper door line receive Scarlet');
+        [[254, 8, 8], [254, 8, 8], [254, 8, 8]], 'both dash contours and the upper door line receive Scarlet');
     eq([twoContours.shown[0][3], twoContours.shown[1][2], twoContours.shown[1][3], twoContours.shown[1][4]],
-        [[8, 117, 130], [8, 117, 130], [8, 117, 130], null], 'other known modules receive Petrol and the unknown module stays with BMW');
+        [[0, 213, 232], [0, 213, 232], [0, 213, 232], null], 'other known modules receive Petrol and the unknown module stays with BMW');
     eq(dual.values.favs, savedChampagne.favs, 'choosing Scarlet/Petrol preserves earlier favourites');
     const scarletFav = dual.c.saveFav();
     const afterRestart = controller(clone(dual.values)); afterRestart.c.start();
     ok(P.isScarletPetrol(afterRestart.lights.scene), 'restart restores Scarlet/Petrol');
     dual.c.useTiffanyPink(); await twoContours.idle();
-    eq(twoContours.shown[0][1], [129, 216, 208], 'selecting Tiffany/Pink switches the upper colour back');
-    eq(twoContours.shown[1][3], [254, 105, 180], 'recalling Tiffany/Pink replaces Indigo on other RGB modules');
+    eq(twoContours.shown[0][1], [22, 254, 225], 'selecting Tiffany/Pink switches the upper colour back');
+    eq(twoContours.shown[1][3], [254, 45, 170], 'recalling Tiffany/Pink replaces Indigo on other RGB modules');
     dual.c.useFav(champagneFav); await twoContours.idle();
     ok(P.isChampagneIndigo(dual.c.look()), 'recalling the Champagne/Indigo favourite restores its identity');
-    eq(twoContours.shown[1][3], [66, 55, 166], 'recalling Champagne/Indigo re-applies the second colour');
+    eq(twoContours.shown[1][3], [53, 68, 254], 'recalling Champagne/Indigo re-applies the second colour');
     dual.c.setLook({ lower: { rgb: [8, 21, 52], bright: 41 } }); await twoContours.idle();
     ok(P.usesAllOtherZones(dual.c.look()) && !P.isChampagneIndigo(dual.c.look()), 'a manual edit retains the map but clears the named selection');
     eq(dual.values.favs[champagneFav], chosen, 'editing the current colours leaves the saved favourite intact');
