@@ -37,6 +37,12 @@ WORDS.update({
     'HUD ETA': 'Навигация на проекции',
     'Show arrival on HUD': 'Подсказки на проекции',
     'ETA placement': 'Положение',
+    'ETA element: {0}': 'Элемент: {0}',
+    'ETA element: All hints': 'Элемент: Все подсказки',
+    'All hints': 'Все подсказки',
+    'Next maneuver': 'Ближайший манёвр',
+    'Arrival time': 'Время прибытия',
+    'Remaining trip': 'Остаток пути',
     'ETA offset: {0}, {1}': 'Сдвиг подсказок: {0}, {1}',
     'Move ETA left': 'Подсказки влево', 'Move ETA right': 'Подсказки вправо',
     'Move ETA up': 'Подсказки вверх', 'Move ETA down': 'Подсказки вниз',
@@ -237,6 +243,44 @@ def wire_page_test(text):
     return text
 
 
+def wire_independent_entry(text):
+    # Keep baseline hooks intact so already-overlaid archives remain upgradeable.
+    changes = [
+        ("const ETA_MOVE_NAMES = { left: 'wocEtaLeft', right: 'wocEtaRight', up: 'wocEtaUp', down: 'wocEtaDown' };",
+         "const ETA_MOVE_NAMES = { left: 'wocEtaLeft', right: 'wocEtaRight', up: 'wocEtaUp', down: 'wocEtaDown' };\n"
+         "const ETA_ELEMENT_NAME = 'wocEtaElement';"),
+        ("            .concat(Object.values(ETA_MOVE_NAMES), [ETA_HEAD_NAME, ETA_NAME, ETA_PLACE_NAME, ETA_STATUS_NAME, ETA_POS_NAME, ETA_RESET_NAME])",
+         "            .concat([ETA_ELEMENT_NAME])\n"
+         "            .concat(Object.values(ETA_MOVE_NAMES), [ETA_HEAD_NAME, ETA_NAME, ETA_PLACE_NAME, ETA_STATUS_NAME, ETA_POS_NAME, ETA_RESET_NAME])"),
+        ("        this._bind(ETA_NAME, () => {",
+         "        this._bind(ETA_ELEMENT_NAME, () => this._eta.selectNext());\n"
+         "        this._bind(ETA_NAME, () => {"),
+        ("        this._setEnabled(ETA_RESET_NAME, eta.enabled());",
+         "        this._setEnabled(ETA_RESET_NAME, eta.enabled());\n"
+         "        this._write(ETA_ELEMENT_NAME, t('ETA element: {0}', t(eta.elementName())));\n"
+         "        this._setEnabled(ETA_ELEMENT_NAME, eta.enabled());"),
+    ]
+    for i, (old, new) in enumerate(changes):
+        text = replace_once(text, old, new, f'independent entry hook {i + 1}')
+    return text
+
+
+def wire_independent_page_test(text):
+    # Normalize previous application of this small second overlay before the
+    # original exact hooks are checked. Nothing from upstream is discarded.
+    extra_row = "        'wocEtaElement ETA element: All hints',\n"
+    text = text.replace(extra_row, '', 1)
+    text = text.replace("'wocEtaDown', 'wocEtaElement', 'wocEtaLeft'", "'wocEtaDown', 'wocEtaLeft'", 1)
+    text = wire_page_test(text)
+    text = replace_once(text,
+        "        'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…',",
+        extra_row + "        'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…',",
+        'independent page row')
+    return replace_once(text,
+        "'wocEtaDown', 'wocEtaLeft'", "'wocEtaDown', 'wocEtaElement', 'wocEtaLeft'",
+        'independent page binding')
+
+
 def hmi_components():
     comps = {
         '94': component('label', 'wocEtaHead', 'HUD ETA'),
@@ -249,6 +293,7 @@ def hmi_components():
         '71': component('button', 'wocEtaUp', 'Move ETA up', 3),
         '72': component('button', 'wocEtaDown', 'Move ETA down', 3),
         '73': component('button', 'wocEtaReset', 'Reset ETA position', 3),
+        '74': component('button', 'wocEtaElement', 'ETA element: All hints', 3),
     }
     comps['66']['cells'] = {'HeaderText': {'value': 'ETA placement', 'type': 'Text'},
                             'SelectedItem': {'value': 0, 'type': 'UInt'}}
@@ -293,7 +338,14 @@ def patch_hmi(tree, outputs):
                 raise ValueError(f'application.xml component id {key} is already in use')
         xml = replace_once(xml, anchor, markup + anchor, 'application.xml')
     elif markup not in xml:
-        raise ValueError('application.xml has a different HUD ETA overlay')
+        # The previous tested source archive has exactly the baseline block.
+        extra = ('            <component id="74" type="button" widget="LT_Button_1Row">\n'
+                 '                <property id="2" value="1"/>\n'
+                 '                <property id="3" value="3"/>\n'
+                 '            </component>\n')
+        if '<component id="74" ' in xml:
+            raise ValueError('application.xml component id 74 is already in use')
+        xml = replace_once(xml, markup.replace(extra, ''), markup, 'HUD independent HMI upgrade')
     outputs[xml_path] = xml.encode()
 
 
@@ -311,9 +363,9 @@ def apply(root):
     legacy_decoder = root / 'src/vendor/redline_nav.js'
     spec['modules'] = [m for m in spec['modules'] if m != 'src/vendor/redline_nav.js']
     entry = root / 'src/robertn_waze_cluster.js'
-    outputs[entry] = wire_entry(entry.read_text()).encode()
+    outputs[entry] = wire_independent_entry(wire_entry(entry.read_text())).encode()
     page_test = root / 'tools/test_page.js'
-    outputs[page_test] = wire_page_test(page_test.read_text()).encode()
+    outputs[page_test] = wire_independent_page_test(page_test.read_text()).encode()
     patch_hmi(tree, outputs)
     for source in sorted((HERE / 'files/src').rglob('*')):
         if not source.is_file():

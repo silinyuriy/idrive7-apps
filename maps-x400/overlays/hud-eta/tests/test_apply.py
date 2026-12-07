@@ -91,6 +91,11 @@ class ApplyTests(unittest.TestCase):
     def test_native_layer_client_matches_reviewed_native_overlay(self):
         for filename in ['cluster_render_client.js', 'cluster_render_text.js']:
             expected = (REPO / 'maps-x400/packaged/cluster-render/files' / filename).read_text()
+            # Published renderer can already contain the complete chained overlay.
+            # Exact byte equality is stronger than replaying obsolete intermediate anchors.
+            actual = (HERE / 'files/src' / filename).read_bytes()
+            if expected.encode() == actual:
+                continue
             patches = []
             for name in ('patches.json','hud-fixed-map.json'):
                 patches.extend(json.loads((HERE.parent / 'hud-collision' / name).read_text())['replacements'])

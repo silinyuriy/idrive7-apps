@@ -15,6 +15,7 @@ const { HudNavRoute } = require('./hud_nav_route.js');
 const MAP_FRESH_MS = 3000;
 const STATUS_EVERY_MS = 1000;
 const PLACES = ['under', 'over'];
+const ELEMENTS = ['All hints', 'Next maneuver', 'Arrival time', 'Remaining trip'];
 const LAYER_POLICY = Object.freeze({ target: 'hud', klass: 'overlay', z: 1,
     exclusive: false, contend: false, yield: true, guide_hold: false, prewarm: false, preload: false,
     avoid_video: true });
@@ -164,7 +165,16 @@ function sceneFor(size, place, snapshot, offsets, geometry, navigation, fixed) {
         const width = font.measure(text, h, 0).width;
         const textSize = width > box.w ? Math.max(1, h * (box.w - 2) / width) : h;
         if (text && textSize < (size.w <= 480 ? 17 : 20)) fits = false;
-        const row = Object.assign({}, LAYER_POLICY, { map_overlap: !!fixed, x: box.x, y, w: box.w, h,
+        const individual = fixed && offsets && offsets.rowOffsets && offsets.rowOffsets[i];
+        let x = box.x, yy = y, w = box.w;
+        if (individual && (individual.x || individual.y)) {
+            // Right-aligned text uses a screen-relative anchor, not map geometry.
+            // Tight width lets the user reach the left edge without clipping.
+            w = Math.min(box.w, Math.max(4, Math.ceil(font.measure(text, textSize, 0).width) + 4));
+            x = clamp(box.x + box.w + individual.x - w, 12, size.w - 12 - w);
+            yy = clamp(y + individual.y, 12, size.h - 12 - h);
+        }
+        const row = Object.assign({}, LAYER_POLICY, { map_overlap: !!fixed, x, y: yy, w, h,
             size: textSize, max: 96, align: 'right', color: [1, 1, 1, i === 2 ? 0.88 : 1], text,
             visible: !!text });
         if (fixed || text) y += h;
@@ -175,9 +185,15 @@ function sceneFor(size, place, snapshot, offsets, geometry, navigation, fixed) {
 
 function cleanSettings(raw) {
     raw = raw && typeof raw === 'object' ? raw : {};
-    return { enabled: raw.enabled !== false, place: raw.place === 'over' ? 'over' : 'under',
+    const clean = { enabled: raw.enabled !== false, place: raw.place === 'over' ? 'over' : 'under',
         x: Number.isInteger(raw.x) ? clamp(raw.x, -800, 800) : 0,
         y: Number.isInteger(raw.y) ? clamp(raw.y, -480, 480) : 0 };
+    if (Array.isArray(raw.rowOffsets)) clean.rowOffsets = [0,1,2].map(i => {
+        const p = raw.rowOffsets[i] || {};
+        return { x: Number.isInteger(p.x) ? clamp(p.x,-800,800) : 0,
+            y: Number.isInteger(p.y) ? clamp(p.y,-480,480) : 0 };
+    });
+    return clean;
 }
 
 class HudEtaRuntime extends EventEmitter {
@@ -193,6 +209,7 @@ class HudEtaRuntime extends EventEmitter {
         let saved = null;
         try { if (this.file) saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (e) { /* first install */ }
         this.settings = cleanSettings(saved);
+        this.editElement = 0;
         this.cr = o.client || new ClusterRender('maps_x400_eta');
         this.route = o.route || new HudEtaRoute(o.someipBuilders, this.log);
         this.navigation = o.navigation || new HudNavRoute(o.someipBuilders, this.log, { route: this.route });
@@ -267,7 +284,21 @@ class HudEtaRuntime extends EventEmitter {
 
     enabled() { return this.settings.enabled; }
     placement() { return this.settings.place; }
-    position() { return { x: this.settings.x, y: this.settings.y }; }
+    position() {
+        const p = this.editElement ? ((this.settings.rowOffsets || [])[this.editElement - 1] || {x:0,y:0}) : this.settings;
+        return { x: p.x, y: p.y };
+    }
+    groupPosition() { return { x: this.settings.x, y: this.settings.y, rowOffsets: this.settings.rowOffsets }; }
+    elementName() { return ELEMENTS[this.editElement]; }
+    selectNext() {
+        this.editElement = (this.editElement + 1) % ELEMENTS.length;
+        this.emit('settings');
+    }
+    _selectedOffset() {
+        if (!this.editElement) return this.settings;
+        if (!this.settings.rowOffsets) this.settings.rowOffsets = [0,1,2].map(() => ({x:0,y:0}));
+        return this.settings.rowOffsets[this.editElement - 1];
+    }
 
     mapMovedAway() {
         this.mapAt = null;
@@ -304,6 +335,7 @@ class HudEtaRuntime extends EventEmitter {
         this.settings.place = place;
         this.settings.x = 0;
         this.settings.y = 0;
+        // A preset changes the group anchor but preserves individual tuning.
         this._save();
         this.refresh();
         this.emit('settings');
@@ -314,16 +346,18 @@ class HudEtaRuntime extends EventEmitter {
         const deltas = { left: [-step, 0], right: [step, 0], up: [0, -step], down: [0, step] };
         if (!deltas[dir]) return;
         const d = deltas[dir];
-        this.settings.x = clamp(this.settings.x + d[0], -800, 800);
-        this.settings.y = clamp(this.settings.y + d[1], -480, 480);
+        const p = this._selectedOffset();
+        p.x = clamp(p.x + d[0], -800, 800);
+        p.y = clamp(p.y + d[1], -480, 480);
         this._save();
         this.refresh();
         this.emit('settings');
     }
 
     reset() {
-        this.settings.x = 0;
-        this.settings.y = 0;
+        const p = this._selectedOffset();
+        p.x = 0; p.y = 0;
+        if (!this.editElement) delete this.settings.rowOffsets;
         this._save();
         this.refresh();
         this.emit('settings');
@@ -413,7 +447,7 @@ class HudEtaRuntime extends EventEmitter {
             this._status(reason);
             return;
         }
-        const rows = sceneFor(this.size, this.placement(), data, this.position(), this.geometry, navigation, true);
+        const rows = sceneFor(this.size, this.placement(), data, this.groupPosition(), this.geometry, navigation, true);
         if (!rows.length) { this._hide(); this._status('space'); return; }
         if (!this.fontRef) this.fontRef = createFont().asset(this.cr, 'hud');
         if (!this.fontRef) { this._status('unsupported'); return; }
