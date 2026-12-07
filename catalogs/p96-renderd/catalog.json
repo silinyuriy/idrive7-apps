@@ -1,0 +1,34 @@
+{
+  "schema": 2,
+  "components": [
+    {
+      "id": "p96-renderd",
+      "kind": "tool",
+      "title": "Paget96 Garage renderer",
+      "description": "Original Paget96 Garage GPU renderer; downloaded directly from the developer's official release without repackaging. Independent of other GPU services.",
+      "author": "Danijel Markov (Paget96)",
+      "version": "0.3.2",
+      "artifact": {
+        "name": "p96-renderd@0.3.2.tgz",
+        "size": 54781577,
+        "sha256": "f75535d7d836a5236d1327a2a7dd7cc5c63ecae6879bcbc6c0d5afbe0521549e",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96-renderd%400.3.2.tgz"
+      },
+      "requires": {
+        "mgu-deploy": "0.6.1"
+      },
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "texts": {
+        "ru": {
+          "title": "Paget96 Garage renderer",
+          "description": "Оригинальный графический сервис Standby. Пакет скачивается напрямую из официального релиза разработчика и проверяется по SHA-256."
+        }
+      }
+    }
+  ]
+}
