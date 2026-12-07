@@ -1,5 +1,5 @@
 'use strict';
-// Restricted Tiffany / pink profile: real scene/controller/planner code, in-memory BDC replies only.
+// Built-in two-colour profiles: real scene/controller/planner code, in-memory BDC replies only.
 // node kit/tools/test_ambient_profiles.js (Node 8 compatible; never opens a car connection)
 const assert = require('assert');
 const EventEmitter = require('events');
@@ -85,6 +85,12 @@ async function main() {
     eq(P.create({ upper: { bright: 0 }, lower: { bright: 100 } }).upper.bright, 0, 'black/zero brightness is not replaced by 80');
     ok(P.scoped({ profile: 'future-v2' }) && P.partOf({ profile: 'future-v2' }, lamp(0x05, 1)) === null, 'unknown version fails closed');
     ok(P.scoped({ profile: null }) && P.partOf({ profile: null }, lamp(0x05, 1)) === null, 'malformed marker fails closed');
+    const champagne = P.createChampagneIndigo(scene);
+    eq(champagne.profile, 'champagne-indigo-v1', 'Champagne/Indigo has its own saved profile identity');
+    ok(P.isChampagneIndigo(champagne) && !P.isTiffanyPink(champagne) && !P.isChampagneIndigo(scene),
+        'only the current colour pair is selected');
+    ok(P.usesAllOtherZones(champagne) && P.usesAllOtherZones(scene) && !P.usesAllOtherZones(v1),
+        'both current buttons share the full map and older favourites retain their map');
     // Expected locations from the reviewed cabin map, independent of the production lookup tables.
     const top = [0x05, 0x09, 0x0c, 0x10, 0x13, 0x15, 0x17];
     for (let loc = 0; loc <= 0xff; loc++) {
@@ -93,6 +99,9 @@ async function main() {
         const rgb = top.indexOf(loc) >= 0 ? [129, 216, 208] : [255, 105, 180];
         const colour = S.lightAt(scene, lampAtLocation, 0);
         eq(colour && colour.rgb, known ? rgb : null, 'Tiffany/Pink RGB for location ' + loc);
+        const champagneColour = S.lightAt(champagne, lampAtLocation, 0);
+        const champagneRGB = top.indexOf(loc) >= 0 ? [255, 216, 156] : [66, 55, 166];
+        eq(champagneColour && champagneColour.rgb, known ? champagneRGB : null, 'Champagne/Indigo RGB for location ' + loc);
         const newToProfile = (loc >= 0x19 && loc <= 0x1c) || (loc >= 0x33 && loc <= 0x3e) || (loc >= 0x62 && loc <= 0x65);
         const oldColour = S.lightAt(v1, lampAtLocation, 0);
         eq(oldColour && oldColour.rgb, known && !newToProfile ? rgb : null, 'saved v1 RGB for location ' + loc);
@@ -175,6 +184,36 @@ async function main() {
     eq(upgrade.shown[0][4], null, 'recalling a v1 favourite releases the additional v2 zone to BMW');
     eq(upgrade.shown[0][1], [129, 216, 208], 'the primary door line retains Tiffany across profile changes');
     ok(upgrade.on().every((w) => w.nad > 0), 'switching versions only colours individual discovered modules');
+
+    // One addressed module per visible dashboard contour on this fixture, no 0x15 centre record.
+    const twoContours = rig([lamp(0x13, 1), lamp(0x17, 2), lamp(0x16, 3), lamp(0x05, 1, 1),
+        lamp(0x01, 2, 1), lamp(0x35, 3, 1), lamp(0x7e, 4, 1)]);
+    const dual = controller({ look: clone(scene), on: true, keep: true, follow: false,
+        favs: [clone(v1), clone(scene)], mode_sport: clone(old) }, twoContours.lights);
+    const chosen = dual.c.useChampagneIndigo(); await twoContours.idle();
+    eq([chosen.upper.bright, chosen.lower.bright], [73, 41], 'Champagne/Indigo retains both saved brightness levels');
+    eq(dual.values.favs, [v1, scene], 'switching schemes leaves both existing favourite versions available');
+    eq(dual.values.mode_sport, old, 'Champagne/Indigo leaves the existing driving mode assignment available');
+    eq([twoContours.shown[0][1], twoContours.shown[0][2]], [[254, 216, 156], [254, 216, 156]],
+        'both installed upper dashboard contours receive Champagne without requiring a middle location');
+    eq(twoContours.shown[1][1], [254, 216, 156], 'upper door and dash share the Champagne colour on the bus');
+    eq([twoContours.shown[0][3], twoContours.shown[1][2], twoContours.shown[1][3]],
+        [[66, 55, 166], [66, 55, 166], [66, 55, 166]], 'lower dash, footwell and known roof RGB module all receive Indigo');
+    ok(twoContours.on().length === 6 && twoContours.on().every((w) => w.nad > 0)
+        && twoContours.shown[1][4] === null, 'only the six discovered and supported modules receive colour');
+    const champagneFav = dual.c.saveFav();
+    const savedChampagne = clone(dual.values);
+    dual.c.useTiffanyPink(); await twoContours.idle();
+    eq(twoContours.shown[0][1], [129, 216, 208], 'selecting Tiffany/Pink switches the upper colour back');
+    eq(twoContours.shown[1][3], [254, 105, 180], 'recalling Tiffany/Pink replaces Indigo on other RGB modules');
+    dual.c.useFav(champagneFav); await twoContours.idle();
+    ok(P.isChampagneIndigo(dual.c.look()), 'recalling the Champagne/Indigo favourite restores its identity');
+    eq(twoContours.shown[1][3], [66, 55, 166], 'recalling Champagne/Indigo re-applies the second colour');
+    dual.c.setLook({ lower: { rgb: [8, 21, 52], bright: 41 } }); await twoContours.idle();
+    ok(P.usesAllOtherZones(dual.c.look()) && !P.isChampagneIndigo(dual.c.look()), 'a manual edit retains the map but clears the named selection');
+    eq(dual.values.favs[champagneFav], chosen, 'editing the current colours leaves the saved favourite intact');
+    const champagneRestart = controller(savedChampagne); champagneRestart.c.start();
+    ok(P.isChampagneIndigo(champagneRestart.lights.scene), 'a fresh startup applies the previously selected Champagne/Indigo scene');
 
     const corrupt = rig([lamp(0x05, 0), lamp(0x06, 27), Object.assign(lamp(0x15, 1, 1), { blind: true })]);
     corrupt.lights.show(scene); await corrupt.idle();

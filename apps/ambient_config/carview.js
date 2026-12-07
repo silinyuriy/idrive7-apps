@@ -152,6 +152,12 @@ function drawCarView(cv, t, box, lights, colourOf, opts) {
     const near = (d) => (d - d0) / Math.max(1e-6, d1 - d0);
     // the lights: an upper one a bright strip in a soft spread of its colour; a lower one a pool of light on the floor
     // round it (where a footwell or a door pocket lights), the lamp itself a dot in the middle
+    // On the G30 diagram the centre and passenger modules meet along one long upper dash trim.
+    // Look up the reported passenger segment so a partial map never lights a missing segment.
+    const passengerDash = o.joinUpperDash && lights.find((lamp) =>
+        lamp.loc === 0x17 && lamp.name === 'Dash top passenger' && lamp.x2 != null);
+    const centreDash = passengerDash && lights.find((lamp) =>
+        lamp.loc === 0x15 && lamp.name === 'Dash top centre' && lamp.x2 != null);
     const drawLights = () => {
         const pool = (l, c) => {
             const [x, y, z] = lightPoint(l.x, l.y, l.part), rgb = c.rgb, br = c.bright, r = 0.17;
@@ -166,7 +172,15 @@ function drawCarView(cv, t, box, lights, colourOf, opts) {
             const c = colourOf(l), rgb = c ? c.rgb : [90, 96, 104], br = c ? c.bright : 30;
             if (c && br <= 0) return;
             if (l.x2 != null) {
-                const a = S(lightPoint(l.x, l.y, l.part)), b = S(lightPoint(l.x2, l.y2, l.part));
+                let endX = l.x2, endY = l.y2;
+                if (centreDash && l === centreDash) {
+                    endX = passengerDash.x;
+                    endY = passengerDash.y;
+                } else if (centreDash && l.loc === 0x13 && l.name === 'Dash top driver') {
+                    // Leave the shorter driver trim visibly separate, even with the glow around it.
+                    endX = l.x + 0.70 * (l.x2 - l.x);
+                }
+                const a = S(lightPoint(l.x, l.y, l.part)), b = S(lightPoint(endX, endY, l.part));
                 if (c) [[22, 0.12], [13, 0.26], [8, 0.5]].forEach(([w, al]) => cv.line(a[0], a[1], b[0], b[1], w, glow(rgb, br, al)));
                 cv.line(a[0], a[1], b[0], b[1], 4, glow(rgb, br, c ? 1 : 0.6));
                 if (c) cv.line(a[0], a[1], b[0], b[1], 1.5, glow(rgb.map((v) => Math.round(v + (255 - v) * 0.7)), br, 0.95));

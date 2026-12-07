@@ -280,17 +280,19 @@ def main():
             'brightness-modes-and-favourites-preserved', 'restart-restores-explicit-choice',
             'pending-and-refused-release-ui-and-explicit-retry', 'startup-and-active-iterio-hold',
             'missing-map-has-no-colours-or-applied-claim', 'blind-and-unmapped-modules-fail-closed',
-            'new-labels-fit-small-display-text-policy',
+            'new-labels-fit-small-display-text-policy', 'separate-preset-targets-and-rotary-switching',
+            'champagne-indigo-persistence-and-g11-zones',
         }
         if (evidence.get('app') != 'ambient_config' or evidence.get('version') != version
-                or evidence.get('profile') != 'tiffany-pink-v2' or evidence.get('synthetic') is not True
+                or evidence.get('profiles') != ['tiffany-pink-v2', 'champagne-indigo-v1']
+                or evidence.get('synthetic') is not True
                 or evidence.get('carVerified') is not False or evidence.get('errors')
                 or evidence.get('renderer') != 'staged ambient_config + kit Recorder/Canvas'
                 or set(evidence.get('checks', [])) != required_checks or not evidence.get('assertions')):
             raise ValueError('Ambient examples must identify the verified interactions and synthetic data')
         app_dir = ROOT / 'apps/ambient_config'
         staged = ROOT / 'dist/ambient_config/source/javascript'
-        render_files = {'record.js', 'canvas.js', 'gauges.js', 'i18n.js', 'fonts.js', 'themes.js', 'text-layout.js'}
+        render_files = {'record.js', 'canvas.js', 'gauges.js', 'i18n.js', 'fonts.js', 'themes.js', 'text-layout.js', 'display.js'}
         app_files = {file.name for file in app_dir.glob('*.js')}
         font_files = {file.name for file in (staged / 'kit/fonts').glob('*.json')}
         expected_sources = {'apps/ambient_config/' + name for name in app_files}
@@ -317,21 +319,24 @@ def main():
             'profile-apply-pending', 'profile-apply-failed', 'tiffany-pink-conflict', 'conflict-animations',
             'tiffany-pink-waiting-map', 'missing-map-animations', 'blind-map', 'blind-map-animations',
             'only-unmapped-modules', 'only-unmapped-modules-animations', 'small-text-policy-selected',
-            'small-text-policy-conflict', 'small-text-policy-waiting',
+            'small-text-policy-conflict', 'small-text-policy-waiting', 'small-text-policy-champagne',
+            'champagne-indigo-selected', 'champagne-indigo-restored',
         }
         frames = evidence.get('frames', [])
         if ({frame.get('name') for frame in frames} != required_frames or len(frames) != len(required_frames)
                 or any(frame.get('problems') or not frame.get('textRuns') for frame in frames)):
             raise ValueError('Ambient interaction layout evidence is incomplete')
         titles = {
+            'champagne-indigo-selected': 'Champagne/Indigo · выбор готовой схемы',
             'tiffany-pink-selected': 'Tiffany/Pink · выбор готовой схемы',
             'tiffany-pink-restored': 'Tiffany/Pink · восстановление после запуска',
             'tiffany-pink-conflict': 'Tiffany/Pink · другое приложение управляет подсветкой',
             'tiffany-pink-waiting-map': 'Tiffany/Pink · карта модулей ещё не определена',
         }
         screens = evidence.get('screens', [])
-        if len(screens) != 4 or {screen.get('name') for screen in screens} != set(titles):
-            raise ValueError('Ambient examples must contain the four reviewed scenarios')
+        if len(screens) != len(titles) or {screen.get('name') for screen in screens} != set(titles):
+            raise ValueError('Ambient examples must contain all reviewed scenarios')
+        ambient_profiles = set()
         for screen in screens:
             name, filename = screen['name'], screen['file']
             if (filename != name + '.png' or screen.get('title') != titles[name]
@@ -341,14 +346,16 @@ def main():
             source = args.ambient_profile_examples / filename
             if hashlib.sha256(source.read_bytes()).hexdigest() != screen.get('sha256'):
                 raise ValueError('Ambient screenshot differs from the verified render: ' + filename)
-            target = args.out / 'screens/ambient_config/tiffany-pink' / filename
+            profile = 'champagne-indigo' if name == 'champagne-indigo-selected' else 'tiffany-pink'
+            ambient_profiles.add(profile)
+            target = args.out / 'screens/ambient_config' / profile / filename
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
-            records.append({'key': 'ambient_config/tiffany-pink/' + name, 'app': 'ambient_config',
-                            'profile': 'tiffany-pink', 'title': titles[name], 'category': 'screens',
+            records.append({'key': 'ambient_config/' + profile + '/' + name, 'app': 'ambient_config',
+                            'profile': profile, 'title': titles[name], 'category': 'screens',
                             'src': target.relative_to(args.out).as_posix(),
                             'notice': 'Демонстрационная карта BDC_G11. Нажатия, сохранение и блокировки проверены стендом. Ответы диагностики имитируются; физические адреса и цвета в автомобиле не проверялись.'})
-        profiles += 1
+        profiles += len(ambient_profiles)
     comparison = None
     comparisons = {}
     if args.comparison:

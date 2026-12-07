@@ -261,8 +261,12 @@ async function background(bg) {
     return { ambient, lights, control, active, others, strobe, checks, lookAgain: () => lights.find({ force: true }).then(counted) };
 }
 
+const PROFILE_COLOURS = [
+    ['Tiffany', Profiles.TIFFANY], ['Champagne', Profiles.CHAMPAGNE], ['Indigo', Profiles.INDIGO],
+];
 const nearest = (rgb) => {
-    if (rgb[0] === 129 && rgb[1] === 216 && rgb[2] === 208) return 'Tiffany';
+    const exact = PROFILE_COLOURS.find((entry) => entry[1].every((component, i) => component === rgb[i]));
+    if (exact) return exact[0];
     const sat = (Math.max.apply(null, rgb) - Math.min.apply(null, rgb)) / Math.max(1, Math.max.apply(null, rgb));
     if (sat < 0.25) return 'White';
     const h = S.hueOf(rgb);
@@ -362,18 +366,24 @@ mgu.run({
 
         function drawColour(cv, t) {
             const l = look(), c = partColour(l), sel = nearest(c.rgb);
-            const lowerLabel = l.profile === Profiles.ID ? 'Other zones' : 'Lower lights';
+            const lowerLabel = Profiles.usesAllOtherZones(l) ? 'Other zones' : 'Lower lights';
             G.panel(cv, t, 24, 44, 736, 468, editing ? format("Colour for {0}", MODE_NAMES[editing]) : 'Colour');
-            if (!editing) G.button(cv, t, 218, 54, 322, 38, 'Tiffany/Pink', () => {
-                control.useTiffanyPink(); part = 'upper'; return redraw();
-            }, { primary: control.on() && Profiles.isTiffanyPink(l), key: 'tiffany-pink' });
+            if (!editing) {
+                const selected = control.target().look;
+                G.button(cv, t, 146, 51, 162, 38, 'Tiffany/Pink', () => {
+                    control.useTiffanyPink(); part = 'upper'; return redraw();
+                }, { primary: Profiles.isTiffanyPink(selected), key: 'tiffany-pink' });
+                G.button(cv, t, 320, 51, 220, 38, 'Champagne/Indigo', () => {
+                    control.useChampagneIndigo(); part = 'upper'; return redraw();
+                }, { primary: Profiles.isChampagneIndigo(selected), key: 'champagne-indigo' });
+            }
             cv.arc(RING.cx, RING.cy, RING.r, RING.R, 0, 360, '#ff0000', { ramp: ['#ff0000', '#ffff00', '#00ff00', '#00ffff', '#0000ff', '#ff00ff', '#ff0000'], rampFrom: 0, rampTo: 360 });
             const h = S.hueOf(c.rgb), a = (90 - h) * Math.PI / 180, rm = (RING.R + RING.r) / 2;
             const kx = RING.cx + Math.cos(a) * rm, ky = RING.cy - Math.sin(a) * rm;
             cv.arc(kx, ky, 0, 22, 0, 360, '#ffffff'); cv.arc(kx, ky, 0, 16, 0, 360, S.hsv(h, 1, 1));
             const shownRgb = c.rgb.map((x) => Math.round(x * (0.35 + 0.65 * c.bright / 100)));
             cv.arc(RING.cx, RING.cy, 0, RING.r - 18, 0, 360, shownRgb);
-            cv.text(nearest(c.rgb), RING.cx, RING.cy + 4, 38, textOn(shownRgb), { align: 'center', font: 'bold' });
+            G.boundedText(cv, sel, RING.cx, RING.cy + 4, 38, textOn(shownRgb), 2 * (RING.r - 24), { align: 'center', font: 'bold' });
             cv.text(part === 'all' ? (Profiles.scoped(l) ? 'Both groups' : 'Whole car') : part === 'upper' ? 'Upper lights' : lowerLabel, RING.cx, RING.cy + 40, 20, textOn(shownRgb), { align: 'center' });
             G.button(cv, t, 44, 446, 56, 48, '<', () => stepHue(-15), { key: 'h-' });
             G.button(cv, t, 480, 446, 56, 48, '>', () => stepHue(15), { key: 'h+' });
@@ -394,7 +404,7 @@ mgu.run({
             G.panel(cv, t, 776, 44, 800, 468, editing ? format("{0} will look", MODE_NAMES[editing]) : 'In the car');
             if (isOn() && needsModuleMap(l) && !editing) return drawProfileWaiting(cv, t);
             if (lights.state === 'none' && !editing) return drawBmwColours(cv, t);
-            drawCarView(cv, t, CAR_BOX[0], shown(), pictureOf(carNow, l), Object.assign({ rhd: rhd() }, carView));
+            drawCarView(cv, t, CAR_BOX[0], shown(), pictureOf(carNow, l), Object.assign({ rhd: rhd(), joinUpperDash: Profiles.usesAllOtherZones(l) }, carView));
             const x = 1150;
             legend(cv, t, x, l, true);
             if (editing) return editBar(cv, t, x);
@@ -405,7 +415,7 @@ mgu.run({
 
         // the key to the car's picture: each part's mark, its colour (and brightness), where its lights are
         function legend(cv, t, x, l, bright) {
-            const scoped = Profiles.scoped(l), allOthers = l.profile === Profiles.ID;
+            const scoped = Profiles.scoped(l), allOthers = Profiles.usesAllOtherZones(l);
             const lowerWhere = allOthers ? 'All other mapped ambient lights'
                 : scoped ? 'Lower doors, dash, console and footwells' : 'Footwells, door pockets and handles';
             [['upper', 'Upper', l.upper, scoped ? 'Top lines of doors and dash' : 'Dash and door lines'],
@@ -467,7 +477,7 @@ mgu.run({
             G.panel(cv, t, 678, 44, 898, 468, editing ? format("{0} will look", MODE_NAMES[editing]) : 'In the car');
             // the picture shows the animation picked even before the car has answered
             const preview = (x) => (others.comfort || needsModuleMap(l) ? null : lights.scene ? lights.at(x) : control.on() ? S.lightAt(l, x, Date.now() - T0) : null);
-            drawCarView(cv, t, CAR_BOX[1], shown(), pictureOf(preview, l), Object.assign({ rhd: rhd() }, carView));
+            drawCarView(cv, t, CAR_BOX[1], shown(), pictureOf(preview, l), Object.assign({ rhd: rhd(), joinUpperDash: Profiles.usesAllOtherZones(l) }, carView));
             const x = 1150;
             legend(cv, t, x, l, false);
             cv.text('Colours: on the Colour tab', x, 214, 18, t.dim);

@@ -83,9 +83,8 @@ PROFILES = {
 # captions containing those names. Keep the raw audit on disk. These exact
 # strings identify programs, not UI labels; no word-wide exception is allowed.
 REVIEWED_IDENTIFIERS = {
-    # This one translated button retains the requested colour name. No general
-    # exception for the word Tiffany is applied to other labels or applications.
-    'ambient_config': {'Tiffany/Pink'},
+    # The owner chose these exact names for the ambient preset buttons.
+    'ambient_config': {'Tiffany/Pink', 'Champagne/Indigo'},
     'sys_monitor': {
         'включая MainApp', 'HmiMain3D, mgu-render', 'HmiMain3D', 'MainApp',
         'Spotify', 'MGU STORE', 'MGU Store', 'M-Copilot', 'mgu-render',

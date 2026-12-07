@@ -26,8 +26,8 @@ const stagedSpec = JSON.parse(fs.readFileSync(path.join(KIT, 'app-spec.json'), '
 const locale = JSON.parse(fs.readFileSync(path.join(KIT, 'locale.json'), 'utf8'));
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const copy = (value) => value == null ? value : JSON.parse(JSON.stringify(value));
-const RENDER = ['record.js', 'canvas.js', 'gauges.js', 'i18n.js', 'fonts.js', 'themes.js', 'text-layout.js'];
-const evidence = {app: 'ambient_config', version: SPEC.version, profile: 'tiffany-pink-v2', synthetic: true,
+const RENDER = ['record.js', 'canvas.js', 'gauges.js', 'i18n.js', 'fonts.js', 'themes.js', 'text-layout.js', 'display.js'];
+const evidence = {app: 'ambient_config', version: SPEC.version, profiles: ['tiffany-pink-v2', 'champagne-indigo-v1'], synthetic: true,
     carVerified: false, renderer: 'staged ambient_config + kit Recorder/Canvas',
     note: 'Реальный интерфейс приложения на демонстрационной карте BDC_G11. Ответы диагностики имитируются; физическая подсветка автомобиля не проверялась.',
     sourceSHA256: {}, stagedSHA256: {}, assertions: 0, checks: [], frames: [], screens: [], errors: []};
@@ -84,6 +84,10 @@ const {t, format} = require(path.join(KIT, 'i18n'));
 const LIN = require(path.join(JS, 'lin'));
 const Profiles = require(path.join(JS, 'profiles'));
 const realCarView = require(path.join(JS, 'carview'));
+const {Display} = require(path.join(KIT, 'display'));
+const Gauges = require(path.join(KIT, 'gauges'));
+const TIFFANY = {upper: [129, 216, 208], lower: [255, 105, 180], lowerName: 'Розовый'};
+const CHAMPAGNE = {upper: [255, 216, 156], lower: [66, 55, 166], lowerName: 'Индиго'};
 
 // Explicit location replies, not the G20 sample() picture and not data read from a vehicle.
 function demoG11() {
@@ -98,7 +102,7 @@ const FIXTURE = demoG11();
 // Expected groups for this fixture are independent of the production profiles.js mapping.
 const EXPECTED = {
     0x05: 'upper', 0x09: 'upper', 0x0c: 'upper', 0x10: 'upper',             // four door tops
-    0x13: 'upper', 0x15: 'upper', 0x17: 'upper',                           // three dashboard tops
+    0x13: 'upper', 0x15: 'upper', 0x17: 'upper',                           // driver contour; centre and passenger locations of the long contour
     0x06: 'lower', 0x07: 'lower', 0x0a: 'lower', 0x0d: 'lower', 0x0e: 'lower', 0x11: 'lower',
     0x14: 'lower', 0x16: 'lower', 0x18: 'lower',
     0x01: 'lower', 0x02: 'lower', 0x03: 'lower', 0x04: 'lower',           // footwells
@@ -168,6 +172,14 @@ async function open(seed, options) {
             if (request === './kit/mgu') return {run: (app) => { definition = app; }};
             if (request === './kit/diag') return {Diag: FixtureDiag};
             if (request === './others') return {Others: FixtureOthers};
+            if (request === './kit/gauges') return Object.assign({}, Gauges, {
+                button(cv, th, x, y, w, h, label, run, opts) {
+                    if (label === 'Tiffany/Pink' || label === 'Champagne/Indigo') {
+                        cv.presetButtons.push({key: opts.key, primary: !!opts.primary});
+                    }
+                    return Gauges.button.apply(Gauges, arguments);
+                },
+            });
             if (request === './carview') return Object.assign({}, realCarView, {
                 drawCarView(cv, th, box, lights, colourOf, opts) {
                     const painted = [];
@@ -191,7 +203,7 @@ async function open(seed, options) {
         ui: {image: async (name, cv) => { last = cv; last.fixtureColours = copy(frameColours); frames++; }},
         canvas: (w, h) => {
             frameColours = [];
-            const r = new Recorder(w, h); r.own = true; r.minText = options.minText || 0; r.ambientTexts = [];
+            const r = new Recorder(w, h); r.own = true; r.minText = options.minText || 0; r.ambientTexts = []; r.presetButtons = [];
             const text = r.text.bind(r);
             r.text = (source, x, y, size, colour, opts) => {
                 r.ambientTexts.push(opts && opts.literal ? String(source) : t(source));
@@ -218,6 +230,21 @@ async function open(seed, options) {
             check(target, 'real UI target exists: ' + key);
             await target.run(); await settle(); await tick(); await settle();
         },
+        async selectWithController(key) {
+            // Use the shipped focus ring and rotary handler with the real page targets. Only the
+            // surrounding header/bar and the host repaint are fixtures.
+            const display = Object.create(Display.prototype);
+            Object.assign(display, {pageTargets: last.targets, log,
+                _tabList: () => ({tabs: ['Colour', 'Animation'], sel: 0, settings: -1}),
+                buttons: () => [], _repaint() {}, _press() {}});
+            const send = (knob, push) => display._ccu({frontRotaryEncoderOperation: knob,
+                frontRotaryEncoderPushButton: push, frontRotaryEncoderDeflection: 0}, 'fixture');
+            let knob = 0;
+            send(knob, 0);
+            while (display.focusKey !== 'tgt:' + key && knob <= display._ring().length) send(++knob, 0);
+            equal(display.focusKey, 'tgt:' + key, 'the rotary controller can focus ' + key);
+            send(knob, 1); await settle(); await tick(); await settle();
+        },
         async tab(index) { await onTab(index); await settle(); },
         async redraw() { await tick(); await settle(); },
         layout(name, published) {
@@ -241,10 +268,29 @@ async function open(seed, options) {
     return app;
 }
 
-function modelMatches(app) {
+function presetButtons(app, activeKey) {
+    const frame = app.frame();
+    equal(frame.presetButtons.filter((button) => button.primary).map((button) => button.key),
+        activeKey ? [activeKey] : [], 'only the selected preset is highlighted');
+    const buttons = ['tiffany-pink', 'champagne-indigo'].map((key) => {
+        const matches = frame.targets.filter((target) => target.key === key);
+        equal(matches.length, 1, 'one visible, enabled target for ' + key);
+        return matches[0];
+    });
+    ['Tiffany/Pink', 'Champagne/Indigo'].forEach((label) =>
+        check(frame.ambientTexts.indexOf(label) >= 0, 'complete preset name fits on the screen: ' + label));
+    buttons.forEach((button) => {
+        check(button.w > 0 && button.h > 0 && button.x >= 0 && button.x + button.w <= frame.w &&
+            button.y >= 0 && button.y + button.h <= frame.h, 'reachable preset: ' + button.key);
+        check(frame.targets.every((other) => other === button || button.x + button.w <= other.x ||
+            other.x + other.w <= button.x || button.y + button.h <= other.y || other.y + other.h <= button.y),
+            'no overlapping touch target for ' + button.key);
+    });
+}
+function modelMatches(app, palette) {
     const painted = app.colours(); check(painted.length > 0, 'known G11 modules use the actual car renderer');
     const labels = app.frame().ambientTexts;
-    ['Остальные зоны', 'Остальные зоны: Розовый, 43%', 'Остальная цветная подсветка салона'].forEach((label) =>
+    ['Остальные зоны', 'Остальные зоны: ' + palette.lowerName + ', 43%', 'Остальная цветная подсветка салона'].forEach((label) =>
         check(labels.indexOf(label) >= 0, 'the Russian picker and legend describe every other mapped zone: ' + label));
     check(labels.indexOf(format('Controlled light modules: {0}', 23)) >= 0,
         'the translated status counts all 23 known fixture modules and excludes the unknown one');
@@ -253,11 +299,11 @@ function modelMatches(app) {
         const found = painted.filter((row) => row.bus === lamp.bus && row.nad === lamp.nad);
         check(found.length > 0, 'car renderer includes location ' + lamp.loc);
         const group = EXPECTED[lamp.loc];
-        found.forEach((row) => equal(row.colour, group ? {rgb: group === 'upper' ? [129, 216, 208] : [255, 105, 180],
+        found.forEach((row) => equal(row.colour, group ? {rgb: palette[group],
             bright: group === 'upper' ? 67 : 43} : null, 'G11 rendered group at location ' + lamp.loc));
     });
 }
-function writesMatch(app, from) {
+function writesMatch(app, from, palette) {
     const frames = app.colourWrites(from), wanted = FIXTURE.filter((lamp) => EXPECTED[lamp.loc]);
     const received = [];
     frames.forEach((row) => {
@@ -266,7 +312,7 @@ function writesMatch(app, from) {
         check(lamp && EXPECTED[lamp.loc], 'each colour write targets a known addressed fixture module');
         received.push(lamp.loc);
         const upper = EXPECTED[lamp.loc] === 'upper';
-        equal(row.data.slice(3), [1, upper ? 67 : 43].concat(upper ? [129, 216, 208] : [254, 105, 180], [60]),
+        equal(row.data.slice(3), [1, upper ? 67 : 43].concat(palette[EXPECTED[lamp.loc]].map((value) => Math.min(value, 254)), [60]),
             'exact G11 RGB/brightness on the synthetic transport at ' + lamp.loc);
     });
     equal(received.sort((a, b) => a - b), wanted.map((lamp) => lamp.loc).sort((a, b) => a - b),
@@ -295,9 +341,10 @@ async function run() {
     try {
         check(!Profiles.scoped(fresh.background.control.look()), 'installation never selects the new profile');
         equal(fresh.colourWrites().length, 0, 'installation never turns the new colours on');
+        presetButtons(fresh, null);
         fresh.layout('fresh-install'); remember('explicit-selection-only');
     } finally { fresh.close(); }
-    let saved;
+    let saved, champagneSaved;
     const selected = await open({lightsKnown: FIXTURE, look: old, on: true, keep: false, follow: true,
         mode_comfort: mode, mode_sport: 'original', favs: [old]});
     try {
@@ -312,7 +359,8 @@ async function run() {
         equal(selected.values.mode_comfort, mode, 'saved Comfort scene is preserved');
         equal(selected.values.mode_sport, 'original', 'other saved driving-mode assignment is preserved');
         equal(selected.values.favs, [old], 'saved favourites are preserved');
-        modelMatches(selected); writesMatch(selected, from);
+        presetButtons(selected, 'tiffany-pink');
+        modelMatches(selected, TIFFANY); writesMatch(selected, from, TIFFANY);
         selected.layout('tiffany-pink-selected', 'Tiffany/Pink · выбор готовой схемы');
         const writes = selected.transport.length;
         await selected.tap('part-lower');
@@ -322,15 +370,37 @@ async function run() {
         equal(selected.transport.length, writes, 'selecting the lower editor does not recolour any module');
         await selected.tap('part-upper');
         saved = copy(selected.values);
+        const next = selected.transport.length;
+        await selected.selectWithController('champagne-indigo');
+        presetButtons(selected, 'champagne-indigo');
+        equal(selected.values.look.profile, 'champagne-indigo-v1', 'controller activates Champagne/Indigo');
+        equal(selected.values.favs, saved.favs, 'selecting Champagne/Indigo retains favourites');
+        modelMatches(selected, CHAMPAGNE); writesMatch(selected, next, CHAMPAGNE);
+        selected.layout('champagne-indigo-selected', 'Champagne/Indigo · выбор готовой схемы');
+        champagneSaved = copy(selected.values);
+        const back = selected.transport.length;
+        await selected.selectWithController('tiffany-pink');
+        presetButtons(selected, 'tiffany-pink');
+        equal(selected.values.look, saved.look, 'returning to Tiffany/Pink restores its original colours and brightness');
+        modelMatches(selected, TIFFANY); writesMatch(selected, back, TIFFANY);
+        remember('separate-preset-targets-and-rotary-switching');
         remember('real-button-selection-and-g11-zones'); remember('brightness-modes-and-favourites-preserved');
     } finally { selected.close(); }
     const restored = await open(saved);
     try {
         equal(restored.values.look, saved.look, 'serialized scene survives a fresh background startup');
-        modelMatches(restored); writesMatch(restored, 0);
+        modelMatches(restored, TIFFANY); writesMatch(restored, 0, TIFFANY);
         restored.layout('tiffany-pink-restored', 'Tiffany/Pink · восстановление после запуска');
         remember('restart-restores-explicit-choice');
     } finally { restored.close(); }
+    const champagneRestored = await open(champagneSaved);
+    try {
+        equal(champagneRestored.values.look, champagneSaved.look, 'restart restores Champagne/Indigo');
+        presetButtons(champagneRestored, 'champagne-indigo');
+        modelMatches(champagneRestored, CHAMPAGNE); writesMatch(champagneRestored, 0, CHAMPAGNE);
+        champagneRestored.layout('champagne-indigo-restored');
+        remember('champagne-indigo-persistence-and-g11-zones');
+    } finally { champagneRestored.close(); }
     const pending = await open(saved, {deferRelease: true});
     try {
         equal(pending.background.lights.profileStatus(), 'pending', 'profile waits for the synthetic release acknowledgement');
@@ -386,13 +456,17 @@ async function run() {
     remember('blind-and-unmapped-modules-fail-closed');
     // New labels and the conflict paragraph must also fit the smallest text policy used by the 8.8-inch display.
     for (const fixture of [{name: 'small-text-policy-selected', seed: saved},
+        {name: 'small-text-policy-champagne', seed: champagneSaved},
         {name: 'small-text-policy-conflict', seed: saved, comfort: true},
         {name: 'small-text-policy-waiting', seed: Object.assign({}, saved, {lightsKnown: []})}]) {
         const app = await open(fixture.seed, {minText: 21, comfort: !!fixture.comfort});
-        try { app.layout(fixture.name); } finally { app.close(); }
+        try {
+            if (fixture.seed === champagneSaved) presetButtons(app, 'champagne-indigo');
+            app.layout(fixture.name);
+        } finally { app.close(); }
     }
     remember('new-labels-fit-small-display-text-policy');
-    equal(evidence.screens.length, 4, 'four published, explicitly synthetic examples');
+    equal(evidence.screens.length, 5, 'five published, explicitly synthetic examples');
     restoreClock();
     if (OUTPUT) fs.writeFileSync(path.join(OUTPUT, 'evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
     console.log('ambient profile: ' + evidence.assertions + ' assertions, ' + evidence.frames.length + ' rendered frames, ' + evidence.screens.length + ' example PNGs; synthetic data, no vehicle verification');
