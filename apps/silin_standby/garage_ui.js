@@ -787,7 +787,12 @@ function menuPick(pages, i) {
  * the kit hands no menu to the car, so the page keeps its own tab bar and buttons there. */
 function menuOn(cv) { return look.menu && !standard(cv); }
 /** True when the car shows its own title and clock above our picture: the Standard layout, or the renderer placed us so. */
-function standard(cv) { return look.standard || !!(cv && cv.place && cv.place.full === false); }
+function standard(cv) {
+    // Display.canvas explicitly reports own=false when GPU is disconnected,
+    // blocked by HMI or lacks the full-screen touch route. No full-size rail
+    // on that standard canvas: keep content inside the native page box.
+    return look.standard || !!(cv && (cv.own === false || (cv.place && cv.place.full === false)));
+}
 /** Where the tabs and the back pill start: right of the app name, or at the margin when the car shows the name. */
 function headLeft(cv) { return standard(cv) ? MARGIN : 270; }
 
