@@ -63,7 +63,9 @@ const server = net.createServer().listen(sock, () => {
     server.close(() => {
         o.check();
         ok(o.comfort === false && o.running === false && changes === 6 && said.some((s) => /no longer running/.test(s)), 'stopped: ours, said once more');
-        fs.rmSync(dir, { recursive: true, force: true });
+        // Only this test's own temporary files; compatible with the MGU's Node 8.
+        for (const file of [sock, data]) { if (fs.existsSync(file)) fs.unlinkSync(file); }
+        fs.rmdirSync(dir);
         console.log(`test_ambient_others: ${checks - fails}/${checks} checks pass`);
         process.exit(fails ? 1 : 0);
     });

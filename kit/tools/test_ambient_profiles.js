@@ -282,12 +282,28 @@ async function main() {
     ok(switched.length > 0 && switched.every((w) => w.on && w.nad > 0), 'confirmed scoped switch sends new individual RGB without bus reset');
     eq(fast.shown[0][26], null, 'fast scoped switch never colours an unknown module');
     eq(fast.shown[1][26], null, 'other bus unknown module remains BMW-owned');
+    // A positive ACK on bus 0 is not a permission to start while bus 1 is still pending.
+    let waitingSecond = false;
+    const barrier = rig(fixture(), { defer: (w) => !w.on && w.nad === 0 && w.bus === 1 && !waitingSecond && (waitingSecond = true) });
+    barrier.lights.show(scene); await next();
+    eq(barrier.pending.length, 1, 'second bus release is pending');
+    eq(barrier.lights.profileStatus(), 'pending', 'global barrier remains closed');
+    eq(barrier.on().length, 0, 'no colour write before both bus acknowledgements');
+    ok(barrier.lights.lights.every((l) => barrier.lights.at(l) === null), 'neither bus is painted as ready');
+    ok(!barrier.lights.profileReady(barrier.lights.lights[0]), 'a ready first bus cannot pass the global gate');
+    barrier.pending.shift().finish(); await barrier.idle();
+    eq(barrier.lights.profileStatus(), 'ready', 'both acknowledgements open the global gate');
+    ok(barrier.on().length > 0, 'existing serial writes may now start');
     const refused = rig(fixture(), { failOff: (bus) => bus === 1 });
     refused.lights.show(scene); await refused.idle();
     eq(refused.lights.profileStatus(), 'failed', 'exhausted restore is visible as a failure');
     eq(refused.writes().filter((w) => !w.on && w.nad === 0 && w.bus === 1).length, 3, 'restore retries are bounded');
-    ok(refused.on().every((w) => w.bus !== 1), 'no profile ON in an unconfirmed bus');
-    eq(refused.lights.at(refused.lights.lights.find((l) => l.bus === 1)), null, 'failed bus is not painted as applied');
+    eq(refused.on().length, 0, 'no profile ON on either bus if one restore fails');
+    ok(refused.lights.lights.every((l) => refused.lights.at(l) === null), 'no partial applied profile is painted');
+    // Simulate a stale cached colour plan after a gate failure: it must never escape.
+    refused.lights._frame = { todo: [{ stale: true }], wrote: false };
+    eq(refused.lights._next(), null, 'a stale colour plan cannot pass the closed gate');
+    eq(refused.lights._frame, null, 'stale plan was discarded');
     refused.lights.redraw(); await refused.idle();
     eq(refused.writes().filter((w) => !w.on && w.nad === 0 && w.bus === 1).length, 3, 'normal refresh does not retry forever');
     refused.failOff = null;

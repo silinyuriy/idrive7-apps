@@ -1,0 +1,41 @@
+name: Ambient focused regression
+on:
+  push:
+    branches: [main, ambient-global-readiness]
+    paths:
+      - 'apps/ambient_config/**'
+      - 'kit/tools/test_ambient_*'
+      - '.github/workflows/ambient-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ambient:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['8.16.2', '22']
+        suite: [profiles, favourites, rgb, config, presets, others, lamps, lever, strobe]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node kit/tools/test_ambient_${{ matrix.suite }}.js
+  russian-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 kit/tools/build.py ambient_config --language ru --preview-only
+      - run: node kit/tools/test_ambient_profile_layout.js
