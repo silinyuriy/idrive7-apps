@@ -85,6 +85,9 @@ class NativeCollisionTests(unittest.TestCase):
         self.assertIn('guide preload: one known free slot, load without request', result.stdout)
         self.assertIn('guide preload: native warning cancels preparation', result.stdout)
         self.assertIn('guide preload: route cancel releases unmapped scene', result.stdout)
+        self.assertIn('guide preload: actual box maps existing fetch, no second load', result.stdout)
+        self.assertIn('guide preload: warning after prepared map releases guide', result.stdout)
+        self.assertIn('guide preload: unsupported transport retains native behavior', result.stdout)
 
     def test_preview_default_rectangles_match_native_geometry(self):
         source = self.root / 'geometry-check.cpp'
