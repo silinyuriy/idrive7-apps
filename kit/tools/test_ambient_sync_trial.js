@@ -18,20 +18,20 @@ function rig(opt){
             if(opt.white&&reads===1)ans[3+(13-1)*10+5]=1;
             if(opt.darkMismatch&&reads===3)ans[3+4]=7;
         }else if(s===0x2e){
-            assert.deepStrictEqual(d.slice(0,2),[0xDA,0x5F]);const nad=d[2],on=d[3],b=d[4],rgb=d.slice(5,8),ttl=d[8];
+            assert.deepStrictEqual(d.slice(0,2),[0xDA,0x5E]);const nad=d[2],on=d[3],b=d[4],rgb=d.slice(5,8),ttl=d[8];
             if(on===1){assert(ttl<=20);if(nad===0){group++;assert.strictEqual(notes[notes.length-1],'sync-reveal');assert(rows.every(l=>l.bright===0));}
                 rows=rows.map(l=>nad===0||l.nad===nad?Object.assign({},l,{rgb:rgb.map((v,i)=>v===255&&!opt.ffWrong?l.rgb[i]:v),bright:b}):l);
                 if(opt.cancel&&calls.filter(c=>c[0]===0x2e&&c[1][3]===1).length===5)live=false;
                 if(opt.refuse&&nad===8)ans=[0x7f,0x2e,0x22];
             }else{rows=make();if(opt.restoreFail)ans=[0x7f,0x2e,0x22];}
-            ans=ans||[0x6e,0xDA,0x5F];
+            ans=ans||[0x6e,0xDA,0x5E];
         }else throw Error('unexpected service');
         active--;return ans;
     }};
     return {calls,notes,group:()=>group,run:()=>M.run({scene,known:make(),diag,live:()=>live,now:()=>now,sleep:ms=>{now+=ms;return Promise.resolve();},note:p=>notes.push(p),log:{info(){},warn(){}}})};
 }
 (async()=>{
-    let x=rig(),r=await x.run();assert.strictEqual(r.status,'verified-readback');assert(r.restored);assert.strictEqual(x.group(),1);
+    let x=rig(),r=await x.run();assert.strictEqual(r.status,'verified-readback',JSON.stringify({result:r,notes:x.notes,calls:x.calls}));assert(r.restored);assert.strictEqual(x.group(),1);
     const group=x.calls.findIndex(c=>c[0]===0x2e&&c[1][2]===0&&c[1][3]===1);
     assert(group>0&&x.calls[group][1].slice(5,8).every(v=>v===255));assert.strictEqual(x.calls.filter(c=>c[0]===0x2e&&c[1][3]===1&&c[1][4]===0).length,20);
     assert.deepStrictEqual(x.calls[x.calls.length-1],[0x2e,L.releaseFrame(0,0)]);
