@@ -69,7 +69,7 @@ jobs:
           tmp=Path(os.environ['RUNNER_TEMP'])
           out=tmp/'maps-verified'
           out.mkdir()
-          expected={'catalog.json','upstream.json','x400-source.tar.gz','cluster-render@0.8.5024.tgz','robertn_waze_cluster@0.6.8021.tgz','waze-on-cluster@0.14.1029.tgz'}
+          expected={'catalog.json','upstream.json','x400-source.tar.gz','cluster-render@0.8.5024.tgz','robertn_waze_cluster@0.6.8021.tgz','waze-on-cluster@0.14.1029.tgz','robertn_waze_cluster.png'}
           with zipfile.ZipFile(tmp/'maps-verified.zip') as archive:
               names=archive.namelist()
               assert set(names)==expected and len(names)==len(expected), names
