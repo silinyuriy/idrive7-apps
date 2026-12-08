@@ -35,6 +35,7 @@ const { Lamps, stealthWhy, playWhy } = require('./lamps');
 const Presets = require('./presets');
 const { drawSequencer, drawStealth } = require('./seqview');
 const { Lever, beamOf, indicatorStop } = require('./lever');
+const { SetStop } = require('./set_stop');
 const Parked = require('./kit/parked');
 const { t: translate, format, getLanguage } = require('./kit/i18n');
 const { legendMark } = require('./cabin');
@@ -163,13 +164,16 @@ async function background(bg) {
         VehicleCondition: onCondition('VehicleCondition'),
         vehicleConditionNoCrc: onCondition('vehicleConditionNoCrc'),
     }, log).catch((e) => log.warn('vehicle state: ' + (e && e.message || e)));
-    // the speed
+    // the speed; SET stop requires a fresh, explicit zero (not the bench fallback).
+    let setSpeedRaw = null, setSpeedAt = -Infinity;
     signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
         statusCarSpeed2: (v) => {
             const k = v && v.speedVehicleCentreOfGravity;
+            setSpeedRaw = Number.isInteger(k) && k >= 0 && k < 65535 ? k : null;
+            setSpeedAt = Date.now();
             if (typeof k === 'number' && k !== 65535 && k * 0.015625 > 1 && k * 0.015625 < 400) active();
         },
-    }, log).catch((e) => log.warn('speed: ' + (e && e.message || e)));
+    }, log, { pollMs: 2000 }).catch((e) => log.warn('speed: ' + (e && e.message || e)));
     setInterval(() => {
         if (stateSeen || control._away || Date.now() - activeT <= IDLE_MS) return;
         log.info('vehicle state: none from the car, not driven or used for ' + IDLE_MS / 60000 + ' min: parked');
@@ -208,7 +212,9 @@ async function background(bg) {
     try { channels = chFile ? JSON.parse(fs.readFileSync(chFile, 'utf8')) : null; } catch (e) { channels = null; }
     // while the strobe runs, the ambient lights stop writing (the gateway takes one request at a time: theirs in
     // between got the strobe's refused)
-    const strobe = new Lamps({ diag, log, allowed: gate, channels, hold: (on) => lights.hold('strobe', on) });
+    const setStop = new SetStop({ diag, log, eligible: () => !control._away && !panicked &&
+        setSpeedRaw === 0 && Date.now() >= setSpeedAt && Date.now() - setSpeedAt <= 3000 });
+    const strobe = new Lamps({ diag, log, allowed: gate, channels, setStop, hold: (on) => lights.hold('strobe', on) });
     strobe.on('learned', (c) => { try { if (chFile) fs.writeFileSync(chFile, JSON.stringify(c)); } catch (e) { log.warn('strobe: ' + e); } });
     // the headlight units for Stealth (reads only), only with its setting on
     let headsAsked = false;

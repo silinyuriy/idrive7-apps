@@ -129,6 +129,7 @@ class Strobe extends EventEmitter {
         this.running = null; this.note = null; this.noteType = 'dim'; this._stop = false;
         this.hold = o.hold || null;              // hold(on) -> Promise: the app's other writes to the body controller
         this._starting = false;
+        this.setStop = o.setStop || null;
     }
 
     /** fn() run with the app's other writes to the body controller held (hold), let go when it has ended. */
@@ -144,6 +145,15 @@ class Strobe extends EventEmitter {
     }
 
     _say(note, type) { this.note = note; this.noteType = type || 'dim'; this.emit('change'); }
+
+    // Only the timed BDC strobe (not continuous diagnostic output, learning,
+    // light show or stealth). Read serially at flash boundaries; cleanup is unchanged.
+    async _stopFromSet() {
+        if (this._stop || this.running !== 'strobe' || this.kind !== 'fn' || !this.setStop) return this._stop;
+        const reason = await this.setStop.poll(() => !this._stop && this.running === 'strobe');
+        if (reason) { this.log.info('strobe: stop requested by SET (' + reason + ')'); this.stop(); }
+        return this._stop;
+    }
 
     async _ask(target, sid, data, timeoutMs) {
         try {
@@ -415,6 +425,7 @@ class Strobe extends EventEmitter {
             const r = await this._ask(BDC, 0x10, [0x03]);
             if (!r || r[0] !== 0x50) { end = [what + ': the body controller refused the diagnostic session', 'warn']; return; }
             while (!this._stop) {
+                if (this.running === 'strobe' && await this._stopFromSet()) break;
                 const stopWhy = this.allowed(this.running);
                 if (stopWhy) { end = [what + ' stopped: ' + stopWhy, 'warn']; break; }
                 if (this.now() - t0 > ms) { end = [what + ' done (' + Math.round(ms / 1000) + ' s)', 'dim']; break; }
@@ -483,7 +494,7 @@ class Strobe extends EventEmitter {
                     }
                 }
                 for (let i = 0; i < burst; i++) {
-                    if (this._stop) break;
+                    if (this._stop || await this._stopFromSet()) break;
                     const stopWhy = this.allowed(this.running);
                     if (stopWhy) { end = ['Strobe stopped: ' + stopWhy, 'warn']; break; }
                     if (this.now() - t0 > ms) { end = ['Strobe done (' + Math.round(ms / 1000) + ' s)', 'dim']; break; }
@@ -547,7 +558,9 @@ class Strobe extends EventEmitter {
         if (why) { this._say('Strobe not started: ' + why, 'warn'); return; }
         if (this.kind === 'fn') {
             const pat = FN_PATTERNS[o && o.pattern] || FN_PATTERNS.police;
-            this.running = 'strobe'; this._stop = false; this._say('Strobe starting...');
+            this.running = 'strobe'; this._stop = false;
+            if (this.setStop) this.setStop.begin();
+            this._say('Strobe starting...');
             const base = FLASH[o && o.rate] || FLASH.fast;
             // every: the time from one flash to the next (ms; 0 or less than a request takes: as fast as it goes)
             const flash = { on: o && o.flashMs ? flashTicks(o.flashMs) : base.on, gap: o && o.every != null ? Math.max(0, Math.min(2000, +o.every || 0)) : base.gap };
