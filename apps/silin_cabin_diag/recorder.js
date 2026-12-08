@@ -40,7 +40,7 @@ function write(file,value){
 function report(s){
     const raw=Buffer.from(JSON.stringify({schema:1,mode:s.mode,id:s.id,startedAt:s.startedAt,endedAt:s.endedAt||null,
         end:s.end||'active',durationMs:Math.max(0,(s.endedAt||s.lastTick)-s.startedAt),limit:s.limit||false,
-        sources:s.sources||[],events:s.events||[],scope:'observed notifications, renderer log and status; not a full bus trace'}),'ascii');
+        sources:s.sources||[],events:s.events||[],scope:'observed notifications, bounded BDC SET reads and renderer log/status; not a full bus trace'}),'ascii');
     return ['schema=1 live '+s.mode+' capture','codec=deflate-raw-base64','rawBytes='+raw.length,
         'rawSha256='+crypto.createHash('sha256').update(raw).digest('hex'),
         'events='+s.events.length+' end='+(s.end||'active'),'',zlib.deflateRawSync(raw,{level:9}).toString('base64')].join('\n')+'\n';
@@ -99,7 +99,7 @@ class Recorder{
     }
     save(){
         if(!this.owner||!this.state)return;
-        try{write(this.stateFile,this.state);this.dirty=false;}catch(e){if(this.log&&this.log.warn)this.log.warn('bmw capture save failed');}
+        try{write(this.stateFile,this.state);this.dirty=false;return true;}catch(e){if(this.log&&this.log.warn)this.log.warn('bmw capture save failed');return false;}
     }
     append(key,value,always){
         if(!this.owner||!this.state||!this.state.session)return;
@@ -123,11 +123,14 @@ class Recorder{
             s.sources.push(entry);
             if(this.bdcEnabled&&!s.bdcAttempted){
                 // Persist the attempt marker before the first read; a restarted worker never starts another BDC poll automatically.
-                s.bdcAttempted=true;this.save();
-                this.setProbe=this.setProbeFactory(emit,entry,{now:this.now,live,signals:this.signals,log:this.log});
-                this.setProbe.poll();
+                s.bdcAttempted=true;
+                if(this.save()){
+                    this.setProbe=this.setProbeFactory(emit,entry,{now:this.now,live,signals:this.signals,log:this.log});
+                    this.setProbe.poll();
+                }else{entry.detail='attempt marker not saved';emit('bdc.connection',entry.detail,true);}
             }else{entry.detail=s.bdcAttempted?'interrupted; start a new manual test':'TASU not verified in build';emit('bdc.connection',entry.detail,true);}
         }
+        if(this.pending===0)s.phase='recording';
         for(const p of PLANS[s.mode]){
             const entry={tag:p.tag,iface:p.iface,instance:p.instance,requested:p.fields,installed:[],observed:{},status:'connecting'};
             s.sources.push(entry);

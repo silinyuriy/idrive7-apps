@@ -48,7 +48,7 @@ function drawPage(cv,t,s){
             const b=statuses.find(z=>z.tag==='bdc-set');
             if(b&&b.status==='available'&&!b.end){
                 line('BDC: SET '+(b.lastValue==='01'?'нажата':'отпущена')+' · нажатий '+(b.presses||0),300,28,t.text);
-                line('Удерживайте SET 2–3 с, отпустите. Три раза.',355,27,t.text);
+                line('SET 2–3 с, пауза 2–3 с. Три раза.',355,27,t.text);
             }else if(b&&b.status==='connecting'&&!b.end){line('BDC: проверка подключения и индекса…',300,28,t.dim);line('Дождитесь состояния SET «отпущена».',355,27,t.dim);}
             else{line('BDC: '+(b&&b.end?'опрос завершён':'источник недоступен'),300,28,t.warn||t.text);line('Остановите запись и выгрузите архив.',355,27,t.dim);}
         }else{

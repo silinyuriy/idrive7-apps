@@ -26,6 +26,24 @@ async function run(){
     for(let i=0;i<8;i++)await step();
     assert.strictEqual(entry.presses,1,'no synthetic press on initial held or invalid gap');
     now+=P.WINDOW;await step();assert.strictEqual(entry.end,'time-limit');
+    // Exercise the guard itself with a mocked native transport; a stopped
+    // session cannot issue even a delayed retry through the ReadOnlyDiag proxy.
+    const vm=require('vm'),fs=require('fs'),path=require('path');
+    let guard,actual=[],shutdowns=0,allowed=true;
+    const proxy={shutdown(){shutdowns++;return Promise.resolve();}};
+    const file=path.join(__dirname,'../../apps/silin_cabin_diag/bdc_set_probe.js');
+    const ctx={module:{exports:{}},Buffer,Uint8Array,Date,require(n){
+        assert.strictEqual(n,'./kit/readonly-diag');
+        return {ReadOnlyDiag:class{constructor(g){guard=g;}cancel(){}}};
+    }};
+    vm.runInNewContext(fs.readFileSync(file,'utf8'),ctx);
+    const guarded=ctx.module.exports.guardedLink({proxy:async()=>proxy,call(q,n,a){actual.push(a.serviceID);return Promise.resolve('NO_ERROR');}}, {},()=>allowed);
+    const pxy=await guard.proxy('com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu','SystemFunctionsInternalTasuInst1');
+    const read={targetAddress:0x40,sourceAddress:0xF2,serviceID:0x22,subroutineID:0,udsDataLength:2,udsData:Buffer.from([0xE4,0xB4])};
+    await guard.call(pxy,'sendTasuRequest',read,500);
+    for(const patch of [{serviceID:0x2E},{targetAddress:0x29},{udsData:Buffer.from([0x11,0x22])}])assert.throws(()=>guard.call(pxy,'sendTasuRequest',Object.assign({},read,patch),500));
+    allowed=false;assert.throws(()=>guard.call(pxy,'sendTasuRequest',read,500));
+    guarded.close();await Promise.resolve();assert.strictEqual(shutdowns,1);assert.deepStrictEqual(actual,[0x22]);
     console.log('BDC SET: exact ID and length, three press/release cycles, invalid and initial state, identity mismatch, stop and deadline passed');
 }
 run().catch(e=>{console.error(e.stack);process.exitCode=1;});

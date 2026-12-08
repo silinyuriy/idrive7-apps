@@ -87,6 +87,7 @@ function startSetProbe(emit,entry,opt){
             if(!reply){fail('unavailable','no BDC reply');return;}
             const sample=decode(reply);
             entry.samples=(entry.samples||0)+1;entry.lastValue=sample.value||null;
+            if(sample.value!==undefined){entry.installed=['STAT_FGR_SET'];entry.observed=entry.observed||{};entry.observed.STAT_FGR_SET=(entry.observed.STAT_FGR_SET||0)+1;}
             emit('bdc.STAT_FGR_SET',sample,true);
             if(sample.status==='refused'||sample.status==='unexpected'){fail('unavailable',sample.status+(sample.nrc?' NRC '+sample.nrc:''));return;}
             if(sample.status!=='valid'){

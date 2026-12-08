@@ -16,29 +16,29 @@ assert.strictEqual(frame({op:'status'}).slice(5).toString(),'{"op":"status"}');
 assert.strictEqual(scrub({latitude:33,streetName:'test',state:'ACTIVE',operation:1},0).state,'ACTIVE');
 assert(!Object.keys(scrub({latitude:33,streetName:'test'},0)).length);
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bmw-capture-'));
-let time=100000,pid=11,alive=new Set([11]),handlers={},shut=0,emitScene,probeStops=0;
+let time=100000,pid=11,alive=new Set([11]),handlers={},shut=0,emitScene,probeStops=0,bdcStarts=0,bdcStops=0;
 const signals={loadConfig(iface){const p=Object.keys(plans).map(k=>plans[k]).reduce((a,b)=>a.concat(b),[]).find(q=>q.iface===iface);
     const fields={};p.fields.forEach(n=>{fields[n]={getter:{id:1},notifier:{id:32769}};});return {fields};},
     watch(iface,inst,h){handlers[iface]=h;return Promise.resolve({proxy:{},available:true,shutdown(){shut++;return Promise.resolve();}});}};
-const opts=()=>({pid,now:()=>time,pidAlive:p=>alive.has(p),setInterval:()=>1,clearInterval(){},probeFactory(emit){emitScene=emit;return{poll(){},stop(){probeStops++;}};}});
+const opts=()=>({pid,bdcEnabled:true,setProbeFactory(emit,entry){bdcStarts++;entry.status='available';return{poll(){},stop(){bdcStops++;}};},now:()=>time,pidAlive:p=>alive.has(p),setInterval:()=>1,clearInterval(){},probeFactory(emit){emitScene=emit;return{poll(){},stop(){probeStops++;}};}});
 const bg={dataDir:dir,signals,log:{warn(){}}};
 const wait=()=>new Promise(r=>setImmediate(r));
 const unpack=s=>{const parts=s.split('\n\n');const b=zlib.inflateRawSync(Buffer.from(parts[1].trim(),'base64'));
     assert(parts[0].includes(crypto.createHash('sha256').update(b).digest('hex')));return JSON.parse(b.toString('ascii'));};
 async function run(){
     let w=new Recorder(bg,opts()).start(),viewer=new Recorder(bg,Object.assign(opts(),{pid:22})).start();
-    assert(w.owner&&!viewer.owner);assert(!w.snapshot().session);
-    assert(viewer.request('set'));w.tick();await wait();w.tick();
+    assert(w.owner&&!viewer.owner);assert(!w.snapshot().session);assert.strictEqual(bdcStarts,0);
+    assert(viewer.request('set'));w.tick();await wait();w.tick();assert.strictEqual(bdcStarts,1);
     const h=handlers[plans.set[0].iface];assert(h);
     for(let i=0;i<3;i++){h.statusSpecialFunctionButton({operation:1});time+=100;h.statusSpecialFunctionButton({operation:0});time+=100;}
     w.tick();assert(w.snapshot().session.events.filter(e=>e[1]==='wheel.statusSpecialFunctionButton').length===6);
     // View leaves and returns, background keeps the same session and samples.
     viewer.close();viewer=new Recorder(bg,Object.assign(opts(),{pid:23})).start();assert(!viewer.owner);
     assert(viewer.view('set').active.id===w.snapshot().session.id);
-    assert(viewer.request('set'));w.tick();assert(!w.snapshot().session);
+    assert(viewer.request('set'));w.tick();assert(!w.snapshot().session);assert.strictEqual(bdcStops,1);
     const set=w.view('set').report;assert(set.end==='user-stop');
     assert(unpack(report(set)).events.filter(e=>e[1]==='wheel.statusSpecialFunctionButton').length===6);
-    assert(viewer.request('cluster'));w.tick();await wait();w.tick();
+    assert(viewer.request('cluster'));w.tick();await wait();w.tick();assert.strictEqual(bdcStarts,1);
     const original=w.snapshot().session.id;
     handlers[plans.cluster[1].iface].projectedGuidanceActive(true);
     emitScene('renderer.event','dcsm: slot 0x105 scene 0x1000310 mapped foreground',true);
