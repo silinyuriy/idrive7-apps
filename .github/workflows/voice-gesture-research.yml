@@ -1,0 +1,22 @@
+name: Offline voice gesture research
+on:
+  push:
+    branches: [voice-button-intercept-prototype]
+    paths:
+      - 'kit/renderd/inputgate/research/**'
+      - '.github/workflows/voice-gesture-research.yml'
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          cd kit/renderd/inputgate/research
+          c++ -std=c++14 -Wall -Wextra -Werror -pedantic test_voice_gesture_policy.cpp -o /tmp/test_voice_gesture
+          /tmp/test_voice_gesture
+          c++ -std=c++14 -Wall -Wextra -Werror -pedantic test_ptt_semantic_adapter.cpp -o /tmp/test_ptt_adapter
+          /tmp/test_ptt_adapter
