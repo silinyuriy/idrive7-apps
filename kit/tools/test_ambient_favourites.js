@@ -2,7 +2,7 @@
 // Favourite slot and hit-target regression: no transport, renderer or car required.
 const assert = require('assert');
 const { Control, FAVS } = require('../../apps/ambient_config/control');
-const { FavouriteView, CONFIRM_MS } = require('../../apps/ambient_config/favview');
+const { FavouriteView, CONFIRM_MS, savedHex } = require('../../apps/ambient_config/favview');
 const clone = v => JSON.parse(JSON.stringify(v));
 let checks = 0;
 const eq = (a,b,m) => { assert.deepStrictEqual(a,b,m); checks++; };
@@ -13,7 +13,7 @@ function rig(seed) {
     let writes = 0, redraws = 0, now = 0;
     const c = new Control({settings:{get:k=>values[k],set:(k,v)=>{writes++;values[k]=clone(v);}},
         lights:{scene:null,show(s){this.scene=clone(s);},carColour(){this.scene=null;}},log:{info(){},warn(){},error(){}}});
-    const G = {panel(){}, boundedText(cv,s,x,y,size,color,width){cv.labels.push({s,x,y,width});},
+    const G = {panel(){}, boundedText(cv,s,x,y,size,color,width){cv.labels.push({s,x,y,size,width});},
         button(cv,t,x,y,w,h,label,run,opts){cv.labels.push({s:label,key:opts.key});cv.target(x,y,w,h,run,opts.key);}};
     const v = new FavouriteView({control:c,G,withAlpha:(s)=>s,nearest:rgb=>rgb[0]===255?'Cyan':'Red',
         translate:s=>({Red:'Красный',Cyan:'Бирюзовый',Solid:'Постоянный',Save:'Сохранить'}[s]||s),names:{solid:'Solid'},
@@ -28,6 +28,17 @@ const r=rig(old);
 eq(FAVS,10,'ten slots');eq(r.c.favs(),old,'preserve all existing values');eq(r.writes(),0,'read/update does not rewrite favourites');
 let cv=r.frame();eq(cv.targets.length,16,'six use + six delete + four save');
 ok(cv.labels.some(x=>x.s==='Красный')&&cv.labels.some(x=>x.s==='Бирюзовый'),'independent translations');
+eq(savedHex([0,5,255]),'#0005FF','zero padding and uppercase');
+eq(savedHex([22,255,225]),'#16FFE1','original Tiffany bytes not LIN bytes');
+eq(savedHex([255,45,170]),'#FF2DAA','original pink bytes');
+for (const invalid of [null,[1,2],[0,0,256],[0,-1,255],[0,1.5,255],['0',0,255]]) eq(savedHex(invalid),'—','invalid input not guessed');
+const expectedHex=old.flatMap?old.flatMap(s=>[savedHex(s.upper.rgb),savedHex(s.lower.rgb)]):[].concat(...old.map(s=>[savedHex(s.upper.rgb),savedHex(s.lower.rgb)]));
+eq(cv.labels.filter(l=>/^#[0-9A-F]{6}$/.test(l.s)).map(l=>l.s),expectedHex,'each stored pair in slot order including duplicates');
+eq(r.values.favs,old,'drawing HEX does not mutate colours');eq(r.writes(),0,'no persistent writes when viewing HEX');
+for(const l of cv.labels.filter(l=>/^#[0-9A-F]{6}$/.test(l.s))) {
+    const row=(l.y-92)%206;ok((row===49||row===97)&&l.size===17&&l.width===208,'HEX within own colour row');
+}
+
 for(let i=6;i<10;i++)r.tap('fav-save-'+i);
 eq(r.values.favs.slice(0,6),old,'four added without changing first six');
 eq(r.values.favs.length,10,'ten stored');

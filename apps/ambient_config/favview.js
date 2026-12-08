@@ -5,6 +5,11 @@
  */
 const { FAVS } = require('./control');
 const CONFIRM_MS = 5000;
+// Display exactly the saved sRGB bytes, not a nearest name or a LIN encoding.
+function savedHex(rgb) {
+    if (!Array.isArray(rgb) || rgb.length !== 3 || !rgb.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) return '—';
+    return '#' + rgb.map(n => ('0' + n.toString(16)).slice(-2)).join('').toUpperCase();
+}
 class FavouriteView {
     constructor(opts) {
         this.control = opts.control; this.G = opts.G; this.withAlpha = opts.withAlpha;
@@ -54,8 +59,10 @@ class FavouriteView {
             cv.roundRect(x + 12, y + 12, 48, 42, 8, f.upper.rgb);
             cv.roundRect(x + 12, y + 60, 48, 42, 8, f.lower.rgb);
             // Translate each colour before composition; long pairs never share a single line.
-            G.boundedText(cv, tr(this.nearest(f.upper.rgb)), x + 70, y + 39, 23, t.text, 208, { font: 'bold' });
-            G.boundedText(cv, tr(this.nearest(f.lower.rgb)), x + 70, y + 87, 23, t.text, 208, { font: 'bold' });
+            G.boundedText(cv, tr(this.nearest(f.upper.rgb)), x + 70, y + 29, 20, t.text, 208, { font: 'bold' });
+            G.boundedText(cv, savedHex(f.upper.rgb), x + 70, y + 49, 17, t.dim, 208, { literal: true });
+            G.boundedText(cv, tr(this.nearest(f.lower.rgb)), x + 70, y + 77, 20, t.text, 208, { font: 'bold' });
+            G.boundedText(cv, savedHex(f.lower.rgb), x + 70, y + 97, 17, t.dim, 208, { literal: true });
             const brightness = f.upper.bright === f.lower.bright ? f.upper.bright + '%' : f.upper.bright + '% / ' + f.lower.bright + '%';
             G.boundedText(cv, tr(this.names[f.kind] || 'Solid') + ', ' + brightness, x + 12, y + 123, 19, t.dim, 268);
             if (cv.target) cv.target(x, y, w, 130, () => {
@@ -70,4 +77,4 @@ class FavouriteView {
         }
     }
 }
-module.exports = { FavouriteView, CONFIRM_MS };
+module.exports = { FavouriteView, CONFIRM_MS, savedHex };
