@@ -1,0 +1,99 @@
+name: Publish already verified Maps X400 0.6.8021
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/maps-x400-promote-8021.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish-tested:
+    if: github.repository == 'silinyuriy/idrive7-apps' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      VERIFIED_RUN: '48183213930'
+      VERIFIED_ARTIFACT: '16226844295'
+      VERIFIED_SOURCE: c1e765d5df2dc6d5bd6920a98db1e2edf223c815
+      VERIFIED_DIGEST: 9dc95fa149bb3aaa01831ffddc8810e375c861aa3626a4d8825b53c7649b3449
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Require identical reviewed production source and successful original release checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$VERIFIED_SOURCE" HEAD
+          git diff --exit-code "$VERIFIED_SOURCE" HEAD -- maps-x400 mgu-repo.json .github/workflows/maps-x400.yml
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN" > "$RUNNER_TEMP/verified-run.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN/artifacts" > "$RUNNER_TEMP/verified-artifacts.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          tmp=Path(os.environ['RUNNER_TEMP'])
+          run=json.loads((tmp/'verified-run.json').read_text())
+          assert run['id']==int(os.environ['VERIFIED_RUN'])
+          assert run['workflow_id']==441985993
+          assert run['head_sha']==os.environ['VERIFIED_SOURCE']
+          assert run['head_branch']=='carplay-preload-lab'
+          assert run['repository']['full_name']==os.environ['GITHUB_REPOSITORY']
+          assert run['status']=='completed' and run['conclusion']=='success'
+          artifacts=json.loads((tmp/'verified-artifacts.json').read_text())['artifacts']
+          matches=[a for a in artifacts if a['id']==int(os.environ['VERIFIED_ARTIFACT'])]
+          assert len(matches)==1
+          a=matches[0]
+          assert a['name']=='maps-x400-tested' and not a['expired']
+          assert a['digest']=='sha256:'+os.environ['VERIFIED_DIGEST']
+          assert a['workflow_run']['head_sha']==os.environ['VERIFIED_SOURCE']
+          assert a['workflow_run']['id']==run['id']
+          print('Verified successful pinned source build and artifact identity')
+          PY
+      - name: Download exact verified ZIP and check digest and production fingerprints
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 2 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$VERIFIED_ARTIFACT/zip" -o "$RUNNER_TEMP/maps-verified.zip"
+          echo "$VERIFIED_DIGEST  $RUNNER_TEMP/maps-verified.zip" | sha256sum --check
+          python3 - <<'PY'
+          import json, os, sys, zipfile
+          from pathlib import Path
+          tmp=Path(os.environ['RUNNER_TEMP'])
+          out=tmp/'maps-verified'
+          out.mkdir()
+          expected={'catalog.json','upstream.json','x400-source.tar.gz','cluster-render@0.8.5024.tgz','robertn_waze_cluster@0.6.8021.tgz','waze-on-cluster@0.14.1029.tgz'}
+          with zipfile.ZipFile(tmp/'maps-verified.zip') as archive:
+              names=archive.namelist()
+              assert set(names)==expected and len(names)==len(expected), names
+              for name in names:
+                  assert archive.getinfo(name).file_size<100*1024*1024
+                  (out/name).write_bytes(archive.read(name))
+          sys.path.insert(0,'maps-x400')
+          import prepare
+          meta=json.loads((out/'upstream.json').read_text())
+          for key,folder in [('hudEtaOverlay','hud-eta'),('hudCollisionOverlay','hud-collision')]:
+              assert meta[key]['sha256']==prepare.overlay_digest(Path('maps-x400/overlays')/folder)
+          print('Exact artifact digest and overlay fingerprints verified')
+          PY
+      - name: Validate and publish using existing release gate
+        run: |
+          set -euo pipefail
+          python3 maps-x400/test_pipeline.py
+          python3 maps-x400/publish.py "$RUNNER_TEMP/maps-verified" --check
+          python3 maps-x400/publish.py "$RUNNER_TEMP/maps-verified"
+          if git diff --cached --quiet; then
+            echo 'Verified packages already published'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish verified Maps 0.6.8021 and cluster-render 0.8.5024'
+          git push origin HEAD:main
