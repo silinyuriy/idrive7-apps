@@ -16,6 +16,7 @@ class FavouriteView {
         this.nearest = opts.nearest; this.translate = opts.translate; this.names = opts.names;
         this.redraw = opts.redraw; this.now = opts.now || Date.now;
         this.pending = null;
+        this.select = opts.select || ((slot) => this.control.useFav(slot));
     }
     reset() { this.pending = null; }
     expire() {
@@ -68,7 +69,7 @@ class FavouriteView {
             if (cv.target) cv.target(x, y, w, 130, () => {
                 this.reset();
                 const live = c.favs()[slot];
-                if (live && JSON.stringify(live) === expected) c.useFav(slot);
+                if (live && JSON.stringify(live) === expected) this.select(slot,live);
                 return this.redraw();
             }, 'fav-' + slot);
             G.button(cv, t, x + 108, y + 136, 172, 44, confirm ? 'Confirm' : 'Delete',

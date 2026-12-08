@@ -36,6 +36,7 @@ const { BDC, BUSES, BDC_G11, parseStatus, writeFrame, releaseFrame } = require('
 const S = require('./scenes');
 const Profiles = require('./profiles');
 const { WakeTrace, eligible } = require('./wake_trace');
+const SyncTrial = require('./sync_trial');
 
 const HOLD_S = 60, RENEW_MS = 40000, MOVE_HOLD_S = 5, MOVE_RENEW_MS = 3000;
 const PAUSE_MS = 10000, FAILS = 4, RELEASE_TRIES = 3;
@@ -159,6 +160,12 @@ class Lights extends EventEmitter {
 
     /** Reads which lights the car has (the ones known so far stay while it reads, and when nothing answers). */
     async find(opts) {
+        if (this._syncActive) return this.lights;
+        this._discovering = (this._discovering || 0) + 1;
+        try { return await this._find(opts); } finally { this._discovering--; }
+    }
+
+    async _find(opts) {
         if (this._holds.size) return this.lights;
         const force = !!(opts && opts.force);
         if (force && Profiles.scoped(this.scene)) this.resetProfile();
@@ -271,6 +278,7 @@ class Lights extends EventEmitter {
     }
 
     show(scene, reason) {
+        this.cancelSyncTrial();
         this._finishWake('scene-change');
         const once = S.lasts(scene);
         // A confirmed restricted bus remains safe across restricted scenes: no scoped ON is broadcast.
@@ -324,6 +332,7 @@ class Lights extends EventEmitter {
     }
 
     carColour() {
+        this.cancelSyncTrial();
         this._finishWake('car-colour');
         clearTimeout(this._onceTimer);
         this.scene = null;
@@ -454,7 +463,38 @@ class Lights extends EventEmitter {
         return new Promise((res) => { this._cmds.push({ data, res }); this._kick(); });
     }
 
-    stop() { this._finishWake('stop'); this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
+    stop() { this.cancelSyncTrial(); this._finishWake('stop'); this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
+
+    // Manual trial owns the same serial writer as the regular colour queue.
+    // Discovery, queued writes and other ownership cannot enter in parallel.
+    cancelSyncTrial() { if (this._syncActive) this._syncCancelled = true; }
+    syncReady() {
+        return !this._stopped && !this._running && !this._discovering && !this._syncActive &&
+            !this.scene && this.state === 'car' && !this._last.size && !this._release.length &&
+            !this._checkAt && !this._checks && !this._holds.size && !this._own.size && !this._cmds.length &&
+            !(this._overs && this._overs.size) && !(this._flash && this.now() < this._flash.until) &&
+            this.bdc === 0x40 && !this.blind && SyncTrial.exactMap(this.lights);
+    }
+    async runSyncTrial(scene, allow, slot) {
+        if (!this.syncReady() || !allow() || !SyncTrial.sceneOk(scene)) return {status:'blocked',reason:'not-ready',restored:true};
+        this._syncActive = true; this._syncCancelled = false; this._running = true;
+        clearTimeout(this._timer); this._timer = null;
+        const known = this.lights.map(l => Object.assign({},l));
+        const live = () => !this._syncCancelled && !this._stopped && allow() && !this.scene &&
+            !this._holds.size && !this._own.size && !this._cmds.length && !this._release.length &&
+            !(this._overs && this._overs.size) && !(this._flash && this.now() < this._flash.until) &&
+            SyncTrial.exactMap(this.lights);
+        if (this.trace) this.trace.favourite(slot,scene);
+        this.emit('change');
+        try {
+            return await SyncTrial.run({scene, known, diag:this.diag, log:this.log, trace:this.trace,
+                now:this.now, sleep:this.sleep, live, note:p=>{if(this.trace)this.trace.target(p);}});
+        } finally {
+            this._syncActive = false; this._running = false;
+            const idle = this._idle; this._idle = []; idle.forEach(f=>f());
+            this.emit('change'); this._kick();
+        }
+    }
 
     /** Every bus with a light of ours on it given back (one write each), then once more. */
     _giveBack() {

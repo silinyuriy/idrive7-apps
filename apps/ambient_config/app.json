@@ -2,7 +2,7 @@
   "id": "ambient_config",
   "title": "Ambient config",
   "description": "Any colour on the ambient light, animations, and a look for each driving mode",
-  "version": "2.8.38",
+  "version": "2.8.39",
   "vendor": "custom",
   "loggingId": "OAA4",
   "iconGlyph": "ambient",
@@ -54,6 +54,11 @@
       "_optional": "the car's speed: driven (for a car that does not say it is locked and left), and the light show only standing still",
       "statusCarSpeed2": "rs",
       "statusLightStatus": "rs"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "stationary synchronization experiment: exact P position, read-only",
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s"
     }
   },
   "screens": [

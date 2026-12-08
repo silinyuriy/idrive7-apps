@@ -36,6 +36,7 @@ const Presets = require('./presets');
 const { drawSequencer, drawStealth } = require('./seqview');
 const { Lever, beamOf, indicatorStop } = require('./lever');
 const { SetStop } = require('./set_stop');
+const SyncTrial = require('./sync_trial');
 const Parked = require('./kit/parked');
 const { t: translate, format, getLanguage } = require('./kit/i18n');
 const { legendMark } = require('./cabin');
@@ -182,14 +183,35 @@ async function background(bg) {
     // the turn signals: that side's door lines blink green; an open door: its line red (settings turnGlow, doorRed, both off
     // until switched on)
     let stopFromIndicator = () => {};
+    let doorsClosed = false, indicatorIdle = false, gearP = false, doorWatch = null, indicatorWatch = null, gearWatch = null;
     signals.watch('de.bmw.body.Light', '1', { StatusFunctionsIndicators: (v) => {
         const side = turnOf(v);
+        indicatorIdle = SyncTrial.safeIndicators(v);
+        if (!indicatorIdle) lights.cancelSyncTrial();
         stopFromIndicator(side);
         control.turn(side);
-    } }, log)
+    } }, log).then(w => { indicatorWatch = w; })
         .catch((e) => log.warn('turn signals: ' + (e && e.message || e)));
-    signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', { CentralLockingSystemAndPanelStatus: (v) => control.doors(doorsOf(v)) }, log)
+    signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', { CentralLockingSystemAndPanelStatus: (v) => {
+        doorsClosed = SyncTrial.safeDoors(v);
+        if (!doorsClosed) lights.cancelSyncTrial();
+        control.doors(doorsOf(v));
+    } }, log).then(w => { doorWatch = w; })
         .catch((e) => log.warn('doors: ' + (e && e.message || e)));
+    // Exact OEM gear selection used by Car Vitals; NP is never accepted as P.
+    signals.watch('de.bmw.infrastructure.VehicleInformation','1',{
+        statusGearboxDrive: v => {
+            const x=v&&v.statusActualStageDrive;
+            if(x===undefined)return;
+            gearP=x==='P'||x===1;
+            if(!gearP)lights.cancelSyncTrial();
+        },
+        DataPowerTrain2: v => {
+            const s=Car.selectionOf(v&&v.statusGearSelectionDrive);
+            gearP=!!s&&s.stage==='P';
+            if(!gearP)lights.cancelSyncTrial();
+        }
+    },log).then(w=>{gearWatch=w;}).catch(e=>log.warn('sync gear: '+e));
     settings.onChange((key) => {
         if (key === 'nightDim' || key === 'dayOff') control.night(null);
         if (key === 'decorWith') { S.setDecor(settings.get('decorWith')); lights.redraw(); }
@@ -204,7 +226,7 @@ async function background(bg) {
     const checks = () => gateChecks({ setting: settings.get('strobe') === true, stealth: settings.get('stealth') === true, away: control._away, moving: parked.moving() });
     // Stop all (kit/panic.js) from any app: nothing new starts until it ends
     let panicked = false;
-    const gate = (what) => (panicked ? 'Stopped by Stop all' : gateWhy(checks(), what));
+    const gate = (what) => (panicked || lights._syncActive ? 'Stopped by Stop all' : gateWhy(checks(), what));
     // the high beam's channels learned on a headlight unit, kept in the data folder
     const fs = require('fs'), path = require('path');
     const chFile = bg.dataDir ? path.join(bg.dataDir, 'strobe_channels.json') : null;
@@ -288,7 +310,37 @@ async function background(bg) {
         });
     }
     // (the car locked and left mid-flash: the gate says no at the next step and the strobe stops)
-    return { ambient, lights, control, active, others, strobe, checks, lookAgain: () => lights.find({ force: true }).then(counted) };
+    // No persistent experiment setting: a deliberate arm, then one saved
+    // favourite, and an automatic return to BMW's own colour.
+    const syncAllow = () => !panicked && stateSeen && !control._away &&
+        setSpeedRaw===0 && Date.now()>=setSpeedAt && Date.now()-setSpeedAt<=3000 &&
+        gearP && gearWatch && gearWatch.available && doorsClosed && doorWatch && doorWatch.available &&
+        indicatorIdle && indicatorWatch && indicatorWatch.available && !others.comfort &&
+        settings.get('strobe')!==true && !strobe.running && !strobe._starting;
+    const syncTest = {status:'idle', timer:null, until:0,
+        arm() {
+            if(this.status==='running'){lights.cancelSyncTrial();return;}
+            if(this.status==='armed'){this.status='idle';clearTimeout(this.timer);lights.emit('change');return;}
+            if(!syncAllow()||!lights.syncReady()){this.status='blocked';log.warn('ambient sync trial: requires original colour, settled writer, P, zero speed, closed doors, no indicators and strobe disabled');lights.emit('change');return;}
+            this.status='armed';this.until=Date.now()+20000;clearTimeout(this.timer);
+            this.timer=setTimeout(()=>{if(this.status==='armed'){this.status='idle';lights.emit('change');}},20000);
+            lights.emit('change');
+        },
+        select(slot,scene) {
+            if(this.status==='running'){lights.cancelSyncTrial();return true;}
+            if(this.status!=='armed')return false;
+            clearTimeout(this.timer);
+            if(Date.now()>this.until||!syncAllow()||!lights.syncReady()||!SyncTrial.sceneOk(scene)){
+                this.status='blocked';log.warn('ambient sync trial: unsupported favourite or safety gate');lights.emit('change');return true;
+            }
+            this.status='running';lights.emit('change');
+            lights.runSyncTrial(scene,syncAllow,slot+1).then(result=>{
+                this.status=result.status;lights.emit('change');
+            },e=>{this.status='failed';log.warn('ambient sync trial: '+e);lights.emit('change');});
+            return true;
+        }
+    };
+    return { ambient, lights, control, active, others, strobe, checks, syncTest, lookAgain: () => lights.find({ force: true }).then(counted) };
 }
 
 const PROFILE_COLOURS = [
@@ -316,7 +368,7 @@ mgu.run({
     background,
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        const { ambient, lights, control, active, others, strobe, checks, lookAgain } = ctx.background || await background(ctx);
+        const { ambient, lights, control, active, others, strobe, checks, syncTest, lookAgain } = ctx.background || await background(ctx);
         // the Strobe tab only with its experimental setting on
         // and Sequencer with it; Stealth only with its own setting as well
         const tabs = () => TABS.concat(settings.get('strobe') === true ? ['Strobe', getLanguage() === 'ru' ? 'Сценарии' : 'Sequencer'].concat(settings.get('stealth') === true ? ['Stealth'] : []) : []);
@@ -341,7 +393,7 @@ mgu.run({
         const carAt = (x, y) => page <= 1 && x >= CAR_BOX[page].x && x < CAR_BOX[page].x + CAR_BOX[page].w && y >= CAR_BOX[page].y && y < CAR_BOX[page].y + CAR_BOX[page].h;
         // (a tap: the app in use - the car is not left, also for a car that does not say so)
         const redraw = () => { dirty = true; if (active) active(); return render(); };
-        const favView = new FavouriteView({ control, G, withAlpha, nearest, translate: (s) => getLanguage() === 'ru' && s === 'Save' ? 'Сохранить' : translate(s), names: S.NAMES, redraw });
+        const favView = new FavouriteView({ control, G, withAlpha, nearest, translate: (s) => getLanguage() === 'ru' && s === 'Save' ? 'Сохранить' : translate(s), names: S.NAMES, redraw, select: (slot,scene) => {if(!syncTest||!syncTest.select(slot,scene))control.useFav(slot);} });
 
         const setRgb = (rgb) => {
             const l = look(), b = partColour(l).bright;
@@ -572,7 +624,23 @@ mgu.run({
             tog('flashAlerts', 'Redline shift flash', x);
         }
 
-        function drawFavs(cv, t) { favView.draw(cv, t, look()); }
+        function drawFavs(cv, t) {
+            favView.draw(cv, t, look());
+            if(!syncTest)return;
+            const ru=getLanguage()==='ru',s=syncTest.status;
+            const label=s==='running'?(ru?'Отменить тест':'Cancel test'):s==='armed'?(ru?'Выбери цвет':'Choose a colour'):(ru?'Тест синхронизации':'Sync test');
+            G.button(cv,t,510,48,310,36,label,()=>{syncTest.arm();return redraw();},{key:'sync-trial',primary:s==='armed'||s==='running'});
+            const state={
+                idle:ru?'Только на стоянке':'Parked only',armed:ru?'Выбери избранное':'Choose a favourite',
+                running:ru?'Идёт проверка BDC':'Testing BDC',
+                'verified-readback':ru?'RGB подтверждены; штатный цвет':'RGB verified; BMW colour',
+                blocked:ru?'Условия теста не выполнены':'Test conditions not met',
+                failed:ru?'Тест не пройден; штатный цвет':'Test failed; BMW colour',
+                cancelled:ru?'Тест отменён':'Test cancelled',
+                'restore-unconfirmed':ru?'Возврат не подтверждён':'Restore not confirmed'
+            };
+            G.boundedText(cv,state[s]||'',840,72,17,s==='blocked'||s==='failed'||s==='restore-unconfirmed'?t.warn:t.dim,585,{literal:true});
+        }
 
         /*
          * Strobe (only for use on private property): the high beams flashed through the headlight units or the body
