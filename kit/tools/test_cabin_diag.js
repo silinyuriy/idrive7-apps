@@ -54,7 +54,7 @@ async function uiTest(){
     if(pages.length>1){await clicks.BTN_NEXT();ok(canvasCalls.some(s=>s.startsWith('QR 2 из')),'next native button');await clicks.BTN_PREV();}
     await clicks.BTN_MODE();ok(canvasCalls.includes('Приборная панель'),'cluster section selected independently');
     await clicks.BTN_MODE();ok(canvasCalls.includes('Штатные цвета'),'third independent read-only diagnostic');
-    await clicks.BTN_MODE();ok(canvasCalls[canvasCalls.length-2]!==undefined&&canvasCalls.includes('Голосовая кнопка'),'cycle returns to SET');
+    await clicks.BTN_MODE();ok(canvasCalls[canvasCalls.length-2]!==undefined&&canvasCalls.includes('Кнопка SET'),'cycle returns to SET');
     ok(frames.length>=5,'native image rendered');
     console.log('Cabin diagnostic: '+n+' checks passed (fixture and mock UI, no MGU access)');
 }
