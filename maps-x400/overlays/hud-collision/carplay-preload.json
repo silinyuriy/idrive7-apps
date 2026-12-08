@@ -70,6 +70,16 @@
       "file": "test/slots_test.cpp",
       "old": "    guide_permanent_carplay();",
       "new": "    guide_permanent_carplay();\n    guide_early_preload();"
+    },
+    {
+      "file": "js/cluster_render_client.js",
+      "old": "            this.preload = ev.preload === 1;      /* knows a layer's preload */",
+      "new": "            this.preload = ev.preload === 1;      /* knows a layer's preload */\n            this.guidePrepareSupported = this.backend === 'id7' && ev.guide_prepare === 1;"
+    },
+    {
+      "file": "js/cluster_render_client.js",
+      "old": "    _send(obj) {\n        if",
+      "new": "    prepareGuide(active) {\n        if (this.ready && this.guidePrepareSupported && this.app === 'maps_x400_eta')\n            this._send({ op: 'guide_prepare', active: active === true ? 1 : 0 });\n    }\n\n    _send(obj) {\n        if"
     }
   ]
 }

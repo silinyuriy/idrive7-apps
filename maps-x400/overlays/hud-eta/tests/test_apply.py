@@ -96,8 +96,19 @@ class ApplyTests(unittest.TestCase):
             actual = (HERE / 'files/src' / filename).read_bytes()
             if expected.encode() == actual:
                 continue
+            # The packaged renderer already contains earlier overlays. Apply
+            # only the candidate's new exact anchors first, then compare bytes.
+            early = json.loads((HERE.parent / 'hud-collision' / 'carplay-preload.json').read_text())['replacements']
+            candidate = expected
+            for patch in early:
+                if patch['file'] != 'js/' + filename or patch['new'] in candidate:
+                    continue
+                self.assertEqual(candidate.count(patch['old']), 1)
+                candidate = candidate.replace(patch['old'], patch['new'], 1)
+            if candidate.encode() == actual:
+                continue
             patches = []
-            for name in ('patches.json','hud-fixed-map.json'):
+            for name in ('patches.json','hud-fixed-map.json','carplay-preload.json'):
                 patches.extend(json.loads((HERE.parent / 'hud-collision' / name).read_text())['replacements'])
             for patch in patches:
                 if patch['file'] != 'js/' + filename or patch['new'] in expected:
