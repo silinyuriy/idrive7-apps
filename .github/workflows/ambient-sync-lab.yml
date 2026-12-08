@@ -19,3 +19,4 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: node kit/tools/ambient_sync_replay.js
       - run: node kit/tools/test_ambient_sync_model.js
+      - run: node kit/tools/test_ambient_sync_evidence.js
