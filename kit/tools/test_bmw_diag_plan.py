@@ -25,13 +25,17 @@ with tempfile.TemporaryDirectory() as d:
     p=os.path.join(d,'catalog.json')
     with open(p,'w') as stream: json.dump(db,stream)
     plan=extend(spec,p)
-assert plan['expanded']
-assert spec['signals'][extra]['operationCruiseButton']=='s'
-assert spec['signals'][WHEEL]['statusUnlistedSwitch']=='s'
-assert spec['signals'][GUIDANCE]['navigationDisplayState']=='r'
-assert 'statusPhoneButton' not in spec['signals'][WHEEL] and 'statusHornButton' not in spec['signals'][WHEEL]
-assert 'operationWriteOnlyButton' not in spec['signals'][WHEEL']
-assert 'destinationAddress' not in spec['signals'][GUIDANCE] and multi not in spec['signals']
+assert plan["expanded"]
+requested = spec["signals"]
+wheel = requested[WHEEL]
+guidance = requested[GUIDANCE]
+assert requested[extra]["operationCruiseButton"] == "s"
+assert wheel["statusUnlistedSwitch"] == "s"
+assert guidance["navigationDisplayState"] == "r"
+for name in ("statusPhoneButton", "statusHornButton", "operationWriteOnlyButton"):
+    assert name not in wheel
+assert "destinationAddress" not in guidance
+assert multi not in requested
 assert all('w' not in v for row in spec['signals'].values() for k,v in row.items() if not k.startswith('_'))
 assert sum(len(row['fields']) for row in plan['plans']['set'])<=CAP['set']
 assert any(x['reason']=='capture-cap' for x in plan['omitted'])
