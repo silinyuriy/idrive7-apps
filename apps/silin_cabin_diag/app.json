@@ -2,7 +2,7 @@
   "id": "silin_cabin_diag",
   "title": "Диагностика салона",
   "description": "Поиск сигнала SET, штатных настроек приборной панели и цветовой палитры. Только чтение каталога.",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "vendor": "Silin",
   "license": "GPL-3.0-or-later",
   "loggingId": "OSCD",
@@ -17,7 +17,7 @@
       "title": "Диагностика салона",
       "buttons": [
         [
-          "BTN_PREV",
+          "BTN_QR_PREV",
           "Назад"
         ],
         [
@@ -32,7 +32,8 @@
           "BTN_REFRESH",
           "Запустить"
         ]
-      ]
+      ],
+      "nativeChrome": true
     }
   ],
   "settings": [],

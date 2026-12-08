@@ -45,13 +45,15 @@ const limited=C.scan(many,'voice');ok(limited.includes('candidates=30 exported=1
 async function uiTest(){
     let impl, clicks={}, frames=[], canvasCalls=[];
     const p=path.join(__dirname,'../../apps/silin_cabin_diag/main.js');
+    const multi=Object.assign({},report,{set:report.set+'\n'+('fixture-only diagnostic text\n'.repeat(50))});
     const fakeCanvas={clear(){return this;},text(s){canvasCalls.push(s);},fillRect(){},textWidth(s,z){return s.length*z*0.6;},textScale:1};
-    const context={require(name){if(name==='./kit/mgu')return{run(v){impl=v;}};if(name==='./kit/qr')return qr;if(name==='./catalog')return{readCatalog:()=>report,reportPages:C.reportPages};if(name==='./voice_capture')return require('../../apps/silin_cabin_diag/voice_capture');if(name==='./page')return require('../../apps/silin_cabin_diag/page');throw Error(name);},setImmediate};
+    const context={require(name){if(name==='./kit/mgu')return{run(v){impl=v;}};if(name==='./kit/qr')return qr;if(name==='./catalog')return{readCatalog:()=>multi,reportPages:C.reportPages};if(name==='./voice_capture')return require('../../apps/silin_cabin_diag/voice_capture');if(name==='./page')return require('../../apps/silin_cabin_diag/page');throw Error(name);},setImmediate};
     vm.runInNewContext(fs.readFileSync(p,'utf8'),context);
     await impl.start({ui:{onClick(k,fn){clicks[k]=fn;},image(k,cv){frames.push(k);return Promise.resolve();}},theme:()=>({bg:'#000',text:'#fff',dim:'#ccc'}),canvas:()=>fakeCanvas,loop(){},onLayout(){}});
     ok(canvasCalls.some(s=>s.includes('Нажмите')),'user explicitly initiates read');
     clicks.BTN_REFRESH();await new Promise(r=>setImmediate(()=>setImmediate(r)));ok(canvasCalls.includes('Кнопка SET')&&canvasCalls.some(s=>s.startsWith('QR 1 из')),'SET QR page drawn');
-    if(pages.length>1){await clicks.BTN_NEXT();ok(canvasCalls.some(s=>s.startsWith('QR 2 из')),'next native button');await clicks.BTN_PREV();}
+    await clicks.BTN_NEXT();ok(canvasCalls.some(s=>s.startsWith('QR 2 из')),'next native button');
+    await clicks.BTN_QR_PREV();ok(canvasCalls.filter(s=>s.startsWith('QR 1 из')).length>=2,'previous native button returns to first page');
     await clicks.BTN_MODE();ok(canvasCalls.includes('Приборная панель'),'cluster section selected independently');
     await clicks.BTN_MODE();ok(canvasCalls.includes('Штатные цвета'),'third independent read-only diagnostic');
     await clicks.BTN_MODE();ok(canvasCalls[canvasCalls.length-2]!==undefined&&canvasCalls.includes('Кнопка SET'),'cycle returns to SET');

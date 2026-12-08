@@ -43,7 +43,7 @@ mgu.run({
             }
         }
         function move(d){if(!pages.length)return;const next=Math.max(0,Math.min(pages.length-1,page+d));if(next!==page){page=next;code=null;dirty=true;}return render();}
-        ui.onClick('BTN_PREV',()=>move(-1));
+        ui.onClick('BTN_QR_PREV',()=>move(-1));
         ui.onClick('BTN_NEXT',()=>move(1));
         ui.onClick('BTN_MODE',()=>{if(busy)return;mode=MODES[(MODES.indexOf(mode)+1)%MODES.length];report=null;rebuild();return render();});
         ui.onClick('BTN_REFRESH',()=>{refresh().catch(e=>{if(ctx.log)ctx.log.warn('cabin diag: '+e.message);});return null;});

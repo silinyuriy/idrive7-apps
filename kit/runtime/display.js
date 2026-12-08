@@ -597,6 +597,8 @@ class Display {
     }
 
     layout() {
+        // A screen with native chrome uses the HMI title and action bar, not an overlay.
+        if (this.screen && this.screen.nativeChrome === true) return 'standard';
         const v = this.settings.get('layout') || 'full';
         return LAYOUTS.indexOf(v) >= 0 ? v : 'full';
     }
