@@ -73,6 +73,8 @@ function startSceneProbe(emit,opts){
                     if(e.ev==='hello'){ready=true;emit('renderer.socket','connected; status only');}
                     if(e.ev==='status'){
                         asked=false;const next=new Map();
+                        const all=String(e.text||'').split('\n').filter(l=>/^slot 0x[0-9a-f]+\s+status\b/i.test(l)||/^target (?:map|hud|guide(?:_auto)?|panel):\s/i.test(l));
+                        emit('renderer.status.poll', 'lines='+all.length+' omitted='+Math.max(0,all.length-80)+' long='+all.filter(l=>l.length>420).length,true);
                         for(const l of statusLines(e.text)){
                             const k=l.split(/:\s|\sstatus\s/)[0];next.set(k,l);
                             if(previous.get(k)!==l)emit('renderer.status',l,true);

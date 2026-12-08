@@ -536,6 +536,20 @@
           "kit/tools/make_icon.js"
         ]
       }
+    },
+    {
+      "id": "silin-bmw-diag-export",
+      "kind": "tool",
+      "title": "Выгрузка диагностики BMW",
+      "description": "Временная загрузка сохранённого архива через точку доступа BMW.",
+      "requires": {
+        "mgu-deploy": "0.8.35"
+      },
+      "uninstallable": true,
+      "mguHmi": [
+        "ID7"
+      ],
+      "path": "tools/bmw-diag-export"
     }
   ]
 }

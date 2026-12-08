@@ -1,0 +1,24 @@
+[Unit]
+Description=BMW diagnostics archive download on vehicle hotspot
+Requires=silin-bmw-diag-export.socket
+After=silin-bmw-diag-export.socket
+StartLimitIntervalSec=600
+StartLimitBurst=10
+[Service]
+DynamicUser=yes
+User=silin-bmw-export
+NoNewPrivileges=yes
+UMask=0077
+ExecStartPre=+/usr/bin/node /var/opt/silin-bmw-diag-export/current/firewall.js open
+ExecStart=/usr/bin/node /var/opt/silin-bmw-diag-export/current/server.js
+ExecStopPost=+/usr/bin/node /var/opt/silin-bmw-diag-export/current/firewall.js close
+Restart=no
+TimeoutStartSec=20
+TimeoutStopSec=15
+Nice=19
+CPUQuota=30%
+MemoryLimit=64M
+TasksMax=16
+LimitCORE=0
+StandardOutput=journal
+StandardError=journal

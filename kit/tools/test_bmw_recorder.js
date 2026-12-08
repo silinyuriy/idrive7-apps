@@ -63,7 +63,7 @@ async function run(){
     const captureReport=Object.assign({},result,{mode:'set',events:result.events.concat(Array.from({length:80},(_,i)=>[i,'fixture',crypto.createHash('sha256').update(String(i)).digest('hex')]))});
     const rec={view:mode=>({active:null,report:mode==='set'?captureReport:null,pending:false,now:time}),request:()=>true};
     const cv={clear(){return this;},textWidth(s,z){return s.length*z*0.6;},text(s){labels.push(s);},fillRect(){},textScale:1};
-    vm.runInNewContext(code,{require(n){if(n==='./kit/mgu')return{run:x=>{impl=x;}};if(n==='./kit/qr')return qr;if(n==='./catalog')return require('../../apps/silin_cabin_diag/catalog');if(n==='./recorder')return require('../../apps/silin_cabin_diag/recorder');if(n==='./page')return require('../../apps/silin_cabin_diag/page');throw Error(n);},Date});
+    vm.runInNewContext(code,{require(n){if(n==='./kit/mgu')return{run:x=>{impl=x;}};if(n==='./kit/qr')return qr;if(n==='./catalog')return require('../../apps/silin_cabin_diag/catalog');if(n==='./recorder')return require('../../apps/silin_cabin_diag/recorder');if(n==='./page')return require('../../apps/silin_cabin_diag/page');if(n==='./archive')return require('../../apps/silin_cabin_diag/archive');if(n==='./export_client')return require('../../apps/silin_cabin_diag/export_client');throw Error(n);},Date});
     await impl.start({background:rec,ui:{onClick(k,fn){clicks[k]=fn;},image(){frames++;return Promise.resolve();}},theme:()=>({bg:'#000',text:'#fff',dim:'#ccc'}),canvas:()=>cv,loop(){}});
     assert(labels.some(s=>s.startsWith('QR 1 из')));
     await clicks.BTN_NEXT();assert(labels.some(s=>s.startsWith('QR 2 из')));

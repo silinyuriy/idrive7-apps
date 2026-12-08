@@ -1,0 +1,45 @@
+{
+  "id": "silin-bmw-diag-export",
+  "kind": "tool",
+  "version": "1.0.0",
+  "title": "Выгрузка диагностики BMW",
+  "description": "Временная загрузка сохранённого архива через точку доступа BMW.",
+  "mguHmi": [
+    "ID7"
+  ],
+  "requires": {
+    "mgu-deploy": "0.8.35"
+  },
+  "uninstallable": true,
+  "files": [
+    {
+      "path": "server.js",
+      "mode": "0644",
+      "from": "files/server.js"
+    },
+    {
+      "path": "firewall.js",
+      "mode": "0644",
+      "from": "files/firewall.js"
+    }
+  ],
+  "units": [
+    {
+      "name": "silin-bmw-diag-export.socket",
+      "from": "units/silin-bmw-diag-export.socket"
+    },
+    {
+      "name": "silin-bmw-diag-export.service",
+      "from": "units/silin-bmw-diag-export.service"
+    }
+  ],
+  "enable": [
+    {
+      "unit": "silin-bmw-diag-export.socket",
+      "target": "sockets.target"
+    }
+  ],
+  "recmgr": [
+    "silin-bmw-diag-export"
+  ]
+}

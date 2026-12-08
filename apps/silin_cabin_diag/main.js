@@ -2,16 +2,26 @@
 /* The recorder lives in the autostart background, not the visible RHMI page.
  * UI only posts a start/stop request and displays durable reports. */
 const mgu=require('./kit/mgu'),qr=require('./kit/qr');
-const {reportPages}=require('./catalog'),{drawPage}=require('./page'),{Recorder,report}=require('./recorder');
-const VER=15,ECL='M',W=1600,H=520,MODES=['set','cluster','palette'];
+const {reportPages,readCatalog}=require('./catalog'),{drawPage}=require('./page'),{Recorder,report}=require('./recorder');
+const {collect}=require('./archive'),{publish}=require('./export_client');
+const VER=15,ECL='M',W=1600,H=520,MODES=['set','cluster','palette','export'];
 mgu.run({
     background(bg){return new Recorder(bg).start();},
     async start(ctx){
         const {ui}=ctx,rec=ctx.background;
         let mode='set',page=0,pages=[],code=null,key='',dirty=true,sending=false;
+        let exporting=false,exported=null,exportError=null;
         if(rec){const active=rec.view(mode).active;if(active)mode=active.mode;}
         async function render(){
             if(sending)return;
+            if(mode==='export'){
+                if(exported&&Date.now()>=exported.expiresAt){exported=null;dirty=true;}
+                if(!dirty)return;sending=true;dirty=false;
+                try{const cv=ctx.canvas(W,H).clear(ctx.theme().bg);const q=exported?qr.encode(exported.url,{version:VER,ecl:ECL}):null;
+                    drawPage(cv,ctx.theme(),{mode:'export',phase:exporting?'pending':exported?'download':exportError?'export-error':'idle',code:q,exported,error:exportError});
+                    await ui.image('MAIN_GFX',cv);
+                }catch(e){dirty=true;throw e;}finally{sending=false;}return;
+            }
             const v=rec?rec.view(mode):{active:null,report:null,pending:false,now:Date.now()};
             const a=v.active, pending=v.pending, finished=v.report;
             const phase=!rec?'error':pending?'pending':a?a.phase:finished?'ready':'idle';
@@ -36,8 +46,16 @@ mgu.run({
         }
         function move(d){if(!pages.length)return;const next=Math.max(0,Math.min(pages.length-1,page+d));if(next!==page){page=next;code=null;dirty=true;}return render();}
         ui.onClick('BTN_QR_PREV',()=>move(-1));ui.onClick('BTN_NEXT',()=>move(1));
-        ui.onClick('BTN_MODE',()=>{if(rec){const v=rec.view(mode);if(v.active||v.pending)return;}mode=MODES[(MODES.indexOf(mode)+1)%MODES.length];key='';pages=[];page=0;code=null;dirty=true;return render();});
-        ui.onClick('BTN_REFRESH',()=>{try{if(rec)rec.request(mode);}catch(e){if(ctx.log)ctx.log.warn('bmw capture command failed');}dirty=true;return render();});
+        ui.onClick('BTN_MODE',()=>{if(exporting)return;if(rec){const v=rec.view(mode);if(v.active||v.pending)return;}mode=MODES[(MODES.indexOf(mode)+1)%MODES.length];key='';pages=[];page=0;code=null;dirty=true;if(ui.text)try{Promise.resolve(ui.text('BTN_REFRESH',mode==='export'?'Создать архив':'Запись / Стоп')).catch(()=>{});}catch(e){}return render();});
+        ui.onClick('BTN_REFRESH',()=>{
+            if(mode==='export'){
+                if(exporting)return;exported=null;exportError=null;exporting=true;dirty=true;
+                render().catch(()=>{});
+                setImmediate(()=>{Promise.resolve().then(()=>{if(!rec)throw Error('service-unavailable');const state=rec.snapshot();
+                    const built=collect(rec.dir,state,readCatalog(undefined,true));return publish(built.packed).then(v=>Object.assign(v,{count:built.manifest.recordings.length,bytes:built.packed.length}));
+                }).then(v=>{exported=v;},e=>{exportError=String(e.message||'export-failed');}).then(()=>{exporting=false;dirty=true;render().catch(()=>{});});});return;
+            }
+            try{if(rec)rec.request(mode);}catch(e){if(ctx.log)ctx.log.warn('bmw capture command failed');}dirty=true;return render();});
         if(ctx.onLayout)ctx.onLayout(()=>{dirty=true;});
         if(ui.onVisible)ui.onVisible((name,on)=>{if(name==='MAIN'&&on)dirty=true;});
         ctx.loop('MAIN',2,render);await render();

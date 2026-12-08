@@ -6,9 +6,10 @@
  */
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
 const PLANS=require('./record_plans');
+const {retain}=require('./archive');
 const {startSceneProbe}=require('./scene_probe');
 const DURATIONS={set:90000,cluster:300000,palette:180000};
-const MAX_EVENTS=600,MAX_BYTES=64*1024,MAX_STATE=512*1024;
+const MAX_EVENTS=4096,MAX_BYTES=256*1024,MAX_STATE=2*1024*1024;
 const MODE_NAMES=Object.keys(DURATIONS);
 const ascii=s=>String(s).replace(/[^\x20-\x7e]/g,'?').slice(0,480);
 function scrub(v,depth){
@@ -111,12 +112,13 @@ class Recorder{
     openSources(){
         if(!this.state.session)return;
         const s=this.state.session,g=++this.generation;this.last.clear();this.subs=[];this.pending=PLANS[s.mode].length;
+        if(s.sources&&s.sources.length){s.sourceEpochs=(s.sourceEpochs||[]).concat([{atMs:Math.max(0,this.now()-s.startedAt),sources:s.sources}]).slice(-8);}
         s.phase='connecting';s.sources=[];
         const live=()=>this.owner&&this.state.session===s&&this.generation===g;
         const emit=(key,v,a)=>{if(live())this.append(key,v,a);};
         if(s.mode==='cluster'){this.probe=this.probeFactory(emit,{now:this.now});}
         for(const p of PLANS[s.mode]){
-            const entry={tag:p.tag,iface:p.iface,instance:p.instance,requested:p.fields,installed:[],status:'connecting'};
+            const entry={tag:p.tag,iface:p.iface,instance:p.instance,requested:p.fields,installed:[],observed:{},status:'connecting'};
             s.sources.push(entry);
             Promise.resolve().then(()=>{
                 if(!live())return null;
@@ -125,8 +127,8 @@ class Recorder{
                 const fields=p.fields.filter(n=>cfg&&cfg.fields&&cfg.fields[n]&&(cfg.fields[n].getter||cfg.fields[n].notifier));
                 entry.installed=fields;
                 if(!fields.length)throw Error('no installed fields');
-                const handlers={};fields.forEach(n=>{handlers[n]=v=>{if(live())emit(p.tag+'.'+n,scrub(v,0));};});
-                return this.signals.watch(p.iface,p.instance,handlers,this.log);
+                const handlers={};fields.forEach(n=>{handlers[n]=v=>{if(live()){entry.observed[n]=(entry.observed[n]||0)+1;emit(p.tag+'.'+n,scrub(v,0),true);}};});
+                return this.signals.watch(p.iface,p.instance,handlers,{info(){},warn:msg=>{if(live()){const n=fields.find(k=>String(msg).indexOf(k)>=0);emit(p.tag+'.source-warning',n?'field '+n+' warning':'source warning',true);}}});
             }).then(res=>{
                 if(!live()){if(res&&res.shutdown)Promise.resolve().then(()=>res.shutdown()).catch(()=>{});return;}
                 if(!res||res.error||!res.proxy){entry.status='unavailable';if(res&&res.shutdown)Promise.resolve().then(()=>res.shutdown()).catch(()=>{});}
@@ -152,7 +154,9 @@ class Recorder{
     finish(why){
         if(!this.state||!this.state.session)return;
         const s=this.state.session;s.endedAt=this.now();s.lastTick=s.endedAt;s.end=why;s.phase='finished';
-        this.stopSources();this.state.reports[s.mode]=s;this.state.session=null;this.dirty=true;this.save();
+        this.stopSources();this.state.reports[s.mode]=s;this.state.session=null;
+        try{retain(this.dir,s,this.state);}catch(e){s.historySaveFailed=true;}
+        this.dirty=true;this.save();
     }
     tick(){
         if(this.closed||!this.acquire())return;

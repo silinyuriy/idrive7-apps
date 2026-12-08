@@ -289,7 +289,8 @@ function metadataSymbols(db,f){
     }
     return {symbols:Array.from(out),limited:visited.size>=256};
 }
-function targetedAudit(db,mode){
+function targetedAudit(db,mode,expanded){
+    const cap=expanded?65536:2600, symbolCap=expanded?4096:260;
     if(!obj(db)||!obj(db.interfaces)||!obj(db.datatypes))throw Error('SCHEMA');
     const rows=[];
     for(const iface of Object.keys(db.interfaces).sort()){
@@ -333,11 +334,11 @@ function targetedAudit(db,mode){
     let exported=0;
     for(const r of rows){
         const header=r.iface.replace(/^de\.bmw\.infotainment\./,'i.')+' '+r.group+'.'+r.name+' svc='+r.svc+' inst='+r.instance+' '+r.access;
-        if(lines.join('\n').length+header.length+80>2600)break;
+        if(lines.join('\n').length+header.length+80>cap)break;
         lines.push(header);
         let n=0,bytes=0;
         for(const s of r.evidence){
-            if(bytes+s.length+1>260||lines.join('\n').length+s.length+80>2600)break;
+            if(bytes+s.length+1>symbolCap||lines.join('\n').length+s.length+80>cap)break;
             lines.push(' '+s);bytes+=s.length+1;n++;
         }
         if(n<r.evidence.length||r.limited)lines.push(' omittedSymbols='+String(r.evidence.length-n)+(r.limited?' traversal-limited':''));
@@ -402,7 +403,7 @@ function clusterFollowUp(db) {
         'candidates='+rows.length+' exported='+used+' omitted='+String(rows.length-used),'',packed].join('\n')+'\n';
 }
 
-function readCatalog(io) {
+function readCatalog(io,expanded) {
     const f=io||fs;
     let fd;
     try{
@@ -416,7 +417,7 @@ function readCatalog(io) {
         if(!obj(db)||!obj(db.interfaces)||!obj(db.datatypes))throw Error('SCHEMA');
         const ptt=exactPtt(db);
         // Keep the original generic fallback for a different vehicle/schema.
-        return {ok:true,voice:ptt?ptt.text:scan(db,'voice'),ambient:db.interfaces[COMFORT]?exactAmbient(db):scan(db,'ambient'),cluster:clusterFollowUp(db),set:targetedAudit(db,'set'),palette:targetedAudit(db,'palette'),ptt};
+        return {ok:true,voice:ptt?ptt.text:scan(db,'voice'),ambient:db.interfaces[COMFORT]?exactAmbient(db):scan(db,'ambient'),cluster:clusterFollowUp(db),set:targetedAudit(db,'set',expanded),palette:targetedAudit(db,'palette',expanded),ptt};
     }catch(e){
         const reason=['EACCES','EPERM','ENOENT','SIZE','READ','CHANGED','JSON','SCHEMA'].indexOf(e.code||e.message)>=0 ? e.code||e.message:'UNAVAILABLE';
         return {ok:false,reason,voice:'catalog unavailable: '+reason+'\n',ambient:'catalog unavailable: '+reason+'\n',cluster:'catalog unavailable: '+reason+'\n',set:'catalog unavailable: '+reason+'\n',palette:'catalog unavailable: '+reason+'\n'};
