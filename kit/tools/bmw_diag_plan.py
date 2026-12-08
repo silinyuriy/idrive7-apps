@@ -123,6 +123,29 @@ def valid_id(value):
     except (ValueError, TypeError):
         return False
 
+# Exact service/access IDs and data types observed in the owner's
+# SHA-256 verified 2026-12-08 catalog/cluster.txt (schema 5).
+# This is a fixed set of optional observations, not a discovery-based manifest.
+CLUSTER_EXACT = {
+    (GUIDANCE, 'visualizationInKombiNonNaviEnabled'): ('Main_Instance', 64282, 37, 32795, 'Bool'),
+    (GUIDANCE, 'junction3dViewInKombiEnabled'): ('Main_Instance', 64282, 35, 32794, 'Bool'),
+    (KOMBI, 'statusConfigurationKombi5'): ('1', 46363, 55, 32823, 'de.bmw.infotainmenttypes.InfotainmentTypes.StatusConfigurationKombi5Wrapper'),
+    (KOMBI, 'statusHUDSelection'): ('1', 46363, 26, 32794, 'de.bmw.infotainmenttypes.InfotainmentTypes.StatusHUDSelection2Wrapper'),
+}
+
+def exact_id(value, expected):
+    if not valid_id(value):
+        return False
+    if isinstance(value, dict):
+        value = value.get('id')
+    return (int(value, 0) if isinstance(value, str) else value) == expected
+
+def cluster_match(unit, field, instance, expected):
+    inst, service, getter, notifier, ref = expected
+    return (instance == inst and exact_id(unit.get('serviceId'), service)
+            and exact_id(field.get('getter'), getter) and exact_id(field.get('notifier'), notifier)
+            and (field.get('dataRef') or field.get('typeRef')) == ref)
+
 def verified_plan(db, spec):
     plans = {k: [] for k in CAP}
     omitted = []
@@ -144,6 +167,10 @@ def verified_plan(db, spec):
             field = fields.get(name) if isinstance(fields, dict) else None
             if not inst_ok or not isinstance(field, dict) or requested not in ('r','s','rs'):
                 omitted.append({'mode':mode,'iface':iface,'field':name,'reason':'instance-or-field-unverified'})
+                continue
+            exact = CLUSTER_EXACT.get((iface, name))
+            if exact is not None and not cluster_match(unit, field, instance, exact):
+                omitted.append({'mode':mode,'iface':iface,'field':name,'reason':'display-schema-mismatch'})
                 continue
             access = ''.join(c for c, key in [('r','getter'),('s','notifier')] if c in requested and valid_id(field.get(key)))
             if not access:

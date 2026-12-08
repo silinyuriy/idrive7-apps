@@ -23,7 +23,9 @@ module.exports={
       "instance": "Main_Instance",
       "fields": [
         "guidanceState",
-        "guidingProvider"
+        "guidingProvider",
+        "visualizationInKombiNonNaviEnabled",
+        "junction3dViewInKombiEnabled"
       ]
     },
     {
@@ -33,6 +35,15 @@ module.exports={
       "fields": [
         "projectedGuidanceActive",
         "projectedGuidanceMetadataAvailable"
+      ]
+    },
+    {
+      "tag": "kombi",
+      "iface": "de.bmw.infotainment.KombiIF",
+      "instance": "1",
+      "fields": [
+        "statusConfigurationKombi5",
+        "statusHUDSelection"
       ]
     }
   ],

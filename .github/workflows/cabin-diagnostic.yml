@@ -1,7 +1,7 @@
 name: Cabin diagnostics regression
 on:
   push:
-    branches: [main, mgu-catalog-diagnostic, cabin-exact-ptt, cluster-display-audit, cabin-diagnostics-ui-103, cabin-set-palette-104, cabin-native-chrome-105, cluster-audit-complete-106, bmw-diagnostics-recorder-110, bmw-diagnostics-archive-111, bmw-diagnostics-install-112, bmw-diagnostics-bdc-set-113]
+    branches: [main, mgu-catalog-diagnostic, cabin-exact-ptt, cluster-display-audit, cabin-diagnostics-ui-103, cabin-set-palette-104, cabin-native-chrome-105, cluster-audit-complete-106, bmw-diagnostics-recorder-110, bmw-diagnostics-archive-111, bmw-diagnostics-install-112, bmw-diagnostics-bdc-set-113, bmw-diagnostics-cluster-display-114]
     paths:
       - 'apps/silin_cabin_diag/**'
       - 'kit/tools/test_cabin_diag.js'

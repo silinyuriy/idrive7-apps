@@ -3,7 +3,7 @@ import os
 import tempfile
 from pathlib import Path
 from copy import deepcopy
-from bmw_diag_plan import extend, choose, WHEEL, GUIDANCE, CAP, TASU, TASU_INSTANCE, verified_plan
+from bmw_diag_plan import extend, choose, WHEEL, GUIDANCE, CAP, TASU, TASU_INSTANCE, verified_plan, KOMBI, CLUSTER_EXACT
 
 root=Path(__file__).resolve().parents[2]
 spec=json.loads((root/'apps/silin_cabin_diag/app.json').read_text(encoding='utf-8'))
@@ -74,3 +74,34 @@ verified,p=verified_plan(db,base)
 assert not p['bdcProbe'] and TASU not in verified
 assert not fallback['bdcProbe']
 print('BDC transport exact allowlist, build manifest, invalid IDs and missing catalog passed')
+
+# Display additions must match the vehicle's observed interface schema,
+# including both accessor IDs and the type. Setters never enter the manifest.
+from copy import deepcopy
+for (iface,name),(instance,service,getter,notifier,ref) in CLUSTER_EXACT.items():
+    u=db['interfaces'].setdefault(iface,{'fields':{}})
+    u['serviceId']=service
+    u['fields'][name]={'getter':{'id':getter},'notifier':{'id':notifier},'setter':{'id':99},'dataRef':ref}
+    db['instanceIDs'][iface]={instance:1}
+verified,p=verified_plan(db,base)
+for (iface,name) in CLUSTER_EXACT:
+    assert verified[iface][name]=='rs'
+    assert any(q['iface']==iface and name in q['fields'] for q in p['plans']['cluster'])
+assert all('w' not in v for row in verified.values() for k,v in row.items() if not k.startswith('_'))
+for (iface,name),(instance,service,getter,notifier,ref) in CLUSTER_EXACT.items():
+    for key,val in [('getter',{'id':getter+1}),('notifier',{'id':notifier+1}),('dataRef','WrongType')]:
+        bad=deepcopy(db)
+        bad['interfaces'][iface]['fields'][name][key]=val
+        rejected,plan=verified_plan(bad,base)
+        assert name not in rejected.get(iface,{})
+        assert any(z['field']==name and z['reason']=='display-schema-mismatch' for z in plan['omitted'] if 'field' in z)
+compiled=deepcopy(base)
+compiled['signals']=verified
+manifest=manifest_for(deepcopy(compiled))
+with tempfile.TemporaryDirectory() as d:
+    pth=os.path.join(d,'catalog.json')
+    with open(pth,'w') as stream: json.dump(db,stream)
+    fit_to_unit(manifest,compiled,pth)
+for iface,name in CLUSTER_EXACT:
+    assert manifest['proxies'][iface]['attributes'][name]=='rs'
+print('Exact G30 cluster display schema: four read-only fields and rejection of changed IDs/types passed')

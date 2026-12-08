@@ -41,6 +41,10 @@ async function run(){
     assert(viewer.request('cluster'));w.tick();await wait();w.tick();assert.strictEqual(bdcStarts,1);
     const original=w.snapshot().session.id;
     handlers[plans.cluster[1].iface].projectedGuidanceActive(true);
+    handlers[plans.cluster[0].iface].visualizationInKombiNonNaviEnabled(false);
+    handlers[plans.cluster[0].iface].junction3dViewInKombiEnabled(true);
+    handlers[plans.cluster[2].iface].statusConfigurationKombi5({statusNavigationDisplayType:'ANZEIGE_RADIOBUTTON_M_ANSICHT_AKTIV'});
+    handlers[plans.cluster[2].iface].statusHUDSelection({statusAdditionalDisplayHUD:'NAVIGATIONSKARTE'});
     emitScene('renderer.event','dcsm: slot 0x105 scene 0x1000310 mapped foreground',true);
     time+=3000;w.tick();
     // Closing foreground client does not stop recording; process crash is distinguished.
@@ -52,6 +56,10 @@ async function run(){
     assert(result.events.some(e=>e[1]==='carplay.projectedGuidanceActive'&&e[2]==='true')&&result.events.some(e=>e[1]==='carplay.projectedGuidanceActive'&&e[2]==='false'));
     assert(result.events.some(e=>e[1]==='renderer.event'&&/unmapped/.test(e[2])));
     assert(w.view('set').report.id===set.id);
+    assert(result.events.some(e=>e[1]==='guidance.visualizationInKombiNonNaviEnabled'&&e[2]==='false'));
+    assert(result.events.some(e=>e[1]==='guidance.junction3dViewInKombiEnabled'&&e[2]==='true'));
+    assert(result.events.some(e=>e[1]==='kombi.statusConfigurationKombi5'&&JSON.parse(e[2]).statusNavigationDisplayType==='ANZEIGE_RADIOBUTTON_M_ANSICHT_AKTIV'));
+    assert(result.events.some(e=>e[1]==='kombi.statusHUDSelection'&&JSON.parse(e[2]).statusAdditionalDisplayHUD==='NAVIGATIONSKARTE'));
     const packed=report(result),pages=reportPages(packed,'cluster-live',qr.capacity(15,'M'));
     assert(pages.every(b=>qr.encode(b,{version:15,ecl:'M'}).size===77));
     assert.deepStrictEqual(unpack(pages.map(b=>b.toString('ascii').split('\n').slice(1).join('\n')).join('')),unpack(packed));
