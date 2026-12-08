@@ -1,7 +1,8 @@
 'use strict';
 const assert=require('assert'),M=require('./ambient_sync_model');
-const upper=new Set([5,9,12,16,19,21,23]);
-const inventory=M.LOCS.map((loc,i)=>({bus:0,nad:i+1,loc,owned:true,fault:false,rgb:upper.has(loc)?[255,179,0]:[0,0,255],bright:100}));
+const {data}=require('./ambient_sync_replay');
+// Actual addressed order and RGB bytes from the owner's replay, sorted for the mock array.
+const inventory=data.expected.slice().sort((a,b)=>a.nad-b.nad);
 const cap={darkStageKeepsRgb:true,atomicRevealKeepsRgb:true,completeInventory:true};
 function sim(opt){
     opt=opt||{};let calls=[],rows=inventory.map(l=>Object.assign({},l,{rgb:[1,2,3],bright:80})),pending=0,live=true;
@@ -19,6 +20,9 @@ function sim(opt){
 }
 async function test(){
     assert.throws(()=>M.plan(inventory,{}),/not verified/);
+    // Real ACKs do not establish either hardware gating or complete live ownership.
+    assert.throws(()=>M.plan(inventory,{completeInventory:true}),/not verified/);
+    assert.throws(()=>M.plan(inventory,{completeInventory:true,darkStageKeepsRgb:true}),/not verified/);
     assert.throws(()=>M.plan(inventory.slice(0,18),cap),/incomplete/);
     assert.throws(()=>M.plan(inventory.map((l,i)=>Object.assign({},l,{owned:i!==0})),cap),/excluded/);
     assert.throws(()=>M.plan(inventory.map((l,i)=>Object.assign({},l,{bright:i?100:80})),cap),/equal brightness/);
