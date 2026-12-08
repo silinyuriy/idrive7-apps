@@ -3,7 +3,7 @@ import os
 import tempfile
 from pathlib import Path
 from copy import deepcopy
-from bmw_diag_plan import extend, choose, WHEEL, GUIDANCE, CAP
+from bmw_diag_plan import extend, choose, WHEEL, GUIDANCE, CAP, TASU, TASU_INSTANCE, verified_plan
 
 root=Path(__file__).resolve().parents[2]
 spec=json.loads((root/'apps/silin_cabin_diag/app.json').read_text(encoding='utf-8'))
@@ -50,3 +50,27 @@ missing=json.loads((root/'apps/silin_cabin_diag/app.json').read_text(encoding='u
 fallback=extend(missing,'/missing')
 assert missing['signals']=={} and all(not rows for rows in fallback['plans'].values())
 print('Verified static BMW install plan: read-only, real access IDs, missing-catalog fallback, candidates metadata only passed')
+
+# No automatic diagnostic transport without real method/event/instance.
+base=json.loads((root/'apps/silin_cabin_diag/app.json').read_text(encoding='utf-8'))
+assert not plan['bdcProbe'] and TASU not in spec['signals']
+db['interfaces'][TASU]={'methods':{'sendTasuRequest':{'id':1},'unrelatedWrite':{'id':2}},'events':{'sendTasuResponse':{'id':32769}}}
+db['instanceIDs'][TASU]={TASU_INSTANCE:1}
+verified,p=verified_plan(db,base)
+assert p['bdcProbe'] and verified[TASU]['_methods']==['sendTasuRequest'] and verified[TASU]['_broadcasts']==['sendTasuResponse']
+assert not any(TASU==row['iface'] for rows in p['plans'].values() for row in rows)
+from build import manifest_for, fit_to_unit
+compiled=deepcopy(base)
+compiled['signals']=verified
+manifest=manifest_for(deepcopy(compiled))
+with tempfile.TemporaryDirectory() as d:
+    pth=os.path.join(d,'catalog.json')
+    with open(pth,'w') as stream: json.dump(db,stream)
+    fit_to_unit(manifest,compiled,pth)
+assert manifest['proxies'][TASU]['methods']==['sendTasuRequest']
+assert manifest['proxies'][TASU]['broadcasts']==['sendTasuResponse']
+db['interfaces'][TASU]['events']['sendTasuResponse']={'id':0}
+verified,p=verified_plan(db,base)
+assert not p['bdcProbe'] and TASU not in verified
+assert not fallback['bdcProbe']
+print('BDC transport exact allowlist, build manifest, invalid IDs and missing catalog passed')

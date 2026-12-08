@@ -7,6 +7,8 @@ import os
 import re
 from copy import deepcopy
 
+TASU = 'com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu'
+TASU_INSTANCE = 'SystemFunctionsInternalTasuInst1'
 WHEEL = 'de.bmw.infotainment.controlelements.SteeringWheelPushButton'
 GUIDANCE = 'de.bmw.infotainment.navigation.guiding.Guidance'
 CARPLAY = 'de.bmw.infotainment.a4a.carplay.CarPlayManager'
@@ -154,6 +156,22 @@ def verified_plan(db, spec):
         if names:
             safe_signals[iface] = verified
             plans[mode].append({'tag':groups[iface],'iface':iface,'instance':instance,'fields':names})
+    # A single reviewed transport, only if the installed catalog confirms
+    # both the request method and response event and the fixed instance.
+    bdc_probe = False
+    unit = db['interfaces'].get(TASU)
+    insts = db.get('instanceIDs', {}).get(TASU, {})
+    row = spec.get('signals', {}).get(TASU)
+    if isinstance(row, dict) and isinstance(unit, dict) and isinstance(insts, dict):
+        methods, events = unit.get('methods', {}), unit.get('events', {})
+        if (row.get('_instances') == TASU_INSTANCE and valid_id(insts.get(TASU_INSTANCE))
+                and isinstance(methods, dict) and isinstance(events, dict)
+                and valid_id(methods.get('sendTasuRequest')) and valid_id(events.get('sendTasuResponse'))):
+            safe_signals[TASU] = {'_optional':'bounded BDC SET read','_instances':TASU_INSTANCE,
+                '_methods':['sendTasuRequest'],'_broadcasts':['sendTasuResponse']}
+            bdc_probe = True
+    if not bdc_probe:
+        omitted.append({'mode':'set','iface':TASU,'reason':'BDC read transport unverified'})
     # Still report possible additional fields, but never request them in the
     # manifest. The detailed static catalog is also included in the archive.
     discovery = choose(db, deepcopy(spec))
@@ -164,7 +182,7 @@ def verified_plan(db, spec):
                     omitted.append({'mode':mode,'iface':row['iface'],'field':name,'reason':'metadata-only'})
     omitted.extend(discovery['omitted'])
     return safe_signals, {'schema':1,'expanded':True,'plans':plans,'omitted':omitted,
-        'scope':'verified static read-only declarations; additional candidates metadata only'}
+        'bdcProbe':bdc_probe,'scope':'verified static read-only declarations and bounded BDC test; additional candidates metadata only'}
 
 def extend(spec,catalog):
     if spec.get('id')!='silin_cabin_diag' or spec.get('diagnosticReadScope') is not True:
@@ -178,7 +196,7 @@ def extend(spec,catalog):
     except (OSError,ValueError,TypeError,AttributeError):
         signals = {}
         plan = {'schema':1,'expanded':True,'plans':{k:[] for k in CAP},
-            'reason':'unit catalog unavailable; no extra proxies requested','omitted':[],
+            'reason':'unit catalog unavailable; no extra proxies requested','omitted':[],'bdcProbe':False,
             'scope':'metadata and renderer observations only'}
     spec['signals'] = signals
     return plan

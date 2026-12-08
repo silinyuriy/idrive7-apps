@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('assert'),P=require('../../apps/silin_cabin_diag/bdc_set_probe');
+const r=v=>[0x62,0xE4,0xB4,v].concat(new Array(17).fill(0));
+assert.deepStrictEqual(P.decode(r(0)),{status:'valid',value:'00'});
+assert.deepStrictEqual(P.decode(r(1)),{status:'valid',value:'01'});
+assert.strictEqual(P.decode(r(0xFD)).status,'not-coded');
+assert.strictEqual(P.decode(r(0xFF)).status,'invalid');
+assert.strictEqual(P.decode(r(2)).status,'unknown');
+assert.strictEqual(P.decode(r(1).slice(0,-1)).status,'unexpected');
+assert.strictEqual(P.decode([0x7F,0x22,0x31]).nrc,'31');
+assert.strictEqual(P.identify([0x62,0xF1,0x50,0x0F,0x26,0x80]),'0F2680');
+async function run(){
+    let now=1000,closed=0,calls=[],events=[],entry={},q=[0,1,1,0,1,0,1,0],ident=[0x62,0xF1,0x50,0x0F,0x26,0x80];
+    const make=()=>P.startSetProbe((k,v)=>events.push([k,v]),entry,{now:()=>now,live:()=>true,linkFactory(){
+        return {link:{ready:true,available:true,async init(){},async read(ecu,did){calls.push([ecu,did]);assert.strictEqual(ecu,P.ECU);return did===P.INDEX?ident:r(q.shift());}},close(){closed++;}};
+    }});
+    let p=make();
+    async function step(){await p.poll();now+=P.INTERVAL;}
+    for(let i=0;i<10;i++)await step();
+    assert.strictEqual(entry.presses,3);assert.strictEqual(entry.releases,3);assert.strictEqual(entry.samples,8);
+    assert.deepStrictEqual(calls.map(x=>x[1]),[P.INDEX].concat(new Array(8).fill(P.DID)));
+    p.stop();await step();assert.strictEqual(calls.length,9);assert.strictEqual(closed,1);
+    entry={};calls=[];ident=[0x62,0xF1,0x50,0x0F,0x20,0x50];p=make();
+    await step();await step();await step();assert.strictEqual(entry.status,'unavailable');assert.deepStrictEqual(calls,[[P.ECU,P.INDEX]]);
+    entry={};calls=[];ident=[0x62,0xF1,0x50,0x0F,0x26,0x80];q=[1,0,0xFF,1,0,1];p=make();
+    for(let i=0;i<8;i++)await step();
+    assert.strictEqual(entry.presses,1,'no synthetic press on initial held or invalid gap');
+    now+=P.WINDOW;await step();assert.strictEqual(entry.end,'time-limit');
+    console.log('BDC SET: exact ID and length, three press/release cycles, invalid and initial state, identity mismatch, stop and deadline passed');
+}
+run().catch(e=>{console.error(e.stack);process.exitCode=1;});
