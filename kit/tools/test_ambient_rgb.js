@@ -499,7 +499,7 @@ ok(Math.round(S.hueOf([0, 0, 255])) === 240 && S.hsv(120, 1, 1).join() === '0,25
     const cmds = [];
     let carAnswer = [0x6e, 0x48, 0x04];
     fake.command = (d) => { cmds.push(d.slice()); return Promise.resolve(carAnswer); };
-    c.doors([]); settings.set('doorRed', true); settings.set('doorCar', true); c.carDoorSetting();
+    c.doors([]); settings.set('doorRed', false); settings.set('doorCar', true); c.carDoorSetting();
     c.doors(['driver rear']);
     await sleep(5);
     ok(cmds.length === 1 && cmds[0].join() === [0x48, 0x04, 0x24, 4].join() && !fake.overs.doors, 'doorCar: the driver rear door asks the car\'s warning (mode 24), no red blink of ours');
@@ -508,9 +508,11 @@ ok(Math.round(S.hueOf([0, 0, 255])) === 240 && S.hsv(120, 1, 1).join() === '0,25
     c.doors([]); cmds.length = 0; carAnswer = [0x7f, 0x2e, 0x31];
     c.doors(['passenger front']);
     await sleep(5);
-    ok(cmds.length === 1 && cmds[0][2] === 0x25 && fake.overs.doors && fake.overs.doors.test(pl(0x0c)), 'doorCar refused: our red blink instead');
+    ok(cmds.length === 1 && cmds[0][2] === 0x25 && fake.overs.doors && fake.overs.doors.test(pl(0x0c)), 'doorCar refused: our red blink even with independent doorRed off');
     ok(!fake.owns, 'doorCar refused: the door\'s lights ours again');
-    c.doors([]); values.doorCar = undefined; c.carDoorSetting(); delete fake.command;
+    c.doors([]); ok(!fake.overs.doors, 'native fallback stops on door close');
+    values.doorCar = undefined; c.carDoorSetting(); delete fake.command;
+    c.doors(['driver front']); ok(!fake.overs.doors, 'both door settings off: no red overlay'); c.doors([]);
     // the footwell lights' white (#275): the car's with a door open (footwellDoor, on by default), or always (footwellCar)
     const fwOwn = () => fake.ownsBy && fake.ownsBy.footwell;
     c.doors(['driver front']);

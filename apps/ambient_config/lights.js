@@ -294,7 +294,7 @@ class Lights extends EventEmitter {
         this._sentNow.clear();
         this._checks = S.moves(scene) ? 0 : 1; this._checkAt = 0; this._checkOff = false;
         if (this.lights.length) this.state = 'ours';
-        if (reason === 'startup' || reason === 'wake') {
+        if (reason === 'startup' || reason === 'wake' || reason === 'favourite') {
             try {
                 this._wakeTrace = new WakeTrace(reason, scene.profile, this.now(), this._wakeTargets(), scene.kind);
                 const counts = BUSES.map((_, b) => this.lights.filter(l=>l.bus===b).length);

@@ -10,9 +10,9 @@ const ok = (v,m) => { assert.ok(v,m); checks++; };
 function scene(n) { return {kind:'solid',upper:{rgb:[n,222,101],bright:100},lower:{rgb:[255,n,144],bright:70},speed:2, custom:n}; }
 function rig(seed) {
     const values = {favs:clone(seed),look:scene(33),on:true,keep:true,follow:false,mode_sport:'original'};
-    let writes = 0, redraws = 0, now = 0;
+    let writes = 0, redraws = 0, now = 0; const logs=[],reasons=[];
     const c = new Control({settings:{get:k=>values[k],set:(k,v)=>{writes++;values[k]=clone(v);}},
-        lights:{scene:null,show(s){this.scene=clone(s);},carColour(){this.scene=null;}},log:{info(){},warn(){},error(){}}});
+        lights:{scene:null,show(s,reason){this.scene=clone(s);reasons.push(reason);},carColour(){this.scene=null;}},log:{info(s){logs.push(s);},warn(){},error(){}}});
     const G = {panel(){}, boundedText(cv,s,x,y,size,color,width){cv.labels.push({s,x,y,size,width});},
         button(cv,t,x,y,w,h,label,run,opts){cv.labels.push({s:label,key:opts.key});cv.target(x,y,w,h,run,opts.key);}};
     const v = new FavouriteView({control:c,G,withAlpha:(s)=>s,nearest:rgb=>rgb[0]===255?'Cyan':'Red',
@@ -21,7 +21,7 @@ function rig(seed) {
     const frame = () => {const cv={labels:[],targets:[],roundRect(){},text(){},target(x,y,w,h,run,key){this.targets.push({x,y,w,h,run,key});}};
         v.draw(cv,{accent:'#f00',text:'#fff',dim:'#ccc',crit:'#f00'},c.look());return cv;};
     const tap = (key) => {const f=frame(),target=f.targets.find(q=>q.key===key);ok(!!target,'target '+key);target.run();};
-    return {c,v,values,frame,tap,writes:()=>writes,redraws:()=>redraws,advance:ms=>{now+=ms;}};
+    return {c,v,values,frame,tap,logs,reasons,writes:()=>writes,redraws:()=>redraws,advance:ms=>{now+=ms;}};
 }
 const old=Array.from({length:6},(_,i)=>scene(i===4?0:i)); // includes duplicate-looking slots
 const r=rig(old);
@@ -57,6 +57,10 @@ const e=rig(full);e.tap('del-2');e.advance(CONFIRM_MS+1);ok(e.v.expire(),'expiry
 const stale=rig(full);const callback=stale.frame().targets.find(x=>x.key==='del-3').run;callback();stale.values.favs[3]=scene(72);callback();eq(stale.values.favs[3],scene(72),'stale callback cannot delete replacement');
 const fixed=rig(full);fixed.tap('del-5');fixed.tap('del-5');const restarted=rig(fixed.values.favs);eq(restarted.c.favs(),fixed.values.favs,'restart retains holes and every other slot');
 restarted.tap('fav-9');eq(restarted.values.look,full[9],'last slot selectable');
+eq(restarted.reasons.slice(-1),['favourite'],'manual favourite trace reaches lights.show');
+ok(restarted.logs.some(x=>x.startsWith('ambient selection: favourite=10; upper=')&&x.includes('; lower=')),'selection logged without changing slots');
+restarted.c.carColour();ok(restarted.logs.includes('ambient selection: original; target=car'),'original colour selection recorded');
+eq(restarted.values.favs,fixed.values.favs,'observations do not modify favourite slots');
 cv=rig(full).frame();eq(cv.targets.length,20,'20 separate targets');eq(new Set(cv.targets.map(t=>t.key)).size,20,'unique target keys');
 for(let i=0;i<cv.targets.length;i++){const a=cv.targets[i];ok(a.x>=24&&a.y>=44&&a.x+a.w<=1576&&a.y+a.h<=512,'target in panel '+a.key);for(let j=i+1;j<cv.targets.length;j++){const b=cv.targets[j];ok(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y,'no overlap '+a.key+'/'+b.key);}}
 console.log('ambient favourites: '+checks+' checks passed');

@@ -122,7 +122,18 @@ class Control {
     /** The turn signals: 'left', 'right', 'both' (hazards) or null. */
     turn(side) { this._turn = side || null; this.signals(); }
     /** The doors open: some of DOORS. */
-    doors(open) { this._doors = (open || []).filter((d) => DOORS.indexOf(d) >= 0); this.signals(); }
+    doors(open) {
+        const next = (open || []).filter((d) => DOORS.indexOf(d) >= 0);
+        const changed = next.join(',') !== this._doors.join(',');
+        this._doors = next;
+        if (changed) {
+            // Fixed enum names only. A received switch event, not optical proof.
+            try { this.log.info('ambient door state: open='+ (next.join('/') || 'none')+
+                '; away='+Number(this._away)+'; native='+Number(this.settings.get('doorCar')===true)+
+                '; red='+Number(this.settings.get('doorRed')===true)); } catch (e) {}
+        }
+        this.signals();
+    }
     /** The turn signal's glow, the hazards' red pulse and the open doors' red, as the settings and the car say now. */
     signals() {
         const rhd = this.settings.get('drive') === 'rhd', side = (s) => (s === 'left') !== rhd ? 'driver' : 'passenger';
@@ -143,7 +154,12 @@ class Control {
         this._carDoor();
         this._footwell();
         // our red blink: the open doors the car's own warning doesn't show
-        const doors = this.settings.get('doorRed') === true && !this._away ? this._doors.filter((d) => !this._carDoors[d]) : [];
+        // The native-warning setting is itself explicit consent to the red
+        // door indication. Its documented fallback must not require the
+        // independent animation toggle to have been enabled as well.
+        const fallback = this.settings.get('doorCar') === true && this._carDoorNo;
+        const doors = (this.settings.get('doorRed') === true || fallback) && !this._away
+            ? this._doors.filter((d) => !this._carDoors[d]) : [];
         if (doors.join() + (both ? '+2' : '') !== this._red) {
             this._red = doors.join() + (both ? '+2' : '');
             this.lights.overlay('doors', doors.length ? linesOf(all, (l) => doors.indexOf(doorOf(l)) >= 0, both) : null, blink(RED));
@@ -223,6 +239,7 @@ class Control {
     }
 
     apply(reason) {
+        reason = reason || this._activationReason;
         const t = this.target();
         if (t.look) this._show(t.look, reason); else { this._shown = null; this.lights.carColour(); }
     }
@@ -261,22 +278,30 @@ class Control {
     }
 
     /** A complete saved scene replaces the previous one, including its optional per-scene zone marker. */
-    _useLook(look) {
-        const l = copy(look);
-        this.settings.set('look', l);
-        this.settings.set('on', true);
-        if (Profiles.scoped(l)) {
-            this._shown = null; // the same button/favourite is also an explicit retry after a refused restore
-            if (this.lights.resetProfile && (!Profiles.scoped(this.lights.scene) || (this.lights.profileStatus && this.lights.profileStatus() === 'failed'))) this.lights.resetProfile();
-            this.settings.set('keep', true);
-            // Written last: the settings listener may immediately apply the newly selected look.
-            this.settings.set('follow', false);
-        }
-        this.apply();
-        return copy(l);
+    _useLook(look, reason) {
+        const l = copy(look), previousReason = this._activationReason;
+        // A synchronous settings listener may call apply before the final
+        // apply below. Carry the observation label through both paths.
+        this._activationReason = reason || previousReason;
+        try {
+            this.settings.set('look', l);
+            this.settings.set('on', true);
+            if (Profiles.scoped(l)) {
+                this._shown = null; // the same button/favourite is also an explicit retry after a refused restore
+                if (this.lights.resetProfile && (!Profiles.scoped(this.lights.scene) || (this.lights.profileStatus && this.lights.profileStatus() === 'failed'))) this.lights.resetProfile();
+                this.settings.set('keep', true);
+                this.settings.set('follow', false);
+            }
+            this.apply();
+            return copy(l);
+        } finally { this._activationReason = previousReason; }
     }
 
-    carColour() { this.settings.set('on', false); this.apply(); }
+    carColour() {
+        this.settings.set('on', false);
+        try { this.log.info('ambient selection: original; target='+this.target().why); } catch (e) {}
+        this.apply();
+    }
 
     /** A driving mode's look; 'original': BMW's original colour; null: nothing picked. */
     setModeLook(m, look) { this.settings.set('mode_' + m, look === 'original' ? look : look ? copy(look) : null); this.apply(); }
@@ -296,7 +321,15 @@ class Control {
     useFav(i) {
         if (!Number.isInteger(i) || i < 0 || i >= FAVS) return null;
         const f = this.favs()[i];
-        return f ? this._useLook(f) : null;
+        if (!f) return null;
+        try {
+            const rgb = p => Array.isArray(p.rgb) && p.rgb.length === 3 && p.rgb.every(v => Number.isInteger(v) && v >= 0 && v <= 255)
+                ? p.rgb.map(v=>('0'+v.toString(16)).slice(-2)).join('').toUpperCase() : '?';
+            const bright = p => Number.isFinite(p.bright) && p.bright >= 0 && p.bright <= 100 ? p.bright : '?';
+            this.log.info('ambient selection: favourite='+ (i+1)+'; upper='+rgb(f.upper)+'/'+bright(f.upper)+
+                '; lower='+rgb(f.lower)+'/'+bright(f.lower));
+        } catch (e) {}
+        return this._useLook(f, 'favourite');
     }
     dropFav(i, expected) {
         if (!Number.isInteger(i) || i < 0 || i >= FAVS) return false;
