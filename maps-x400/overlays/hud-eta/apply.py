@@ -245,6 +245,11 @@ def wire_page_test(text):
 
 def wire_independent_entry(text):
     # Keep baseline hooks intact so already-overlaid archives remain upgradeable.
+    previous = "        this._write(ETA_ELEMENT_NAME, t('ETA element: {0}', t(eta.elementName())));\n"
+    if previous in text:
+        text = text.replace(previous, "        const elementLabels = {'All hints': t('All hints'), 'Next maneuver': t('Next maneuver'),\n"
+                            "            'Arrival time': t('Arrival time'), 'Remaining trip': t('Remaining trip')};\n"
+                            "        this._write(ETA_ELEMENT_NAME, t('ETA element: {0}', elementLabels[eta.elementName()] || elementLabels['All hints']));\n", 1)
     changes = [
         ("const ETA_MOVE_NAMES = { left: 'wocEtaLeft', right: 'wocEtaRight', up: 'wocEtaUp', down: 'wocEtaDown' };",
          "const ETA_MOVE_NAMES = { left: 'wocEtaLeft', right: 'wocEtaRight', up: 'wocEtaUp', down: 'wocEtaDown' };\n"
@@ -257,7 +262,9 @@ def wire_independent_entry(text):
          "        this._bind(ETA_NAME, () => {"),
         ("        this._setEnabled(ETA_RESET_NAME, eta.enabled());",
          "        this._setEnabled(ETA_RESET_NAME, eta.enabled());\n"
-         "        this._write(ETA_ELEMENT_NAME, t('ETA element: {0}', t(eta.elementName())));\n"
+         "        const elementLabels = {'All hints': t('All hints'), 'Next maneuver': t('Next maneuver'),\n"
+         "            'Arrival time': t('Arrival time'), 'Remaining trip': t('Remaining trip')};\n"
+         "        this._write(ETA_ELEMENT_NAME, t('ETA element: {0}', elementLabels[eta.elementName()] || elementLabels['All hints']));\n"
          "        this._setEnabled(ETA_ELEMENT_NAME, eta.enabled());"),
     ]
     for i, (old, new) in enumerate(changes):

@@ -67,6 +67,7 @@ class ApplyTests(unittest.TestCase):
                 self.assertEqual(set(permissions['attributes'].values()), {'rs'})
         # The upstream generator must preserve every new Russian label.
         subprocess.run(['node', str(self.root / 'tools/gen_locales.js')], cwd=self.root, check=True, capture_output=True)
+        subprocess.run(['node', str(self.root / 'tools/test_i18n.js')], cwd=self.root, check=True, capture_output=True)
         words = json.loads((tree / 'locales/ru.json').read_text())
         for en, ru in overlay.WORDS.items():
             self.assertEqual(words[en], ru)
