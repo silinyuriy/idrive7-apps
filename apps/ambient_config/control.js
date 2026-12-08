@@ -59,7 +59,7 @@ const valid = (l) => !!l && typeof l === 'object' && !!l.upper && Array.isArray(
 
 class Control {
     constructor(o) {
-        this.settings = o.settings; this.lights = o.lights; this.ambient = o.ambient; this.log = o.log;
+        this.settings = o.settings; this.lights = o.lights; this.ambient = o.ambient; this.log = o.log; this.trace = o.trace;
         this._mode = null; this._night = false; this._away = false; this._shown = null; this._flashAt = 0; this._poll = null;
         this._turn = null; this._doors = [];
         this._carDoors = {}; this._carDoorTimer = null; this._carDoorNo = false; this._carOwn = ''; this._fw = '';
@@ -241,6 +241,7 @@ class Control {
     apply(reason) {
         reason = reason || this._activationReason;
         const t = this.target();
+        if(this.trace)this.trace.target(t.why);
         if (t.look) this._show(t.look, reason); else { this._shown = null; this.lights.carColour(); }
     }
 
@@ -298,6 +299,7 @@ class Control {
     }
 
     carColour() {
+        if(this.trace)this.trace.original();
         this.settings.set('on', false);
         try { this.log.info('ambient selection: original; target='+this.target().why); } catch (e) {}
         this.apply();
@@ -322,6 +324,7 @@ class Control {
         if (!Number.isInteger(i) || i < 0 || i >= FAVS) return null;
         const f = this.favs()[i];
         if (!f) return null;
+        if(this.trace)this.trace.favourite(i+1,f);
         try {
             const rgb = p => Array.isArray(p.rgb) && p.rgb.length === 3 && p.rgb.every(v => Number.isInteger(v) && v >= 0 && v <= 255)
                 ? p.rgb.map(v=>('0'+v.toString(16)).slice(-2)).join('').toUpperCase() : '?';

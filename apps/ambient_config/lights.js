@@ -50,7 +50,7 @@ const same = (a, b) => !!a && !!b && Math.abs(a.bright - b.bright) < 2 && a.rgb.
 class Lights extends EventEmitter {
     constructor(o) {
         super();
-        this.diag = o.diag; this.log = o.log; this.now = o.now || Date.now; this.checkMs = o.checkMs;
+        this.diag = o.diag; this.log = o.log; this.now = o.now || Date.now; this.checkMs = o.checkMs; this.trace=o.trace;
         this.sleep = o.sleep || ((ms) => new Promise((res) => setTimeout(res, ms)));
         const ok = (l) => l && typeof l === 'object' && (l.bus === 0 || l.bus === 1) && typeof l.nad === 'number' && typeof l.name === 'string';
         this.lights = Array.isArray(o.known) && o.known.every(ok) ? o.known.map((l) => Object.assign({}, l)) : [];
@@ -294,6 +294,7 @@ class Lights extends EventEmitter {
         this._sentNow.clear();
         this._checks = S.moves(scene) ? 0 : 1; this._checkAt = 0; this._checkOff = false;
         if (this.lights.length) this.state = 'ours';
+        if(this.trace)this.trace.scene(scene,reason,this.lights,this.profileStatus(),this.held);
         if (reason === 'startup' || reason === 'wake' || reason === 'favourite') {
             try {
                 this._wakeTrace = new WakeTrace(reason, scene.profile, this.now(), this._wakeTargets(), scene.kind);
@@ -317,6 +318,7 @@ class Lights extends EventEmitter {
         this._wakeTrace = null;
         try {
             trace.map(this._wakeTargets());
+            if(this.trace)this.trace.drain(reason,this.profileStatus(),trace);
             trace.lines(reason, this.now(), this.bdc, this.kind, this.profileStatus()).forEach((line) => this.log.info(line));
         } catch (e) { /* telemetry must not affect colour control */ }
     }
@@ -600,7 +602,9 @@ class Lights extends EventEmitter {
                 const wakeTrace = this._wakeTrace;
                 if (wakeTrace) { try { wakeTrace.map(this._wakeTargets()); } catch (e) {} }
                 // one write at a time (the gateway takes no second); a busy gateway is asked again soon, not after 1 s
+                const observation=this.trace?this.trace.request(w,this.bdc):null;
                 try { reply = await this.diag.physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame), { retryBaseMs: 20, maxRetries: 10 }); } catch (e) { this.error = String(e && e.message || e); }
+                if(this.trace)this.trace.response(observation,reply);
                 if (wakeTrace && wakeTrace === this._wakeTrace) {
                     try { wakeTrace.record(w, reply, this.now()); } catch (e) { /* passive telemetry */ }
                 }

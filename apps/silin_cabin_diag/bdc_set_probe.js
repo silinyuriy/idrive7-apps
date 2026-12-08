@@ -69,13 +69,14 @@ function startSetProbe(emit,entry,opt){
                 handle=(opt.linkFactory||guardedLink)(opt.signals,opt.log,allowed);
                 await handle.link.init();
                 if(!allowed())return;
-                if(!handle.link.ready||handle.link.error){fail('unavailable','TASU not ready');return;}
+                if(!handle.link.ready||handle.link.error){const reason=/no SOME\/IP config/i.test(String(handle.link.error||''))?'TASU native config missing after install':'TASU native proxy or response subscription failed';fail('unavailable',reason);return;}
                 stage='identity';return;
             }
             if(!handle.link.available){if(now()-start>=8000)fail('unavailable','TASU provider not available');return;}
             if(stage==='identity'){
-                const id=identify(await handle.link.read(ECU,INDEX,1200));
+                const identityReply=await handle.link.read(ECU,INDEX,1200),id=identify(identityReply);
                 if(!allowed())return;
+                if(!id){const b=bytes(identityReply);emit('bdc.identity-status',{length:b.length,nrc:b[0]===0x7F&&b[1]===0x22?hex(b[2]):null},true);}
                 entry.index=id;emit('bdc.identity',id||'no verified identity',true);
                 if(id!=='0F2680'){fail('unavailable','unexpected BDC identity');return;}
                 stage='sample';return;

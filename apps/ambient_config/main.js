@@ -25,6 +25,7 @@ const { Diag } = require('./kit/diag');
 const Car = require('./kit/car');
 const { Ambient, SLOTS } = require('./ambient');
 const { Lights } = require('./lights');
+const { AmbientTrace } = require('./diagnostic_trace');
 const { Control, FAVS } = require('./control');
 const { FavouriteView } = require('./favview');
 const { Others } = require('./others');
@@ -92,7 +93,8 @@ async function background(bg) {
     // light reads that failed (busy or silent) READ_FAILS times in a row: the body module's write is tried first and the
     // reads are left out, as they hang it on some cars (#197, lights.js "Blind")
     const READ_FAILS = 3;
-    const lights = new Lights({ diag, log, known: settings.get('lightsKnown'), writeFirst: (Number(settings.get('lightsReadFails')) || 0) >= READ_FAILS });
+    const trace = new AmbientTrace();
+    const lights = new Lights({ diag, log, trace, known: settings.get('lightsKnown'), writeFirst: (Number(settings.get('lightsReadFails')) || 0) >= READ_FAILS });
     // Check the other writer before restoring a saved look: cached module addresses can otherwise write immediately.
     const others = new Others({ log }).start();
     const besideComfort = () => {
@@ -101,7 +103,7 @@ async function background(bg) {
     };
     others.on('change', besideComfort);
     besideComfort();
-    const control = new Control({ settings, lights, ambient, log });
+    const control = new Control({ settings, lights, ambient, log, trace });
     control.start();
     // with the lights answering, the driving modes' looks replace BMW's colours by mode (ambient.js)
     lights.on('change', () => { ambient.slotsOff = lights.lights.length > 0; });

@@ -2,7 +2,7 @@
   "id": "silin_cabin_diag",
   "title": "Диагностика BMW",
   "description": "Запись событий руля, приборной панели, навигации и штатных цветов с выгрузкой журнала.",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "vendor": "Silin",
   "license": "GPL-3.0-or-later",
   "loggingId": "OSCD",
@@ -69,7 +69,6 @@
       "statusAmbientLightInteriorUserSetting": "rs"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
-      "_optional": "bounded read-only BDC SET test",
       "_instances": "SystemFunctionsInternalTasuInst1",
       "_methods": [
         "sendTasuRequest"

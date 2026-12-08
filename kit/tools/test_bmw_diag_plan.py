@@ -53,7 +53,17 @@ print('Verified static BMW install plan: read-only, real access IDs, missing-cat
 
 # No automatic diagnostic transport without real method/event/instance.
 base=json.loads((root/'apps/silin_cabin_diag/app.json').read_text(encoding='utf-8'))
-assert not plan['bdcProbe'] and TASU not in spec['signals']
+assert plan['bdcProbe'] and TASU in spec['signals']
+ambient=json.loads((root/'apps/ambient_config/app.json').read_text(encoding='utf-8'))
+assert spec['signals'][TASU]==ambient['signals'][TASU]
+# An absent Harman entry is not evidence that the known native transport is unavailable.
+missing_harman=deepcopy(base);missing_harman['signals']=deepcopy(spec['signals'])
+manifest_harman=manifest_for(deepcopy(missing_harman))
+with tempfile.TemporaryDirectory() as d:
+    pth=os.path.join(d,'catalog.json')
+    with open(pth,'w') as stream: json.dump(db,stream)
+    fit_to_unit(manifest_harman,missing_harman,pth)
+assert manifest_harman['proxies'][TASU]['methods']==['sendTasuRequest']
 db['interfaces'][TASU]={'methods':{'sendTasuRequest':{'id':1},'unrelatedWrite':{'id':2}},'events':{'sendTasuResponse':{'id':32769}}}
 db['instanceIDs'][TASU]={TASU_INSTANCE:1}
 verified,p=verified_plan(db,base)
@@ -69,11 +79,15 @@ with tempfile.TemporaryDirectory() as d:
     fit_to_unit(manifest,compiled,pth)
 assert manifest['proxies'][TASU]['methods']==['sendTasuRequest']
 assert manifest['proxies'][TASU]['broadcasts']==['sendTasuResponse']
-db['interfaces'][TASU]['events']['sendTasuResponse']={'id':0}
+db['interfaces'][TASU]['events']['sendTasuResponse']={}
 verified,p=verified_plan(db,base)
-assert not p['bdcProbe'] and TASU not in verified
+assert p['bdcProbe'] and verified[TASU]==ambient['signals'][TASU]
+# No arbitrary additional methods can be requested by this app.
+modified=deepcopy(base);modified['signals'][TASU]['_methods'].append('unrelatedWrite')
+rejected,p=verified_plan(db,modified)
+assert not p['bdcProbe'] and TASU not in rejected
 assert not fallback['bdcProbe']
-print('BDC transport exact allowlist, build manifest, invalid IDs and missing catalog passed')
+print('BDC transport matches Ambient config, exact allowlist, standard manifest fitter and missing-catalog fallback passed')
 
 # Display additions must match the vehicle's observed interface schema,
 # including both accessor IDs and the type. Setters never enter the manifest.

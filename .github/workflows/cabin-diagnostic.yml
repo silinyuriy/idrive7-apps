@@ -1,7 +1,7 @@
 name: Cabin diagnostics regression
 on:
   push:
-    branches: [main, mgu-catalog-diagnostic, cabin-exact-ptt, cluster-display-audit, cabin-diagnostics-ui-103, cabin-set-palette-104, cabin-native-chrome-105, cluster-audit-complete-106, bmw-diagnostics-recorder-110, bmw-diagnostics-archive-111, bmw-diagnostics-install-112, bmw-diagnostics-bdc-set-113, bmw-diagnostics-cluster-display-114]
+    branches: [main, mgu-catalog-diagnostic, cabin-exact-ptt, cluster-display-audit, cabin-diagnostics-ui-103, cabin-set-palette-104, cabin-native-chrome-105, cluster-audit-complete-106, bmw-diagnostics-recorder-110, bmw-diagnostics-archive-111, bmw-diagnostics-install-112, bmw-diagnostics-bdc-set-113, bmw-diagnostics-cluster-display-114, bmw-ambient-telemetry-115]
     paths:
       - 'apps/silin_cabin_diag/**'
       - 'kit/tools/test_cabin_diag.js'
@@ -13,6 +13,8 @@ on:
       - 'kit/tools/test_cluster_follow_up.js'
       - 'kit/tools/test_bmw_recorder.js'
       - 'kit/tools/test_bdc_set_probe.js'
+      - 'kit/tools/test_ambient_trace.js'
+      - 'apps/ambient_config/diagnostic_trace.js'
       - 'kit/tools/test_bmw_export.js'
       - 'tools/bmw-diag-export/**'
       - 'kit/tools/bmw_diag_plan.py'
@@ -46,6 +48,7 @@ jobs:
       - run: node kit/tools/test_cluster_follow_up.js
       - run: node kit/tools/test_bmw_recorder.js
       - run: node kit/tools/test_bdc_set_probe.js
+      - run: node kit/tools/test_ambient_trace.js
       - run: node kit/tools/test_bmw_export.js
   preview:
     runs-on: ubuntu-latest
@@ -66,6 +69,7 @@ jobs:
       - run: node --check dist/silin_cabin_diag/source/javascript/page.js
       - run: node --check dist/silin_cabin_diag/source/javascript/recorder.js
       - run: node --check dist/silin_cabin_diag/source/javascript/bdc_set_probe.js
+      - run: node --check dist/silin_cabin_diag/source/javascript/ambient_probe.js
       - run: node --check dist/silin_cabin_diag/source/javascript/scene_probe.js
       - run: node --check dist/silin_cabin_diag/source/javascript/archive.js
       - run: node --check dist/silin_cabin_diag/source/javascript/export_client.js

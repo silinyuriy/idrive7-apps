@@ -20,7 +20,7 @@ let time=100000,pid=11,alive=new Set([11]),handlers={},shut=0,emitScene,probeSto
 const signals={loadConfig(iface){const p=Object.keys(plans).map(k=>plans[k]).reduce((a,b)=>a.concat(b),[]).find(q=>q.iface===iface);
     const fields={};p.fields.forEach(n=>{fields[n]={getter:{id:1},notifier:{id:32769}};});return {fields};},
     watch(iface,inst,h){handlers[iface]=h;return Promise.resolve({proxy:{},available:true,shutdown(){shut++;return Promise.resolve();}});}};
-const opts=()=>({pid,bdcEnabled:true,setProbeFactory(emit,entry){bdcStarts++;entry.status='available';return{poll(){},stop(){bdcStops++;}};},now:()=>time,pidAlive:p=>alive.has(p),setInterval:()=>1,clearInterval(){},probeFactory(emit){emitScene=emit;return{poll(){},stop(){probeStops++;}};}});
+const opts=()=>({pid,ambientProbeFactory(emit,entry){entry.status='available';let n=0;return{poll(){emit('ambient.trace.test',{sequence:++n},true);},stop(){}};},bdcEnabled:true,setProbeFactory(emit,entry){bdcStarts++;entry.status='available';return{poll(){},stop(){bdcStops++;}};},now:()=>time,pidAlive:p=>alive.has(p),setInterval:()=>1,clearInterval(){},probeFactory(emit){emitScene=emit;return{poll(){},stop(){probeStops++;}};}});
 const bg={dataDir:dir,signals,log:{warn(){}}};
 const wait=()=>new Promise(r=>setImmediate(r));
 const unpack=s=>{const parts=s.split('\n\n');const b=zlib.inflateRawSync(Buffer.from(parts[1].trim(),'base64'));
@@ -63,7 +63,7 @@ async function run(){
     const packed=report(result),pages=reportPages(packed,'cluster-live',qr.capacity(15,'M'));
     assert(pages.every(b=>qr.encode(b,{version:15,ecl:'M'}).size===77));
     assert.deepStrictEqual(unpack(pages.map(b=>b.toString('ascii').split('\n').slice(1).join('\n')).join('')),unpack(packed));
-    assert(w.request('palette'));await wait();time+=DURATIONS.palette+1;w.tick();assert(w.view('palette').report.end==='time-limit');
+    assert(w.request('palette'));await wait();time+=DURATIONS.palette+1;w.tick();assert(w.view('palette').report.end==='time-limit');assert(w.view('palette').report.events.some(e=>e[1]==='ambient.trace.test'));
     assert(w.request('set'));await wait();for(let i=0;i<MAX_EVENTS+1;i++)w.append('fixture',String(i),true);assert(w.view('set').report.end==='record-limit');w.close();
     // UI wiring: no live service required, mock a durable completed report.
     let impl,clicks={},labels=[],frames=0,encoded=[],published=0;
