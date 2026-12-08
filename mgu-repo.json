@@ -27,7 +27,8 @@
         "kit/tools/oapgen",
         "oap-sdk",
         "kit/tools/build_diagnostic_ru.py",
-        "kit/tools/build_diagnostic_zh.py"
+        "kit/tools/build_diagnostic_zh.py",
+        "kit/tools/bmw_diag_plan.py"
       ]
     },
     "exclude": [

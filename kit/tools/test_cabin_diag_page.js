@@ -10,3 +10,9 @@ for(const scale of [0.65,1,1.5])for(const mode of ['set','cluster','palette'])fo
     count++;
 }
 console.log('Cabin UI: '+count+' layout fixtures');
+
+for(const phase of ['idle','pending','export-error','download']){
+ const rows=[],cv={textScale:1,textWidth:(s,z)=>s.length*z*0.68,text(s,x,y,z){rows.push({s,x,y,z,w:this.textWidth(s,z)});},fillRect(){}};
+ drawPage(cv,t,{mode:'export',phase,code:phase==='download'?{size:77,get:()=>false}:null,exported:{count:3,bytes:1024},error:'hotspot-off'});
+ rows.forEach((v,i)=>{assert(v.x+v.w<=1491);assert(v.y<=480);if(i)assert(v.y-rows[i-1].y>=Math.max(v.z,rows[i-1].z));});
+}

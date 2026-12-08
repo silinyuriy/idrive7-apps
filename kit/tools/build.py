@@ -613,6 +613,10 @@ def build(app_id, language='en', preview_only=False):
     os.makedirs(os.path.join(src, 'config'))
     os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
 
+    diagnostic_plan = None
+    if spec.get('id') == 'silin_cabin_diag' and spec.get('diagnosticReadScope') is True:
+        from bmw_diag_plan import extend
+        diagnostic_plan = extend(spec, UNIT_CATALOG)
     manifest = manifest_for(json.loads(json.dumps(spec)))
     missing = fit_to_unit(manifest, spec)
     for what, loses in missing.items():
@@ -671,6 +675,8 @@ def build(app_id, language='en', preview_only=False):
             # a committed pack (e.g. dtc_scanner/dtc_db.pack); a local folder of the same name replaces it
             shutil.copy(os.path.join(adir, f), os.path.join(src, 'javascript', f))
             print('  %s (committed)' % f)
+    if diagnostic_plan is not None:
+        json.dump(diagnostic_plan, open(os.path.join(src, 'javascript', 'diagnostic-plan.json'), 'w', encoding='utf-8'), indent=1)
     # kit runtime
     if app_id == 'dtc_scanner' and language in ('zh-CN', 'ru'):
         module = 'build_diagnostic_zh' if language == 'zh-CN' else 'build_diagnostic_ru'

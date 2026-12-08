@@ -17,7 +17,7 @@ function decode(s){
 class Transfer{
     constructor(opts){const o=opts||{};this.address=o.address||address;this.port=o.port===undefined?PORT:o.port;this.now=o.now||Date.now;
         this.active=null;this.server=null;this.sockets=new Set();this.pending=false;this.lastActivity=this.now();this.requests=0;}
-    clear(){if(this.server){this.server.close();this.sockets.forEach(s=>s.destroy());}this.server=null;this.active=null;this.sockets.clear();}
+    clear(){if(this.server){try{this.server.close();}catch(e){}this.sockets.forEach(s=>s.destroy());}this.server=null;this.active=null;this.sockets.clear();}
     publish(b,reply){
         if(this.pending){reply({ok:false,error:'busy'});return;}
         const addr=this.address();if(!addr){reply({ok:false,error:'hotspot-off'});return;}

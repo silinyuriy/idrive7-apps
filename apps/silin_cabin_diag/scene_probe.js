@@ -9,7 +9,7 @@ function frame(op){
     const body=Buffer.from(JSON.stringify(op),'utf8'), b=Buffer.alloc(body.length+5);
     b.writeUInt32LE(body.length+1,0);b[4]=0x4a;body.copy(b,5);return b;
 }
-function safeLine(s){return String(s).replace(/[^\x20-\x7e]/g,'?').slice(0,420);}
+function safeLine(s){return String(s).replace(/(?:\b[0-9]{1,3}\.){3}[0-9]{1,3}\b/g,'[ip]').replace(/\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b/ig,'[mac]').replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g,'[id]').replace(/\b(?:token|password|ssid|vin)\s*[:=]\s*\S+/ig,'[redacted]').replace(/[^\x20-\x7e]/g,'?').slice(0,420);}
 function statusLines(s){
     return String(s||'').split('\n').filter(l=>/^slot 0x[0-9a-f]+\s+status\b/i.test(l)||/^target (?:map|hud|guide(?:_auto)?|panel):\s/i.test(l)).slice(0,80).map(safeLine);
 }

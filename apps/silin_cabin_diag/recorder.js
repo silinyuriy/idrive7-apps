@@ -5,7 +5,7 @@
  * only posts explicit commands. An interrupted worker resumes with a gap.
  */
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
-const PLANS=require('./record_plans');
+const PLANS=require('./read_plan').plans;
 const {retain}=require('./archive');
 const {startSceneProbe}=require('./scene_probe');
 const DURATIONS={set:90000,cluster:300000,palette:180000};

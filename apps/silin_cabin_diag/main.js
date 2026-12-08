@@ -17,7 +17,7 @@ mgu.run({
             if(mode==='export'){
                 if(exported&&Date.now()>=exported.expiresAt){exported=null;dirty=true;}
                 if(!dirty)return;sending=true;dirty=false;
-                try{const cv=ctx.canvas(W,H).clear(ctx.theme().bg);const q=exported?qr.encode(exported.url,{version:VER,ecl:ECL}):null;
+                try{const cv=ctx.canvas(W,H).clear(ctx.theme().bg);const q=exported?qr.encode(Buffer.from(exported.url,'ascii'),{version:VER,ecl:ECL}):null;
                     drawPage(cv,ctx.theme(),{mode:'export',phase:exporting?'pending':exported?'download':exportError?'export-error':'idle',code:q,exported,error:exportError});
                     await ui.image('MAIN_GFX',cv);
                 }catch(e){dirty=true;throw e;}finally{sending=false;}return;

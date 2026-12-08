@@ -58,17 +58,21 @@ async function run(){
     assert(w.request('palette'));await wait();time+=DURATIONS.palette+1;w.tick();assert(w.view('palette').report.end==='time-limit');
     assert(w.request('set'));await wait();for(let i=0;i<MAX_EVENTS+1;i++)w.append('fixture',String(i),true);assert(w.view('set').report.end==='record-limit');w.close();
     // UI wiring: no live service required, mock a durable completed report.
-    let impl,clicks={},labels=[],frames=0;
+    let impl,clicks={},labels=[],frames=0,encoded=[],published=0;
+    const url='http://192.168.10.1:8476/0123456789abcdef0123456789abcdef/bmw-diagnostics.tar.gz';
     const code=fs.readFileSync(path.join(__dirname,'../../apps/silin_cabin_diag/main.js'),'utf8');
     const captureReport=Object.assign({},result,{mode:'set',events:result.events.concat(Array.from({length:80},(_,i)=>[i,'fixture',crypto.createHash('sha256').update(String(i)).digest('hex')]))});
-    const rec={view:mode=>({active:null,report:mode==='set'?captureReport:null,pending:false,now:time}),request:()=>true};
+    const rec={view:mode=>({active:null,report:mode==='set'?captureReport:null,pending:false,now:time}),request:()=>true,dir,snapshot:()=>({reports:{set:captureReport}})};
     const cv={clear(){return this;},textWidth(s,z){return s.length*z*0.6;},text(s){labels.push(s);},fillRect(){},textScale:1};
-    vm.runInNewContext(code,{require(n){if(n==='./kit/mgu')return{run:x=>{impl=x;}};if(n==='./kit/qr')return qr;if(n==='./catalog')return require('../../apps/silin_cabin_diag/catalog');if(n==='./recorder')return require('../../apps/silin_cabin_diag/recorder');if(n==='./page')return require('../../apps/silin_cabin_diag/page');if(n==='./archive')return require('../../apps/silin_cabin_diag/archive');if(n==='./export_client')return require('../../apps/silin_cabin_diag/export_client');throw Error(n);},Date});
+    vm.runInNewContext(code,{require(n){if(n==='./kit/mgu')return{run:x=>{impl=x;}};if(n==='./kit/qr')return Object.assign({},qr,{encode(b,o){assert(Buffer.isBuffer(b));encoded.push(b.toString('ascii'));return qr.encode(b,o);}});if(n==='./catalog')return Object.assign({},require('../../apps/silin_cabin_diag/catalog'),{readCatalog:()=>({ok:true,set:'set schema'})});if(n==='./recorder')return require('../../apps/silin_cabin_diag/recorder');if(n==='./page')return require('../../apps/silin_cabin_diag/page');if(n==='./archive')return require('../../apps/silin_cabin_diag/archive');if(n==='./export_client')return {publish(b){assert(Buffer.isBuffer(b));published++;return Promise.resolve({ok:true,url,expiresAt:Date.now()+60000});}};throw Error(n);},Date,Buffer,setImmediate});
     await impl.start({background:rec,ui:{onClick(k,fn){clicks[k]=fn;},image(){frames++;return Promise.resolve();}},theme:()=>({bg:'#000',text:'#fff',dim:'#ccc'}),canvas:()=>cv,loop(){}});
     assert(labels.some(s=>s.startsWith('QR 1 из')));
     await clicks.BTN_NEXT();assert(labels.some(s=>s.startsWith('QR 2 из')));
     await clicks.BTN_QR_PREV();assert(labels.filter(s=>s.startsWith('QR 1 из')).length>=2);
     await clicks.BTN_MODE();assert(labels.includes('Приборная панель'));await clicks.BTN_MODE();assert(labels.includes('Штатные цвета'));
+    await clicks.BTN_MODE();assert(labels.includes('Архив журналов'));
+    clicks.BTN_REFRESH();await wait();await wait();await wait();
+    assert.strictEqual(published,1);assert(encoded.includes(url));assert(labels.includes('Архив готов'));
     console.log('BMW live recorder: foreground return, exclusive worker, restart gap, six SET transitions, route start/end, scene trace, saved reports, timeout, limits and QR UI passed');
 }
 run().catch(e=>{console.error(e.stack);process.exitCode=1;});

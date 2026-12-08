@@ -3,6 +3,7 @@ const fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=requir
 const MAX_RAW=6*1024*1024,MAX_GZIP=3*1024*1024,MAX_REPORT=1200*1024;
 const MODE=/^(set|cluster|palette)$/;
 const REPORT=/^bmw-live-(set|cluster|palette)-([0-9a-f]{24})\.json$/;
+const {expansion}=require('./read_plan');
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 function safeRead(file,max){
     let fd;
@@ -25,7 +26,7 @@ function retain(dir,s,meta){
     atomic(path.join(dir,filename(s)),b);
     // Keep at most nine completed sessions; latest of each section remains in recorder state.
     const names=fs.readdirSync(dir).filter(n=>REPORT.test(n)).map(n=>({n,st:fs.lstatSync(path.join(dir,n))}))
-        .filter(x=>x.st.isFile()).sort((a,b)=>b.st.mtimeMs-a.st.mtimeMs||a.n.localeCompare(b.n));
+        .filter(x=>x.st.isFile()).sort((a,b)=>b.st.mtimeMs-a.st.mtimeMs||(a.n===filename(s)?-1:b.n===filename(s)?1:b.n.localeCompare(a.n)));
     for(const a of names.slice(9)){fs.unlinkSync(path.join(dir,a.n));meta.historyPruned=(meta.historyPruned||0)+1;}
 }
 function tarEntry(name,data){
@@ -51,6 +52,7 @@ function collect(dir,state,catalog){
     for(const s of ordered)add('recordings/'+s.mode+'-'+s.id+'.json',JSON.stringify(s,null,0)+'\n');
     if(catalog&&catalog.ok){for(const k of ['set','cluster','palette'])if(typeof catalog[k]==='string')add('catalog/'+k+'.txt',catalog[k]);}
     else notes.push('catalog unavailable: '+(catalog&&catalog.reason||'not read'));
+    add('catalog/read-plan.json',JSON.stringify(expansion,null,2)+'\n');
     add('README.txt','BMW Diagnostics 1.1.1\nAll retained, completed read-only captures, timestamps and source coverage.\nEvent row: [milliseconds since session start, source, value]. Values may be redacted.\nNot a complete vehicle network trace. See source status, limit and gap markers.\nCatalog is metadata, not live values.\n');
     const manifest={schema:1,app:'silin_cabin_diag',version:'1.1.1',createdAt:new Date().toISOString(),
         scope:'retained completed captures; selected SOME/IP notifications/getters and renderer log/status; no full bus trace',

@@ -77,5 +77,6 @@
   "autostart": true,
   "requires": {
     "silin-bmw-diag-export": "1.0.0"
-  }
+  },
+  "diagnosticReadScope": true
 }
