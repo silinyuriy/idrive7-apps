@@ -107,17 +107,78 @@ def choose(db,spec):
     return {'schema':1,'expanded':True,'plans':{k:list(v.values()) for k,v in groups.items()},'omitted':skipped,
         'scope':'bounded selected read-only field notifications/getters; not raw network traffic'}
 
+# The installer generates native bindings before the app can start. Do not
+# turn metadata name matches into proxy declarations. A missing or malformed
+# unit catalog must not grant an unverified subscription.
+def valid_id(value):
+    if isinstance(value, dict):
+        value = value.get('id')
+    if isinstance(value, bool):
+        return False
+    try:
+        n = int(value, 0) if isinstance(value, str) else value
+        return isinstance(n, int) and 0 < n <= 65535
+    except (ValueError, TypeError):
+        return False
+
+def verified_plan(db, spec):
+    plans = {k: [] for k in CAP}
+    omitted = []
+    safe_signals = {}
+    groups = {WHEEL:'wheel', GUIDANCE:'guidance', CARPLAY:'carplay', KOMBI:'kombi', AMBIENT:'ambient'}
+    for iface, row in spec.get('signals', {}).items():
+        if iface not in BASE or not isinstance(row, dict):
+            continue
+        mode = BASE[iface]
+        unit = db['interfaces'].get(iface)
+        instances = db.get('instanceIDs', {}).get(iface, {})
+        instance = str(row.get('_instances','1'))
+        fields = unit.get('fields', {}) if isinstance(unit, dict) else {}
+        inst_ok = isinstance(instances, dict) and valid_id(instances.get(instance))
+        verified = {'_optional':'reviewed read-only diagnostic fields', '_instances':instance}
+        for name, requested in row.items():
+            if name.startswith('_'):
+                continue
+            field = fields.get(name) if isinstance(fields, dict) else None
+            if not inst_ok or not isinstance(field, dict) or requested not in ('r','s','rs'):
+                omitted.append({'mode':mode,'iface':iface,'field':name,'reason':'instance-or-field-unverified'})
+                continue
+            access = ''.join(c for c, key in [('r','getter'),('s','notifier')] if c in requested and valid_id(field.get(key)))
+            if not access:
+                omitted.append({'mode':mode,'iface':iface,'field':name,'reason':'no-valid-read-access'})
+                continue
+            if access != requested:
+                omitted.append({'mode':mode,'iface':iface,'field':name,'reason':'access-reduced','actualAccess':access})
+            verified[name] = access
+        names = [name for name in verified if not name.startswith('_')]
+        if names:
+            safe_signals[iface] = verified
+            plans[mode].append({'tag':groups[iface],'iface':iface,'instance':instance,'fields':names})
+    # Still report possible additional fields, but never request them in the
+    # manifest. The detailed static catalog is also included in the archive.
+    discovery = choose(db, deepcopy(spec))
+    for mode, rows in discovery['plans'].items():
+        for row in rows:
+            for name in row['fields']:
+                if name not in spec.get('signals',{}).get(row['iface'],{}):
+                    omitted.append({'mode':mode,'iface':row['iface'],'field':name,'reason':'metadata-only'})
+    omitted.extend(discovery['omitted'])
+    return safe_signals, {'schema':1,'expanded':True,'plans':plans,'omitted':omitted,
+        'scope':'verified static read-only declarations; additional candidates metadata only'}
+
 def extend(spec,catalog):
     if spec.get('id')!='silin_cabin_diag' or spec.get('diagnosticReadScope') is not True:
         return None
     try:
         if os.path.getsize(catalog)>24*1024*1024: raise ValueError('catalog-size')
         with open(catalog,encoding='utf-8') as stream: db=json.load(stream)
-        if not isinstance(db.get('interfaces'),dict) or not isinstance(db.get('datatypes'),dict): raise ValueError('schema')
-        # Never leave half-applied fields if expansion failed.
-        working=deepcopy(spec)
-        plan=choose(db,working)
-        spec['signals']=working['signals']
-        return plan
+        if not isinstance(db.get('interfaces'),dict) or not isinstance(db.get('datatypes'),dict) or not isinstance(db.get('instanceIDs'),dict):
+            raise ValueError('schema')
+        signals, plan = verified_plan(db,spec)
     except (OSError,ValueError,TypeError,AttributeError):
-        return {'schema':1,'expanded':False,'reason':'unit catalog unavailable','omitted':[]}
+        signals = {}
+        plan = {'schema':1,'expanded':True,'plans':{k:[] for k in CAP},
+            'reason':'unit catalog unavailable; no extra proxies requested','omitted':[],
+            'scope':'metadata and renderer observations only'}
+    spec['signals'] = signals
+    return plan

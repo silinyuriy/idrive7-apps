@@ -1,5 +1,5 @@
 'use strict';
-// Reviewed fields only. SET candidates from complete G30 QR f3467a03b5211b3d; route states from Redline and G30 QR c5839d80269ae425; palette from c47858bec3c20154.
+// Reviewed static read-only fields; additional candidates remain metadata only.
 module.exports={
   "set": [
     {
@@ -23,9 +23,7 @@ module.exports={
       "instance": "Main_Instance",
       "fields": [
         "guidanceState",
-        "guidingProvider",
-        "junction3dViewInKombiEnabled",
-        "visualizationInKombiNonNaviEnabled"
+        "guidingProvider"
       ]
     },
     {
@@ -35,14 +33,6 @@ module.exports={
       "fields": [
         "projectedGuidanceActive",
         "projectedGuidanceMetadataAvailable"
-      ]
-    },
-    {
-      "tag": "kombi",
-      "iface": "de.bmw.infotainment.KombiIF",
-      "instance": "1",
-      "fields": [
-        "statusConfigurationKombi5"
       ]
     }
   ],

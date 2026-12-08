@@ -2,7 +2,7 @@
   "id": "silin_cabin_diag",
   "title": "Диагностика BMW",
   "description": "Запись событий руля, приборной панели, навигации и штатных цветов с выгрузкой журнала.",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "vendor": "Silin",
   "license": "GPL-3.0-or-later",
   "loggingId": "OSCD",
@@ -52,20 +52,13 @@
       "_optional": "read-only diagnostics",
       "_instances": "Main_Instance",
       "guidanceState": "rs",
-      "guidingProvider": "rs",
-      "junction3dViewInKombiEnabled": "rs",
-      "visualizationInKombiNonNaviEnabled": "rs"
+      "guidingProvider": "rs"
     },
     "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
       "_optional": "read-only diagnostics",
       "_instances": "CarPlayManagerInst1",
       "projectedGuidanceActive": "rs",
       "projectedGuidanceMetadataAvailable": "rs"
-    },
-    "de.bmw.infotainment.KombiIF": {
-      "_optional": "read-only diagnostics",
-      "_instances": "1",
-      "statusConfigurationKombi5": "rs"
     },
     "de.bmw.infotainment.misc.ComfortFunctionIuK": {
       "_optional": "read-only diagnostics",
