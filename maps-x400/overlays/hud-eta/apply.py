@@ -245,6 +245,11 @@ def wire_page_test(text):
 
 def wire_independent_entry(text):
     # Keep baseline hooks intact so already-overlaid archives remain upgradeable.
+    previous = "        this._write(ETA_ELEMENT_NAME, t('ETA element: {0}', t(eta.elementName())));\n"
+    if previous in text:
+        text = text.replace(previous, "        const elementLabels = {'All hints': t('All hints'), 'Next maneuver': t('Next maneuver'),\n"
+                            "            'Arrival time': t('Arrival time'), 'Remaining trip': t('Remaining trip')};\n"
+                            "        this._write(ETA_ELEMENT_NAME, eta.elementName() === 'All hints' ? t('ETA element: All hints') : t('ETA element: {0}', elementLabels[eta.elementName()] || elementLabels['All hints']));\n", 1)
     changes = [
         ("const ETA_MOVE_NAMES = { left: 'wocEtaLeft', right: 'wocEtaRight', up: 'wocEtaUp', down: 'wocEtaDown' };",
          "const ETA_MOVE_NAMES = { left: 'wocEtaLeft', right: 'wocEtaRight', up: 'wocEtaUp', down: 'wocEtaDown' };\n"
@@ -257,7 +262,9 @@ def wire_independent_entry(text):
          "        this._bind(ETA_NAME, () => {"),
         ("        this._setEnabled(ETA_RESET_NAME, eta.enabled());",
          "        this._setEnabled(ETA_RESET_NAME, eta.enabled());\n"
-         "        this._write(ETA_ELEMENT_NAME, t('ETA element: {0}', t(eta.elementName())));\n"
+         "        const elementLabels = {'All hints': t('All hints'), 'Next maneuver': t('Next maneuver'),\n"
+         "            'Arrival time': t('Arrival time'), 'Remaining trip': t('Remaining trip')};\n"
+         "        this._write(ETA_ELEMENT_NAME, eta.elementName() === 'All hints' ? t('ETA element: All hints') : t('ETA element: {0}', elementLabels[eta.elementName()] || elementLabels['All hints']));\n"
          "        this._setEnabled(ETA_ELEMENT_NAME, eta.enabled());"),
     ]
     for i, (old, new) in enumerate(changes):
@@ -383,7 +390,7 @@ def apply(root):
     release_path = root / 'release.json'
     release = json.loads(release_path.read_text())
     requires = release.setdefault('requires', {})
-    if 'cluster-render' in requires and requires['cluster-render'] not in ('0.8.24', '0.8.1024', '0.8.2024', '0.8.3024', '0.8.4024'):
+    if 'cluster-render' in requires and requires['cluster-render'] not in ('0.8.24', '0.8.1024', '0.8.2024', '0.8.3024', '0.8.4024', '0.8.5024'):
         raise ValueError('release.json already has a different cluster-render requirement')
     # The release pipeline remaps this reviewed upstream version to REV2.
     requires['cluster-render'] = '0.8.24'

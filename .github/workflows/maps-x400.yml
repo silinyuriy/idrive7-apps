@@ -6,7 +6,7 @@ on:
       - 'maps-x400/**'
       - '.github/workflows/maps-x400.yml'
   push:
-    branches: [main]
+    branches: [main, carplay-preload-lab]
     paths:
       - 'maps-x400/*.py'
       - 'maps-x400/reviewed-upstream.json'

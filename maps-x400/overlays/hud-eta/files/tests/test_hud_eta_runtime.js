@@ -43,6 +43,7 @@ class Client extends EventEmitter {
     textStyle(r, o) { Object.assign(this.layers.get(r), o); this.calls.push(['textStyle', r, o]); }
     drop(r) { this.layers.delete(r); this.calls.push(['drop', r]); }
     status() { this.asks++; }
+    prepareGuide(on) { this.calls.push(['guide_prepare', on]); }
     textsNow() { return Array.from(this.layers.values()).filter((l) => l.kind === 'text'); }
     visible() { return this.textsNow().filter((l) => l.visible); }
 }
@@ -138,6 +139,11 @@ ok(r.runtime.enabled(), 'enabled on first install');
 eq(r.route.starts, 1, 'subscribe once');
 r.cr.emit('ready');
 eq(r.cr.visible().length, 0, 'no route means no layer');
+r.route.emit('prepare', true); r.route.emit('prepare', true);
+eq(r.cr.calls.filter(c => c[0] === 'guide_prepare'), [['guide_prepare',true]], 'early flag sends one preparation, no ETA required');
+eq(r.cr.visible().length,0,'prepare does not claim HUD');
+r.route.emit('prepare', false);
+eq(r.cr.calls.filter(c => c[0] === 'guide_prepare').slice(-1), [['guide_prepare',false]], 'cancel releases preparation');
 r.route.update({ arrival: '18:42', duration: '12 мин', distance: '8,4 км' });
 eq(r.cr.visible().length, 0, 'route alone cannot claim HUD');
 eq(r.runtime.status, 'map', 'waiting for fresh map evidence');

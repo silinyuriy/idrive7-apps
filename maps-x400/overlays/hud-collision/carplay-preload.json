@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "replacements": [
+    {
+      "file": "src/slots.h",
+      "old": "    void follow(int64_t now_ms, bool permanent_carplay = false);",
+      "new": "    void follow(int64_t now_ms, bool permanent_carplay = false, bool carplay_prepare = false);"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "void SlotManager::follow(int64_t now_ms, bool permanent_carplay)",
+      "new": "void SlotManager::follow(int64_t now_ms, bool permanent_carplay, bool carplay_prepare)"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "        const bool permanent = permanent_carplay_guide(specs_[i], permanent_carplay);\n        const bool declined",
+      "new": "        const bool permanent = permanent_carplay_guide(specs_[i], permanent_carplay);\n        const bool prepare_guide = permanent && carplay_prepare && port_->preloads() &&\n                                   specs_[i].scene_id == 0x010004f1 && !t.given_up;\n        // Never guess a slot: auto can choose before the box only if one\n        // permitted slot is explicitly free and every other is disabled.\n        if (prepare_guide && !specs_[i].slot) {\n            uint64_t candidate = 0;\n            bool ambiguous = false;\n            for (uint64_t id : specs_[i].table_slots) {\n                const int state = slot_status(id);\n                if (state == 1) {\n                    if (candidate) ambiguous = true;\n                    candidate = id;\n                } else if (state != 0) ambiguous = true;\n            }\n            if (candidate && !ambiguous)\n                move_hold(i, candidate, \"CarPlay early flag, only reported free guide slot; preload only\", now_ms);\n        }\n        const bool declined"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "        want(i, guide_wanted(permanent, lead_on, declined, boxed, y != 0, t.given_up), true);",
+      "new": "        // Load, never map, before the stock box actually appears. Native\n        // arbitration, refusal, lock, take-over and loss handling stay intact.\n        const bool preload_guide = prepare_guide && !boxed && !y && specs_[i].slot &&\n                                   slot_status(specs_[i].slot) == 1;\n        want(i, guide_wanted(permanent, lead_on, declined, boxed, y != 0, t.given_up),\n             true, true, true, preload_guide);"
+    },
+    {
+      "file": "src/server.h",
+      "old": "    size_t clients() const { return clients_.size(); }",
+      "new": "    size_t clients() const { return clients_.size(); }\n    bool guide_prepare(int64_t now_ms) const;"
+    },
+    {
+      "file": "src/server.h",
+      "old": "        std::string app;\n        RecvBuffer in;",
+      "new": "        std::string app;\n        int64_t guide_prepare_until = -1;\n        RecvBuffer in;"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "void Server::on_json(Client &c, const std::string &body, int64_t now_ms)\n{",
+      "new": "bool Server::guide_prepare(int64_t now_ms) const\n{\n    if (backend_ != \"id7\") return false;\n    for (const Client &c : clients_)\n        if (!c.closing && c.app == \"maps_x400_eta\" && c.guide_prepare_until > now_ms) return true;\n    return false;\n}\n\nvoid Server::on_json(Client &c, const std::string &body, int64_t now_ms)\n{"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "        c.app = str(j, \"app\", \"?\").substr(0, 64);",
+      "new": "        c.app = str(j, \"app\", \"?\").substr(0, 64);\n        c.guide_prepare_until = -1;"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "                                 {\"preload\", \"1\"},",
+      "new": "                                 {\"preload\", \"1\"},\n                                 {\"guide_prepare\", backend_ == \"id7\" ? \"1\" : \"0\"},"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "    if (op == \"layer\") {\n        op_layer(c, j, now_ms);",
+      "new": "    if (op == \"guide_prepare\") {\n        const std::string active = str(j, \"active\");\n        if (backend_ != \"id7\" || c.app != \"maps_x400_eta\" || (active != \"0\" && active != \"1\")) {\n            error(c, op, 0, \"unsupported guide preparation request\");\n            return;\n        }\n        // Connection-scoped, bounded, cannot specify a target/slot or map a scene.\n        c.guide_prepare_until = active == \"1\" ? now_ms + 12000 : -1;\n        log_info(\"CarPlay guide prepare: %s (unmapped preload only)\", active == \"1\" ? \"start\" : \"cancel\");\n        return;\n    }\n    if (op == \"layer\") {\n        op_layer(c, j, now_ms);"
+    },
+    {
+      "file": "src/service.cpp",
+      "old": "    slots_.follow(now_ms, cfg_.backend == \"id7\");",
+      "new": "    slots_.follow(now_ms, cfg_.backend == \"id7\", server_->guide_prepare(now_ms));"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "    void pass(int64_t ms = 10, bool permanent_carplay = false)\n    {\n        for (int64_t t = 0; t < ms; t += 10) {\n            now += 10;\n            m.follow(now, permanent_carplay);",
+      "new": "    void pass(int64_t ms = 10, bool permanent_carplay = false, bool prepare_carplay = false)\n    {\n        for (int64_t t = 0; t < ms; t += 10) {\n            now += 10;\n            m.follow(now, permanent_carplay, prepare_carplay);"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "static void guide_permanent_carplay()\n{",
+      "new": "static void guide_early_preload()\n{\n    GuideRig r(true, {}, true);\n    r.port.preloads_ok = true;\n    SlotInfo a, b;\n    a.slot = 0x103; a.status = 0;\n    b.slot = kGuideSlot; b.status = 1;\n    r.m.on_slots({a, b}, r.now);\n    joined();\n    r.pass(3000, true, false);\n    ok(\"guide preload: no early flag, no load\", requested_none(joined()) && !r.m.loaded(GuideRig::kGuide));\n    r.pass(10, true, true);\n    ok(\"guide preload: one known free slot, load without request\", r.guide_slot() == kGuideSlot &&\n       r.m.loaded(GuideRig::kGuide) && !r.m.requested(GuideRig::kGuide) &&\n       joined().find(\"request guide\") == std::string::npos);\n    r.m.on_fetched(kGuideScene, r.now);\n    r.pass(2000, true, true);\n    ok(\"guide preload: no mapping before box\", r.state(GuideRig::kGuide) == TargetState::Loaded &&\n       !r.m.requested(GuideRig::kGuide) && joined().find(\"request guide\") == std::string::npos);\n    r.rows(kGuideSlot, 2, {{kBelt, 1}});\n    r.pass(10, true, true);\n    ok(\"guide preload: native warning cancels preparation\", !r.m.loaded(GuideRig::kGuide) &&\n       !r.m.requested(GuideRig::kGuide) && joined().find(\"take over\") == std::string::npos);\n    r.rows(kGuideSlot, 1, {{0, 0}});\n    r.pass(2000, true, true);\n    r.m.on_fetched(kGuideScene, r.now);\n    joined();\n    r.pass(10, true, false);\n    ok(\"guide preload: route cancel releases unmapped scene\", !r.m.loaded(GuideRig::kGuide) &&\n       !r.m.requested(GuideRig::kGuide) && joined().find(\"request guide\") == std::string::npos);\n\n    GuideRig incoming(true, {}, true);\n    incoming.port.preloads_ok = true;\n    incoming.m.on_slots({a, b}, incoming.now);\n    joined();\n    incoming.pass(3000, true, true);\n    incoming.m.on_fetched(kGuideScene, incoming.now);\n    incoming.pass(2000, true, true);\n    joined();\n    // The car's observed order: early flag, then the actual CarPlay box.\n    incoming.rows(kGuideSlot, 2, {{kBox, 1}});\n    incoming.pass(10, true, true);\n    const auto transition = joined();\n    ok(\"guide preload: actual box maps existing fetch, no second load\",\n       transition.find(\"remap guide\") != std::string::npos &&\n       transition.find(\"load guide\") == std::string::npos &&\n       transition.find(\"publish guide\") == std::string::npos &&\n       incoming.m.requested(GuideRig::kGuide));\n    // The existing arbitration must still see and yield to a native warning.\n    incoming.rows(kGuideSlot, 2, {{kBelt, 1}, {kGuideScene, 3}, {kBox, 3}});\n    incoming.m.on_parked(kGuideScene, incoming.now);\n    joined();\n    incoming.pass(10, true, true);\n    ok(\"guide preload: warning after prepared map releases guide\",\n       !incoming.m.requested(GuideRig::kGuide) && joined().find(\"take over\") == std::string::npos);\n\n    GuideRig no_preload(true, {}, true);\n    no_preload.m.on_slots({a,b}, no_preload.now);\n    joined();\n    no_preload.pass(3000, true, true);\n    ok(\"guide preload: unsupported transport retains native behavior\", !no_preload.m.loaded(GuideRig::kGuide) &&\n       !no_preload.m.requested(GuideRig::kGuide) && requested_none(joined()));\n\n    GuideRig ambiguous(true, {}, true);\n    ambiguous.port.preloads_ok = true;\n    a.status = 1;\n    ambiguous.m.on_slots({a, b}, ambiguous.now);\n    joined();\n    ambiguous.pass(3000, true, true);\n    ok(\"guide preload: two eligible slots, no guessed choice\", !ambiguous.guide_slot() &&\n       !ambiguous.m.loaded(GuideRig::kGuide) && requested_none(joined()));\n}\nstatic void guide_permanent_carplay()\n{"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "    guide_permanent_carplay();",
+      "new": "    guide_permanent_carplay();\n    guide_early_preload();"
+    },
+    {
+      "file": "js/cluster_render_client.js",
+      "old": "            this.preload = ev.preload === 1;      /* knows a layer's preload */",
+      "new": "            this.preload = ev.preload === 1;      /* knows a layer's preload */\n            this.guidePrepareSupported = this.backend === 'id7' && ev.guide_prepare === 1;"
+    },
+    {
+      "file": "js/cluster_render_client.js",
+      "old": "    _send(obj) {\n        if",
+      "new": "    prepareGuide(active) {\n        if (this.ready && this.guidePrepareSupported && this.app === 'maps_x400_eta')\n            this._send({ op: 'guide_prepare', active: active === true ? 1 : 0 });\n    }\n\n    _send(obj) {\n        if"
+    }
+  ]
+}
