@@ -119,6 +119,7 @@ const ETA_STATUS_NAME = 'wocEtaStatus';
 const ETA_POS_NAME = 'wocEtaPos';
 const ETA_RESET_NAME = 'wocEtaReset';
 const ETA_MOVE_NAMES = { left: 'wocEtaLeft', right: 'wocEtaRight', up: 'wocEtaUp', down: 'wocEtaDown' };
+const ETA_ELEMENT_NAME = 'wocEtaElement';
 const CAPTURE_NAME = 'wocCapture';
 const CAPTURE_STATUS = 'wocCaptureStatus';
 const LOGS_NAME = 'wocLogs';
@@ -251,6 +252,7 @@ class WazeClusterApp extends OnlineApp {
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
+            .concat([ETA_ELEMENT_NAME])
             .concat(Object.values(ETA_MOVE_NAMES), [ETA_HEAD_NAME, ETA_NAME, ETA_PLACE_NAME, ETA_STATUS_NAME, ETA_POS_NAME, ETA_RESET_NAME])
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
@@ -283,6 +285,7 @@ class WazeClusterApp extends OnlineApp {
             this._control.toggleHudKeep();
             this._render();
         });
+        this._bind(ETA_ELEMENT_NAME, () => this._eta.selectNext());
         this._bind(ETA_NAME, () => {
             delete this._written[`selected:${ETA_NAME}`];
             this._eta.setEnabled(!this._eta.enabled());
@@ -685,6 +688,10 @@ class WazeClusterApp extends OnlineApp {
         });
         this._write(ETA_RESET_NAME, t('Reset ETA position'));
         this._setEnabled(ETA_RESET_NAME, eta.enabled());
+        const elementLabels = {'All hints': t('All hints'), 'Next maneuver': t('Next maneuver'),
+            'Arrival time': t('Arrival time'), 'Remaining trip': t('Remaining trip')};
+        this._write(ETA_ELEMENT_NAME, eta.elementName() === 'All hints' ? t('ETA element: All hints') : t('ETA element: {0}', elementLabels[eta.elementName()] || elementLabels['All hints']));
+        this._setEnabled(ETA_ELEMENT_NAME, eta.enabled());
     }
 
     _renderLogs() {

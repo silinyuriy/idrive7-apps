@@ -330,6 +330,7 @@ class HudEtaRoute extends EventEmitter {
         this.timer = null;
         this.published = 'null';
         this.navigationPublished = null;
+        this.preparePublished = false;
         this.nativeQueue = Promise.resolve();
     }
 
@@ -356,6 +357,14 @@ class HudEtaRoute extends EventEmitter {
     _valid(rec, gen) { return this.running && rec.generation === gen; }
 
     _publish() {
+        // Raw early signal, independent of metadata and navigation provider.
+        const cp = this.tracker.flags.carplay;
+        const prepare = this.running && cp.available === true && cp.active === true &&
+            this.tracker.flags.androidauto.active !== true;
+        if (prepare !== this.preparePublished) {
+            this.preparePublished = prepare;
+            this.emit('prepare', prepare);
+        }
         const navigation = this.navigationState(), navigationKey = JSON.stringify(navigation);
         if (navigationKey !== this.navigationPublished) {
             this.navigationPublished = navigationKey;

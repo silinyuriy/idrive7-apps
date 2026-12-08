@@ -5,16 +5,16 @@
     "waze-on-cluster": 1796425698
   },
   "componentRevisions": {
-    "cluster-render": 4,
-    "robertn_waze_cluster": 6,
+    "cluster-render": 5,
+    "robertn_waze_cluster": 8,
     "waze-on-cluster": 1
   },
   "geometry": "504x368+400+72",
   "hudCollisionOverlay": {
-    "sha256": "09838ac8ac602085f9c2eef3bf2f93f9db8226a706e15a564fb2a44ea6fe5344"
+    "sha256": "3de7de303cd54ea7cefad8b5931bc2fb58e8d56bd229cd083ef5569b6ad05161"
   },
   "hudEtaOverlay": {
-    "sha256": "28e336bba1d0d4b3fe3526e348996151ef8591026ea91f6d9f78903a0bc40f61"
+    "sha256": "b19fa2f5d19fbf0e8fcde8e1189a56c694351c909599644ecd4c858462ba1cad"
   },
   "reviewedUpstream": {
     "components": {
