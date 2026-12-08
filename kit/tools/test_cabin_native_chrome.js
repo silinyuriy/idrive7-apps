@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('assert'),{Display}=require('../runtime/display');
 const spec=require('../../apps/silin_cabin_diag/app.json'),screen=spec.screens[0];
-assert.strictEqual(spec.version,'1.0.5');
+assert(/^1\.0\.[5-9]$/.test(spec.version));
 assert.strictEqual(screen.nativeChrome,true);
 const state={screen,settings:{get:()=> 'full'}};
 assert.strictEqual(Display.prototype.layout.call(state),'standard');

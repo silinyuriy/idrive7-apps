@@ -199,7 +199,7 @@ function exactAmbient(db){
 // Search only the interface schema for an independent stock navigation
 // presentation preference. A candidate is NOT evidence that writing it
 // will preserve the M badge. Never read vehicle values or invoke methods.
-function clusterAudit(db) {
+function clusterRows(db) {
     const nav=/navigation|guidance|guiding|maneuver|manoeuvre|turn.?box|turn.?by.?turn|route.?preview|carplay/i;
     const screen=/kombi|instrument.?cluster|head.?up|\bhud\b|display|presentation|anzeige/i;
     const pref=/display|show|visible|visibility|enable|disable|suppress|presentation|position|placement|location|target|configuration|setting|mode/i;
@@ -233,6 +233,10 @@ function clusterAudit(db) {
         }
     }
     rows.sort((a,b)=>b.score-a.score||(a.iface+'.'+a.name).localeCompare(b.iface+'.'+b.name));
+    return rows;
+}
+function clusterAudit(db) {
+    const rows=clusterRows(db);
     const header=['schema=3 cluster display audit','metadata only; no commands; i.=de.bmw.infotainment.','candidates='+rows.length];
     const lines=header.slice(); let used=0;
     for(const r of rows){
@@ -344,6 +348,60 @@ function targetedAudit(db,mode){
     return lines.join('\n')+'\n';
 }
 
+
+/* Follow-up to the verified schema-3 report from the actual G30:
+ * 49 candidates, seven exported. Keep the same candidate enumeration,
+ * expand every remaining field/method, and compress before QR splitting.
+ * This is still metadata only: existence of a setter is not a permission
+ * to invoke it, nor evidence of its effect on CarPlay or the M emblem.
+ */
+const CLUSTER_MAX_RAW=64*1024;
+const CLUSTER_PREVIOUS=new Set([
+    'de.bmw.infotainment.navigation.guiding.Guidance.junction3dViewInKombiEnabled',
+    'de.bmw.infotainment.navigation.guiding.Guidance.visualizationInKombiNonNaviEnabled',
+    'de.bmw.infotainment.a4a.carplay.CarPlayManager.displayOnOffStateChanged',
+    'de.bmw.infotainment.KombiIF.statusConfigurationKombi5',
+    'de.bmw.dass.parking.ParkmenuInstrumentCluster.displayMessage',
+    'de.bmw.dass.parking.ParkmenuTextForDisplayCid.displayMessage',
+    'de.bmw.dass.parking.ParkmenuTextForDisplayCid.displayPopUp'
+]);
+function clusterFollowUp(db) {
+    if(!obj(db)||!obj(db.interfaces)||!obj(db.datatypes))throw Error('SCHEMA');
+    const rows=clusterRows(db);
+    const lines=['schema=5 cluster follow-up','metadata only; no commands; i.=de.bmw.infotainment.',
+        'candidates='+rows.length,'previous report=7/49 sha256=c5839d80269ae425',
+        'Rows labelled previous were present in that report; others are additional.'];
+    let used=0,bytes=Buffer.byteLength(lines.join('\n')+'\n','ascii');
+    const primary=/^(junction3dViewInKombiEnabled|visualizationInKombiNonNaviEnabled|statusConfigurationKombi5)$/;
+    const warning=/warn|alert|check.?control|seat.?belt|collision|speed.?limit|speed.?warning|emergency|safety|driver.?assist|lane.?departure|fault|airbag/i;
+    for(const r of rows){
+        const f=db.interfaces[r.iface][r.group][r.name], key=r.iface+'.'+r.name;
+        const meta=metadataSymbols(db,f), types=meta.symbols.filter(v=>!warning.test(v));
+        const count=primary.test(r.name)?128:16;
+        const ranked=types.slice().sort((a,b)=>{
+            const priority=v=>Number(/navigation|guidance|carplay|kombi|cluster|head.?up|hud|display|presentation|visibility|enable|disable|target|configuration|setting|bool|position|placement/i.test(v))*4+
+                Number(/=/.test(v))*2;
+            return priority(b)-priority(a)||a.localeCompare(b);
+        });
+        const refs=[f.dataRef,f.typeRef,f.elementDataRef].filter(v=>safe(v));
+        const block=[r.iface.replace(/^de\.bmw\.infotainment\./,'i.')+' '+r.group+'.'+r.name+
+            ' svc='+r.svc+' inst='+(instances(db,r.iface).join(',')||'-')+' '+r.access+
+            (CLUSTER_PREVIOUS.has(key)?' previous=1':' previous=0'),
+            ...(refs.length?[' refs='+refs.join(',')]:[]),
+            ...ranked.slice(0,count).map(v=>' '+v),
+            ' symbolsOmitted='+Math.max(0,meta.symbols.length-Math.min(count,ranked.length))+(meta.limited?' traversal-limited':'')].join('\n')+'\n';
+        if(bytes+Buffer.byteLength(block,'ascii')+128>CLUSTER_MAX_RAW)break;
+        lines.push(block.trimEnd?block.trimEnd():block.replace(/\n$/,''));bytes+=Buffer.byteLength(block,'ascii');used++;
+    }
+    if(!rows.length)lines.push('NO_MATCH in exposed schema; not proof of no native setting');
+    lines.push('exported='+used+' omitted='+String(rows.length-used));
+    const raw=Buffer.from(lines.join('\n')+'\n','ascii');
+    const packed=require('zlib').deflateRawSync(raw,{level:9}).toString('base64');
+    return ['schema=5 cluster compressed','codec=deflate-raw-base64','rawBytes='+raw.length,
+        'rawSha256='+crypto.createHash('sha256').update(raw).digest('hex'),
+        'candidates='+rows.length+' exported='+used+' omitted='+String(rows.length-used),'',packed].join('\n')+'\n';
+}
+
 function readCatalog(io) {
     const f=io||fs;
     let fd;
@@ -358,7 +416,7 @@ function readCatalog(io) {
         if(!obj(db)||!obj(db.interfaces)||!obj(db.datatypes))throw Error('SCHEMA');
         const ptt=exactPtt(db);
         // Keep the original generic fallback for a different vehicle/schema.
-        return {ok:true,voice:ptt?ptt.text:scan(db,'voice'),ambient:db.interfaces[COMFORT]?exactAmbient(db):scan(db,'ambient'),cluster:clusterAudit(db),set:targetedAudit(db,'set'),palette:targetedAudit(db,'palette'),ptt};
+        return {ok:true,voice:ptt?ptt.text:scan(db,'voice'),ambient:db.interfaces[COMFORT]?exactAmbient(db):scan(db,'ambient'),cluster:clusterFollowUp(db),set:targetedAudit(db,'set'),palette:targetedAudit(db,'palette'),ptt};
     }catch(e){
         const reason=['EACCES','EPERM','ENOENT','SIZE','READ','CHANGED','JSON','SCHEMA'].indexOf(e.code||e.message)>=0 ? e.code||e.message:'UNAVAILABLE';
         return {ok:false,reason,voice:'catalog unavailable: '+reason+'\n',ambient:'catalog unavailable: '+reason+'\n',cluster:'catalog unavailable: '+reason+'\n',set:'catalog unavailable: '+reason+'\n',palette:'catalog unavailable: '+reason+'\n'};
@@ -376,4 +434,4 @@ function reportPages(text, mode, capacity) {
     if(count>999)throw Error('report too large');
     return Array.from({length:count},(_,i)=>Buffer.from(head(i+1,count)+text.slice(i*room,(i+1)*room),'ascii'));
 }
-module.exports={PATH,MAX_BYTES,scan,readCatalog,reportPages,exactPtt,exactAmbient,clusterAudit,targetedAudit,PTT_IFACE,PTT_FIELD,PTT_MEMBER};
+module.exports={PATH,MAX_BYTES,scan,readCatalog,reportPages,exactPtt,exactAmbient,clusterAudit,clusterFollowUp,targetedAudit,PTT_IFACE,PTT_FIELD,PTT_MEMBER};

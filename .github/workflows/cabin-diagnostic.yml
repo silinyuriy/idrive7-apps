@@ -1,7 +1,7 @@
 name: Cabin diagnostics regression
 on:
   push:
-    branches: [main, mgu-catalog-diagnostic, cabin-exact-ptt, cluster-display-audit, cabin-diagnostics-ui-103, cabin-set-palette-104, cabin-native-chrome-105]
+    branches: [main, mgu-catalog-diagnostic, cabin-exact-ptt, cluster-display-audit, cabin-diagnostics-ui-103, cabin-set-palette-104, cabin-native-chrome-105, cluster-audit-complete-106]
     paths:
       - 'apps/silin_cabin_diag/**'
       - 'kit/tools/test_cabin_diag.js'
@@ -10,6 +10,7 @@ on:
       - 'kit/tools/test_cabin_diag_page.js'
       - 'kit/tools/test_cabin_targeted_audit.js'
       - 'kit/tools/test_cabin_native_chrome.js'
+      - 'kit/tools/test_cluster_follow_up.js'
       - 'kit/runtime/display.js'
       - '.github/workflows/cabin-diagnostic.yml'
   workflow_dispatch:
@@ -35,6 +36,7 @@ jobs:
       - run: node kit/tools/test_cabin_diag_page.js
       - run: node kit/tools/test_cabin_targeted_audit.js
       - run: node kit/tools/test_cabin_native_chrome.js
+      - run: node kit/tools/test_cluster_follow_up.js
   preview:
     runs-on: ubuntu-latest
     steps:
