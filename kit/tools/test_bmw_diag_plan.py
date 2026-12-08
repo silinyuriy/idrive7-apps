@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 from copy import deepcopy
 from bmw_diag_plan import extend, choose, WHEEL, GUIDANCE, CAP, TASU, TASU_INSTANCE, verified_plan, KOMBI, CLUSTER_EXACT
+from build import manifest_for, fit_to_unit
 
 root=Path(__file__).resolve().parents[2]
 spec=json.loads((root/'apps/silin_cabin_diag/app.json').read_text(encoding='utf-8'))
@@ -51,7 +52,7 @@ fallback=extend(missing,'/missing')
 assert missing['signals']=={} and all(not rows for rows in fallback['plans'].values())
 print('Verified static BMW install plan: read-only, real access IDs, missing-catalog fallback, candidates metadata only passed')
 
-# No automatic diagnostic transport without real method/event/instance.
+# Retain the exact known native descriptor even when the catalog omits Harman.
 base=json.loads((root/'apps/silin_cabin_diag/app.json').read_text(encoding='utf-8'))
 assert plan['bdcProbe'] and TASU in spec['signals']
 ambient=json.loads((root/'apps/ambient_config/app.json').read_text(encoding='utf-8'))
