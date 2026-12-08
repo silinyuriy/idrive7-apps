@@ -1,0 +1,189 @@
+'use strict';
+/* Bounded, user-triggered, read-only capture independent of RHMI visibility.
+ * Persist request, active session and the last report in each section. The
+ * autostart/background process is the only writer of capture state; the UI
+ * only posts explicit commands. An interrupted worker resumes with a gap.
+ */
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
+const PLANS=require('./record_plans');
+const {startSceneProbe}=require('./scene_probe');
+const DURATIONS={set:90000,cluster:300000,palette:180000};
+const MAX_EVENTS=600,MAX_BYTES=64*1024,MAX_STATE=512*1024;
+const MODE_NAMES=Object.keys(DURATIONS);
+const ascii=s=>String(s).replace(/[^\x20-\x7e]/g,'?').slice(0,480);
+function scrub(v,depth){
+    if(depth>4)return '[depth-limit]';
+    if(typeof v==='number')return Number.isFinite(v)?v:null;
+    if(typeof v==='boolean'||v===null)return v;
+    // Allow enum symbols, not free-text destinations, locations or personal data.
+    if(typeof v==='string')return /^[A-Z][A-Z0-9_]{0,100}$/.test(v)?v:'[text omitted]';
+    if(Array.isArray(v))return v.slice(0,12).map(x=>scrub(x,depth+1));
+    if(v&&typeof v==='object'){
+        const out=Object.create(null);
+        for(const k of Object.keys(v).sort().slice(0,32)){
+            if(!/^[A-Za-z][A-Za-z0-9_]{0,100}$/.test(k)||/vin|password|token|address|street|destination|latitude|longitude|coord|location|phone|account|name|text|position/i.test(k))continue;
+            out[k]=scrub(v[k],depth+1);
+        }return out;
+    }
+    return null;
+}
+function read(file,fallback){
+    try{const s=fs.statSync(file);if(!s.isFile()||s.size>MAX_STATE)return fallback;return JSON.parse(fs.readFileSync(file,'utf8'));}catch(e){return fallback;}
+}
+function write(file,value){
+    const temp=file+'.'+process.pid+'.'+crypto.randomBytes(4).toString('hex')+'.tmp';
+    try{fs.writeFileSync(temp,JSON.stringify(value),{mode:0o600,flag:'wx'});fs.renameSync(temp,file);}
+    finally{try{fs.unlinkSync(temp);}catch(e){}}
+}
+function report(s){
+    const raw=Buffer.from(JSON.stringify({schema:1,mode:s.mode,id:s.id,startedAt:s.startedAt,endedAt:s.endedAt||null,
+        end:s.end||'active',durationMs:Math.max(0,(s.endedAt||s.lastTick)-s.startedAt),limit:s.limit||false,
+        sources:s.sources||[],events:s.events||[],scope:'observed notifications, renderer log and status; not a full bus trace'}),'ascii');
+    return ['schema=1 live '+s.mode+' capture','codec=deflate-raw-base64','rawBytes='+raw.length,
+        'rawSha256='+crypto.createHash('sha256').update(raw).digest('hex'),
+        'events='+s.events.length+' end='+(s.end||'active'),'',zlib.deflateRawSync(raw,{level:9}).toString('base64')].join('\n')+'\n';
+}
+class Recorder{
+    constructor(bg,opts){
+        const o=opts||{};this.dir=bg.dataDir;this.signals=bg.signals;this.log=bg.log;
+        this.now=o.now||Date.now;this.pid=o.pid||process.pid;this.pidAlive=o.pidAlive||((pid)=>{try{process.kill(pid,0);return true;}catch(e){return e.code!=='ESRCH';}});
+        this.probeFactory=o.probeFactory||startSceneProbe;this.schedule=o.setInterval||setInterval;this.cancel=o.clearInterval||clearInterval;
+        this.stateFile=path.join(this.dir,'bmw-live-state.json');this.commandFile=path.join(this.dir,'bmw-live-command.json');this.lockFile=path.join(this.dir,'bmw-live-owner');
+        this.owner=false;this.closed=false;this.state=null;this.subs=[];this.probe=null;this.generation=0;this.last=new Map();this.dirty=false;this.bytes=0;this.pending=0;this.timer=null;
+        if(bg.app&&bg.app.on)bg.app.on('shutdown',()=>this.close());
+        if(bg.onPanic)bg.onPanic(on=>{if(on&&this.owner&&this.state&&this.state.session)this.finish('panic');});
+    }
+    snapshot(){const s=read(this.stateFile,null);return s&&s.schema===1&&s.reports&&typeof s.reports==='object'?s:{schema:1,session:null,reports:{},lastCommand:null};}
+    view(mode){
+        const state=this.snapshot(),cmd=read(this.commandFile,null);
+        const pending=!!(cmd&&cmd.id!==state.lastCommand&&MODE_NAMES.indexOf(cmd.mode)>=0&&this.now()-cmd.at<30000);
+        const active=state.session,rec=state.reports[mode]||null;
+        return {active,report:rec,pending,commandMode:pending?cmd.mode:null,now:this.now()};
+    }
+    request(mode){
+        if(MODE_NAMES.indexOf(mode)<0)return false;
+        const s=this.snapshot(),prev=read(this.commandFile,null);
+        if(prev&&prev.id!==s.lastCommand&&this.now()-prev.at<30000)return false;
+        if(s.session&&s.session.mode!==mode)return false;
+        const command={id:crypto.randomBytes(12).toString('hex'),mode,op:s.session?'stop':'start',at:this.now()};
+        write(this.commandFile,command);
+        if(this.owner)this.tick();
+        return true;
+    }
+    acquire(){
+        if(this.owner)return true;
+        try{
+            fs.writeFileSync(this.lockFile,JSON.stringify({pid:this.pid}),{mode:0o600,flag:'wx'});
+        }catch(e){
+            if(e.code!=='EEXIST')return false;
+            const old=read(this.lockFile,null);
+            // Never steal from a live process, or from an unknown/partial owner.
+            if(!old||!Number.isInteger(old.pid)||old.pid<=0||this.pidAlive(old.pid))return false;
+            try{const again=read(this.lockFile,null);if(!again||again.pid!==old.pid)return false;fs.unlinkSync(this.lockFile);
+                fs.writeFileSync(this.lockFile,JSON.stringify({pid:this.pid}),{mode:0o600,flag:'wx'});}
+            catch(err){return false;}
+        }
+        this.owner=true;this.state=this.snapshot();
+        if(this.state.session){
+            const s=this.state.session;
+            if(this.now()<s.startedAt||this.now()>=s.deadline){this.finish('interrupted-deadline');}
+            else{this.bytes=JSON.stringify(s.events).length;this.append('capture','worker restarted; possible gap since last saved tick',true);this.openSources();}
+        }
+        return true;
+    }
+    start(){
+        if(this.timer!==null)return this;
+        this.tick();this.timer=this.schedule(()=>this.tick(),750);return this;
+    }
+    save(){
+        if(!this.owner||!this.state)return;
+        try{write(this.stateFile,this.state);this.dirty=false;}catch(e){if(this.log&&this.log.warn)this.log.warn('bmw capture save failed');}
+    }
+    append(key,value,always){
+        if(!this.owner||!this.state||!this.state.session)return;
+        const s=this.state.session,ms=Math.max(0,this.now()-s.startedAt);
+        const val=typeof value==='string'?ascii(value):JSON.stringify(value);
+        if(!always&&this.last.get(key)===val)return;
+        this.last.set(key,val);const row=[ms,key,val];const n=JSON.stringify(row).length+1;
+        if(s.events.length>=MAX_EVENTS||this.bytes+n>MAX_BYTES){s.limit=true;this.finish('record-limit');return;}
+        this.bytes+=n;s.events.push(row);this.dirty=true;
+    }
+    openSources(){
+        if(!this.state.session)return;
+        const s=this.state.session,g=++this.generation;this.last.clear();this.subs=[];this.pending=PLANS[s.mode].length;
+        s.phase='connecting';s.sources=[];
+        const live=()=>this.owner&&this.state.session===s&&this.generation===g;
+        const emit=(key,v,a)=>{if(live())this.append(key,v,a);};
+        if(s.mode==='cluster'){this.probe=this.probeFactory(emit,{now:this.now});}
+        for(const p of PLANS[s.mode]){
+            const entry={tag:p.tag,iface:p.iface,instance:p.instance,requested:p.fields,installed:[],status:'connecting'};
+            s.sources.push(entry);
+            Promise.resolve().then(()=>{
+                if(!live())return null;
+                if(!this.signals||typeof this.signals.loadConfig!=='function'||typeof this.signals.watch!=='function')throw Error('no SDK');
+                const cfg=this.signals.loadConfig(p.iface);
+                const fields=p.fields.filter(n=>cfg&&cfg.fields&&cfg.fields[n]&&(cfg.fields[n].getter||cfg.fields[n].notifier));
+                entry.installed=fields;
+                if(!fields.length)throw Error('no installed fields');
+                const handlers={};fields.forEach(n=>{handlers[n]=v=>{if(live())emit(p.tag+'.'+n,scrub(v,0));};});
+                return this.signals.watch(p.iface,p.instance,handlers,this.log);
+            }).then(res=>{
+                if(!live()){if(res&&res.shutdown)Promise.resolve().then(()=>res.shutdown()).catch(()=>{});return;}
+                if(!res||res.error||!res.proxy){entry.status='unavailable';if(res&&res.shutdown)Promise.resolve().then(()=>res.shutdown()).catch(()=>{});}
+                else{entry.status=res.available?'available':'waiting-provider';this.subs.push({res,entry});}
+                emit(p.tag+'.connection',entry.status,true);
+            },()=>{if(live()){entry.status='unavailable';emit(p.tag+'.connection','unavailable',true);}}).then(()=>{
+                if(live()&&--this.pending===0){s.phase='recording';emit('capture','subscriptions set up; see per-source status',true);this.save();}
+            });
+        }
+        this.dirty=true;this.save();
+    }
+    begin(cmd){
+        const t=this.now();
+        this.bytes=0;this.last.clear();
+        this.state.session={id:cmd.id,mode:cmd.mode,startedAt:t,deadline:t+DURATIONS[cmd.mode],lastTick:t,phase:'connecting',events:[],sources:[],limit:false};
+        this.append('capture','user started; notifications and existing renderer observations only',true);this.openSources();
+    }
+    stopSources(){
+        ++this.generation;
+        for(const q of this.subs){try{Promise.resolve(q.res.shutdown()).catch(()=>{});}catch(e){}}
+        this.subs=[];if(this.probe)try{this.probe.stop();}catch(e){}this.probe=null;this.pending=0;this.last.clear();
+    }
+    finish(why){
+        if(!this.state||!this.state.session)return;
+        const s=this.state.session;s.endedAt=this.now();s.lastTick=s.endedAt;s.end=why;s.phase='finished';
+        this.stopSources();this.state.reports[s.mode]=s;this.state.session=null;this.dirty=true;this.save();
+    }
+    tick(){
+        if(this.closed||!this.acquire())return;
+        try{
+            const cmd=read(this.commandFile,null),s=this.state.session;
+            if(cmd&&typeof cmd.id==='string'&&/^[0-9a-f]{24}$/.test(cmd.id)&&cmd.id!==this.state.lastCommand&&MODE_NAMES.indexOf(cmd.mode)>=0){
+                this.state.lastCommand=cmd.id;this.dirty=true;
+                if(cmd.op==='start'&&!s&&this.now()>=cmd.at&&this.now()-cmd.at<30000)this.begin(cmd);
+                else if(cmd.op==='stop'&&s&&s.mode===cmd.mode)this.finish('user-stop');
+            }
+            const a=this.state.session;
+            if(a){
+                if(this.now()<a.startedAt||this.now()>=a.deadline){this.finish('time-limit');return;}
+                a.lastTick=this.now();
+                if(this.pending&&this.now()-a.startedAt>25000&&a.phase==='connecting'){
+                    a.phase='recording';this.append('capture','some subscriptions still pending; see source status',true);
+                }
+                for(const q of this.subs){const st=q.res.available?'available':'waiting-provider';if(q.entry.status!==st){q.entry.status=st;this.append(q.entry.tag+'.connection',st,true);}}
+                if(this.probe)this.probe.poll();
+                // Heartbeat once a few seconds; every changed event persists on the next tick.
+                if(this.dirty||this.now()-(this.savedAt||0)>=3000){this.savedAt=this.now();this.save();}
+            }else if(this.dirty)this.save();
+        }catch(e){if(this.log&&this.log.warn)this.log.warn('bmw capture tick failed');}
+    }
+    close(){
+        if(this.closed)return;this.closed=true;if(this.timer!==null)this.cancel(this.timer);this.timer=null;
+        if(this.owner){
+            if(this.state.session){this.append('capture','worker shutdown; recording gap possible',true);if(this.state.session)this.state.session.lastTick=this.now();}
+            this.stopSources();this.save();try{const v=read(this.lockFile,null);if(v&&v.pid===this.pid)fs.unlinkSync(this.lockFile);}catch(e){}
+        }
+        this.owner=false;
+    }
+}
+module.exports={Recorder,report,scrub,DURATIONS,MAX_EVENTS,MAX_BYTES};

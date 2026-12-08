@@ -1,7 +1,7 @@
 name: Cabin diagnostics regression
 on:
   push:
-    branches: [main, mgu-catalog-diagnostic, cabin-exact-ptt, cluster-display-audit, cabin-diagnostics-ui-103, cabin-set-palette-104, cabin-native-chrome-105, cluster-audit-complete-106]
+    branches: [main, mgu-catalog-diagnostic, cabin-exact-ptt, cluster-display-audit, cabin-diagnostics-ui-103, cabin-set-palette-104, cabin-native-chrome-105, cluster-audit-complete-106, bmw-diagnostics-recorder-110]
     paths:
       - 'apps/silin_cabin_diag/**'
       - 'kit/tools/test_cabin_diag.js'
@@ -11,6 +11,7 @@ on:
       - 'kit/tools/test_cabin_targeted_audit.js'
       - 'kit/tools/test_cabin_native_chrome.js'
       - 'kit/tools/test_cluster_follow_up.js'
+      - 'kit/tools/test_bmw_recorder.js'
       - 'kit/runtime/display.js'
       - '.github/workflows/cabin-diagnostic.yml'
   workflow_dispatch:
@@ -37,6 +38,7 @@ jobs:
       - run: node kit/tools/test_cabin_targeted_audit.js
       - run: node kit/tools/test_cabin_native_chrome.js
       - run: node kit/tools/test_cluster_follow_up.js
+      - run: node kit/tools/test_bmw_recorder.js
   preview:
     runs-on: ubuntu-latest
     steps:
@@ -53,3 +55,5 @@ jobs:
       - run: node --check dist/silin_cabin_diag/source/javascript/app.js
       - run: node --check dist/silin_cabin_diag/source/javascript/catalog.js
       - run: node --check dist/silin_cabin_diag/source/javascript/page.js
+      - run: node --check dist/silin_cabin_diag/source/javascript/recorder.js
+      - run: node --check dist/silin_cabin_diag/source/javascript/scene_probe.js

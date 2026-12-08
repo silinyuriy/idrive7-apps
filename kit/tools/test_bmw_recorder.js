@@ -1,0 +1,74 @@
+'use strict';
+const assert=require('assert'),fs=require('fs'),os=require('os'),path=require('path'),zlib=require('zlib'),crypto=require('crypto');
+const {Recorder,report,scrub,DURATIONS,MAX_EVENTS}=require('../../apps/silin_cabin_diag/recorder');
+const {statusLines,logLine,frame}=require('../../apps/silin_cabin_diag/scene_probe');
+const plans=require('../../apps/silin_cabin_diag/record_plans'),manifest=require('../../apps/silin_cabin_diag/app.json');
+const {reportPages}=require('../../apps/silin_cabin_diag/catalog'),qr=require('../runtime/qr');
+const vm=require('vm');
+for(const group of Object.keys(plans))for(const p of plans[group]){
+    assert.strictEqual(manifest.signals[p.iface]._instances,p.instance);
+    for(const n of p.fields)assert.strictEqual(manifest.signals[p.iface][n],'rs');
+    assert(!Object.keys(manifest.signals[p.iface]).some(k=>k==='_methods'||k==='_broadcasts'));
+}
+assert.deepStrictEqual(statusLines('slot 0x105 status 2: 0x1000310 class 0 map 1\ntarget guide_auto: slot 0x105\nuser address'),['slot 0x105 status 2: 0x1000310 class 0 map 1','target guide_auto: slot 0x105']);
+assert(logLine('dcsm: slot 0x105 scene 0x1000310 mapped foreground'));assert(!logLine('unrelated secret'));
+assert.strictEqual(frame({op:'status'}).slice(5).toString(),'{"op":"status"}');
+assert.strictEqual(scrub({latitude:33,streetName:'test',state:'ACTIVE',operation:1},0).state,'ACTIVE');
+assert(!Object.keys(scrub({latitude:33,streetName:'test'},0)).length);
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bmw-capture-'));
+let time=100000,pid=11,alive=new Set([11]),handlers={},shut=0,emitScene,probeStops=0;
+const signals={loadConfig(iface){const p=Object.keys(plans).map(k=>plans[k]).reduce((a,b)=>a.concat(b),[]).find(q=>q.iface===iface);
+    const fields={};p.fields.forEach(n=>{fields[n]={getter:{id:1},notifier:{id:32769}};});return {fields};},
+    watch(iface,inst,h){handlers[iface]=h;return Promise.resolve({proxy:{},available:true,shutdown(){shut++;return Promise.resolve();}});}};
+const opts=()=>({pid,now:()=>time,pidAlive:p=>alive.has(p),setInterval:()=>1,clearInterval(){},probeFactory(emit){emitScene=emit;return{poll(){},stop(){probeStops++;}};}});
+const bg={dataDir:dir,signals,log:{warn(){}}};
+const wait=()=>new Promise(r=>setImmediate(r));
+const unpack=s=>{const parts=s.split('\n\n');const b=zlib.inflateRawSync(Buffer.from(parts[1].trim(),'base64'));
+    assert(parts[0].includes(crypto.createHash('sha256').update(b).digest('hex')));return JSON.parse(b.toString('ascii'));};
+async function run(){
+    let w=new Recorder(bg,opts()).start(),viewer=new Recorder(bg,Object.assign(opts(),{pid:22})).start();
+    assert(w.owner&&!viewer.owner);assert(!w.snapshot().session);
+    assert(viewer.request('set'));w.tick();await wait();w.tick();
+    const h=handlers[plans.set[0].iface];assert(h);
+    for(let i=0;i<3;i++){h.statusSpecialFunctionButton({operation:1});time+=100;h.statusSpecialFunctionButton({operation:0});time+=100;}
+    w.tick();assert(w.snapshot().session.events.filter(e=>e[1]==='wheel.statusSpecialFunctionButton').length===6);
+    // View leaves and returns, background keeps the same session and samples.
+    viewer.close();viewer=new Recorder(bg,Object.assign(opts(),{pid:23})).start();assert(!viewer.owner);
+    assert(viewer.view('set').active.id===w.snapshot().session.id);
+    assert(viewer.request('set'));w.tick();assert(!w.snapshot().session);
+    const set=w.view('set').report;assert(set.end==='user-stop');
+    assert(unpack(report(set)).events.filter(e=>e[1]==='wheel.statusSpecialFunctionButton').length===6);
+    assert(viewer.request('cluster'));w.tick();await wait();w.tick();
+    const original=w.snapshot().session.id;
+    handlers[plans.cluster[1].iface].projectedGuidanceActive(true);
+    emitScene('renderer.event','dcsm: slot 0x105 scene 0x1000310 mapped foreground',true);
+    time+=3000;w.tick();
+    // Closing foreground client does not stop recording; process crash is distinguished.
+    viewer.close();handlers[plans.cluster[1].iface].projectedGuidanceActive(false);
+    emitScene('renderer.event','dcsm: slot 0x105 scene 0x1000310 unmapped',true);w.tick();
+    w.close();alive.delete(11);pid=33;alive.add(33);w=new Recorder(bg,opts()).start();await wait();w.tick();
+    assert.strictEqual(w.snapshot().session.id,original);assert(w.snapshot().session.events.some(e=>/worker restarted/.test(e[2])));
+    assert(w.request('cluster'));const result=w.view('cluster').report;assert(result&&result.end==='user-stop');
+    assert(result.events.some(e=>e[1]==='carplay.projectedGuidanceActive'&&e[2]==='true')&&result.events.some(e=>e[1]==='carplay.projectedGuidanceActive'&&e[2]==='false'));
+    assert(result.events.some(e=>e[1]==='renderer.event'&&/unmapped/.test(e[2])));
+    assert(w.view('set').report.id===set.id);
+    const packed=report(result),pages=reportPages(packed,'cluster-live',qr.capacity(15,'M'));
+    assert(pages.every(b=>qr.encode(b,{version:15,ecl:'M'}).size===77));
+    assert.deepStrictEqual(unpack(pages.map(b=>b.toString('ascii').split('\n').slice(1).join('\n')).join('')),unpack(packed));
+    assert(w.request('palette'));await wait();time+=DURATIONS.palette+1;w.tick();assert(w.view('palette').report.end==='time-limit');
+    assert(w.request('set'));await wait();for(let i=0;i<MAX_EVENTS+1;i++)w.append('fixture',String(i),true);assert(w.view('set').report.end==='record-limit');w.close();
+    // UI wiring: no live service required, mock a durable completed report.
+    let impl,clicks={},labels=[],frames=0;
+    const code=fs.readFileSync(path.join(__dirname,'../../apps/silin_cabin_diag/main.js'),'utf8');
+    const captureReport=Object.assign({},result,{mode:'set',events:result.events.concat(Array.from({length:80},(_,i)=>[i,'fixture',crypto.createHash('sha256').update(String(i)).digest('hex')]))});
+    const rec={view:mode=>({active:null,report:mode==='set'?captureReport:null,pending:false,now:time}),request:()=>true};
+    const cv={clear(){return this;},textWidth(s,z){return s.length*z*0.6;},text(s){labels.push(s);},fillRect(){},textScale:1};
+    vm.runInNewContext(code,{require(n){if(n==='./kit/mgu')return{run:x=>{impl=x;}};if(n==='./kit/qr')return qr;if(n==='./catalog')return require('../../apps/silin_cabin_diag/catalog');if(n==='./recorder')return require('../../apps/silin_cabin_diag/recorder');if(n==='./page')return require('../../apps/silin_cabin_diag/page');throw Error(n);},Date});
+    await impl.start({background:rec,ui:{onClick(k,fn){clicks[k]=fn;},image(){frames++;return Promise.resolve();}},theme:()=>({bg:'#000',text:'#fff',dim:'#ccc'}),canvas:()=>cv,loop(){}});
+    assert(labels.some(s=>s.startsWith('QR 1 из')));
+    await clicks.BTN_NEXT();assert(labels.some(s=>s.startsWith('QR 2 из')));
+    await clicks.BTN_QR_PREV();assert(labels.filter(s=>s.startsWith('QR 1 из')).length>=2);
+    await clicks.BTN_MODE();assert(labels.includes('Приборная панель'));await clicks.BTN_MODE();assert(labels.includes('Штатные цвета'));
+    console.log('BMW live recorder: foreground return, exclusive worker, restart gap, six SET transitions, route start/end, scene trace, saved reports, timeout, limits and QR UI passed');
+}
+run().catch(e=>{console.error(e.stack);process.exitCode=1;});

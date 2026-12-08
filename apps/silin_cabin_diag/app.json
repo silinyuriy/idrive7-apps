@@ -1,8 +1,8 @@
 {
   "id": "silin_cabin_diag",
-  "title": "Диагностика салона",
-  "description": "Поиск сигнала SET, штатных настроек приборной панели и цветовой палитры. Только чтение каталога.",
-  "version": "1.0.6",
+  "title": "Диагностика BMW",
+  "description": "Фоновая запись событий руля, приборной панели, навигации и штатных цветов. Только чтение.",
+  "version": "1.1.0",
   "vendor": "Silin",
   "license": "GPL-3.0-or-later",
   "loggingId": "OSCD",
@@ -14,7 +14,7 @@
     {
       "name": "MAIN",
       "kind": "canvas",
-      "title": "Диагностика салона",
+      "title": "Диагностика BMW",
       "buttons": [
         [
           "BTN_QR_PREV",
@@ -30,12 +30,49 @@
         ],
         [
           "BTN_REFRESH",
-          "Запустить"
+          "Запись / Стоп"
         ]
       ],
       "nativeChrome": true
     }
   ],
   "settings": [],
-  "signals": {}
+  "signals": {
+    "de.bmw.infotainment.controlelements.SteeringWheelPushButton": {
+      "_optional": "read-only diagnostics",
+      "_instances": "1",
+      "operationSteerWheelFAV": "rs",
+      "operationSteerWheelFC": "rs",
+      "statusRotaryPress": "rs",
+      "statusSearchSwitch1": "rs",
+      "statusSpecialFunctionButton": "rs",
+      "statusSpecialFunctionButton2": "rs"
+    },
+    "de.bmw.infotainment.navigation.guiding.Guidance": {
+      "_optional": "read-only diagnostics",
+      "_instances": "Main_Instance",
+      "guidanceState": "rs",
+      "guidingProvider": "rs",
+      "junction3dViewInKombiEnabled": "rs",
+      "visualizationInKombiNonNaviEnabled": "rs"
+    },
+    "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
+      "_optional": "read-only diagnostics",
+      "_instances": "CarPlayManagerInst1",
+      "projectedGuidanceActive": "rs",
+      "projectedGuidanceMetadataAvailable": "rs"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "read-only diagnostics",
+      "_instances": "1",
+      "statusConfigurationKombi5": "rs"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_optional": "read-only diagnostics",
+      "_instances": "1",
+      "statusAmbientLightInteriorColour": "rs",
+      "statusAmbientLightInteriorUserSetting": "rs"
+    }
+  },
+  "autostart": true
 }

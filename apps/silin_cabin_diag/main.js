@@ -1,54 +1,45 @@
 'use strict';
-/* Foreground, no vehicle writes. Only local schema metadata; QR never sends
- * anything over the network. The user chooses which photos to share. */
-const mgu = require('./kit/mgu');
-const qr = require('./kit/qr');
-const {readCatalog,reportPages} = require('./catalog');
-const {drawPage}=require('./page');
-const VER=15, ECL='M', W=1600, H=520;
-const MODES=['set','cluster','palette'];
-
+/* The recorder lives in the autostart background, not the visible RHMI page.
+ * UI only posts a start/stop request and displays durable reports. */
+const mgu=require('./kit/mgu'),qr=require('./kit/qr');
+const {reportPages}=require('./catalog'),{drawPage}=require('./page'),{Recorder,report}=require('./recorder');
+const VER=15,ECL='M',W=1600,H=520,MODES=['set','cluster','palette'];
 mgu.run({
+    background(bg){return new Recorder(bg).start();},
     async start(ctx){
-        const {ui}=ctx;
-        let mode='set', page=0, report=null, pages=[], code=null, dirty=true, busy=false, phase='idle', generation=0, sending=false, deadline=0;
-        function rebuild(){
-            page=0;code=null;pages=report ? reportPages(report[mode],mode,qr.capacity(VER,ECL)) : [];dirty=true;
-        }
+        const {ui}=ctx,rec=ctx.background;
+        let mode='set',page=0,pages=[],code=null,key='',dirty=true,sending=false;
+        if(rec){const active=rec.view(mode).active;if(active)mode=active.mode;}
         async function render(){
-            if(sending||(!dirty&&phase!=='recording'))return;
-            sending=true;dirty=false;
+            if(sending)return;
+            const v=rec?rec.view(mode):{active:null,report:null,pending:false,now:Date.now()};
+            const a=v.active, pending=v.pending, finished=v.report;
+            const phase=!rec?'error':pending?'pending':a?a.phase:finished?'ready':'idle';
+            const token=phase+'|'+mode+'|'+(finished?finished.id+'|'+finished.end:'')+'|'+(a?a.events.length+'|'+Math.ceil((a.deadline-v.now)/1000)+'|'+JSON.stringify(a.sources):'');
+            if(token!==key){
+                const previous=key;key=token;
+                if(phase==='ready'&&(!pages.length||previous.split('|').slice(0,4).join('|')!==token.split('|').slice(0,4).join('|'))){
+                    pages=reportPages(report(finished),mode+'-live',qr.capacity(VER,ECL));page=0;code=null;
+                }else if(phase!=='ready'){pages=[];page=0;code=null;}
+                dirty=true;
+            }
+            if(!dirty)return;sending=true;dirty=false;
             try{
                 const cv=ctx.canvas(W,H).clear(ctx.theme().bg);
                 if(pages.length&&!code)code=qr.encode(pages[page],{version:VER,ecl:ECL});
-                drawPage(cv,ctx.theme(),{mode,page,total:pages.length,code,report,phase,
-                    remaining:Math.max(0,Math.ceil((deadline-Date.now())/1000))});
+                drawPage(cv,ctx.theme(),{mode,page,total:pages.length,code,phase,active:a,
+                    events:a?a.events.length:finished?finished.events.length:0,
+                    remaining:a?Math.max(0,Math.ceil((a.deadline-v.now)/1000)):0,
+                    report:finished?{ok:finished.end==='user-stop'||finished.end==='time-limit'}:null});
                 await ui.image('MAIN_GFX',cv);
             }catch(e){dirty=true;throw e;}finally{sending=false;}
         }
-        async function refresh(){
-            if(busy)return;
-            const mine=++generation;
-            busy=true;phase='reading';report=null;rebuild();
-            try{
-                await render();
-                await new Promise(resolve=>setImmediate(resolve));
-                const result=readCatalog();
-                if(mine!==generation)return;
-                report=result;
-            }catch(e){
-                report={ok:false,reason:'TEST_ERROR',set:'TEST_ERROR\n',palette:'TEST_ERROR\n',cluster:'TEST_ERROR\n'};
-            }finally{
-                if(mine===generation){busy=false;phase='idle';rebuild();await render();}
-            }
-        }
         function move(d){if(!pages.length)return;const next=Math.max(0,Math.min(pages.length-1,page+d));if(next!==page){page=next;code=null;dirty=true;}return render();}
-        ui.onClick('BTN_QR_PREV',()=>move(-1));
-        ui.onClick('BTN_NEXT',()=>move(1));
-        ui.onClick('BTN_MODE',()=>{if(busy)return;mode=MODES[(MODES.indexOf(mode)+1)%MODES.length];report=null;rebuild();return render();});
-        ui.onClick('BTN_REFRESH',()=>{refresh().catch(e=>{if(ctx.log)ctx.log.warn('cabin diag: '+e.message);});return null;});
+        ui.onClick('BTN_QR_PREV',()=>move(-1));ui.onClick('BTN_NEXT',()=>move(1));
+        ui.onClick('BTN_MODE',()=>{if(rec){const v=rec.view(mode);if(v.active||v.pending)return;}mode=MODES[(MODES.indexOf(mode)+1)%MODES.length];key='';pages=[];page=0;code=null;dirty=true;return render();});
+        ui.onClick('BTN_REFRESH',()=>{try{if(rec)rec.request(mode);}catch(e){if(ctx.log)ctx.log.warn('bmw capture command failed');}dirty=true;return render();});
         if(ctx.onLayout)ctx.onLayout(()=>{dirty=true;});
-        ctx.loop('MAIN',1,render);
-        await render();
+        if(ui.onVisible)ui.onVisible((name,on)=>{if(name==='MAIN'&&on)dirty=true;});
+        ctx.loop('MAIN',2,render);await render();
     }
 });
