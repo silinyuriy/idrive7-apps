@@ -247,6 +247,103 @@ function clusterAudit(db) {
     return lines.join('\n')+'\n';
 }
 
+
+// Read-only metadata inspection. Candidate does not establish a live input,
+// an editable palette, or permission to write. Never invoke a vehicle method.
+const SET_KEY=/(?:^|[^a-z0-9])set(?:[^a-z0-9]|$)|setztaste|set(?:speed|button|taste|taster|steering|key)|(?:speed|button|taste|taster|key)set(?:$|[^a-z])/i;
+const CRUISE=/cruise|geschwindigkeitsregel|speed.?control|speed.?limit|tempomat|\bacc\b|\bdcc\b|\bfgr\b/i;
+const PHYSICAL=/button|key|taste|taster|switch|input|press|operation|bedien|betätig|multifunction|mfl/i;
+const PALETTE=/palette|colour.?library|color.?library|colour.?profile|color.?profile|ensemble|preset|user.?setting|personaliz|persist|storag|stored|save|speicher/i;
+const AMBIENT=/ambient|ambiente|interior.?illumination|interior.?light|innenlicht|lic.?lci/i;
+function words(s){return String(s||'').replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/([A-Z])([A-Z][a-z])/g,'$1 $2').replace(/_/g,' ');}
+function isSet(s){return SET_KEY.test(words(s));}
+function metadataSymbols(db,f){
+    const out=new Set(),visited=new Set();
+    function visit(ref,depth){
+        if(!safe(ref)||visited.has(ref)||depth>16||visited.size>=256)return;
+        visited.add(ref);out.add(ref);
+        const d=db.datatypes[ref];if(!obj(d))return;
+        if(obj(d.items))for(const k of Object.keys(d.items).filter(k=>safe(k))){
+            const v=d.items[k];out.add(k+'='+num(obj(v)?v.value:v));
+        }
+        for(const m of Array.isArray(d.members)?d.members:[]){
+            if(!obj(m))continue;
+            if(safe(m.name))out.add(m.name+(safe(m.dataRef||m.typeRef)?':'+(m.dataRef||m.typeRef):''));
+            visit(m.dataRef||m.typeRef,depth+1);
+        }
+        for(const key of ['dataRef','typeRef','elementDataRef','baseType','extends'])visit(d[key],depth+1);
+    }
+    visit(f.dataRef||f.typeRef,0);
+    visit(f.elementDataRef,0);
+    for(const key of ['parameters','arguments','members']){
+        if(!f[key]||typeof f[key]!=='object')continue;
+        for(const v of Object.values(f[key])){
+            if(!obj(v))continue;
+            if(safe(v.name))out.add(v.name+(safe(v.dataRef||v.typeRef)?':'+(v.dataRef||v.typeRef):''));
+            visit(v.dataRef||v.typeRef,0);
+        }
+    }
+    return {symbols:Array.from(out),limited:visited.size>=256};
+}
+function targetedAudit(db,mode){
+    if(!obj(db)||!obj(db.interfaces)||!obj(db.datatypes))throw Error('SCHEMA');
+    const rows=[];
+    for(const iface of Object.keys(db.interfaces).sort()){
+        if(!safe(iface)||!/^de\.bmw\./.test(iface))continue;
+        const i=db.interfaces[iface];if(!obj(i))continue;
+        for(const group of mode==='set'?['fields','events']:['fields','methods']){
+            if(!obj(i[group]))continue;
+            for(const name of Object.keys(i[group]).sort()){
+                const f=i[group][name];if(!safe(name)||!obj(f))continue;
+                const direct=words(iface+' '+name+' '+(f.dataRef||f.typeRef||''));
+                if(mode==='set'&&!(WHEEL.test(direct)||CRUISE.test(direct)||PHYSICAL.test(direct)||isSet(name)))continue;
+                if(mode==='palette'&&!(AMBIENT.test(direct)||PALETTE.test(direct)||/ComfortFunctionIuK/.test(iface)))continue;
+                if(mode==='set'&&group==='fields'&&id(f.getter)==='-'&&id(f.notifier)==='-')continue;
+                const meta=metadataSymbols(db,f),symbols=meta.symbols;
+                const whole=direct+' '+symbols.map(words).join(' ');
+                let score,preferred;
+                if(mode==='set'){
+                    const match=symbols.some(isSet)||isSet(name);
+                    const physical=PHYSICAL.test(whole)||WHEEL.test(whole);
+                    // Exclude generic cruise speed/target/status fields: we seek the
+                    // physical control, not a setpoint or an ECU control function.
+                    if(!physical||!(WHEEL.test(whole)||CRUISE.test(whole)||match))continue;
+                    if(!match&&!(WHEEL.test(whole)&&PHYSICAL.test(whole)))continue;
+                    if(!match&&/PTT|voice|volume|media|horn|airbag/i.test(name))continue;
+                    if(/^(?:set|reset|write|enable|disable|command)(?:[A-Z_]|$)/.test(name)&&!isSet(name))continue;
+                    score=60*Number(isSet(name))+50*Number(symbols.some(isSet))+15*Number(WHEEL.test(direct))+10*Number(PHYSICAL.test(words(name)))+5*Number(id(f.notifier)!=='-'||group==='events');
+                    preferred=s=>isSet(s)?100:/press|release|idle|invalid|keine|gedrueckt|ung[uü]ltig|losgelassen|beruehrt/i.test(s)?50:PHYSICAL.test(words(s))?20:0;
+                }else{
+                    const explicit=/^(?:status)?AmbientLightInterior(?:Colour|UserSetting)$/i.test(name);
+                    if(!(AMBIENT.test(whole)||explicit)||!(PALETTE.test(whole)||explicit))continue;
+                    score=55*Number(PALETTE.test(words(name)))+25*Number(explicit)+20*Number(AMBIENT.test(direct))+10*Number(symbols.some(s=>PALETTE.test(words(s))));
+                    preferred=s=>PALETTE.test(words(s))?100:/layer|group|red|green|blue|hue|colour|color/i.test(s)?50:0;
+                }
+                const evidence=symbols.sort((a,b)=>preferred(b)-preferred(a)||a.localeCompare(b));
+                rows.push({iface,name,group,score,svc:id(i.serviceId),instance:instances(db,iface).join(',')||'-',access:group==='fields'?'r='+id(f.getter)+' n='+id(f.notifier)+' w='+id(f.setter):'id='+id(f.id),evidence,limited:meta.limited});
+            }
+        }
+    }
+    rows.sort((a,b)=>b.score-a.score||(a.iface+'.'+a.name).localeCompare(b.iface+'.'+b.name));
+    const lines=['schema=4 '+mode+' audit','metadata only; no vehicle commands; i.=de.bmw.infotainment.','candidates='+rows.length];
+    let exported=0;
+    for(const r of rows){
+        const header=r.iface.replace(/^de\.bmw\.infotainment\./,'i.')+' '+r.group+'.'+r.name+' svc='+r.svc+' inst='+r.instance+' '+r.access;
+        if(lines.join('\n').length+header.length+80>2600)break;
+        lines.push(header);
+        let n=0,bytes=0;
+        for(const s of r.evidence){
+            if(bytes+s.length+1>260||lines.join('\n').length+s.length+80>2600)break;
+            lines.push(' '+s);bytes+=s.length+1;n++;
+        }
+        if(n<r.evidence.length||r.limited)lines.push(' omittedSymbols='+String(r.evidence.length-n)+(r.limited?' traversal-limited':''));
+        exported++;
+    }
+    if(!rows.length)lines.push('NO_MATCH in exposed schema; not proof of no native function');
+    lines.push('exported='+exported+' omitted='+String(rows.length-exported));
+    return lines.join('\n')+'\n';
+}
+
 function readCatalog(io) {
     const f=io||fs;
     let fd;
@@ -261,10 +358,10 @@ function readCatalog(io) {
         if(!obj(db)||!obj(db.interfaces)||!obj(db.datatypes))throw Error('SCHEMA');
         const ptt=exactPtt(db);
         // Keep the original generic fallback for a different vehicle/schema.
-        return {ok:true,voice:ptt?ptt.text:scan(db,'voice'),ambient:db.interfaces[COMFORT]?exactAmbient(db):scan(db,'ambient'),cluster:clusterAudit(db),ptt};
+        return {ok:true,voice:ptt?ptt.text:scan(db,'voice'),ambient:db.interfaces[COMFORT]?exactAmbient(db):scan(db,'ambient'),cluster:clusterAudit(db),set:targetedAudit(db,'set'),palette:targetedAudit(db,'palette'),ptt};
     }catch(e){
         const reason=['EACCES','EPERM','ENOENT','SIZE','READ','CHANGED','JSON','SCHEMA'].indexOf(e.code||e.message)>=0 ? e.code||e.message:'UNAVAILABLE';
-        return {ok:false,reason,voice:'catalog unavailable: '+reason+'\n',ambient:'catalog unavailable: '+reason+'\n',cluster:'catalog unavailable: '+reason+'\n'};
+        return {ok:false,reason,voice:'catalog unavailable: '+reason+'\n',ambient:'catalog unavailable: '+reason+'\n',cluster:'catalog unavailable: '+reason+'\n',set:'catalog unavailable: '+reason+'\n',palette:'catalog unavailable: '+reason+'\n'};
     }finally{if(fd!==undefined)try{f.closeSync(fd);}catch(e){}}
 }
 function reportPages(text, mode, capacity) {
@@ -279,4 +376,4 @@ function reportPages(text, mode, capacity) {
     if(count>999)throw Error('report too large');
     return Array.from({length:count},(_,i)=>Buffer.from(head(i+1,count)+text.slice(i*room,(i+1)*room),'ascii'));
 }
-module.exports={PATH,MAX_BYTES,scan,readCatalog,reportPages,exactPtt,exactAmbient,clusterAudit,PTT_IFACE,PTT_FIELD,PTT_MEMBER};
+module.exports={PATH,MAX_BYTES,scan,readCatalog,reportPages,exactPtt,exactAmbient,clusterAudit,targetedAudit,PTT_IFACE,PTT_FIELD,PTT_MEMBER};

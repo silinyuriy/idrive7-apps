@@ -1,8 +1,8 @@
 {
   "id": "silin_cabin_diag",
   "title": "Диагностика салона",
-  "description": "Чтение каталога сигналов кнопки руля, подсветки и настроек отображения навигации. Без записи в автомобиль.",
-  "version": "1.0.2",
+  "description": "Поиск сигнала SET, штатных настроек приборной панели и цветовой палитры. Только чтение каталога.",
+  "version": "1.0.4",
   "vendor": "Silin",
   "license": "GPL-3.0-or-later",
   "loggingId": "OSCD",
@@ -30,17 +30,11 @@
         ],
         [
           "BTN_REFRESH",
-          "Обновить"
+          "Запустить"
         ]
       ]
     }
   ],
   "settings": [],
-  "signals": {
-    "de.bmw.infotainment.controlelements.SteeringWheelPushButton": {
-      "_optional": "read-only physical voice button test",
-      "_instances": "*",
-      "statusPTTButton1": "rs"
-    }
-  }
+  "signals": {}
 }

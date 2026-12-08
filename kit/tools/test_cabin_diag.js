@@ -35,7 +35,7 @@ ok(C.readCatalog(fake('EACCES')).reason==='EACCES','permission denial explicitly
 ok(C.readCatalog(fake('ENOENT')).reason==='ENOENT','missing file explicitly reported');
 ok(C.readCatalog(fake(null,Buffer.from('bad'))).reason==='JSON','invalid file handled');
 io=fake();io.fstatSync=()=>({isFile:()=>true,size:C.MAX_BYTES+1});ok(C.readCatalog(io).reason==='SIZE'&&io.closed,'oversized input rejected before allocation');
-const payload=report.voice, cap=qr.capacity(15,'M'), pages=C.reportPages(payload,'voice',cap);
+const payload=report.set, cap=qr.capacity(15,'M'), pages=C.reportPages(payload,'set',cap);
 ok(pages.length>=1&&pages.every(p=>p.length<=cap),'all pages fit QR');
 ok(pages.map(p=>p.toString('ascii').split('\n').slice(1).join('\n')).join('')===payload,'complete ordered reassembly');
 pages.forEach(p=>{const code=qr.encode(p,{version:15,ecl:'M'});ok(code.size===77,'real QR encoder');});
@@ -45,17 +45,17 @@ const limited=C.scan(many,'voice');ok(limited.includes('candidates=30 exported=1
 async function uiTest(){
     let impl, clicks={}, frames=[], canvasCalls=[];
     const p=path.join(__dirname,'../../apps/silin_cabin_diag/main.js');
-    const fakeCanvas={clear(){return this;},text(s){canvasCalls.push(s);},fillRect(){},textScale:1};
-    const context={require(name){if(name==='./kit/mgu')return{run(v){impl=v;}};if(name==='./kit/qr')return qr;if(name==='./catalog')return{readCatalog:()=>report,reportPages:C.reportPages};if(name==='./voice_capture')return require('../../apps/silin_cabin_diag/voice_capture');throw Error(name);},setImmediate};
+    const fakeCanvas={clear(){return this;},text(s){canvasCalls.push(s);},fillRect(){},textWidth(s,z){return s.length*z*0.6;},textScale:1};
+    const context={require(name){if(name==='./kit/mgu')return{run(v){impl=v;}};if(name==='./kit/qr')return qr;if(name==='./catalog')return{readCatalog:()=>report,reportPages:C.reportPages};if(name==='./voice_capture')return require('../../apps/silin_cabin_diag/voice_capture');if(name==='./page')return require('../../apps/silin_cabin_diag/page');throw Error(name);},setImmediate};
     vm.runInNewContext(fs.readFileSync(p,'utf8'),context);
     await impl.start({ui:{onClick(k,fn){clicks[k]=fn;},image(k,cv){frames.push(k);return Promise.resolve();}},theme:()=>({bg:'#000',text:'#fff',dim:'#ccc'}),canvas:()=>fakeCanvas,loop(){},onLayout(){}});
     ok(canvasCalls.some(s=>s.includes('Нажмите')),'user explicitly initiates read');
-    clicks.BTN_REFRESH();await new Promise(r=>setImmediate(()=>setImmediate(r)));ok(canvasCalls.includes('Кнопка голосового управления')&&canvasCalls.some(s=>s.startsWith('Страница 1 из')),'voice QR page drawn');
-    if(pages.length>1){await clicks.BTN_NEXT();ok(canvasCalls.some(s=>s.startsWith('Страница 2 из')),'next native button');await clicks.BTN_PREV();}
-    await clicks.BTN_MODE();ok(canvasCalls.includes('Контурная подсветка'),'ambient QR page drawn independently');
-    await clicks.BTN_MODE();ok(canvasCalls.includes('Приборная панель'),'third independent read-only diagnostic');
-    await clicks.BTN_MODE();ok(canvasCalls[canvasCalls.length-2]!==undefined&&canvasCalls.includes('Кнопка голосового управления'),'cycle returns to voice');
-    ok(frames.length>=6,'native image rendered');
+    clicks.BTN_REFRESH();await new Promise(r=>setImmediate(()=>setImmediate(r)));ok(canvasCalls.includes('Кнопка SET')&&canvasCalls.some(s=>s.startsWith('QR 1 из')),'SET QR page drawn');
+    if(pages.length>1){await clicks.BTN_NEXT();ok(canvasCalls.some(s=>s.startsWith('QR 2 из')),'next native button');await clicks.BTN_PREV();}
+    await clicks.BTN_MODE();ok(canvasCalls.includes('Приборная панель'),'cluster section selected independently');
+    await clicks.BTN_MODE();ok(canvasCalls.includes('Штатные цвета'),'third independent read-only diagnostic');
+    await clicks.BTN_MODE();ok(canvasCalls[canvasCalls.length-2]!==undefined&&canvasCalls.includes('Голосовая кнопка'),'cycle returns to SET');
+    ok(frames.length>=5,'native image rendered');
     console.log('Cabin diagnostic: '+n+' checks passed (fixture and mock UI, no MGU access)');
 }
 uiTest().catch(e=>{console.error(e.stack);process.exitCode=1;});
