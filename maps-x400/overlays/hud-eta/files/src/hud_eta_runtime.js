@@ -227,6 +227,15 @@ class HudEtaRuntime extends EventEmitter {
         this.refused = false;
         this.status = 'off';
         this.lastRows = [];
+        this.guidePrepare = false;
+        this.guidePrepareAt = -Infinity;
+        this.route.on('prepare', (on) => {
+            if (!this.started || !this.enabled() || this.guidePrepare === on) return;
+            this.guidePrepare = on === true;
+            this.guidePrepareAt = this.now();
+            if (this.connected && typeof this.cr.prepareGuide === 'function')
+                this.cr.prepareGuide(this.guidePrepare);
+        });
         this.route.on('change', () => this.refresh());
         this.navigation.on('change', () => this.refresh());
         this.cr.on('ready', () => {
@@ -238,6 +247,8 @@ class HudEtaRuntime extends EventEmitter {
             this.refused = false;
             this._dropScene();
             this.lastAsk = -Infinity;
+            if (this.guidePrepare && this.now() >= this.guidePrepareAt && this.now() - this.guidePrepareAt < 12000 &&
+                typeof this.cr.prepareGuide === 'function') this.cr.prepareGuide(true);
             this.refresh();
         });
         this.cr.on('disconnected', () => {
@@ -379,6 +390,8 @@ class HudEtaRuntime extends EventEmitter {
     }
 
     _stopWork() {
+        if (this.connected && typeof this.cr.prepareGuide === 'function') this.cr.prepareGuide(false);
+        this.guidePrepare = false; this.guidePrepareAt = -Infinity;
         this._dropScene();
         this.connected = false;
         this.mapAt = null;

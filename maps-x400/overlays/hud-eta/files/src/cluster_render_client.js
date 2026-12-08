@@ -327,6 +327,7 @@ class ClusterRender extends EventEmitter {
             this.targets = ev.targets;
             this.hostEdge = ev.host_edge === 1;   /* takes a host's edge_* */
             this.preload = ev.preload === 1;      /* knows a layer's preload */
+            this.guidePrepareSupported = this.backend === 'id7' && ev.guide_prepare === 1;
             this.othersFps = ev.others_fps === 1;   /* knows a layer's others_fps */
             this.renderState = ev.render_state === 1;   /* takes blend factors, depth_func, color_mask */
             this.samplers = ev.samplers === 1;   /* takes mipmapped sampling, mirror, wrap_u/v, anisotropy */
@@ -387,6 +388,11 @@ class ClusterRender extends EventEmitter {
         this.fpsCap = 0;
         this.fpsCapApp = '';
         this.emit('fps_cap', 0, '');
+    }
+
+    prepareGuide(active) {
+        if (this.ready && this.guidePrepareSupported && this.app === 'maps_x400_eta')
+            this._send({ op: 'guide_prepare', active: active === true ? 1 : 0 });
     }
 
     _send(obj) {

@@ -1,7 +1,7 @@
 name: HUD fixed map focused regression
 on:
   push:
-    branches: [hud-fixed-map-v2, ptt-stop-hud-elements]
+    branches: [hud-fixed-map-v2, ptt-stop-hud-elements, carplay-preload-lab]
 permissions:
   contents: read
 jobs:

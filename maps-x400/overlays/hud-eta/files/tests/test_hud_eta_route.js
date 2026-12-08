@@ -293,12 +293,17 @@ async function adapterTests() {
     const clock = new Clock(), b = mockBuilders({ clock: clock }), warnings = [];
     const app = new R.HudEtaRoute(b, { warn: (s) => warnings.push(s) }, clock.options());
     const changes = []; app.on('change', (s) => changes.push(s));
+    const prepare = []; app.on('prepare', on => prepare.push(on));
     await app.start(); await settle();
     eq(app.snapshot(), null, 'adapter starts without route');
     const built = b.calls.length;
     await app.start(); eq(b.calls.length, built, 'start is idempotent');
     const cp = b.proxies.carplay, nav = b.proxies.projected;
-    cp.projectedGuidanceActive.emit(true); nav.waypoints.emit(sample());
+    cp.projectedGuidanceMetadataAvailable.emit(false);
+    cp.projectedGuidanceActive.emit(true);
+    eq(prepare.slice(-1),[true],'early CarPlay flag before metadata');
+    eq(app.snapshot(),null,'early preparation does not fake route data');
+    cp.projectedGuidanceMetadataAvailable.emit(true); nav.waypoints.emit(sample());
     eq(app.snapshot(), expected, 'real subscription path publishes route');
     ok(changes.length > 0, 'change event reaches runtime');
     ok(warnings.some((s) => /androidauto/.test(s)), 'optional source unavailable reported without route values');

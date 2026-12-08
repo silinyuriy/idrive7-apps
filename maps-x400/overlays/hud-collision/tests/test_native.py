@@ -82,6 +82,9 @@ class NativeCollisionTests(unittest.TestCase):
         self.assertIn('permanent policy without map or HUD: only guide requested', result.stdout)
         self.assertIn('permanent policy still releases for seat-belt warning', result.stdout)
         self.assertIn('next appearance is suppressed, no route signal required', result.stdout)
+        self.assertIn('guide preload: one known free slot, load without request', result.stdout)
+        self.assertIn('guide preload: native warning cancels preparation', result.stdout)
+        self.assertIn('guide preload: route cancel releases unmapped scene', result.stdout)
 
     def test_preview_default_rectangles_match_native_geometry(self):
         source = self.root / 'geometry-check.cpp'
@@ -108,7 +111,7 @@ int main() {
     def test_changed_anchor_fails_before_writes(self):
         with tempfile.TemporaryDirectory(prefix='maps-hud-anchor-') as tmp:
             root = Path(tmp)
-            for name in {e['file'] for f in ('patches.json','carplay-guide.json','hud-fixed-map.json')
+            for name in {e['file'] for f in ('patches.json','carplay-guide.json','hud-fixed-map.json','carplay-preload.json')
                          for e in json.loads((HERE / f).read_text())['replacements']}:
                 dest = root / name
                 dest.parent.mkdir(parents=True, exist_ok=True)
