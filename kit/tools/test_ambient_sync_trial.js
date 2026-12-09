@@ -2,11 +2,13 @@
 const assert=require('assert'),M=require('../../apps/ambient_config/sync_trial'),L=require('../../apps/ambient_config/lin'),P=require('../../apps/ambient_config/profiles');
 const scene=P.createChampagneIndigo(),make=()=>M.LOCS.map((loc,i)=>Object.assign(L.place(loc),{bus:0,nad:i+1,loc,rgb:[1,2,3],bright:80,fault:false}));
 const observed=require('./fixtures/ambient_sync_map_20261209.json');
-const observedRows=observed.records.map(([nad,h])=>{
+const latest=require('./fixtures/ambient_sync_map_20261209_2027.json');
+const fixtureRows=fixture=>fixture.records.map(([nad,h])=>{
     const a=Array.from(Buffer.from(h,'hex'));
     return Object.assign(L.place(a[0]),{bus:0,nad,loc:a[0],rgb:[a[3],a[2],a[1]],bright:a[4],white:a[5],
         fault:a.slice(6).some(Boolean),faultBytes:a.slice(6)});
 });
+const observedRows=fixtureRows(observed),latestRows=fixtureRows(latest);
 function reply(rows){const r=[0x62,0xDA,0x5F];for(let i=1;i<=26;i++){const l=rows.find(x=>x.nad===i);r.push(...(l?[l.loc,l.rgb[2],l.rgb[1],l.rgb[0],l.bright,l.white||0].concat(l.faultBytes||[0,0,0,0]):[255,0,0,0,0,0,0,0,0,0]));}return r;}
 const measured=reply(observedRows).concat([0]); // absent rows / tail are synthetic
 assert.strictEqual(measured.length,observed.replyLength);
@@ -14,6 +16,32 @@ assert.strictEqual(M.inspectMap(measured).reason,'inventory-fault');
 const observedMap=M.inspectMap(measured,true).lamps;
 assert(M.observed07(observedMap));assert.strictEqual(observedMap.filter(l=>l.fault).length,13);
 assert(!M.exactMap(observedMap));
+const latestRaw=reply(latestRows).concat([0]),latestMap=M.inspectMap(latestRaw,true).lamps;
+assert.strictEqual(latestRaw.length,latest.replyLength);
+assert.strictEqual(M.inspectMap(latestRaw).reason,'inventory-fault');
+assert.strictEqual(latestMap.filter(l=>l.fault).length,10);
+assert(M.observed07(latestMap));assert(!M.exactMap(latestMap));
+const historic=observedMap.filter(l=>l.fault).map(l=>l.nad);
+assert.deepStrictEqual(historic.filter(n=>!latestMap.find(l=>l.nad===n).fault),[3,6,9]);
+// Exhaust every subset of the 13 historically flagged addresses. This
+// is a classification-only test: no ECU access or writes. No subset
+// containing a nonzero flag may pass the full-group health gate.
+for(let mask=0;mask<(1<<historic.length);mask++){
+    const ls=observedMap.map(l=>{
+        const i=historic.indexOf(l.nad),bad=i>=0&&!!(mask&(1<<i));
+        return Object.assign({},l,{fault:bad,faultBytes:bad?[7,0,7,0]:[0,0,0,0]});
+    });
+    assert.strictEqual(M.observed07(ls),mask!==0);
+    assert.strictEqual(M.exactMap(ls),mask===0);
+}
+for(const nad of [12,14,15,16,17,18]){
+    const ls=latestMap.map(l=>l.nad===nad?Object.assign({},l,{fault:true,faultBytes:[7,0,7,0]}):l);
+    assert(!M.observed07(ls));assert(!M.exactMap(ls));
+}
+for(const flags of [[1,0,1,0],[7,1,7,0],[7,0,0,0],[0,0,0,1],[255,0,255,0]]){
+    const ls=latestMap.map(l=>l.nad===1?Object.assign({},l,{fault:true,faultBytes:flags}):l);
+    assert(!M.observed07(ls));assert(!M.exactMap(ls));
+}
 const realProbe=require('./fixtures/ambient_sync_probe_20261209.json');
 const recorded=observedRows.map(l=>Object.assign({},l));
 const rawTray=Array.from(Buffer.from(realProbe.probe,'hex'));
@@ -55,7 +83,7 @@ for(const v of [1,2,3,4,8,13,14,15,'DAUER_BLINKEN_LINKS_EIN','BEIDSEITIGES_BLINK
 assert.deepStrictEqual(M.indicatorState({activeFunctionIndicateDirection:'BLINKEN_AUS',controlIndicateDirection:0}),{active:'BLINKEN_AUS',control:0,hasControl:true});
 assert.strictEqual(M.indicatorState({activeFunctionIndicateDirection:0}).hasControl,false);
 function rig(opt){
-    opt=opt||{};let now=0,live=true,rows=opt.observed?observedRows.map(l=>Object.assign({},l)):make(),reads=0,active=0,group=0;const calls=[],notes=[];
+    opt=opt||{};let now=0,live=true,rows=(opt.latest?latestRows:opt.observed?observedRows:make()).map(l=>Object.assign({},l)),reads=0,active=0,group=0;const calls=[],notes=[];
     // Synthetic response transformation, NOT a BMW calibration model.
     // The A sample matches the old capture only for regression coverage.
     const reported=rgb=>opt.calibrated?(rgb[0]===17&&rgb[1]===39&&rgb[2]===71?[11,24,28]:
@@ -66,6 +94,11 @@ function rig(opt){
         else if(s===0x22){
             reads++;
             if(opt.clearOnRepeat&&reads===2)rows=make();
+            if(opt.latestOnRepeat&&reads===2)rows=latestRows.map(l=>Object.assign({},l));
+            if(opt.previousOnRepeat&&reads===2)rows=observedRows.map(l=>Object.assign({},l));
+            if(opt.clearAfterReference&&reads===3)rows=rows.map(l=>Object.assign({},l,{fault:false,faultBytes:[0,0,0,0]}));
+            if(opt.partialClearDuringProbe&&reads===4)rows=rows.map(l=>[3,6,9].indexOf(l.nad)>=0?Object.assign({},l,{fault:false,faultBytes:[0,0,0,0]}):l);
+            if(opt.newFaultOnRepeat&&reads===2)rows=rows.map(l=>l.nad===12?Object.assign({},l,{fault:true,faultBytes:[7,0,7,0]}):l);
             if(opt.probeFault&&reads===3)rows=rows.map(l=>l.nad===14?Object.assign({},l,{fault:true,faultBytes:[0,1,0,0]}):l);
             const visibleRows=rows.map(l=>l.nad===14&&opt.calibrated?Object.assign({},l,{rgb:reported(l.rgb)}):l);
             ans=reply(visibleRows);
@@ -128,6 +161,18 @@ function rig(opt){
         assert(!x.calls.some(c=>c[0]===0x2e&&c[1][5]===255));
     }
     assert.deepStrictEqual(x.calls[x.calls.length-1],[0x2e,L.releaseFrame(0,14)]);
+    // Replay both actual maps and changes between reads. Restricted
+    // mode may NEVER be promoted after references have started.
+    for(const opt of [{latest:true},{observed:true,latestOnRepeat:true},{latest:true,previousOnRepeat:true},
+        {latest:true,clearAfterReference:true},{observed:true,partialClearDuringProbe:true}]){
+        x=rig(opt);r=await x.run();
+        assert.strictEqual(r.status,'probe-only',JSON.stringify({opt,r,notes:x.notes}));
+        assert.strictEqual(x.group(),0);
+        assert.deepStrictEqual(x.calls.filter(c=>c[0]===0x2e).map(c=>c[1][2]),[14,14,14,14,14]);
+        assert.deepStrictEqual(x.calls[x.calls.length-1],[0x2e,L.releaseFrame(0,14)]);
+    }
+    x=rig({latest:true,newFaultOnRepeat:true});r=await x.run();
+    assert.strictEqual(r.reason,'inventory-fault');assert(x.calls.every(c=>c[0]===0x22));
     x=rig({observed:true,clearOnRepeat:true});r=await x.run();assert.strictEqual(r.status,'verified-readback');assert.strictEqual(x.group(),1);
     x=rig({observed:true,changed07:true});r=await x.run();assert.strictEqual(r.reason,'inventory-fault');assert(x.calls.every(c=>c[0]===0x22));
     x=rig({observed:true,probeFault:true});r=await x.run();assert.strictEqual(r.reason,'inventory-fault');assert.strictEqual(x.group(),0);

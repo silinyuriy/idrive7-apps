@@ -55,16 +55,21 @@ function inspectMap(raw,observeFaults){
     return {reason:null,lamps};
 }
 function readMap(raw){return inspectMap(raw).lamps;}
-// The measured 9 December inventory has exactly these 13 ambiguous
-// status tuples. This does NOT establish their meaning, nor permit any
-// write to those modules. Only the already-reviewed tray (NAD14) may be
-// tested separately when the full map repeats this exact observation.
+// Two measured 9 December inventories show that the paired 07 statuses
+// can clear independently (13 flagged, later 10; NAD3/6/9 cleared).
+// The historically observed address set is an upper bound, not a required
+// exact fault pattern. This predicate is ONLY for the isolated NAD14
+// reference experiment; it does not certify the other lamps as healthy.
+// Every unknown/new fault tuple or nonzero status on another address
+// still blocks. exactMap remains the mandatory full-group health gate.
 const FLAGGED=Object.freeze([1,2,3,4,5,6,7,8,9,10,11,13,19]);
 function observed07(ls){
-    return !topologyReason(ls)&&ls.every(l=>{
-        const expected=FLAGGED.indexOf(l.nad)>=0?[7,0,7,0]:[0,0,0,0];
-        return Array.isArray(l.faultBytes)&&l.faultBytes.length===4&&
-            expected.every((v,i)=>l.faultBytes[i]===v)&&l.fault===(expected[0]!==0);
+    return !topologyReason(ls)&&ls.some(l=>l.fault===true)&&ls.every(l=>{
+        const b=l.faultBytes;
+        if(!Array.isArray(b)||b.length!==4)return false;
+        if(l.fault===false)return b.every(v=>v===0);
+        return l.fault===true&&FLAGGED.indexOf(l.nad)>=0&&
+            b[0]===7&&b[1]===0&&b[2]===7&&b[3]===0;
     });
 }
 function moduleMatches(lamps,expected,bright){
@@ -195,15 +200,17 @@ async function run(o){
         if(Array.isArray(o.known)&&o.known.some(l=>!l||l.bus!==0||l.blind))fail('other-bus-known');
         let probeOnly=false;
         if(!exactMap(ls)){
-            // Only the exact recorded paired 07 pattern merits a repeat.
-            // Other faults remain an immediate read-only failure.
+            // The observed paired 07 may clear independently. Count the
+            // flagged modules at each read; reject every unrecognized fault.
             if(!observed07(ls))fail('inventory-fault');
+            evidence('sync-07-initial-count-'+ls.filter(l=>l.fault).length);
             note('repeat-inventory');
             await sleep(1000);check();
             ls=await get('repeat',true,true);
             if(!exactMap(ls)){
                 if(!observed07(ls))fail('inventory-fault');
                 probeOnly=true;
+                evidence('sync-07-repeat-count-'+ls.filter(l=>l.fault).length);
                 evidence('sync-group-blocked-persistent-07');
             }
         }
