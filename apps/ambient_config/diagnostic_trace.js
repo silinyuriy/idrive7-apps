@@ -40,6 +40,14 @@ class AmbientTrace{
         if(begin)this.begin('target',value);
         else this.note('target',value,true);
     }
+    // Record only the two bounded enum members, never the full payload.
+    // These are existing target rows readable by Diagnostics 1.1.6.
+    syncIndicators(state){
+        const scalar=v=>Number.isInteger(v)&&v>=0&&v<=255?String(v):
+            typeof v==='string'&&/^[A-Z][A-Z0-9_]{0,40}$/.test(v)?v:'unknown';
+        this.note('target',['sync-ind-active-'+scalar(state&&state.active)],true);
+        this.note('target',['sync-ind-control-'+(state&&state.hasControl?scalar(state.control):'absent')],true);
+    }
     scene(s,reason,lights,gate,held){
         const values=[token(reason),token(gate),Number(!!held),lights.filter(l=>l.bus===0).length,lights.filter(l=>l.bus===1).length].concat(look(s));
         if(reason==='startup'||reason==='wake')this.begin('scene',values);

@@ -6,7 +6,18 @@ assert(M.sceneOk(scene));assert(!M.sceneOk(Object.assign({},scene,{upper:{rgb:[1
 assert(M.exactMap(make()));assert(!M.exactMap(make().slice(1)));assert(!M.readMap(reply(make()).slice(0,-1)));
 assert(M.safeDoors({statusDoorSwitchDRD:0,statusDoorSwitchPSD:'TUER_GESCHLOSSEN',statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0}));
 assert(!M.safeDoors({statusDoorSwitchDRD:0}));assert(!M.safeDoors({statusDoorSwitchDRD:1,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0}));
-assert(M.safeIndicators({activeFunctionIndicateDirection:0}));assert(!M.safeIndicators(undefined));assert(!M.safeIndicators({activeFunctionIndicateDirection:6}));
+assert(M.safeIndicators({activeFunctionIndicateDirection:0}));
+assert(M.safeIndicators({activeFunctionIndicateDirection:'BLINKEN_AUS'}));
+assert(M.safeIndicators({activeFunctionIndicateDirection:0,controlIndicateDirection:'BLINKEN_AUS'}));
+assert(M.safeIndicators({activeFunctionIndicateDirection:'BLINKEN_AUS',controlIndicateDirection:0}));
+for(const v of [undefined,null,{},[],false,'0','AUS','KEINE_FUNKTION','SIGNAL_UNBEFUELLT',253,254,255])assert(!M.safeIndicators(v),String(v));
+for(let i=1;i<=26;i++)assert(!M.safeIndicators({activeFunctionIndicateDirection:i,controlIndicateDirection:0}),String(i));
+for(const v of ['WARNBLINKEN_MANUELL','CRASH_BLINKEN','DAUERBLINKEN_LINKS','FAS_WARNBLINKEN_AUSPRAEGUNG_2','QUITTIERUNGSBLINKEN_SCHAERFEN'])
+    assert(!M.safeIndicators({activeFunctionIndicateDirection:v,controlIndicateDirection:'BLINKEN_AUS'}),v);
+for(const v of [1,2,3,4,8,13,14,15,'DAUER_BLINKEN_LINKS_EIN','BEIDSEITIGES_BLINKEN_EIN','unknown',null,undefined])
+    assert(!M.safeIndicators({activeFunctionIndicateDirection:'BLINKEN_AUS',controlIndicateDirection:v}),String(v));
+assert.deepStrictEqual(M.indicatorState({activeFunctionIndicateDirection:'BLINKEN_AUS',controlIndicateDirection:0}),{active:'BLINKEN_AUS',control:0,hasControl:true});
+assert.strictEqual(M.indicatorState({activeFunctionIndicateDirection:0}).hasControl,false);
 function rig(opt){
     opt=opt||{};let now=0,live=true,rows=make(),reads=0,active=0,group=0;const calls=[],notes=[];
     const diag={async physical(a,s,d,ms,accept,opts){

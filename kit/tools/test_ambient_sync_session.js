@@ -24,7 +24,13 @@ async function run(){
         tap();assert.strictEqual(normal,1);
         s.arm();assert.strictEqual(s.status,'blocked');assert.strictEqual(s.reason,'gear-not-p');
         tap();tap();assert.strictEqual(normal,1);assert.strictEqual(commands,0);
+        tr.syncIndicators({active:'BLINKEN_AUS',control:0,hasControl:true});
+        tr.syncIndicators({active:'private untrusted value',hasControl:false});
         let rows=read(file).rows;
+        assert(rows.some(r=>r[4][0]==='sync-ind-active-BLINKEN_AUS'));
+        assert(rows.some(r=>r[4][0]==='sync-ind-control-0'));
+        assert(rows.some(r=>r[4][0]==='sync-ind-active-unknown'));
+        assert(rows.some(r=>r[4][0]==='sync-ind-control-absent'));
         assert(rows.every(validRow));assert(rows.some(r=>r[3]==='target'&&r[4][0]==='sync-ui-arm-blocked-gear-not-p'));
         reason=null;writer='restore-pending';s.arm();assert.strictEqual(s.reason,'restore-pending');
         writer=null;s.arm();assert.strictEqual(s.status,'armed');now+=ARM_MS;fn();assert.strictEqual(s.reason,'expired');

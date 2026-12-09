@@ -185,8 +185,10 @@ async function background(bg) {
     // until switched on)
     let stopFromIndicator = () => {};
     let doorsClosed = false, indicatorIdle = false, gearP = false, doorWatch = null, indicatorWatch = null, gearWatch = null;
+    let lastIndicators = SyncTrial.indicatorState(undefined);
     signals.watch('de.bmw.body.Light', '1', { StatusFunctionsIndicators: (v) => {
         const side = turnOf(v);
+        lastIndicators = SyncTrial.indicatorState(v);
         indicatorIdle = SyncTrial.safeIndicators(v);
         if (!indicatorIdle) lights.cancelSyncTrial();
         stopFromIndicator(side);
@@ -326,7 +328,11 @@ async function background(bg) {
         cancel:()=>lights.cancelSyncTrial(),change:()=>lights.emit('change'),
         note:(kind,why,begin)=>{
             log.info('ambient sync trial: '+kind+(why?' '+why:''));
-            if(trace)trace.syncEvent(kind,why,begin);
+            if(trace){
+                trace.syncEvent(kind,why,begin);
+                if(kind==='arm-attempt'||kind==='select-blocked'||kind==='arm-blocked')
+                    trace.syncIndicators(lastIndicators);
+            }
         }
     });
     return { ambient, lights, control, active, others, strobe, checks, syncTest, lookAgain: () => lights.find({ force: true }).then(counted) };

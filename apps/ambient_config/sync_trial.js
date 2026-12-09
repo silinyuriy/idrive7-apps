@@ -54,9 +54,24 @@ function safeDoors(v){
     return ['statusDoorSwitchDRD','statusDoorSwitchPSD','statusDoorSwitchDRDR','statusDoorSwitchPSDR']
         .every(k=>v&&(v[k]===0||/^(?:GESCHLOSSEN|ZU|[A-Z0-9_]+_(?:GESCHLOSSEN|ZU))$/.test(String(v[k]))));
 }
+// BodyTypes.ActiveFunctionIndicateDirection and ControlIndicateDirection:
+ // BLINKEN_AUS = 0. The native binding can return the name or number.
+ // Evidence: asloocod/bmw-mgu-apps-public, 09811db24372ab0b363a108a261ffcde6893a50b,
+ // tools/vr-hud-turn/signal.js; ALMSTRA/idv7lol 6ea6e491fab2290e7e73b76d18f685b81f2c819a,
+ // apps/idv7lol/signals.js. Only the exact documented OFF is accepted;
+ // never infer idle from an unknown, missing, or unfilled enum.
+function indicatorState(v){
+    const struct=!!v&&typeof v==='object'&&!Array.isArray(v);
+    const hasControl=struct&&Object.prototype.hasOwnProperty.call(v,'controlIndicateDirection');
+    const active=struct?v.activeFunctionIndicateDirection:v;
+    const control=hasControl?v.controlIndicateDirection:undefined;
+    return {active,control,hasControl};
+}
 function safeIndicators(v){
-    const x=v&&typeof v==='object'?v.activeFunctionIndicateDirection:v;
-    return x===0||['AUS','KEINE_FUNKTION','KEIN_BLINKEN','KEINE_FUNKTION_AKTIV','KEINE_FUNKTIONSANFORDERUNG','KEINE_ANFORDERUNG','KEINE_ANZEIGE','KEINE_RICHTUNGSANZEIGE'].indexOf(x)>=0;
+    const s=indicatorState(v),off=x=>x===0||x==='BLINKEN_AUS';
+    // Some reports include the requested direction as well. If it is
+    // present it must also explicitly be OFF (no start during a transition).
+    return off(s.active)&&(!s.hasControl||off(s.control));
 }
 async function run(o){
     const now=o.now||Date.now,sleep=o.sleep||(ms=>new Promise(r=>setTimeout(r,ms)));
@@ -145,4 +160,4 @@ async function run(o){
     }
     return {status,reason,restored};
 }
-module.exports={run,sceneOk,exactMap,readMap,matches,brightnessOnly,safeDoors,safeIndicators,LOCS,STAGE_S,REVEAL_S};
+module.exports={run,sceneOk,exactMap,readMap,matches,brightnessOnly,safeDoors,safeIndicators,indicatorState,LOCS,STAGE_S,REVEAL_S};
