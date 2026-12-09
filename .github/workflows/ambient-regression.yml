@@ -1,7 +1,7 @@
 name: Ambient focused regression
 on:
   push:
-    branches: [main, ambient-global-readiness, ambient-wake-observation, ambient-wake-observation-v2, ambient-favourites-hex-235, ambient-door-fallback-236, bmw-ambient-telemetry-115, set-stop-safe-238, ambient-sync-trial-239, ambient-sync-feedback-240, ambient-sync-indicators-241, ambient-sync-fresh-map-242]
+    branches: [main, ambient-global-readiness, ambient-wake-observation, ambient-wake-observation-v2, ambient-favourites-hex-235, ambient-door-fallback-236, bmw-ambient-telemetry-115, set-stop-safe-238, ambient-sync-trial-239, ambient-sync-feedback-240, ambient-sync-indicators-241, ambient-sync-fresh-map-242, ambient-sync-probe-243]
     paths:
       - 'apps/ambient_config/**'
       - 'kit/tools/test_ambient_*'

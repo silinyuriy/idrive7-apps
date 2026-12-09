@@ -1,7 +1,19 @@
 'use strict';
 const assert=require('assert'),M=require('../../apps/ambient_config/sync_trial'),L=require('../../apps/ambient_config/lin'),P=require('../../apps/ambient_config/profiles');
 const scene=P.createChampagneIndigo(),make=()=>M.LOCS.map((loc,i)=>Object.assign(L.place(loc),{bus:0,nad:i+1,loc,rgb:[1,2,3],bright:80,fault:false}));
-function reply(rows){const r=[0x62,0xDA,0x5F];for(let i=1;i<=26;i++){const l=rows.find(x=>x.nad===i);r.push(...(l?[l.loc,l.rgb[2],l.rgb[1],l.rgb[0],l.bright,0,0,0,0,0]:[255,0,0,0,0,0,0,0,0,0]));}return r;}
+const observed=require('./fixtures/ambient_sync_map_20261209.json');
+const observedRows=observed.records.map(([nad,h])=>{
+    const a=Array.from(Buffer.from(h,'hex'));
+    return Object.assign(L.place(a[0]),{bus:0,nad,loc:a[0],rgb:[a[3],a[2],a[1]],bright:a[4],white:a[5],
+        fault:a.slice(6).some(Boolean),faultBytes:a.slice(6)});
+});
+function reply(rows){const r=[0x62,0xDA,0x5F];for(let i=1;i<=26;i++){const l=rows.find(x=>x.nad===i);r.push(...(l?[l.loc,l.rgb[2],l.rgb[1],l.rgb[0],l.bright,l.white||0].concat(l.faultBytes||[0,0,0,0]):[255,0,0,0,0,0,0,0,0,0]));}return r;}
+const measured=reply(observedRows).concat([0]); // absent rows / tail are synthetic
+assert.strictEqual(measured.length,observed.replyLength);
+assert.strictEqual(M.inspectMap(measured).reason,'inventory-fault');
+const observedMap=M.inspectMap(measured,true).lamps;
+assert(M.observed07(observedMap));assert.strictEqual(observedMap.filter(l=>l.fault).length,13);
+assert(!M.exactMap(observedMap));
 assert(M.sceneOk(scene));assert(!M.sceneOk(Object.assign({},scene,{upper:{rgb:[1,2,3],bright:80}})));
 assert(M.exactMap(make()));assert(!M.exactMap(make().slice(1)));assert(!M.readMap(reply(make()).slice(0,-1)));
 assert.strictEqual(M.inspectMap(reply(make()).slice(0,-1)).reason,'readback-length');
@@ -36,12 +48,16 @@ for(const v of [1,2,3,4,8,13,14,15,'DAUER_BLINKEN_LINKS_EIN','BEIDSEITIGES_BLINK
 assert.deepStrictEqual(M.indicatorState({activeFunctionIndicateDirection:'BLINKEN_AUS',controlIndicateDirection:0}),{active:'BLINKEN_AUS',control:0,hasControl:true});
 assert.strictEqual(M.indicatorState({activeFunctionIndicateDirection:0}).hasControl,false);
 function rig(opt){
-    opt=opt||{};let now=0,live=true,rows=make(),reads=0,active=0,group=0;const calls=[],notes=[];
+    opt=opt||{};let now=0,live=true,rows=opt.observed?observedRows.map(l=>Object.assign({},l)):make(),reads=0,active=0,group=0;const calls=[],notes=[];
     const diag={async physical(a,s,d,ms,accept,opts){
         assert.strictEqual(a,64);assert.strictEqual(++active,1);assert.strictEqual(opts.maxRetries,0);calls.push([s,d.slice()]);now+=210;let ans;
         if(s===0x22&&d[0]===0xf1)ans=opt.wrongId?[0x62,0xf1,0x50,15,32,80]:[0x62,0xf1,0x50,15,38,128];
         else if(s===0x22){
-            reads++;ans=reply(rows);
+            reads++;
+            if(opt.clearOnRepeat&&reads===2)rows=make();
+            if(opt.probeFault&&reads===3)rows=rows.map(l=>l.nad===14?Object.assign({},l,{fault:true,faultBytes:[0,1,0,0]}):l);
+            ans=reply(rows);
+            if(opt.changed07&&reads===2)ans[3+6]=1;
             if(opt.short&&reads===1)ans=ans.slice(0,33);
             if(opt.freshFault&&reads===1)ans[3+6]=1;
             if(opt.initialNrc&&reads===1)ans=[0x7f,0x22,0x31];
@@ -81,6 +97,17 @@ function rig(opt){
         x=rig(opt);r=await x.run();assert.notStrictEqual(r.status,'verified-readback',JSON.stringify(opt));assert.strictEqual(x.group(),0,JSON.stringify(opt));
         if(x.calls.some(c=>c[0]===0x2e&&c[1][3]===1))assert.strictEqual(x.calls[x.calls.length-1][1][3],0,'restore after partial test');
     }
+    // Replay the actual observed inventory without treating any 07 as healthy.
+    x=rig({observed:true});r=await x.run();assert.strictEqual(r.status,'probe-only');
+    assert.strictEqual(r.reason,'group-health-unconfirmed');assert.strictEqual(x.group(),0);assert(r.restored);
+    assert.deepStrictEqual(x.calls.filter(c=>c[0]===0x2e).map(c=>c[1][2]),[14,14,14]);
+    assert.deepStrictEqual(x.calls[x.calls.length-1],[0x2e,L.releaseFrame(0,14)]);
+    x=rig({observed:true,clearOnRepeat:true});r=await x.run();assert.strictEqual(r.status,'verified-readback');assert.strictEqual(x.group(),1);
+    x=rig({observed:true,changed07:true});r=await x.run();assert.strictEqual(r.reason,'inventory-fault');assert(x.calls.every(c=>c[0]===0x22));
+    x=rig({observed:true,probeFault:true});r=await x.run();assert.strictEqual(r.reason,'inventory-fault');assert.strictEqual(x.group(),0);
+    assert(x.calls.filter(c=>c[0]===0x2e).every(c=>c[1][2]===14));
+    x=rig({observed:true,ffWrong:true});r=await x.run();assert.strictEqual(r.reason,'sentinel-unverified');assert.strictEqual(x.group(),0);
+    x=rig({observed:true,restoreFail:true});r=await x.run();assert.strictEqual(r.status,'restore-unconfirmed');assert.strictEqual(x.group(),0);
     x=rig({restoreFail:true});r=await x.run();assert.strictEqual(r.status,'restore-unconfirmed');assert.strictEqual(r.restored,false);
     console.log('Ambient sync live adapter: addressed FF probe, fresh exact 19-module dark barrier, single reveal, readback, rollback, safety gates and no speculative broadcast on rejection passed');
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});

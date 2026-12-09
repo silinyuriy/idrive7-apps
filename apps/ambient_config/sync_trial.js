@@ -33,7 +33,7 @@ function exactMap(ls){return !topologyReason(ls)&&ls.every(l=>l.fault===false);}
 // its cached fault flags are not a fresh health observation. Never use that
 // cache to select targets for this experiment. Read and verify the actual
 // BDC map before the first write, then again at every verification barrier.
-function inspectMap(raw){
+function inspectMap(raw,observeFaults){
     const r=bytes(raw),bad=reason=>({reason,lamps:null});
     if(!r.length)return bad('readback-no-answer');
     if(r[0]===0x7f)return bad('readback-refused');
@@ -43,12 +43,35 @@ function inspectMap(raw){
     const lamps=Lin.parseStatus(0,r,'0F2680');
     const topology=topologyReason(lamps);
     if(topology)return bad(topology);
-    if(!exactMap(lamps))return bad('inventory-fault');
-    // An unfilled/active white entry LED or any reported fault still blocks.
-    for(const l of lamps)if(l.loc>=1&&l.loc<=4&&r[3+(l.nad-1)*10+5]!==0)return bad('white-light-active');
+    // Never equate 07 with healthy. Preserve all four raw fault bytes
+    // when evaluating the restricted, single healthy console module probe.
+    // Unknown or active white entry lighting always blocks.
+    if(!observeFaults&&!exactMap(lamps))return bad('inventory-fault');
+    for(const l of lamps){
+        const at=3+(l.nad-1)*10;
+        if(l.loc>=1&&l.loc<=4&&r[at+5]!==0)return bad('white-light-active');
+        l.faultBytes=r.slice(at+6,at+10);
+    }
     return {reason:null,lamps};
 }
 function readMap(raw){return inspectMap(raw).lamps;}
+// The measured 9 December inventory has exactly these 13 ambiguous
+// status tuples. This does NOT establish their meaning, nor permit any
+// write to those modules. Only the already-reviewed tray (NAD14) may be
+// tested separately when the full map repeats this exact observation.
+const FLAGGED=Object.freeze([1,2,3,4,5,6,7,8,9,10,11,13,19]);
+function observed07(ls){
+    return !topologyReason(ls)&&ls.every(l=>{
+        const expected=FLAGGED.indexOf(l.nad)>=0?[7,0,7,0]:[0,0,0,0];
+        return Array.isArray(l.faultBytes)&&l.faultBytes.length===4&&
+            expected.every((v,i)=>l.faultBytes[i]===v)&&l.fault===(expected[0]!==0);
+    });
+}
+function moduleMatches(lamps,expected,bright){
+    if(topologyReason(lamps))return false;
+    const l=lamps.find(x=>x.nad===expected.nad);
+    return !!l&&l.fault===false&&l.loc===expected.loc&&l.bright===bright&&eqRgb(l.rgb,expected.rgb);
+}
 const hexByte=n=>Number.isInteger(n)&&n>=0&&n<=255?('0'+n.toString(16)).slice(-2):'xx';
 function cacheNotes(ls){
     if(!Array.isArray(ls))return ['sync-cache-invalid'];
@@ -127,10 +150,10 @@ async function run(o){
             {maxRetries:0,callTimeoutMs:1500,pendingTimeoutMs:initial?15000:3000,hardTimeoutMs:initial?15500:3800});
         check();return bytes(raw);
     };
-    const get=async(label,initial)=>{
+    const get=async(label,initial,observeFaults)=>{
         const raw=await diag(0x22,READ,initial);
         readNotes(raw,label).forEach(evidence);
-        const got=inspectMap(raw);
+        const got=inspectMap(raw,observeFaults);
         if(got.reason)fail(got.reason);
         return got.lamps;
     };
@@ -154,11 +177,25 @@ async function run(o){
         const id=await diag(0x22,ID);
         if(!positive(id,0x22,ID)||id.length<6||id[3]!==15||id[4]!==38||id[5]!==128)fail('unsupported-bdc');
         note('inventory');
-        const ls=await get('initial',true);
+        let ls=await get('initial',true,true);
         // Fresh, exact healthy LIN1 inventory is authoritative for writes.
         // If a second bus or a blind address is known, do not claim a
         // complete 19-module vehicle inventory or run a group experiment.
         if(Array.isArray(o.known)&&o.known.some(l=>!l||l.bus!==0||l.blind))fail('other-bus-known');
+        let probeOnly=false;
+        if(!exactMap(ls)){
+            // Only the exact recorded paired 07 pattern merits a repeat.
+            // Other faults remain an immediate read-only failure.
+            if(!observed07(ls))fail('inventory-fault');
+            note('repeat-inventory');
+            await sleep(1000);check();
+            ls=await get('repeat',true,true);
+            if(!exactMap(ls)){
+                if(!observed07(ls))fail('inventory-fault');
+                probeOnly=true;
+                evidence('sync-group-blocked-persistent-07');
+            }
+        }
         verified=ls;
         const want=ls.map(l=>{
             const part=Profiles.partOf(o.scene,l);
@@ -166,15 +203,24 @@ async function run(o){
             return Object.assign({},l,{rgb:exact(o.scene[part].rgb)});
         });
         const tray=ls.find(l=>l.loc===0x1d);
-        if(!tray||tray.nad!==14)fail('no-console-probe');
+        if(!tray||tray.nad!==14||tray.fault!==false)fail('no-console-probe');
         // One non-door/non-footwell lamp: set a distinct RGB and then change
         // brightness alone. If FF is interpreted differently, stop here.
         const probeRgb=eqRgb(tray.rgb,[17,39,71])?[41,73,19]:[17,39,71];
         note('probe');
         await write(Lin.writeFrame(0,tray.nad,probeRgb,0,STAGE_S),[tray]);
         await write(brightnessOnly(tray.nad,10,STAGE_S),[tray]);
-        const probed=await get('probe',false);
-        if(!matches(probed,[Object.assign({},tray,{rgb:probeRgb})],10))fail('sentinel-unverified');
+        const probed=await get('probe',false,probeOnly);
+        const expectedTray=Object.assign({},tray,{rgb:probeRgb});
+        if(probeOnly){
+            if(!observed07(probed)&&!exactMap(probed))fail('inventory-fault');
+            if(!moduleMatches(probed,expectedTray,10))fail('sentinel-unverified');
+            // No promotion from a restricted test to a full one, even if
+            // all flags clear. Finally releases NAD14 only. No broadcast.
+            status='probe-only';reason='group-health-unconfirmed';
+            evidence('sync-probe-only-rgb-ok');
+        }else{
+        if(!matches(probed,[expectedTray],10))fail('sentinel-unverified');
         note('stage');
         const stageAt=now();
         // Keep the entire batch serial. Tray first to extinguish the probe.
@@ -193,6 +239,7 @@ async function run(o){
         const until=now()+VIEW_MS;
         while(now()<until&&live())await sleep(Math.min(100,until-now()));
         if(!live()){status='cancelled';reason='cancelled';}
+        }
     }catch(e){reason=String(e&&e.message||'error');status=reason==='cancelled'?'cancelled':touched.size?'failed':'blocked';log.warn('ambient sync trial: '+phase+' '+reason);}
     finally{
         if(touched.size){
@@ -214,4 +261,4 @@ async function run(o){
     }
     return {status,reason,restored};
 }
-module.exports={run,sceneOk,topologyReason,exactMap,inspectMap,readMap,cacheNotes,readNotes,matches,brightnessOnly,safeDoors,safeIndicators,indicatorState,LOCS,STAGE_S,REVEAL_S};
+module.exports={run,sceneOk,topologyReason,exactMap,inspectMap,readMap,observed07,moduleMatches,cacheNotes,readNotes,matches,brightnessOnly,safeDoors,safeIndicators,indicatorState,LOCS,STAGE_S,REVEAL_S};

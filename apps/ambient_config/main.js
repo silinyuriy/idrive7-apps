@@ -632,6 +632,7 @@ mgu.run({
                 idle:ru?'Только на стоянке':'Parked only',armed:ru?'Выбери избранное':'Choose a favourite',
                 running:ru?'Идёт проверка BDC':'Testing BDC',
                 'verified-readback':ru?'RGB подтверждены; штатный цвет':'RGB verified; BMW colour',
+                'probe-only':ru?'RGB: 1 модуль; группа заблокирована':'RGB: one module; group blocked',
                 blocked:ru?'Условия теста не выполнены':'Test conditions not met',
                 failed:ru?'Тест не пройден; штатный цвет':'Test failed; BMW colour',
                 cancelled:ru?'Тест отменён':'Test cancelled',
