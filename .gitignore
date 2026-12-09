@@ -46,3 +46,6 @@ kit/tools/.font-cache/
 /kit/renderd/core
 /apps/zf8hp/data/
 egs-snapshot*.json
+
+# Tested comparison package is deliberately committed for the HTTPS catalog.
+!third-party/ambient-comparison/published/szs_ambient@*.tgz

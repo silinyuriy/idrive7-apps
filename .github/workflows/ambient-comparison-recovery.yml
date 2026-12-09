@@ -1,0 +1,44 @@
+name: Repair ambient comparison package publication
+on:
+  push:
+    branches: [ambient-comparison-catalog]
+    paths: ['.github/workflows/ambient-comparison-recovery.yml']
+permissions:
+  contents: read
+jobs:
+  recover:
+    if: github.repository == 'silinyuriy/idrive7-apps' && github.ref == 'refs/heads/ambient-comparison-catalog'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ambient-comparison-catalog
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: ambient-comparison-tested
+          github-token: ${{ github.token }}
+          run-id: 48416654539
+          path: ${{ runner.temp }}/ambient-comparison
+      - name: Recover only the package from the already successful build
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          p=third-party/ambient-comparison/published
+          python3 third-party/ambient-comparison/catalog.py --check --out "$RUNNER_TEMP/ambient-comparison"
+          cmp "$p/catalog.json" "$RUNNER_TEMP/ambient-comparison/catalog.json"
+          file="$p/szs_ambient@0.3.3.tgz"
+          cp "$RUNNER_TEMP/ambient-comparison/szs_ambient@0.3.3.tgz" "$file"
+          echo "360958a2e500c2f7c200bc1be9a269649775adaf1a7d60bcf20916d69d8afc49  $file" | sha256sum -c
+          python3 third-party/ambient-comparison/catalog.py --check --out "$p"
+          git add -f -- "$file"
+          git ls-files --error-unmatch "$file"
+          git show ":$file" | sha256sum | grep '^360958a2e500c2f7c200bc1be9a269649775adaf1a7d60bcf20916d69d8afc49 '
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Include the already verified Ambient 0.3.3 install package'
+          git push origin HEAD:ambient-comparison-catalog
