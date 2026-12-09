@@ -2,7 +2,7 @@
   "id": "silin_cabin_diag",
   "title": "Диагностика BMW",
   "description": "Запись событий руля, приборной панели, навигации и штатных цветов с выгрузкой журнала.",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "vendor": "Silin",
   "license": "GPL-3.0-or-later",
   "loggingId": "OSCD",

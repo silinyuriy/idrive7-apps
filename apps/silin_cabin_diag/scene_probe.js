@@ -10,10 +10,25 @@ function frame(op){
     b.writeUInt32LE(body.length+1,0);b[4]=0x4a;body.copy(b,5);return b;
 }
 function safeLine(s){return String(s).replace(/(?:\b[0-9]{1,3}\.){3}[0-9]{1,3}\b/g,'[ip]').replace(/\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b/ig,'[mac]').replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g,'[id]').replace(/\b(?:token|password|ssid|vin)\s*[:=]\s*\S+/ig,'[redacted]').replace(/[^\x20-\x7e]/g,'?').slice(0,420);}
-function statusLines(s){
-    return String(s||'').split('\n').filter(l=>/^slot 0x[0-9a-f]+\s+status\b/i.test(l)||/^target (?:map|hud|guide(?:_auto)?|panel):\s/i.test(l)).slice(0,80).map(safeLine);
+// Keep slot coverage independent of the number of renderer layers. The
+// native format_status() layer rows contain class, z, policy, state and
+// reason, never the displayed text or the video pixels. Only the two
+// reviewed navigation producers are recorded; unrelated apps are omitted.
+const isSlot=l=>/^slot 0x[0-9a-f]+\s+status\b/i.test(l)||/^target (?:map|hud|guide(?:_auto)?|panel):\s/i.test(l);
+const isNavLayer=l=>/^layer \d+ video of waze-on-cluster(?:-hud)? on (?:map|hud), [^\r\n:]{1,100}: [a-z_]+(?: - [^\r\n]*)?$/.test(l)||
+    /^layer \d+ text of maps_x400_eta on hud, [^\r\n:]{1,100}: [a-z_]+(?: - [^\r\n]*)?$/.test(l);
+function statusRows(s){
+    const lines=String(s||'').split('\n'),slots=lines.filter(isSlot),layers=lines.filter(isNavLayer);
+    return {slots,layers,selected:slots.slice(0,80).concat(layers.slice(0,24)).map(safeLine)};
+}
+function statusLines(s){return statusRows(s).selected;}
+function statusKey(l){
+    const layer=/^layer (\d+) /.exec(l);
+    return layer?'layer '+layer[1]:l.split(/:\s|\sstatus\s/)[0];
 }
 function logLine(s){
+    // Exact start/cancel event introduced by the X400 preloader.
+    if(/CarPlay guide prepare: (?:start|cancel) \(unmapped preload only\)$/.test(String(s).trim()))return safeLine(s);
     if(!/\b(?:dcsm|target (?:map|hud|guide(?:_auto)?|panel)|INCIDENT target (?:map|hud|guide(?:_auto)?|panel))\b/i.test(s))return null;
     if(!/\b(?:slot|scene|content|mapped|unmapped|foreground|parked|take.over|acquir|yield|locked|request|release|shown|back after)\w*/i.test(s))return null;
     return safeLine(s);
@@ -73,17 +88,17 @@ function startSceneProbe(emit,opts){
                     if(e.ev==='hello'){ready=true;emit('renderer.socket','connected; status only');}
                     if(e.ev==='status'){
                         asked=false;const next=new Map();
-                        const all=String(e.text||'').split('\n').filter(l=>/^slot 0x[0-9a-f]+\s+status\b/i.test(l)||/^target (?:map|hud|guide(?:_auto)?|panel):\s/i.test(l));
-                        emit('renderer.status.poll', 'lines='+all.length+' omitted='+Math.max(0,all.length-80)+' long='+all.filter(l=>l.length>420).length,true);
-                        for(const l of statusLines(e.text)){
-                            const k=l.split(/:\s|\sstatus\s/)[0];next.set(k,l);
+                        const rows=statusRows(e.text),all=rows.slots.concat(rows.layers);
+                        emit('renderer.status.poll', 'lines='+rows.slots.length+' omitted='+Math.max(0,rows.slots.length-80)+' long='+all.filter(l=>l.length>420).length+' navLayers='+rows.layers.length+' navOmitted='+Math.max(0,rows.layers.length-24),true);
+                        for(const l of rows.selected){
+                            const k=statusKey(l);next.set(k,l);
                             if(previous.get(k)!==l)emit('renderer.status',l,true);
                         }
                         for(const k of previous.keys())if(!next.has(k))emit('renderer.status',k+' absent',true);
                         previous=next;
                     }
                     if(e.ev==='target'&&/^(map|hud|guide(?:_auto)?|panel)$/.test(e.target||'')){
-                        const pick={target:e.target,state:e.state,holder:e.holder,reason:e.reason,disabled:e.disabled};
+                        const pick={target:e.target,state:e.state,holder:e.holder,reason:e.reason,disabled:e.disabled,rendering:e.rendering,retry_in_ms:e.retry_in_ms};
                         emit('renderer.target',safeLine(JSON.stringify(pick)),true);
                     }
                 }
@@ -96,4 +111,4 @@ function startSceneProbe(emit,opts){
         if(sock&&ready&&!asked&&now()-lastAsk>=750){lastAsk=now();asked=true;try{sock.write(frame({op:'status'}));}catch(e){close();}}
     },stop(){closed=true;close();}};
 }
-module.exports={startSceneProbe,LogTail,statusLines,logLine,frame,LOG,SOCKET};
+module.exports={startSceneProbe,LogTail,statusLines,statusRows,statusKey,logLine,frame,LOG,SOCKET};
