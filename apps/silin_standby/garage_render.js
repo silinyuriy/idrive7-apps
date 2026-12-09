@@ -203,7 +203,21 @@ function patchDisplay() {
     if (!display || !display.Display || display.Display.prototype._p96) return false;
     const D = display.Display.prototype;
     D._p96 = true;
-    const canvas = D.canvas, send = D._send;
+    const canvas = D.canvas, send = D._send, mode = D._mode;
+    // The chosen socket order must be set BEFORE Display creates its client,
+    // not from a frame already recorded for another surface. Do not reconnect
+    // inside _send (the HMI may show the native bar over that frame).
+    if (typeof mode === 'function') D._mode = function () {
+        const wanted = rendererMode(process.env.MGU_RENDERER || (this.settings && this.settings.get('renderer')));
+        const previous = this.gpu;
+        if (!previous) configureRenderer(wanted);
+        const result = mode.call(this);
+        if (this.gpu) {
+            if (previous === this.gpu) pickRenderer(this.gpu, wanted);
+            else this.gpu._p96RendererWant = wanted;
+        }
+        return result;
+    };
     // what the frame being recorded may use: the caps of a P9 connection it goes to, else nothing
     D.canvas = function (w, h) {
         const r = canvas.call(this, w, h);
@@ -213,7 +227,6 @@ function patchDisplay() {
     D._send = function (name, out, softImage, force) {
         if (this.settings && this.settings.get('perfOverlay') && this.gpu && out && out.words) overlay(this, out);
         if (this.gpu && this.settings) partialDraw(this.gpu, partialDrawOn(this.settings));
-        if (this.gpu && this.settings) pickRenderer(this.gpu, this.settings.get('renderer'));
         return send.call(this, name, out, softImage, force);
     };
     return true;
@@ -223,19 +236,30 @@ function patchDisplay() {
  * Auto and Store prefer the MGU Store renderer; Garage explicitly prefers p96-renderd.
  * A working fallback is not interrupted by the first Auto frame. Explicit changes reconnect once.
  */
-let rendererWant = null;
-function pickRenderer(gpu, v) {
-    if (!renderd || !Array.isArray(renderd.SOCKETS) || process.env.MGU_RENDERD_SOCKET ||
-        (gpu.opts && (gpu.opts.socket || gpu.opts.file))) return;
-    const mode = v === 'garage' ? 'garage' : v === 'store' ? 'store' : v === 'software' ? 'software' : 'auto';
-    if (mode === rendererWant) return;
-    const firstChoice = rendererWant === null;
-    rendererWant = mode;
-    if (mode === 'software') return; // the kit owns software mode
+function rendererMode(v) {
+    return v === 'garage' ? 'garage' : v === 'store' ? 'store' : v === 'software' ? 'software' : 'auto';
+}
+function configureRenderer(mode) {
+    if (!renderd || !Array.isArray(renderd.SOCKETS) || process.env.MGU_RENDERD_SOCKET || mode === 'software') return;
     const list = renderd.SOCKETS;
     const order = process.env.P96_RENDERD === 'off' ? [MGU_RENDER_SOCKET] :
         mode === 'garage' ? [MGU_RENDER_SOCKET, P96_SOCKET] : [P96_SOCKET, MGU_RENDER_SOCKET];
+    if (process.env.P96_RENDERD === 'off') {
+        const at = list.indexOf(P96_SOCKET);
+        if (at >= 0) list.splice(at, 1);
+    }
     order.forEach((sock) => { const at = list.indexOf(sock); if (at >= 0) list.splice(at, 1); list.unshift(sock); });
+}
+function pickRenderer(gpu, v) {
+    if (!renderd || !Array.isArray(renderd.SOCKETS) || process.env.MGU_RENDERD_SOCKET ||
+        (gpu.opts && (gpu.opts.socket || gpu.opts.file))) return;
+    const mode = rendererMode(v);
+    if (mode === gpu._p96RendererWant) return;
+    const firstChoice = gpu._p96RendererWant === undefined;
+    gpu._p96RendererWant = mode;
+    if (mode === 'software') return; // the kit owns software mode
+    configureRenderer(mode);
+    const list = renderd.SOCKETS;
     if (firstChoice && mode === 'auto' && gpu.path) return;
     const first = list.filter(isSocketFile)[0];
     if (!gpu.path) { gpu.at = 0; return; }
@@ -317,5 +341,5 @@ function patchRecorder() {
 
 const p9 = { client: patchClient(), display: patchDisplay(), recorder: patchRecorder() };
 
-module.exports = { P96_SOCKET, installed, preferOurs, pickRenderer, p9, CAP, poly, rclip, perfText, partialDraw, partialDrawOn, PARTIAL_DRAW_DEFAULT,
+module.exports = { P96_SOCKET, installed, preferOurs, pickRenderer, configureRenderer, rendererMode, p9, CAP, poly, rclip, perfText, partialDraw, partialDrawOn, PARTIAL_DRAW_DEFAULT,
     HOME, home, homeTick, listeningSockets };

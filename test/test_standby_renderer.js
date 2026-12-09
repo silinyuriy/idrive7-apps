@@ -28,6 +28,13 @@ x.api.pickRenderer(gpu, 'store'); assert.strictEqual(n, 2); assert.strictEqual(x
 x.api.pickRenderer(gpu, 'software'); assert.strictEqual(n, 2);
 const y = run([S,O]);
 gpu.path = S; y.api.pickRenderer(gpu, 'garage'); assert.strictEqual(n, 2);
+const fresh = run([S,G,O]);
+fresh.api.configureRenderer('garage'); assert.strictEqual(fresh.kit.SOCKETS[0], G, 'saved Garage preference is applied before the first connect');
+const a = {path:G,at:0,reconnect:()=>{n++;}};
+const b = {path:S,at:0,reconnect:()=>{n++;}};
+fresh.api.pickRenderer(a,'garage'); assert.strictEqual(n,2);
+fresh.api.pickRenderer(b,'garage'); assert.strictEqual(n,3, 'new client has independent renderer selection');
+fresh.api.pickRenderer(b,'garage'); assert.strictEqual(n,3, 'same selection does not reconnect on frames');
 const z = run([S,G,O], {MGU_RENDERD_SOCKET: O});
-z.api.pickRenderer(gpu, 'garage'); assert.strictEqual(n, 2); assert.deepStrictEqual(z.kit.SOCKETS, [O,S]);
-console.log('Standby renderer selection: 12 assertions passed');
+z.api.pickRenderer(gpu, 'garage'); assert.strictEqual(n, 3); assert.deepStrictEqual(z.kit.SOCKETS, [O,S]);
+console.log('Standby renderer selection: assertions passed');

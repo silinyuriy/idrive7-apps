@@ -34,7 +34,7 @@ let U = UNITS.of();
 const C = UI.C, T = UI.CONTENT_TOP, L = UI.MARGIN, R = UI.W - UI.MARGIN, CW = R - L;
 const isNum = M.isNum;
 const lit = { literal: true };
-const TITLE = 'ЧАСЫ И ПОЕЗДКИ';
+const TITLE = 'Standby RU';
 const TABS = ['Часы', 'Обзор', 'Поездка'];
 
 const APP_ROWS = [
@@ -334,7 +334,7 @@ const TOPICS = [
     { title: "Поездка", draw: A.dayArt, text: "Текущая или последняя поездка: расстояние, время, средняя скорость, расход топлива и наружная температура. В разделе «Сегодня» — все поездки за день, с сохранением при перезапуске." },
     { title: "Только чтение", draw: A.doorsArt, text: "Приложение не изменяет настройки автомобиля, обогрев или климат. Напряжение АКБ считывается только на экране часов или обзора. Остальные данные поступают из штатных сигналов BMW." },
     UI.DEMO_TOPIC,
-    { title: 'Авторство', text: "Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage\n\n«Часы и поездки» — самостоятельная русская модификация Standby. Не является официальным приложением автора оригинала." },
+    { title: 'Авторство', text: "Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage\n\nStandby RU — самостоятельная русская модификация Standby. Не является официальным приложением автора оригинала." },
 ];
 
 // How to use: Standby's topics, then Send a report (the same in every app)
@@ -349,7 +349,7 @@ function draw(cv, v, st, t, act) {
     } else if (st.page === 'settings' && st.report && st.report.active()) {
         UI.reportPage(cv, st.report, t, { title: TITLE, onHelp: () => { st.report.close(); act.help(); } });
     } else if (st.page === 'settings') {
-        UI.settingsPage(cv, (st.demo ? [E.DEMO_ROW] : []).concat(APP_ROWS), st.settings, act.set, { title: TITLE, appLabel: 'Часы и поездки', onBack: act.back, onHelp: act.help,
+        UI.settingsPage(cv, (st.demo ? [E.DEMO_ROW] : []).concat(APP_ROWS), st.settings, act.set, { title: TITLE, appLabel: 'Standby RU', onBack: act.back, onHelp: act.help,
             onReport: st.report ? () => st.report.open() : null, onLog: st.report ? () => st.report.openLog() : null });
     } else {
         head(cv, st, act);
