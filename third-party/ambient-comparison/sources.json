@@ -79,7 +79,8 @@
         "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_lights%400.6.99.tgz"
       },
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_lights.png",
-      "iconSha256": "fc1f6820201af11481d7800945ef395dc3f8431f1176ce885ef3ff74a0965c0f"
+      "iconSha256": "fc1f6820201af11481d7800945ef395dc3f8431f1176ce885ef3ff74a0965c0f",
+      "build": "unit"
     }
   ]
 }

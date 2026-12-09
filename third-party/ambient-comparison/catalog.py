@@ -52,7 +52,7 @@ def names(tf):
             result[name] = member
     return result
 
-def inspect_app(path, id, version, id7=True):
+def inspect_app(path, id, version, id7=True, unit=False):
     with tarfile.open(path, "r:gz") as tf:
         n = names(tf)
         prefix = "package/" if "package/package.json" in n else ""
@@ -61,8 +61,24 @@ def inspect_app(path, id, version, id7=True):
             return tf.extractfile(n[prefix + name]).read()
         package = json.loads(read("package.json"))
         require(package.get("name") == id and package.get("version") == version, "app identity mismatch")
-        require(not any("oap-sdk" in PurePosixPath(k).parts and "node_modules" in PurePosixPath(k).parts for k in n), "SDK included")
-        read(package.get("main", "javascript/app.js"))
+        sdk_files = {k for k in n if "oap-sdk" in PurePosixPath(k).parts and "node_modules" in PurePosixPath(k).parts}
+        if unit:
+            # Paget's official catalog uses a unit-linked source package.
+            # Its two-file SDK shim is author-written glue, not BMW SDK.
+            manifest = json.load(tf.extractfile(n["mgu-app.json"]))
+            require(manifest.get("schema") == 1 and manifest.get("id") == id and
+                    manifest.get("version") == version and manifest.get("tree") == "package", "source identity mismatch")
+            require(manifest.get("modules") == ["link_entry.js"] and manifest.get("sdk") ==
+                    ["oap-sdk/src/core/OnlineApp.js", "oap-sdk/src/logging/logging"], "unexpected unit linker")
+            require("link_entry.js" in n and "package/javascript/garage_app.js" in n, "missing unit entry")
+            require("package/javascript/app.js" not in n, "unexpected built unit entry")
+            require(sdk_files == {"package/node_modules/oap-sdk/index.js", "package/node_modules/oap-sdk/package.json"}, "unexpected SDK files")
+            require(read("node_modules/oap-sdk/index.js") == b"'use strict';\n/* Paget96 Garage, no BMW code: the SDK the head unit linked into javascript/app.js (link_entry.js). */\nmodule.exports = global.p96OapSdk;\n", "unexpected SDK shim")
+            require(json.loads(read("node_modules/oap-sdk/package.json")) ==
+                    {"name":"oap-sdk","version":"0.0.0","main":"index.js"}, "unexpected SDK shim metadata")
+        else:
+            require(not sdk_files, "SDK included")
+            read(package.get("main", "javascript/app.js"))
         read("manifest.json")
         read("permissions.json")
         ui = json.loads(read("rhmiData/application.json"))
@@ -101,13 +117,22 @@ def check_official():
             p = d / a["name"]
             fetch(a["url"], p, a["sha256"], a["size"])
             if c["kind"] == "app":
-                pkg = inspect_app(p, c["id"], c["version"])
+                pkg = inspect_app(p, c["id"], c["version"], unit=c.get("build") == "unit")
                 actual = pkg.get("mguRequires", pkg.get("requires"))
                 if actual is not None and isinstance(actual, dict):
                     print("Package dependency metadata:", c["id"], actual)
             else:
                 meta = inspect_tool(p, c["id"], c["version"])
-                require(meta.get("requires", {}) == c.get("requires", {}), "tool dependencies changed")
+                # deploy/hu artifact may omit catalog-only requires. Keep
+                # every minimum from the author's source component.json.
+                # If an internal dependency is present, do not understate it.
+                declared = meta.get("requires") or {}
+                minimum = c.get("requires", {})
+                def semver(v):
+                    return tuple(int(x) for x in v.split("."))
+                require(isinstance(declared, dict) and all(k in minimum and semver(minimum[k]) >= semver(v)
+                    for k, v in declared.items()), "tool dependencies not covered: " + repr(declared))
+                print("Verified tool dependencies", declared, "catalog", minimum)
             if c.get("icon"):
                 icon = d / (c["id"] + ".png")
                 fetch(c["icon"], icon, c["iconSha256"])
