@@ -468,13 +468,22 @@ class Lights extends EventEmitter {
     // Manual trial owns the same serial writer as the regular colour queue.
     // Discovery, queued writes and other ownership cannot enter in parallel.
     cancelSyncTrial() { if (this._syncActive) this._syncCancelled = true; }
-    syncReady() {
-        return !this._stopped && !this._running && !this._discovering && !this._syncActive &&
-            !this.scene && this.state === 'car' && !this._last.size && !this._release.length &&
-            !this._checkAt && !this._checks && !this._holds.size && !this._own.size && !this._cmds.length &&
-            !(this._overs && this._overs.size) && !(this._flash && this.now() < this._flash.until) &&
-            this.bdc === 0x40 && !this.blind && SyncTrial.exactMap(this.lights);
+    syncBlockReason() {
+        if(this._stopped)return 'writer-stopped';
+        if(this._syncActive)return 'trial-running';
+        if(this._discovering)return 'discovery-running';
+        if(this.scene||this.state!=='car')return 'original-required';
+        if(this._last.size||this._release.length||this._checkAt||this._checks)return 'restore-pending';
+        if(this._holds.size)return 'writer-held';
+        if(this._own.size)return 'oem-owned-modules';
+        if(this._cmds.length||this._running)return 'writer-busy';
+        if(this._overs&&this._overs.size)return 'overlay-active';
+        if(this._flash&&this.now()<this._flash.until)return 'flash-active';
+        if(this.bdc!==0x40||this.blind)return 'bdc-not-verified';
+        if(!SyncTrial.exactMap(this.lights))return 'inventory-mismatch';
+        return null;
     }
+    syncReady() { return this.syncBlockReason()===null; }
     async runSyncTrial(scene, allow, slot) {
         if (!this.syncReady() || !allow() || !SyncTrial.sceneOk(scene)) return {status:'blocked',reason:'not-ready',restored:true};
         this._syncActive = true; this._syncCancelled = false; this._running = true;

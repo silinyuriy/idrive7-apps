@@ -37,6 +37,7 @@ const { drawSequencer, drawStealth } = require('./seqview');
 const { Lever, beamOf, indicatorStop } = require('./lever');
 const { SetStop } = require('./set_stop');
 const SyncTrial = require('./sync_trial');
+const { SyncSession, vehicleReason } = require('./sync_session');
 const Parked = require('./kit/parked');
 const { t: translate, format, getLanguage } = require('./kit/i18n');
 const { legendMark } = require('./cabin');
@@ -310,36 +311,24 @@ async function background(bg) {
         });
     }
     // (the car locked and left mid-flash: the gate says no at the next step and the strobe stops)
-    // No persistent experiment setting: a deliberate arm, then one saved
-    // favourite, and an automatic return to BMW's own colour.
-    const syncAllow = () => !panicked && stateSeen && !control._away &&
-        setSpeedRaw===0 && Date.now()>=setSpeedAt && Date.now()-setSpeedAt<=3000 &&
-        gearP && gearWatch && gearWatch.available && doorsClosed && doorWatch && doorWatch.available &&
-        indicatorIdle && indicatorWatch && indicatorWatch.available && !others.comfort &&
-        settings.get('strobe')!==true && !strobe.running && !strobe._starting;
-    const syncTest = {status:'idle', timer:null, until:0,
-        arm() {
-            if(this.status==='running'){lights.cancelSyncTrial();return;}
-            if(this.status==='armed'){this.status='idle';clearTimeout(this.timer);lights.emit('change');return;}
-            if(!syncAllow()||!lights.syncReady()){this.status='blocked';log.warn('ambient sync trial: requires original colour, settled writer, P, zero speed, closed doors, no indicators and strobe disabled');lights.emit('change');return;}
-            this.status='armed';this.until=Date.now()+20000;clearTimeout(this.timer);
-            this.timer=setTimeout(()=>{if(this.status==='armed'){this.status='idle';lights.emit('change');}},20000);
-            lights.emit('change');
-        },
-        select(slot,scene) {
-            if(this.status==='running'){lights.cancelSyncTrial();return true;}
-            if(this.status!=='armed')return false;
-            clearTimeout(this.timer);
-            if(Date.now()>this.until||!syncAllow()||!lights.syncReady()||!SyncTrial.sceneOk(scene)){
-                this.status='blocked';log.warn('ambient sync trial: unsupported favourite or safety gate');lights.emit('change');return true;
-            }
-            this.status='running';lights.emit('change');
-            lights.runSyncTrial(scene,syncAllow,slot+1).then(result=>{
-                this.status=result.status;lights.emit('change');
-            },e=>{this.status='failed';log.warn('ambient sync trial: '+e);lights.emit('change');});
-            return true;
+    // Same interlocks as 2.8.39, now with explicit read-only reasons.
+    const syncWhy = () => vehicleReason({panicked,stateSeen,away:control._away,
+        speedRaw:setSpeedRaw,speedAge:Date.now()-setSpeedAt,
+        gearAvailable:!!(gearWatch&&gearWatch.available),gearP,
+        doorsAvailable:!!(doorWatch&&doorWatch.available),doorsClosed,
+        indicatorsAvailable:!!(indicatorWatch&&indicatorWatch.available),indicatorIdle,
+        comfort:others.comfort,strobeEnabled:settings.get('strobe')===true,
+        strobeRunning:!!(strobe.running||strobe._starting)});
+    const syncAllow = () => syncWhy()===null;
+    const syncTest = new SyncSession({
+        vehicleReason:syncWhy, writerReason:()=>lights.syncBlockReason(),sceneOk:SyncTrial.sceneOk,
+        start:(scene,slot)=>lights.runSyncTrial(scene,syncAllow,slot),
+        cancel:()=>lights.cancelSyncTrial(),change:()=>lights.emit('change'),
+        note:(kind,why,begin)=>{
+            log.info('ambient sync trial: '+kind+(why?' '+why:''));
+            if(trace)trace.syncEvent(kind,why,begin);
         }
-    };
+    });
     return { ambient, lights, control, active, others, strobe, checks, syncTest, lookAgain: () => lights.find({ force: true }).then(counted) };
 }
 
@@ -628,8 +617,11 @@ mgu.run({
             favView.draw(cv, t, look());
             if(!syncTest)return;
             const ru=getLanguage()==='ru',s=syncTest.status;
-            const label=s==='running'?(ru?'Отменить тест':'Cancel test'):s==='armed'?(ru?'Выбери цвет':'Choose a colour'):(ru?'Тест синхронизации':'Sync test');
-            G.button(cv,t,510,48,310,36,label,()=>{syncTest.arm();return redraw();},{key:'sync-trial',primary:s==='armed'||s==='running'});
+            const label=s==='running'?(ru?'Отменить тест':'Cancel test'):s==='armed'?(ru?'Выбери цвет':'Choose a colour'):
+                s==='idle'?(ru?'Тест синхронизации':'Sync test'):(ru?'Повторить тест':'Retry test');
+            G.button(cv,t,430,48,280,36,label,()=>{syncTest.arm();return redraw();},{key:'sync-trial',primary:s==='armed'||s==='running'});
+            if(s!=='idle'&&s!=='running')
+                G.button(cv,t,720,48,120,36,ru?'Выйти':'Exit',()=>{syncTest.exit();return redraw();},{key:'sync-exit'});
             const state={
                 idle:ru?'Только на стоянке':'Parked only',armed:ru?'Выбери избранное':'Choose a favourite',
                 running:ru?'Идёт проверка BDC':'Testing BDC',
@@ -639,7 +631,46 @@ mgu.run({
                 cancelled:ru?'Тест отменён':'Test cancelled',
                 'restore-unconfirmed':ru?'Возврат не подтверждён':'Restore not confirmed'
             };
-            G.boundedText(cv,state[s]||'',840,72,17,s==='blocked'||s==='failed'||s==='restore-unconfirmed'?t.warn:t.dim,585,{literal:true});
+            const messages={
+                'stop-all':['Активна остановка всех функций','Stop all active'],
+                'vehicle-state-unknown':['Нет данных состояния авто','Vehicle state unknown'],
+                'vehicle-away':['Нет человека в салоне','Vehicle left'],
+                'speed-unknown':['Нет свежих данных скорости','Speed unknown'],
+                'speed-nonzero':['Автомобиль не стоит','Car not stationary'],
+                'gear-unknown':['Нет данных селектора','Gear unavailable'],
+                'gear-not-p':['Нужно подтверждение P','P not confirmed'],
+                'doors-unknown':['Нет данных о дверях','Door status unavailable'],
+                'doors-not-closed':['Закрытие дверей не подтверждено','Doors not confirmed closed'],
+                'indicators-unknown':['Нет данных поворотников','Indicators unavailable'],
+                'indicators-not-idle':['Поворотники: покой не подтверждён','Indicator idle not confirmed'],
+                'other-ambient-owner':['Другой модуль управляет светом','Another ambient app owns lights'],
+                'strobe-enabled':['Выключи стробоскоп в настройках','Switch off strobe in settings'],
+                'strobe-running':['Стробоскоп ещё выполняется','Strobe still running'],
+                'writer-stopped':['Управление светом остановлено','Light writer stopped'],
+                'trial-running':['Тест уже выполняется','Trial already running'],
+                'discovery-running':['Идёт опрос модулей','Module discovery running'],
+                'original-required':['Выбери штатный цвет','Select original colour'],
+                'restore-pending':['Дождись возврата штатного цвета','Waiting for BMW colour'],
+                'writer-held':['Управление подсветкой приостановлено','Light writer held'],
+                'oem-owned-modules':['Часть модулей управляется BMW','BMW owns some modules'],
+                'writer-busy':['Дождись завершения команд BDC','Wait for BDC commands'],
+                'overlay-active':['Активен эффект подсветки','Light effect active'],
+                'flash-active':['Активна вспышка подсветки','Ambient flash active'],
+                'bdc-not-verified':['BDC не подтверждён','BDC not verified'],
+                'inventory-mismatch':['Карта 19 модулей не подтверждена','19-module map not verified'],
+                'expired':['Время выбора истекло','Selection expired'],
+                'unsupported-favourite':['Нужна двухцветная схема с равной яркостью','Need two colours, equal brightness'],
+                'sentinel-unverified':['BDC не подтвердил сохранение RGB','RGB preservation not verified'],
+                'dark-stage-unverified':['Не подтверждена подготовка всех модулей','Dark stage not verified'],
+                'reveal-unverified':['Общее включение не подтверждено','Reveal not verified'],
+                'inventory-or-readback':['Нет точного ответа 19 модулей','Exact 19-module readback missing'],
+                'unsupported-bdc':['Неизвестный индекс BDC','Unsupported BDC index'],
+                'write-refused':['BDC отклонил команду','BDC refused write'],
+                'no-console-probe':['Модуль консоли не найден','Console module absent']
+            };
+            const message=messages[syncTest.reason];
+            const detail=(s==='blocked'||s==='failed')&&message?message[ru?0:1]:state[s]||'';
+            G.boundedText(cv,detail,855,72,17,s==='blocked'||s==='failed'||s==='restore-unconfirmed'?t.warn:t.dim,570,{literal:true});
         }
 
         /*

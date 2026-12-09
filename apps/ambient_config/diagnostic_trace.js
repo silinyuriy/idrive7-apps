@@ -32,6 +32,14 @@ class AmbientTrace{
     favourite(slot,s){this.begin('favourite',[slot].concat(look(s)));}
     original(){this.begin('original',[]);}
     target(why){this.note('target',[token(why)]);}
+    // Existing target record type: compatible with Diagnostics 1.1.5+.
+    // Log attempts and refusal even before a favourite starts a trace cycle.
+    syncEvent(kind,why,begin){
+        const value=['sync-ui-'+token(kind)+(why?'-'+token(why):'')];
+        value[0]=token(value[0]);
+        if(begin)this.begin('target',value);
+        else this.note('target',value,true);
+    }
     scene(s,reason,lights,gate,held){
         const values=[token(reason),token(gate),Number(!!held),lights.filter(l=>l.bus===0).length,lights.filter(l=>l.bus===1).length].concat(look(s));
         if(reason==='startup'||reason==='wake')this.begin('scene',values);
