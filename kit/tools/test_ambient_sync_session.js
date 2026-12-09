@@ -25,6 +25,9 @@ async function run(){
         s.arm();assert.strictEqual(s.status,'blocked');assert.strictEqual(s.reason,'gear-not-p');
         tap();tap();assert.strictEqual(normal,1);assert.strictEqual(commands,0);
         tr.syncIndicators({active:'BLINKEN_AUS',control:0,hasControl:true});
+        // Existing target format transports complete bounded inventory notes.
+        tr.target('sync-map-initial-n01-0f010203640000000000');
+        assert(read(file).rows.some(r=>r[4][0]==='sync-map-initial-n01-0f010203640000000000'));
         tr.syncIndicators({active:'private untrusted value',hasControl:false});
         let rows=read(file).rows;
         assert(rows.some(r=>r[4][0]==='sync-ind-active-BLINKEN_AUS'));

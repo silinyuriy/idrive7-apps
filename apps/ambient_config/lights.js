@@ -480,7 +480,8 @@ class Lights extends EventEmitter {
         if(this._overs&&this._overs.size)return 'overlay-active';
         if(this._flash&&this.now()<this._flash.until)return 'flash-active';
         if(this.bdc!==0x40||this.blind)return 'bdc-not-verified';
-        if(!SyncTrial.exactMap(this.lights))return 'inventory-mismatch';
+        // The cached inventory may be stale. Exclusive, read-only preflight
+        // in SyncTrial.run must verify all 19 real modules before any write.
         return null;
     }
     syncReady() { return this.syncBlockReason()===null; }
@@ -488,11 +489,12 @@ class Lights extends EventEmitter {
         if (!this.syncReady() || !allow() || !SyncTrial.sceneOk(scene)) return {status:'blocked',reason:'not-ready',restored:true};
         this._syncActive = true; this._syncCancelled = false; this._running = true;
         clearTimeout(this._timer); this._timer = null;
+        const inventoryRef = this.lights;
         const known = this.lights.map(l => Object.assign({},l));
         const live = () => !this._syncCancelled && !this._stopped && allow() && !this.scene &&
             !this._holds.size && !this._own.size && !this._cmds.length && !this._release.length &&
             !(this._overs && this._overs.size) && !(this._flash && this.now() < this._flash.until) &&
-            SyncTrial.exactMap(this.lights);
+            this.bdc===0x40 && !this.blind && this.lights===inventoryRef;
         if (this.trace) this.trace.favourite(slot,scene);
         this.emit('change');
         try {

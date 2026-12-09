@@ -4,6 +4,23 @@ const scene=P.createChampagneIndigo(),make=()=>M.LOCS.map((loc,i)=>Object.assign
 function reply(rows){const r=[0x62,0xDA,0x5F];for(let i=1;i<=26;i++){const l=rows.find(x=>x.nad===i);r.push(...(l?[l.loc,l.rgb[2],l.rgb[1],l.rgb[0],l.bright,0,0,0,0,0]:[255,0,0,0,0,0,0,0,0,0]));}return r;}
 assert(M.sceneOk(scene));assert(!M.sceneOk(Object.assign({},scene,{upper:{rgb:[1,2,3],bright:80}})));
 assert(M.exactMap(make()));assert(!M.exactMap(make().slice(1)));assert(!M.readMap(reply(make()).slice(0,-1)));
+assert.strictEqual(M.inspectMap(reply(make()).slice(0,-1)).reason,'readback-length');
+assert.strictEqual(M.inspectMap([0x7f,0x22,0x31]).reason,'readback-refused');
+assert.strictEqual(M.inspectMap([]).reason,'readback-no-answer');
+assert.strictEqual(M.inspectMap([0x62,0x01,0x02]).reason,'readback-unexpected');
+assert.strictEqual(M.inspectMap(reply(make().slice(0,-1))).reason,'inventory-count');
+const swapped=make();swapped[0].loc=13;swapped[1].loc=15;
+assert.strictEqual(M.inspectMap(reply(swapped)).reason,'inventory-address');
+for(const i of [6,7,8,9]){
+    const raw=reply(make());raw[3+i]=1;
+    assert.strictEqual(M.inspectMap(raw).reason,'inventory-fault');
+}
+const white=reply(make());white[3+(13-1)*10+5]=255;
+assert.strictEqual(M.inspectMap(white).reason,'white-light-active');
+assert(M.readNotes(reply(make()),'initial').some(x=>x.startsWith('sync-map-initial-n01-0f')));
+assert.deepStrictEqual(M.readNotes([0x7f,0x22,0x31],'initial'),['sync-map-initial-len3','sync-map-initial-nrc31']);
+const cachedFault=make();cachedFault[0].fault=true;
+assert(M.cacheNotes(cachedFault).includes('sync-cache-b00-n01-l0f-f1-blind0'));
 assert(M.safeDoors({statusDoorSwitchDRD:0,statusDoorSwitchPSD:'TUER_GESCHLOSSEN',statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0}));
 assert(!M.safeDoors({statusDoorSwitchDRD:0}));assert(!M.safeDoors({statusDoorSwitchDRD:1,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0}));
 assert(M.safeIndicators({activeFunctionIndicateDirection:0}));
@@ -26,6 +43,10 @@ function rig(opt){
         else if(s===0x22){
             reads++;ans=reply(rows);
             if(opt.short&&reads===1)ans=ans.slice(0,33);
+            if(opt.freshFault&&reads===1)ans[3+6]=1;
+            if(opt.initialNrc&&reads===1)ans=[0x7f,0x22,0x31];
+            if(opt.missing&&reads===1)ans=reply(rows.slice(0,-1));
+            if(opt.wrongMap&&reads===1){const bad=rows.map(l=>Object.assign({},l));bad[0].loc=13;ans=reply(bad);}
             if(opt.white&&reads===1)ans[3+(13-1)*10+5]=1;
             if(opt.darkMismatch&&reads===3)ans[3+4]=7;
         }else if(s===0x2e){
@@ -39,13 +60,23 @@ function rig(opt){
         }else throw Error('unexpected service');
         active--;return ans;
     }};
-    return {calls,notes,group:()=>group,run:()=>M.run({scene,known:make(),diag,live:()=>live,now:()=>now,sleep:ms=>{now+=ms;return Promise.resolve();},note:p=>notes.push(p),log:{info(){},warn(){}}})};
+    return {calls,notes,group:()=>group,run:()=>M.run({scene,known:opt.cache||make(),diag,live:()=>live,now:()=>now,sleep:ms=>{now+=ms;return Promise.resolve();},note:p=>notes.push(p),log:{info(){},warn(){}}})};
 }
 (async()=>{
     let x=rig(),r=await x.run();assert.strictEqual(r.status,'verified-readback',JSON.stringify({result:r,notes:x.notes,calls:x.calls}));assert(r.restored);assert.strictEqual(x.group(),1);
     const group=x.calls.findIndex(c=>c[0]===0x2e&&c[1][2]===0&&c[1][3]===1);
     assert(group>0&&x.calls[group][1].slice(5,8).every(v=>v===255));assert.strictEqual(x.calls.filter(c=>c[0]===0x2e&&c[1][3]===1&&c[1][4]===0).length,20);
     assert.deepStrictEqual(x.calls[x.calls.length-1],[0x2e,L.releaseFrame(0,0)]);
+    // Prior healthy address trace is not proof of fresh health. A stale
+    // cached fault cannot prevent read-only discovery, but a fresh fault,
+    // incomplete inventory or another bus must block every write.
+    x=rig({cache:cachedFault});r=await x.run();assert.strictEqual(r.status,'verified-readback');assert.strictEqual(x.group(),1);
+    x=rig({cache:make().slice(0,-1)});r=await x.run();assert.strictEqual(r.status,'verified-readback');
+    for(const [opt,reason] of [[{freshFault:true},'inventory-fault'],[{initialNrc:true},'readback-refused'],
+        [{missing:true},'inventory-count'],[{wrongMap:true},'inventory-address'],[{cache:make().concat([{bus:1,nad:1,loc:1,fault:false}])},'other-bus-known']]){
+        x=rig(opt);r=await x.run();assert.strictEqual(r.reason,reason);assert.strictEqual(r.status,'blocked');
+        assert(x.calls.every(c=>c[0]===0x22),reason+' must perform no writes');
+    }
     for(const opt of [{wrongId:true},{short:true},{white:true},{ffWrong:true},{darkMismatch:true},{cancel:true},{refuse:true}]){
         x=rig(opt);r=await x.run();assert.notStrictEqual(r.status,'verified-readback',JSON.stringify(opt));assert.strictEqual(x.group(),0,JSON.stringify(opt));
         if(x.calls.some(c=>c[0]===0x2e&&c[1][3]===1))assert.strictEqual(x.calls[x.calls.length-1][1][3],0,'restore after partial test');

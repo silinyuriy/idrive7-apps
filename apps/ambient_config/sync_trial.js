@@ -9,7 +9,7 @@
 const Lin=require('./lin'),Profiles=require('./profiles');
 const LOCS=Object.freeze([15,13,12,18,17,16,8,6,5,11,10,9,1,29,23,21,22,19,3]);
 const BDC=0x40,ID=[0xF1,0x50],READ=[0xDA,0x5F],STAGE_S=20,REVEAL_S=8;
-const WINDOW_MS=28000,STAGE_MAX_MS=14000,VIEW_MS=2500;
+const WINDOW_MS=45000,STAGE_MAX_MS=14000,VIEW_MS=2500;
 const goodRgb=rgb=>Array.isArray(rgb)&&rgb.length===3&&rgb.every(x=>Number.isInteger(x)&&x>=0&&x<=255);
 const eqRgb=(a,b)=>a&&b&&a.length===3&&b.every((v,i)=>a[i]===v);
 const exact=rgb=>rgb.map(v=>Math.min(v,254));
@@ -20,22 +20,56 @@ function sceneOk(s){
         goodRgb(s.upper.rgb)&&goodRgb(s.lower.rgb)&&!eqRgb(exact(s.upper.rgb),exact(s.lower.rgb))&&
         Number.isInteger(s.upper.bright)&&s.upper.bright>=5&&s.upper.bright<=100&&s.upper.bright===s.lower.bright;
 }
-function exactMap(ls){
-    return Array.isArray(ls)&&ls.length===19&&LOCS.every((loc,i)=>{
-        const matches=ls.filter(l=>l&&l.nad===i+1);
-        return matches.length===1&&matches[0].bus===0&&matches[0].loc===loc&&!matches[0].blind&&matches[0].fault===false;
-    });
+function topologyReason(ls){
+    if(!Array.isArray(ls)||ls.length!==19)return 'inventory-count';
+    for(let i=0;i<LOCS.length;i++){
+        const found=ls.filter(l=>l&&l.nad===i+1);
+        if(found.length!==1||found[0].bus!==0||found[0].loc!==LOCS[i]||found[0].blind)return 'inventory-address';
+    }
+    return null;
 }
-function readMap(raw){
-    const r=bytes(raw);
+function exactMap(ls){return !topologyReason(ls)&&ls.every(l=>l.fault===false);}
+// The ordinary colour writer can keep an earlier inventory on a silent bus;
+// its cached fault flags are not a fresh health observation. Never use that
+// cache to select targets for this experiment. Read and verify the actual
+// BDC map before the first write, then again at every verification barrier.
+function inspectMap(raw){
+    const r=bytes(raw),bad=reason=>({reason,lamps:null});
+    if(!r.length)return bad('readback-no-answer');
+    if(r[0]===0x7f)return bad('readback-refused');
+    if(!positive(r,0x22,READ))return bad('readback-unexpected');
     // 26 ten-byte NAD records, optionally followed by auto-addressing method.
-    if(!positive(r,0x22,READ)||(r.length!==263&&r.length!==264))return null;
+    if(r.length!==263&&r.length!==264)return bad('readback-length');
     const lamps=Lin.parseStatus(0,r,'0F2680');
-    if(!exactMap(lamps))return null;
-    // Do not touch the interior ambience while a separate white footwell
-    // entry/reading LED is reported on or its status is unfilled.
-    for(const l of lamps)if(l.loc>=1&&l.loc<=4&&r[3+(l.nad-1)*10+5]!==0)return null;
-    return lamps;
+    const topology=topologyReason(lamps);
+    if(topology)return bad(topology);
+    if(!exactMap(lamps))return bad('inventory-fault');
+    // An unfilled/active white entry LED or any reported fault still blocks.
+    for(const l of lamps)if(l.loc>=1&&l.loc<=4&&r[3+(l.nad-1)*10+5]!==0)return bad('white-light-active');
+    return {reason:null,lamps};
+}
+function readMap(raw){return inspectMap(raw).lamps;}
+const hexByte=n=>Number.isInteger(n)&&n>=0&&n<=255?('0'+n.toString(16)).slice(-2):'xx';
+function cacheNotes(ls){
+    if(!Array.isArray(ls))return ['sync-cache-invalid'];
+    const notes=['sync-cache-count-'+ls.length];
+    for(const l of ls.slice(0,52)){
+        if(!l||typeof l!=='object'){notes.push('sync-cache-invalid-row');continue;}
+        notes.push('sync-cache-b'+hexByte(l.bus)+'-n'+hexByte(l.nad)+'-l'+hexByte(l.loc)+'-f'+(l.fault===true?'1':l.fault===false?'0':'x')+'-blind'+Number(!!l.blind));
+    }
+    return notes;
+}
+function readNotes(raw,phase){
+    const r=bytes(raw),prefix='sync-map-'+phase;
+    const notes=[prefix+'-len'+r.length];
+    if(!r.length)return notes;
+    if(r[0]===0x7f){notes.push(prefix+'-nrc'+hexByte(r[2]));return notes;}
+    if(!positive(r,0x22,READ))return notes;
+    for(let i=0;i<26;i++){
+        const row=r.slice(3+i*10,3+(i+1)*10);
+        if(row.length===10&&row[0]!==255)notes.push(prefix+'-n'+hexByte(i+1)+'-'+row.map(hexByte).join(''));
+    }
+    return notes;
 }
 function matches(lamps,expected,bright){
     return exactMap(lamps)&&expected.every(e=>{
@@ -76,20 +110,29 @@ function safeIndicators(v){
 async function run(o){
     const now=o.now||Date.now,sleep=o.sleep||(ms=>new Promise(r=>setTimeout(r,ms)));
     const started=now(),touched=new Set(),log=o.log||{info(){},warn(){}};
-    let status='blocked',phase='preflight',reason='not-ready',restored=true;
-    const note=(p)=>{phase=p;log.info('ambient sync trial: '+p);if(o.note)o.note('sync-'+p);};
+    let status='blocked',phase='preflight',reason='not-ready',restored=true,verified=[];
+    const evidence=s=>{if(o.note)try{o.note(s);}catch(e){}};
+    const note=(p)=>{phase=p;log.info('ambient sync trial: '+p);evidence('sync-'+p);};
     const fail=r=>{throw Error(r);};
     const live=()=>o.live()&&now()>=started&&now()-started<=WINDOW_MS;
     const check=()=>{if(!live())fail('cancelled');};
-    const diag=async(s,d)=>{
+    const diag=async(s,d,initial)=>{
         check();
-        const raw=await o.diag.physical(BDC,s,d.slice(),s===0x22?3500:1200,
+        // The normal discovery uses a 15 s pending allowance for this
+        // read-only LIN poll. Allow the initial inventory the same time,
+        // before any override exists; subsequent barriers keep the old
+        // short limit so the staged/revealed TTL is not overrun.
+        const raw=await o.diag.physical(BDC,s,d.slice(),initial?15000:3500,
             u=>positive(u,s,d)||(u[0]===0x7F&&u[1]===s),
-            {maxRetries:0,callTimeoutMs:1500,pendingTimeoutMs:3000,hardTimeoutMs:s===0x22?3800:1600});
+            {maxRetries:0,callTimeoutMs:1500,pendingTimeoutMs:initial?15000:3000,hardTimeoutMs:initial?15500:3800});
         check();return bytes(raw);
     };
-    const get=async()=>{
-        const got=readMap(await diag(0x22,READ));if(!got)fail('inventory-or-readback');return got;
+    const get=async(label,initial)=>{
+        const raw=await diag(0x22,READ,initial);
+        readNotes(raw,label).forEach(evidence);
+        const got=inspectMap(raw);
+        if(got.reason)fail(got.reason);
+        return got.lamps;
     };
     const write=async(frame,ls)=>{
         check();
@@ -105,12 +148,23 @@ async function run(o){
         check();
     };
     try{
-        if(!sceneOk(o.scene)||!exactMap(o.known)||!o.live())fail('not-ready');
+        if(!sceneOk(o.scene)||!o.live())fail('not-ready');
+        cacheNotes(o.known).forEach(evidence);
         check();note('identity');
         const id=await diag(0x22,ID);
         if(!positive(id,0x22,ID)||id.length<6||id[3]!==15||id[4]!==38||id[5]!==128)fail('unsupported-bdc');
-        const ls=await get();
-        const want=ls.map(l=>Object.assign({},l,{rgb:exact(o.scene[Profiles.partOf(o.scene,l)].rgb)}));
+        note('inventory');
+        const ls=await get('initial',true);
+        // Fresh, exact healthy LIN1 inventory is authoritative for writes.
+        // If a second bus or a blind address is known, do not claim a
+        // complete 19-module vehicle inventory or run a group experiment.
+        if(Array.isArray(o.known)&&o.known.some(l=>!l||l.bus!==0||l.blind))fail('other-bus-known');
+        verified=ls;
+        const want=ls.map(l=>{
+            const part=Profiles.partOf(o.scene,l);
+            if(part!=='upper'&&part!=='lower')fail('inventory-profile');
+            return Object.assign({},l,{rgb:exact(o.scene[part].rgb)});
+        });
         const tray=ls.find(l=>l.loc===0x1d);
         if(!tray||tray.nad!==14)fail('no-console-probe');
         // One non-door/non-footwell lamp: set a distinct RGB and then change
@@ -119,7 +173,7 @@ async function run(o){
         note('probe');
         await write(Lin.writeFrame(0,tray.nad,probeRgb,0,STAGE_S),[tray]);
         await write(brightnessOnly(tray.nad,10,STAGE_S),[tray]);
-        const probed=await get();
+        const probed=await get('probe',false);
         if(!matches(probed,[Object.assign({},tray,{rgb:probeRgb})],10))fail('sentinel-unverified');
         note('stage');
         const stageAt=now();
@@ -127,14 +181,14 @@ async function run(o){
         const order=[want.find(l=>l.nad===tray.nad)].concat(want.filter(l=>l.nad!==tray.nad));
         for(const l of order)await write(Lin.writeFrame(0,l.nad,l.rgb,0,STAGE_S),[l]);
         note('verify-dark');
-        const prepared=await get();
+        const prepared=await get('dark',false);
         if(!matches(prepared,want,0)||now()-stageAt>STAGE_MAX_MS)fail('dark-stage-unverified');
         check();note('reveal');
         // Only here, after the exact fresh inventory and single-module proof.
         // Broadcast ON is never part of ordinary favourites or renewals.
         await write(brightnessOnly(0,o.scene.upper.bright,REVEAL_S),want);
         note('verify-reveal');
-        if(!matches(await get(),want,o.scene.upper.bright))fail('reveal-unverified');
+        if(!matches(await get('reveal',false),want,o.scene.upper.bright))fail('reveal-unverified');
         status='verified-readback';reason='optical-test-required';note('readback-ok');
         const until=now()+VIEW_MS;
         while(now()<until&&live())await sleep(Math.min(100,until-now()));
@@ -146,7 +200,7 @@ async function run(o){
             // the same bus-wide OFF when several individual lights are owned.
             const nad=touched.size===1?[...touched][0]:0,frame=Lin.releaseFrame(0,nad);
             note('restore');
-            const observation=o.trace?o.trace.request({frame,lights:o.known.filter(l=>touched.has(l.nad))},BDC):null;
+            const observation=o.trace?o.trace.request({frame,lights:verified.filter(l=>touched.has(l.nad))},BDC):null;
             let reply=null;
             try{reply=await o.diag.physical(BDC,0x2e,frame,1200,
                 u=>positive(u,0x2e,frame)||(u[0]===0x7f&&u[1]===0x2e),
@@ -160,4 +214,4 @@ async function run(o){
     }
     return {status,reason,restored};
 }
-module.exports={run,sceneOk,exactMap,readMap,matches,brightnessOnly,safeDoors,safeIndicators,indicatorState,LOCS,STAGE_S,REVEAL_S};
+module.exports={run,sceneOk,topologyReason,exactMap,inspectMap,readMap,cacheNotes,readNotes,matches,brightnessOnly,safeDoors,safeIndicators,indicatorState,LOCS,STAGE_S,REVEAL_S};
