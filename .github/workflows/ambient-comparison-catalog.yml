@@ -1,0 +1,76 @@
+name: Ambient comparison catalog
+on:
+  push:
+    branches: [ambient-comparison-catalog]
+    paths:
+      - 'third-party/ambient-comparison/sources.json'
+      - 'third-party/ambient-comparison/catalog.py'
+      - '.github/workflows/ambient-comparison-catalog.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SzymonStach19/ambient-modes
+          ref: 6fc6f0ac5cf79c40ebce44fc1ea6a16e29a00797
+          path: upstream-szs
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '8.16.2'
+      - name: Upstream tests on the MGU Node version
+        working-directory: upstream-szs
+        run: node test/run.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Upstream tests on Node 22
+        working-directory: upstream-szs
+        run: node test/run.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build original Ambient and verify original release assets
+        run: python3 third-party/ambient-comparison/catalog.py --upstream upstream-szs --out "$RUNNER_TEMP/ambient-comparison"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ambient-comparison-tested
+          path: ${{ runner.temp }}/ambient-comparison/
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.repository == 'silinyuriy/idrive7-apps' && github.ref == 'refs/heads/ambient-comparison-catalog'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ambient-comparison-catalog
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: ambient-comparison-tested
+          path: ${{ runner.temp }}/ambient-comparison
+      - name: Publish only the validated comparison catalog and MIT package
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 third-party/ambient-comparison/catalog.py --check --out "$RUNNER_TEMP/ambient-comparison"
+          mkdir -p third-party/ambient-comparison/published
+          cp "$RUNNER_TEMP/ambient-comparison/"{catalog.json,szs_ambient@0.3.3.tgz,szs_ambient.png,szs_ambient-source-0.3.3.tar.gz} third-party/ambient-comparison/published/
+          git add -- third-party/ambient-comparison/published/
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Publish tested third-party ambient comparison catalog'
+          git push origin HEAD:ambient-comparison-catalog
