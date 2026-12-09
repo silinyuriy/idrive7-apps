@@ -72,6 +72,17 @@ function moduleMatches(lamps,expected,bright){
     const l=lamps.find(x=>x.nad===expected.nad);
     return !!l&&l.fault===false&&l.loc===expected.loc&&l.bright===bright&&eqRgb(l.rgb,expected.rgb);
 }
+// Same-brightness comparison: the DA5F response is a reported LED output,
+// not a guaranteed copy of the input bytes. A and B must be distinct actual
+// readbacks at 10%, not just distinct requests. No calibration tolerance or
+// inferred RGB conversion is used. Only NAD14, never an extra target.
+function consoleSample(lamps,bright){
+    if(!observed07(lamps)&&!exactMap(lamps))return {reason:'inventory-fault'};
+    const l=lamps.find(x=>x.nad===14&&x.loc===29);
+    if(!l||l.fault!==false||l.bright!==bright||!goodRgb(l.rgb)||l.rgb.some(v=>v===255))
+        return {reason:'reference-readback-unverified'};
+    return {reason:null,rgb:l.rgb.slice()};
+}
 const hexByte=n=>Number.isInteger(n)&&n>=0&&n<=255?('0'+n.toString(16)).slice(-2):'xx';
 function cacheNotes(ls){
     if(!Array.isArray(ls))return ['sync-cache-invalid'];
@@ -204,22 +215,43 @@ async function run(o){
         });
         const tray=ls.find(l=>l.loc===0x1d);
         if(!tray||tray.nad!==14||tray.fault!==false)fail('no-console-probe');
-        // One non-door/non-footwell lamp: set a distinct RGB and then change
-        // brightness alone. If FF is interpreted differently, stop here.
+        // Restricted console experiment: the real 9 December test returned
+        // [11,24,28] after staging [17,39,71] and asking for 10%. We cannot
+        // tell if FF changed the colour or the LED readback is transformed.
+        // Establish two references by direct writes at the SAME brightness,
+        // verify the dark stage, and compare the FF result against A.
+        // Regardless of the result, there is no promotion to group ON.
         const probeRgb=eqRgb(tray.rgb,[17,39,71])?[41,73,19]:[17,39,71];
+        if(probeOnly){
+            const otherRgb=eqRgb(probeRgb,[17,39,71])?[41,73,19]:[17,39,71];
+            const sample=async(label,bright)=>{
+                const got=consoleSample(await get(label,false,true),bright);
+                if(got.reason)fail(got.reason);
+                return got.rgb;
+            };
+            note('reference-a');
+            await write(Lin.writeFrame(0,tray.nad,probeRgb,10,STAGE_S),[tray]);
+            const a=await sample('ref-a',10);
+            note('reference-b');
+            await write(Lin.writeFrame(0,tray.nad,otherRgb,10,STAGE_S),[tray]);
+            const b=await sample('ref-b',10);
+            if(eqRgb(a,b)||a.every(v=>v===0)||b.every(v=>v===0))fail('reference-not-distinct');
+            note('probe-dark');
+            await write(Lin.writeFrame(0,tray.nad,probeRgb,0,STAGE_S),[tray]);
+            await sample('ref-dark',0);
+            note('probe');
+            await write(brightnessOnly(tray.nad,10,STAGE_S),[tray]);
+            const actual=await sample('probe',10);
+            if(!eqRgb(actual,a))fail('sentinel-reference-mismatch');
+            status='probe-only';reason='group-health-unconfirmed';
+            evidence('sync-probe-only-reference-ok');
+        }else{
+        // Full path retains every previous exact RGB and health barrier.
         note('probe');
         await write(Lin.writeFrame(0,tray.nad,probeRgb,0,STAGE_S),[tray]);
         await write(brightnessOnly(tray.nad,10,STAGE_S),[tray]);
-        const probed=await get('probe',false,probeOnly);
+        const probed=await get('probe',false,false);
         const expectedTray=Object.assign({},tray,{rgb:probeRgb});
-        if(probeOnly){
-            if(!observed07(probed)&&!exactMap(probed))fail('inventory-fault');
-            if(!moduleMatches(probed,expectedTray,10))fail('sentinel-unverified');
-            // No promotion from a restricted test to a full one, even if
-            // all flags clear. Finally releases NAD14 only. No broadcast.
-            status='probe-only';reason='group-health-unconfirmed';
-            evidence('sync-probe-only-rgb-ok');
-        }else{
         if(!matches(probed,[expectedTray],10))fail('sentinel-unverified');
         note('stage');
         const stageAt=now();
@@ -261,4 +293,4 @@ async function run(o){
     }
     return {status,reason,restored};
 }
-module.exports={run,sceneOk,topologyReason,exactMap,inspectMap,readMap,observed07,moduleMatches,cacheNotes,readNotes,matches,brightnessOnly,safeDoors,safeIndicators,indicatorState,LOCS,STAGE_S,REVEAL_S};
+module.exports={run,sceneOk,topologyReason,exactMap,inspectMap,readMap,observed07,moduleMatches,consoleSample,cacheNotes,readNotes,matches,brightnessOnly,safeDoors,safeIndicators,indicatorState,LOCS,STAGE_S,REVEAL_S};

@@ -14,6 +14,13 @@ assert.strictEqual(M.inspectMap(measured).reason,'inventory-fault');
 const observedMap=M.inspectMap(measured,true).lamps;
 assert(M.observed07(observedMap));assert.strictEqual(observedMap.filter(l=>l.fault).length,13);
 assert(!M.exactMap(observedMap));
+const realProbe=require('./fixtures/ambient_sync_probe_20261209.json');
+const recorded=observedRows.map(l=>Object.assign({},l));
+const rawTray=Array.from(Buffer.from(realProbe.probe,'hex'));
+Object.assign(recorded.find(l=>l.nad===14),{rgb:[rawTray[3],rawTray[2],rawTray[1]],bright:rawTray[4],fault:false});
+const recordedProbe=M.inspectMap(reply(recorded),true).lamps;
+assert.deepStrictEqual(M.consoleSample(recordedProbe,10),{reason:null,rgb:[11,24,28]});
+assert(!M.moduleMatches(recordedProbe,{nad:14,loc:29,rgb:[17,39,71]},10));
 assert(M.sceneOk(scene));assert(!M.sceneOk(Object.assign({},scene,{upper:{rgb:[1,2,3],bright:80}})));
 assert(M.exactMap(make()));assert(!M.exactMap(make().slice(1)));assert(!M.readMap(reply(make()).slice(0,-1)));
 assert.strictEqual(M.inspectMap(reply(make()).slice(0,-1)).reason,'readback-length');
@@ -49,6 +56,10 @@ assert.deepStrictEqual(M.indicatorState({activeFunctionIndicateDirection:'BLINKE
 assert.strictEqual(M.indicatorState({activeFunctionIndicateDirection:0}).hasControl,false);
 function rig(opt){
     opt=opt||{};let now=0,live=true,rows=opt.observed?observedRows.map(l=>Object.assign({},l)):make(),reads=0,active=0,group=0;const calls=[],notes=[];
+    // Synthetic response transformation, NOT a BMW calibration model.
+    // The A sample matches the old capture only for regression coverage.
+    const reported=rgb=>opt.calibrated?(rgb[0]===17&&rgb[1]===39&&rgb[2]===71?[11,24,28]:
+        rgb[0]===41&&rgb[1]===73&&rgb[2]===19?[29,37,8]:rgb.map(v=>Math.floor(v/2))):rgb;
     const diag={async physical(a,s,d,ms,accept,opts){
         assert.strictEqual(a,64);assert.strictEqual(++active,1);assert.strictEqual(opts.maxRetries,0);calls.push([s,d.slice()]);now+=210;let ans;
         if(s===0x22&&d[0]===0xf1)ans=opt.wrongId?[0x62,0xf1,0x50,15,32,80]:[0x62,0xf1,0x50,15,38,128];
@@ -56,7 +67,13 @@ function rig(opt){
             reads++;
             if(opt.clearOnRepeat&&reads===2)rows=make();
             if(opt.probeFault&&reads===3)rows=rows.map(l=>l.nad===14?Object.assign({},l,{fault:true,faultBytes:[0,1,0,0]}):l);
-            ans=reply(rows);
+            const visibleRows=rows.map(l=>l.nad===14&&opt.calibrated?Object.assign({},l,{rgb:reported(l.rgb)}):l);
+            ans=reply(visibleRows);
+            if(opt.sameReference&&reads===4) {
+                const at=3+(14-1)*10;
+                ans[at+1]=71;ans[at+2]=39;ans[at+3]=17;
+            }
+            if(opt.darkNotZero&&reads===5)ans[3+(14-1)*10+4]=10;
             if(opt.changed07&&reads===2)ans[3+6]=1;
             if(opt.short&&reads===1)ans=ans.slice(0,33);
             if(opt.freshFault&&reads===1)ans[3+6]=1;
@@ -100,13 +117,23 @@ function rig(opt){
     // Replay the actual observed inventory without treating any 07 as healthy.
     x=rig({observed:true});r=await x.run();assert.strictEqual(r.status,'probe-only');
     assert.strictEqual(r.reason,'group-health-unconfirmed');assert.strictEqual(x.group(),0);assert(r.restored);
-    assert.deepStrictEqual(x.calls.filter(c=>c[0]===0x2e).map(c=>c[1][2]),[14,14,14]);
+    assert.deepStrictEqual(x.calls.filter(c=>c[0]===0x2e).map(c=>c[1][2]),[14,14,14,14,14]);
+    assert.deepStrictEqual(x.calls.filter(c=>c[0]===0x2e&&c[1][3]===1).map(c=>c[1][4]),[10,10,0,10]);
+    x=rig({observed:true,calibrated:true});r=await x.run();assert.strictEqual(r.status,'probe-only');
+    assert.strictEqual(x.group(),0);assert(x.notes.includes('sync-probe-only-reference-ok'));
+    for(const [opt,why] of [[{sameReference:true},'reference-not-distinct'],[{darkNotZero:true},'reference-readback-unverified']]){
+        x=rig(Object.assign({observed:true},opt));r=await x.run();assert.strictEqual(r.reason,why);
+        assert.strictEqual(x.group(),0);
+        assert(x.calls.filter(c=>c[0]===0x2e).every(c=>c[1][2]===14));
+        assert(!x.calls.some(c=>c[0]===0x2e&&c[1][5]===255));
+    }
     assert.deepStrictEqual(x.calls[x.calls.length-1],[0x2e,L.releaseFrame(0,14)]);
     x=rig({observed:true,clearOnRepeat:true});r=await x.run();assert.strictEqual(r.status,'verified-readback');assert.strictEqual(x.group(),1);
     x=rig({observed:true,changed07:true});r=await x.run();assert.strictEqual(r.reason,'inventory-fault');assert(x.calls.every(c=>c[0]===0x22));
     x=rig({observed:true,probeFault:true});r=await x.run();assert.strictEqual(r.reason,'inventory-fault');assert.strictEqual(x.group(),0);
     assert(x.calls.filter(c=>c[0]===0x2e).every(c=>c[1][2]===14));
-    x=rig({observed:true,ffWrong:true});r=await x.run();assert.strictEqual(r.reason,'sentinel-unverified');assert.strictEqual(x.group(),0);
+    x=rig({observed:true,ffWrong:true});r=await x.run();assert.strictEqual(r.reason,'reference-readback-unverified');assert.strictEqual(x.group(),0);
+    x=rig({observed:true,calibrated:true,ffWrong:true});r=await x.run();assert.strictEqual(r.reason,'sentinel-reference-mismatch');assert.strictEqual(x.group(),0);
     x=rig({observed:true,restoreFail:true});r=await x.run();assert.strictEqual(r.status,'restore-unconfirmed');assert.strictEqual(x.group(),0);
     x=rig({restoreFail:true});r=await x.run();assert.strictEqual(r.status,'restore-unconfirmed');assert.strictEqual(r.restored,false);
     console.log('Ambient sync live adapter: addressed FF probe, fresh exact 19-module dark barrier, single reveal, readback, rollback, safety gates and no speculative broadcast on rejection passed');

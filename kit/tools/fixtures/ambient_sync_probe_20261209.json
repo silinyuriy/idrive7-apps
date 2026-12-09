@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "source": "BMW Diagnostics 1.1.6, palette-d54aecc258f5b934973a1290, 2026-12-09; NAD14 only, exact recorded rows and acknowledged writes",
+  "columns": [
+    "loc",
+    "B",
+    "G",
+    "R",
+    "brightness",
+    "white",
+    "short",
+    "overtemp",
+    "open",
+    "internal"
+  ],
+  "initial": "1d0c0223640000000000",
+  "repeat": "1d0c0223640000000000",
+  "probe": "1d1c180b0a0000000000",
+  "writes": [
+    {
+      "on": 1,
+      "brightness": 0,
+      "rgb": [
+        17,
+        39,
+        71
+      ],
+      "ttl": 20,
+      "ackMs": 183
+    },
+    {
+      "on": 1,
+      "brightness": 10,
+      "rgb": [
+        255,
+        255,
+        255
+      ],
+      "ttl": 20,
+      "ackMs": 203
+    },
+    {
+      "on": 0,
+      "brightness": 0,
+      "rgb": [
+        0,
+        0,
+        0
+      ],
+      "ttl": 0,
+      "ackMs": 177
+    }
+  ],
+  "note": "No same-brightness direct reference was captured; physical colour and FF semantics remain unknown."
+}
