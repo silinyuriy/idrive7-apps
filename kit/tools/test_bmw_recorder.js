@@ -13,12 +13,12 @@ for(const group of Object.keys(plans))for(const p of plans[group]){
 assert.deepStrictEqual(statusLines('slot 0x105 status 2: 0x1000310 class 0 map 1\ntarget guide_auto: slot 0x105\nuser address'),['slot 0x105 status 2: 0x1000310 class 0 map 1','target guide_auto: slot 0x105']);
 assert(logLine('dcsm: slot 0x105 scene 0x1000310 mapped foreground'));assert(!logLine('unrelated secret'));
 const shown='layer 17 video of waze-on-cluster-hud on hud, content z 0: shown';
-const wait='layer 18 text of maps_x400_eta on hud, overlay z 1, guide_hold 0: suspended - target not shown';
+const waitingLayer='layer 18 text of maps_x400_eta on hud, overlay z 1, guide_hold 0: suspended - target not shown';
 const hidden='layer 18 text of maps_x400_eta on hud, overlay z 1, guide_hold 0: hidden';
 const unrelated='layer 99 text of some-other-app on hud, overlay z 1: shown - arbitrary address';
-assert.deepStrictEqual(statusLines([shown,wait,unrelated,'road destination','layer 1 text of waze-on-cluster on hud, overlay z 1: shown'].join('\n')),[shown,wait]);
-assert.strictEqual(statusKey(wait),statusKey(hidden));assert.notStrictEqual(statusKey(wait),statusKey(shown));
-const crowded=statusRows(Array.from({length:82},(_,i)=>'slot 0x'+(256+i).toString(16)+' status 1').concat([shown,wait]).join('\n'));
+assert.deepStrictEqual(statusLines([shown,waitingLayer,unrelated,'road destination','layer 1 text of waze-on-cluster on hud, overlay z 1: shown'].join('\n')),[shown,waitingLayer]);
+assert.strictEqual(statusKey(waitingLayer),statusKey(hidden));assert.notStrictEqual(statusKey(waitingLayer),statusKey(shown));
+const crowded=statusRows(Array.from({length:82},(_,i)=>'slot 0x'+(256+i).toString(16)+' status 1').concat([shown,waitingLayer]).join('\n'));
 assert.strictEqual(crowded.slots.length,82);assert.strictEqual(crowded.selected.length,82);assert.strictEqual(crowded.selected[80],shown);
 const manyLayers=statusRows(Array.from({length:26},(_,i)=>'layer '+(100+i)+' text of maps_x400_eta on hud, overlay z 1: shown').join('\n'));
 assert.strictEqual(manyLayers.layers.length,26);assert.strictEqual(manyLayers.selected.length,24);
