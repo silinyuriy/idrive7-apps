@@ -1,0 +1,23 @@
+name: Standby renderer and fallback regression
+on:
+  push:
+    branches: [standby-renderer-stability]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['8.16.2', '22']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node test/test_standby_renderer.js
+      - run: node test/test_standby_ru.js
+      - run: python3 third_party/standby-runtime/build_ru.py silin_standby --preview-only

@@ -59,13 +59,24 @@ function check(src) {
     const open=Object.assign({},v,{doors:['driver','rear right'],hood:true,trunk:true,windows:{open:2,of:4},locked:false});
     assert(has(frame('open doors',{tab:1},open),'Открыто: 5'),'Door display');
     for(let i=0;i<P.TOPICS.length+1;i++)frame('help '+i,{page:'help',topic:i});
-    for(const n of ['Часы и поездки','Экран','Демо','Время','Статистика','О приложении']){UI.settingsShow(n);frame('settings '+n,{page:'settings',demo:true});}
+    for(const n of ['Standby RU','Экран','Демо','Время','Статистика','О приложении']){UI.settingsShow(n);frame('settings '+n,{page:'settings',demo:true});}
     for(const [name,info] of Object.entries(P.INFO)){const c=canvas(UI.W,UI.H,150);UI.infoPopup(c,info,0,{a:1});assert(c.texts.length>0,'Info: '+name);results.push({label:'info '+name,texts:c.texts.length,targets:c.targets.length});}
     for(const step of ['explain','qr','log']){
         const flow={step:step,active:()=>true,close(){},back(){},makeQr(){},clearLog(){},toggleVin(){},facts:{},log:{entries:[],only:'all',page:0},built:{title:'Тест',lines:['Стендовые данные'],qr:QR.encode('https://github.com/silinyuriy/idrive7-apps/issues/new'),ecl:'M'}};
         frame('report '+step,{page:'settings',report:flow});
     }
     UI.useRail(true);for(let i=0;i<3;i++)frame('rail '+i,{tab:i});frame('rail help',{page:'help',topic:7});UI.settingsShow('Экран');frame('rail settings',{page:'settings'});UI.useRail(false);
+    // Standby falls back to native buttons when the renderer is not the owner.
+    UI.useRail(true);
+    for(const place of [null,{full:true},{full:false}]) {
+        const c=canvas(UI.W,UI.H,0);c.place=place;c.own=false;
+        assert(UI.standard(c),'non-owning canvas must use native layout');
+        assert(!UI.railOn(c),'no full-screen rail over native buttons');
+        P.draw(c,v,Object.assign({},base,{tab:1}),0,act);
+        assert(c.texts.every(t=>t.y<=UI.H),'fallback text remains inside canvas');
+    }
+    const c=canvas(UI.W,UI.H,0);c.own=true;assert(!UI.standard(c)&&UI.railOn(c),'full-screen owner still gets rail');
+    UI.useRail(false);
     assert(M.iceRisk(-1).level==='likely'&&M.iceRisk(2).level==='possible'&&M.iceRisk(8).level==='none','Ice thresholds');
     assert(JSON.stringify(M.doorsOf({statusDoorSwitchDRD:1,statusDoorSwitchPSD:0}))==='["driver"]','Door IDs');
     assert(P.glanceCards(v).length===6,'B48 demo cards');
