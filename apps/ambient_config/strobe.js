@@ -125,6 +125,14 @@ function sessionCode(reply) {
         ' (NRC ' + hex([reply[2]]) + ')' : '';
 }
 
+// Do not label a truncated, unrelated or responsePending frame as a final NRC.
+function outputError(reply, sid) {
+    if (!reply) return 'no answer';
+    if (reply.length !== 3 || reply[0] !== 0x7F || reply[1] !== sid ||
+        !Number.isInteger(reply[2]) || reply[2] <= 0 || reply[2] > 255) return 'invalid reply';
+    return reply[2] === 0x78 ? 'response pending' : 'NRC ' + hex([reply[2]]);
+}
+
 class Strobe extends EventEmitter {
     constructor(o) {
         super();
@@ -138,6 +146,11 @@ class Strobe extends EventEmitter {
         this.hold = o.hold || null;              // hold(on) -> Promise: the app's other writes to the body controller
         this._starting = false;
         this.setStop = o.setStop || null;
+        this.observe = o.observe || null;
+    }
+
+    _observe(kind, target, sid, reply) {
+        if (this.observe) try { this.observe(kind, target, sid, reply); } catch (_) {}
     }
 
     /** fn() run with the app's other writes to the body controller held (hold), let go when it has ended. */
@@ -163,24 +176,40 @@ class Strobe extends EventEmitter {
         this.emit('change');
     }
 
-    leverBlocked() { this._say('Strobe not started: standstill not confirmed', 'warn'); }
+    leverBlocked() {
+        this._observe('begin', 'lever');
+        this._say('Strobe not started: standstill not confirmed', 'warn');
+    }
 
     // Only the timed BDC strobe (not continuous diagnostic output, learning,
     // light show or stealth). Read serially at flash boundaries; cleanup is unchanged.
     async _stopFromSet() {
         if (this._stop || this.running !== 'strobe' || this.kind !== 'fn' || !this.setStop) return this._stop;
         const reason = await this.setStop.poll(() => !this._stop && this.running === 'strobe');
-        if (reason) { this.log.info('strobe: stop requested by SET (' + reason + ')'); this.stop(reason === 'pressed' ? 'set-pressed' : 'set-unavailable'); }
+        if (reason) {
+            if (reason === 'unavailable') this._observe('set-read', this.setStop.readNrc);
+            this.log.info('strobe: stop requested by SET (' + reason + ')');
+            this.stop(reason === 'pressed' ? 'set-pressed' : 'set-unavailable');
+        }
         return this._stop;
     }
 
     async _ask(target, sid, data, timeoutMs) {
+        const watching = this.running === 'strobe' && this.observe;
+        let response = null, pending = false, failed = false;
         try {
             const did = sid === 0x10 || sid === 0x3E ? null : sid === 0x31 ? data.slice(0, 3) : data.slice(0, 2);
             const ok = (u) => (u[0] === sid + 0x40 && (!did || did.every((b, i) => u[i + 1] === b))) || (u[0] === 0x7F && u[1] === sid);
             this.failed = null;
-            return await this.diag.physical(target, sid, data, timeoutMs || 1500, ok, { retryBaseMs: 20, maxRetries: 6 });
-        } catch (e) { this.failed = String(e && e.message || e); return null; }
+            const options = { retryBaseMs: 20, maxRetries: 6 };
+            if (watching) options.onPending = () => { pending = true; };
+            response = await this.diag.physical(target, sid, data, timeoutMs || 1500, ok, options);
+            return response;
+        } catch (e) { failed = true; this.failed = String(e && e.message || e); return null; }
+        finally {
+            if (watching) this._observe(failed ? 'transport-error' : pending && !response ? 'pending' : 'reply',
+                target, sid, response);
+        }
     }
 
     /** A read for find(): the transport refusing (busy at the head unit's start) is asked again, no answer is not. */
@@ -312,7 +341,7 @@ class Strobe extends EventEmitter {
         const data = CHANNELS.slice();
         chans.forEach((c) => data.push(Math.min(c.cur, MAX_CUR) & 0xFF, Math.min(c.pwm, 100) & 0xFF));
         const r = await this._ask(a, 0x31, [0x01].concat(data));
-        return r && r[0] === 0x71 ? true : r ? 'NRC ' + hex([r[2]]) : 'no answer';
+        return r && r[0] === 0x71 ? true : outputError(r, 0x31);
     }
 
     /** FLM02: each channel whose PWM changes since the last write (or every one at the first), for FLM2_SECS. */
@@ -322,7 +351,7 @@ class Strobe extends EventEmitter {
             const pwm = chans[i].cur > 0 ? Math.min(chans[i].pwm, 100) : 0;
             if (last[i] === pwm && pwm === 0) continue;          // dark stays dark; a lit one is renewed (its 2 s)
             const r = await this._ask(a, 0x31, [0x01, 0xA5, 0x4B, i + 1, pwm, FLM2_SECS]);
-            if (!r || r[0] !== 0x71) return r ? 'NRC ' + hex([r[2]]) : 'no answer';
+            if (!r || r[0] !== 0x71) return outputError(r, 0x31);
             last[i] = pwm;
         }
         this._each[a] = last;
@@ -419,7 +448,7 @@ class Strobe extends EventEmitter {
 
     async _set(el, on) {
         const r = await this._ask(BDC, 0x2F, KINDS[this.kind].control.concat([STA, el, on ? 1 : 0]));
-        return r && r[0] === 0x6F ? true : r ? 'NRC ' + hex([r[2]]) : 'no answer';
+        return r && r[0] === 0x6F ? true : outputError(r, 0x2F);
     }
 
     /** Every output back to the car, whatever happened before. */
@@ -434,7 +463,7 @@ class Strobe extends EventEmitter {
     /** One light function on for ticks x 10 ms (0: off). */
     async _fn(name, ticks) {
         const r = await this._ask(BDC, 0x2E, FN.concat([0x00, F[name], (ticks >> 8) & 0xFF, ticks & 0xFF]));
-        return r && r[0] === 0x6E ? true : r ? 'NRC ' + hex([r[2]]) : 'no answer';
+        return r && r[0] === 0x6E ? true : outputError(r, 0x2E);
     }
 
     /** Flash the functions in seq round and round until stop, ms, a refusal or allowed() saying no. */
@@ -461,6 +490,7 @@ class Strobe extends EventEmitter {
             }
             if (!end) end = [what + ' stopped', 'dim'];
         } finally {
+            if (this.running === 'strobe') this._observe('closing');
             for (const name of Object.keys(used)) await this._fn(name, 0);
             await this._ask(BDC, 0x10, [0x01]);
             this.running = null;
@@ -529,6 +559,7 @@ class Strobe extends EventEmitter {
             }
             if (!end) end = ['Strobe stopped', 'dim'];
         } finally {
+            this._observe('closing');
             if (held !== null) await this._ask(held, 0x31, [0x02, 0x30, 0x00]);
             await this._fn('high', 0);
             for (const a of m.sides) await this._ask(a, 0x10, [0x01]);
@@ -571,7 +602,10 @@ class Strobe extends EventEmitter {
     }
 
     /** The high beams flashing until stop(), MAX_MS, a refusal or allowed() saying no. */
-    start(o) { return this._held(() => this._start(o)); }
+    start(o, trigger) {
+        if (!this.running && !this._starting) this._observe('begin', trigger || 'screen');
+        return this._held(() => this._start(o));
+    }
     async _start(o) {
         if (this.running) return;
         const why = this._why();
@@ -679,6 +713,7 @@ class Strobe extends EventEmitter {
             }
             if (!end) end = ['Strobe stopped', 'dim'];
         } finally {
+            this._observe('closing');
             if (head) {
                 if (states && !this.head.each) await Promise.all(this.sides.map((a) => this._setChannels(a, states[a].back)));
                 this._each = null;
@@ -808,6 +843,7 @@ class Strobe extends EventEmitter {
     }
 
     stop(source) {
+        if (!this._stop && this.running === 'strobe') this._observe('stop');
         if (!this._stop && this.running === 'strobe') this.stopSource = source || null;
         this._stop = true;
     }

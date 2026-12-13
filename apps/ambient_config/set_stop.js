@@ -16,7 +16,7 @@ function decode(r){r=bytes(r);return r.length===21&&positive(r,SET)&&(r[3]===0||
 function identity(r){r=bytes(r);return r.length>=6&&positive(r,ID)&&r[3]===0x0F&&r[4]===0x26&&r[5]===0x80;}
 class SetStop {
     constructor(o){this.diag=o.diag;this.eligible=o.eligible;this.now=o.now||Date.now;this.log=o.log||{info(){},warn(){}};this.begin();}
-    begin(){this.verified=false;this.disabled=false;this.prev=null;this.last=null;this.next=-Infinity;this.busy=false;this.generation=(this.generation||0)+1;}
+    begin(){this.readNrc=null;this.verified=false;this.disabled=false;this.prev=null;this.last=null;this.next=-Infinity;this.busy=false;this.generation=(this.generation||0)+1;}
     async read(d){
         const accept=u=>positive(u,d)||(u[0]===0x7F&&u[1]===0x22);
         return this.diag.physical(0x40,0x22,d.slice(),1200,accept,
@@ -36,7 +36,11 @@ class SetStop {
                 return null;
             }
             const value=decode(r),t=this.now();
-            if(value===null){this.disabled=true;this.log.warn('SET stop: invalid or unavailable BDC sample, ending timed strobe');return 'unavailable';}
+            if(value===null){
+                if(r&&r.length===3&&r[0]===0x7f&&r[1]===0x22&&Number.isInteger(r[2])&&r[2]>0&&r[2]<256&&r[2]!==0x78)
+                    this.readNrc=('0'+r[2].toString(16).toUpperCase()).slice(-2);
+                this.disabled=true;this.log.warn('SET stop: invalid or unavailable BDC sample, ending timed strobe');return 'unavailable';
+            }
             const pressed=this.prev===0&&value===1&&this.last!==null&&t>=this.last&&t-this.last<=MAX_SAMPLE_GAP_MS;
             this.prev=value;this.last=t;
             if(pressed){this.disabled=true;return 'pressed';}

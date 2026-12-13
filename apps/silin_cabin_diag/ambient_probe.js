@@ -26,25 +26,51 @@ function read(file){
 }
 // This result predates the export. Never count it as a new recording or
 // forward arbitrary producer keys. Older versions simply have no snapshot.
-function latestExterior(file,now){
-    try{
-        const r=read(file||FILE).lastExterior,t=now===undefined?Date.now():now;
-        if(!r||!Number.isSafeInteger(r.at)||r.at<=0||r.at>t||t-r.at>3600000||
-            !['strobe','show'].includes(r.mode)||!['zero','nonzero','unknown'].includes(r.speedSample)||
-            !['stationary-check','session-unconfirmed','no-data','negative-reply','temperature','cooldown',
-                'output-mismatch','time-limit','set-pressed','set-unavailable','indicator','beam-signal',
-                'stopped','app-check','unknown'].includes(r.reason))return null;
-        const out={at:r.at,mode:r.mode,speedSample:r.speedSample,reason:r.reason};
-        if(r.reason==='negative-reply'){
-            if(typeof r.nrc!=='string'||!/^[0-9A-F]{2}$/.test(r.nrc))return null;
-            out.nrc=r.nrc;
-            if(r.stage==='session'){
-                out.stage='session';
-                if(['bdc','headlights'].includes(r.unit))out.unit=r.unit;
-            }
+function outcome(r,t,ttl){
+    if(!r||!Number.isSafeInteger(r.at)||r.at<=0||r.at>t||t-r.at>ttl||
+        !['strobe','show'].includes(r.mode)||!['zero','nonzero','unknown'].includes(r.speedSample)||
+        !['stationary-check','session-unconfirmed','no-data','negative-reply','temperature','cooldown',
+            'output-mismatch','time-limit','set-pressed','set-unavailable','indicator','beam-signal',
+            'stopped','app-check','unknown','controller-unavailable','invalid-reply','pending','transport-error'].includes(r.reason))return null;
+    const out={at:r.at,mode:r.mode,speedSample:r.speedSample,reason:r.reason};
+    if(r.reason==='negative-reply'){
+        if(typeof r.nrc!=='string'||!/^[0-9A-F]{2}$/.test(r.nrc)||r.nrc==='78'||r.nrc==='00')return null;
+        out.nrc=r.nrc;
+        if(r.stage==='session'){
+            out.stage='session';
+            if(['bdc','headlights'].includes(r.unit))out.unit=r.unit;
         }
-        return out;
-    }catch(e){return null;}
+    }
+    return out;
+}
+// The producer is a different app. Reconstruct each observation from allowed
+// fields instead of copying any part of the journal into a downloadable file.
+function strobeEvent(r,now){
+    const item=outcome(r,now,86400000);
+    if(!item||r.mode!=='strobe'||!Number.isSafeInteger(r.startAt)||r.startAt<=0||r.startAt>r.at||
+        !['lever','screen'].includes(r.trigger)||!['zero','nonzero','unknown'].includes(r.startSpeed)||
+        !['gate','session','readback','output','active'].includes(r.stage)||
+        !Number.isSafeInteger(r.confirmedOutputs)||r.confirmedOutputs<0||
+        (r.speedSample==='unknown'?r.speedAgeMs!==null:
+            !Number.isInteger(r.speedAgeMs)||r.speedAgeMs<0||r.speedAgeMs>3000))return null;
+    if(r.stage==='gate'&&(r.reason==='negative-reply'||r.confirmedOutputs!==0))return null;
+    if(['bdc','headlights'].includes(r.unit))item.unit=r.unit;
+    if(['unknown','on','off','changed'].includes(r.beamSignal))item.beamSignal=r.beamSignal;
+    if(r.reason==='set-unavailable'&&typeof r.setReadNrc==='string'&&/^[0-9A-F]{2}$/.test(r.setReadNrc)&&
+        !['00','78'].includes(r.setReadNrc))item.setReadNrc=r.setReadNrc;
+    return Object.assign(item,{startAt:r.startAt,startSpeed:r.startSpeed,speedAgeMs:r.speedAgeMs,
+        stage:r.stage,trigger:r.trigger,confirmedOutputs:r.confirmedOutputs});
+}
+function exteriorObservations(file,now){
+    const t=now===undefined?Date.now():now;
+    try{
+        const data=read(file||FILE),supported=Array.isArray(data.strobeHistory);
+        const history=supported?data.strobeHistory.slice(-16).map(r=>strobeEvent(r,t)).filter(Boolean):[];
+        return {latest:outcome(data.lastExterior,t,3600000),history,supported};
+    }catch(e){return {latest:null,history:[],supported:false};}
+}
+function latestExterior(file,now){
+    return exteriorObservations(file,now).latest;
 }
 function startAmbientProbe(emit,entry,opt){
     const file=opt.file||FILE,now=opt.now||Date.now,live=opt.live||(()=>true),cursor=opt.cursor||{},startedAt=opt.startedAt;
@@ -76,4 +102,4 @@ function startAmbientProbe(emit,entry,opt){
         }
     },stop(){closed=true;}};
 }
-module.exports={startAmbientProbe,read,validRow,latestExterior,FILE};
+module.exports={startAmbientProbe,read,validRow,latestExterior,exteriorObservations,FILE};

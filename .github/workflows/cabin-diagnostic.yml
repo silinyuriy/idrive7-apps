@@ -15,6 +15,7 @@ on:
       - 'kit/tools/test_bdc_set_probe.js'
       - 'kit/tools/test_remote_start_check.js'
       - 'kit/tools/test_ambient_trace.js'
+      - 'kit/tools/test_ambient_strobe_history.js'
       - 'apps/ambient_config/diagnostic_trace.js'
       - 'kit/tools/test_bmw_export.js'
       - 'tools/bmw-diag-export/**'
@@ -51,6 +52,7 @@ jobs:
       - run: node kit/tools/test_bdc_set_probe.js
       - run: node kit/tools/test_remote_start_check.js
       - run: node kit/tools/test_ambient_trace.js
+      - run: node kit/tools/test_ambient_strobe_history.js
       - run: node kit/tools/test_bmw_export.js
   preview:
     runs-on: ubuntu-latest

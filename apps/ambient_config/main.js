@@ -96,7 +96,11 @@ async function background(bg) {
     // light reads that failed (busy or silent) READ_FAILS times in a row: the body module's write is tried first and the
     // reads are left out, as they hang it on some cars (#197, lights.js "Blind")
     const READ_FAILS = 3;
-    const trace = new AmbientTrace();
+    let setSpeedRaw = null, setSpeedAt = -Infinity;
+    const trace = new AmbientTrace({dataDir:bg.dataDir, sample:at => {
+        const ageMs = at - setSpeedAt;
+        return canReadStop(setSpeedRaw, ageMs) ? {moving:setSpeedRaw !== 0, ageMs} : null;
+    }});
     const lights = new Lights({ diag, log, trace, known: settings.get('lightsKnown'), writeFirst: (Number(settings.get('lightsReadFails')) || 0) >= READ_FAILS });
     // Check the other writer before restoring a saved look: cached module addresses can otherwise write immediately.
     const others = new Others({ log }).start();
@@ -167,7 +171,6 @@ async function background(bg) {
         vehicleConditionNoCrc: onCondition('vehicleConditionNoCrc'),
     }, log).catch((e) => log.warn('vehicle state: ' + (e && e.message || e)));
     // Both SET and the stationary RGB trial need a fresh speed sample.
-    let setSpeedRaw = null, setSpeedAt = -Infinity;
     signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
         statusCarSpeed2: (v) => {
             const k = v && v.speedVehicleCentreOfGravity;
@@ -239,7 +242,8 @@ async function background(bg) {
     // between got the strobe's refused)
     const setStop = new SetStop({ diag, log, eligible: () => !control._away && !panicked &&
         canReadStop(setSpeedRaw, Date.now() - setSpeedAt) });
-    const strobe = new Lamps({ diag, log, allowed: gate, channels, setStop, hold: (on) => lights.hold('strobe', on) });
+    const strobe = new Lamps({ diag, log, allowed: gate, channels, setStop,
+        observe:trace.history.observe.bind(trace.history), hold: (on) => lights.hold('strobe', on) });
     strobe.on('outcome', (note, source) => {
         const fresh = canReadStop(setSpeedRaw, Date.now() - setSpeedAt);
         trace.exterior(note, source, !fresh ? null : setSpeedRaw !== 0);
@@ -275,6 +279,7 @@ async function background(bg) {
                 // while the lights flash the signal follows them: the lever held stops it (however it was started;
                 // stopping needs no checks), and their flashes are no pulls, then or just after
                 if (strobe.running) {
+                    if (strobe.running === 'strobe') trace.history.observe('beam', on);
                     if (!leverRun) { traceAt = t; traceLast = null; traceEdges = 0; }
                     if (strobe.running === 'strobe' && (traceEdges === 0 || on !== traceLast) && traceEdges < 80) {
                         traceLast = on; traceEdges++;
@@ -295,11 +300,15 @@ async function background(bg) {
                 if (!lever.beam(on, t)) return;
                 // (while driving only with its setting, for private property)
                 const parkedOk = parked.moving() === false || settings.get('strobeLeverDriving') === true;
-                if (settings.get('strobeLever') !== true || !strobe.kind || strobe.running || gate('strobe') !== null) return;
+                if (settings.get('strobeLever') !== true || strobe.running) return;
+                if (!strobe.kind || gate('strobe') !== null) {
+                    if (!strobe._starting) trace.leverDenied(!strobe.kind);
+                    return;
+                }
                 if (!parkedOk) { strobe.leverBlocked(); return; }
                 lever.cool(t);
                 log.info('strobe: started with the flasher lever');
-                strobe.start(strobeOptions(settings, strobe)).catch((e) => log.warn('strobe: ' + e));
+                strobe.start(strobeOptions(settings, strobe), 'lever').catch((e) => log.warn('strobe: ' + e));
             },
         }, log, { pollMs: 100 })).catch((e) => { leverWatch = null; log.warn('flasher lever: ' + (e && e.message || e)); });
     };
@@ -754,6 +763,8 @@ mgu.run({
         function strobeNote(note) {
             if (getLanguage() !== 'ru') return note;
             const source = String(note);
+            if (source.endsWith('refused (invalid reply)')) return 'Некорректный ответ блока. Код отказа не подтверждён.';
+            if (source.endsWith('refused (response pending)')) return 'Блок запросил время. Окончательный ответ не получен.';
             const session = /refused the diagnostic session(?: \(NRC ([0-9A-F]{2})\))?$/.exec(source);
             if (session) {
                 const unit = /: (the body controller|40) refused/.test(source) ? 'BDC' :

@@ -2,27 +2,44 @@
 /* The recorder lives in the autostart background, not the visible RHMI page.
  * UI only posts a start/stop request and displays durable reports. */
 const mgu=require('./kit/mgu'),qr=require('./kit/qr');
-const {reportPages,readCatalog}=require('./catalog'),{drawPage}=require('./page'),{Recorder,report}=require('./recorder');
+const {reportPages,readCatalog}=require('./catalog'),{drawPage,MODES,preferredEvent}=require('./page'),{Recorder,report}=require('./recorder');
 const {collect}=require('./archive'),{publish}=require('./export_client');
-const {latestExterior}=require('./ambient_probe');
-const VER=15,ECL='M',W=1600,H=520,MODES=['set','cluster','palette','order','export'];
+const {exteriorObservations}=require('./ambient_probe');
+const VER=15,ECL='M',W=1600,H=520;
 mgu.run({
     background(bg){return new Recorder(bg).start();},
     async start(ctx){
         const {ui}=ctx,rec=ctx.background;
         let mode='set',page=0,pages=[],code=null,key='',dirty=true,sending=false;
         let exporting=false,exported=null,exportError=null,outcome=null;
+        let history=null,supported=false;
         if(rec){const active=rec.view(mode).active;if(active)mode=active.mode;}
         async function render(){
             if(sending)return;
+            if(mode==='strobe'){
+                if(history&&history.length&&Date.now()-history[history.length-1].at>86400000){history=null;dirty=true;}
+                if(!dirty)return;
+                sending=true;dirty=false;
+                try{
+                    if(!history){
+                        const data=exteriorObservations();
+                        history=data.history.reverse();supported=data.supported;page=preferredEvent(history);
+                    }
+                    const cv=ctx.canvas(W,H).clear(ctx.theme().bg);
+                    drawPage(cv,ctx.theme(),{mode,history,supported,page});
+                    await ui.image('MAIN_GFX',cv);
+                }catch(e){dirty=true;throw e;}finally{sending=false;}
+                return;
+            }
             if(mode==='export'){
                 if(exported&&Date.now()>=exported.expiresAt){exported=null;dirty=true;}
                 if(outcome&&Date.now()-outcome.at>3600000){outcome=null;dirty=true;}
                 if(!dirty)return;sending=true;dirty=false;
                 try{const cv=ctx.canvas(W,H).clear(ctx.theme().bg);const q=exported?qr.encode(Buffer.from(exported.url,'ascii'),{version:VER,ecl:ECL}):null;
                     // Refresh on entering the page. A reading requires neither a new test nor a Wi-Fi connection.
-                    if(!exported&&!exporting)outcome=latestExterior();
-                    drawPage(cv,ctx.theme(),{mode:'export',phase:exporting?'pending':exported?'download':exportError?'export-error':'idle',code:q,exported,error:exportError,outcome});
+                    const saved=!exported&&!exporting?exteriorObservations():null;
+                    if(saved)outcome=saved.latest;
+                    drawPage(cv,ctx.theme(),{mode:'export',phase:exporting?'pending':exported?'download':exportError?'export-error':'idle',code:q,exported,error:exportError,outcome,strobeCount:saved&&saved.history.length});
                     await ui.image('MAIN_GFX',cv);
                 }catch(e){dirty=true;throw e;}finally{sending=false;}return;
             }
@@ -49,22 +66,36 @@ mgu.run({
                 await ui.image('MAIN_GFX',cv);
             }catch(e){dirty=true;throw e;}finally{sending=false;}
         }
-        function move(d){if(!pages.length)return;const next=Math.max(0,Math.min(pages.length-1,page+d));if(next!==page){page=next;code=null;dirty=true;}return render();}
+        function move(d){
+            const count=mode==='strobe'?(history||[]).length:pages.length;
+            if(!count)return;
+            const next=Math.max(0,Math.min(count-1,page+d));if(next===page)return;
+            page=next;code=null;dirty=true;return render();
+        }
         ui.onClick('BTN_QR_PREV',()=>move(-1));ui.onClick('BTN_NEXT',()=>move(1));
-        ui.onClick('BTN_MODE',()=>{if(exporting)return;if(rec){const v=rec.view(mode);if(v.active||v.pending)return;}mode=MODES[(MODES.indexOf(mode)+1)%MODES.length];key='';pages=[];page=0;code=null;dirty=true;if(ui.text)try{Promise.resolve(ui.text('BTN_REFRESH',mode==='export'?'Создать архив':'Запись / Стоп')).catch(()=>{});}catch(e){}return render();});
+        ui.onClick('BTN_MODE',()=>{
+            if(exporting)return;
+            if(rec){const v=rec.view(mode);if(v.active||v.pending)return;}
+            mode=MODES[(MODES.indexOf(mode)+1)%MODES.length];key='';pages=[];page=0;code=null;history=null;dirty=true;
+            if(mode==='export'){exported=null;exportError=null;}
+            const label=mode==='export'?'Создать архив':mode==='strobe'?'Обновить':'Запись / Стоп';
+            if(ui.text)try{Promise.resolve(ui.text('BTN_REFRESH',label)).catch(()=>{});}catch(e){}
+            return render();
+        });
         ui.onClick('BTN_REFRESH',()=>{
+            if(mode==='strobe'){history=null;dirty=true;return render();}
             if(mode==='export'){
                 if(exporting)return;exported=null;exportError=null;exporting=true;dirty=true;
                 render().catch(()=>{});
                 setImmediate(()=>{Promise.resolve().then(()=>{if(!rec)throw Error('service-unavailable');const state=rec.snapshot();
                     const built=collect(rec.dir,state,readCatalog(undefined,true));
-                    return publish(built.packed).then(v=>Object.assign(v,{count:built.manifest.recordings.length,exterior:!!built.exterior,
+                    return publish(built.packed).then(v=>Object.assign(v,{count:built.manifest.recordings.length,exterior:!!built.exterior||!!built.history.length,strobeCount:built.history.length,
                         outcome:built.exterior,bytes:built.packed.length}));
                 }).then(v=>{exported=v;},e=>{exportError=String(e.message||'export-failed');}).then(()=>{exporting=false;dirty=true;render().catch(()=>{});});});return;
             }
             try{if(rec)rec.request(mode);}catch(e){if(ctx.log)ctx.log.warn('bmw capture command failed');}dirty=true;return render();});
         if(ctx.onLayout)ctx.onLayout(()=>{dirty=true;});
-        if(ui.onVisible)ui.onVisible((name,on)=>{if(name==='MAIN'&&on)dirty=true;});
+        if(ui.onVisible)ui.onVisible((name,on)=>{if(name==='MAIN'&&on){history=null;dirty=true;}});
         ctx.loop('MAIN',2,render);await render();
     }
 });

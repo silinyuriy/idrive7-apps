@@ -85,13 +85,25 @@ async function run(){
     const captureReport=Object.assign({},result,{mode:'set',events:result.events.concat(Array.from({length:80},(_,i)=>[i,'fixture',crypto.createHash('sha256').update(String(i)).digest('hex')]))});
     const rec={view:mode=>({active:null,report:mode==='set'?captureReport:null,pending:false,now:time}),request:()=>true,dir,snapshot:()=>({reports:{set:captureReport}})};
     const cv={clear(){return this;},textWidth(s,z){return s.length*z*0.6;},text(s){labels.push(s);},fillRect(){},textScale:1};
-    vm.runInNewContext(code,{require(n){if(n==='./kit/mgu')return{run:x=>{impl=x;}};if(n==='./kit/qr')return Object.assign({},qr,{encode(b,o){assert(Buffer.isBuffer(b));encoded.push(b.toString('ascii'));return qr.encode(b,o);}});if(n==='./catalog')return Object.assign({},require('../../apps/silin_cabin_diag/catalog'),{readCatalog:()=>({ok:true,set:'set schema'})});if(n==='./recorder')return require('../../apps/silin_cabin_diag/recorder');if(n==='./page')return require('../../apps/silin_cabin_diag/page');if(n==='./ambient_probe')return {latestExterior:()=>({at:Date.now(),mode:'strobe',reason:'negative-reply',nrc:'22',speedSample:'nonzero'})};if(n==='./archive')return require('../../apps/silin_cabin_diag/archive');if(n==='./export_client')return {publish(b){assert(Buffer.isBuffer(b));published++;return Promise.resolve({ok:true,url,expiresAt:Date.now()+60000});}};throw Error(n);},Date,Buffer,setImmediate});
+    vm.runInNewContext(code,{require(n){if(n==='./kit/mgu')return{run:x=>{impl=x;}};if(n==='./kit/qr')return Object.assign({},qr,{encode(b,o){assert(Buffer.isBuffer(b));encoded.push(b.toString('ascii'));return qr.encode(b,o);}});if(n==='./catalog')return Object.assign({},require('../../apps/silin_cabin_diag/catalog'),{readCatalog:()=>({ok:true,set:'set schema'})});if(n==='./recorder')return require('../../apps/silin_cabin_diag/recorder');if(n==='./page')return require('../../apps/silin_cabin_diag/page');if(n==='./ambient_probe')return {exteriorObservations(){
+        const at=Date.now();
+        const moving={at:at-200,mode:'strobe',reason:'negative-reply',nrc:'22',speedSample:'nonzero',stage:'output',unit:'bdc',
+            startAt:at-250,trigger:'screen',confirmedOutputs:0,startSpeed:'zero',speedAgeMs:10};
+        const stopped=Object.assign({},moving,{at,reason:'set-pressed',nrc:undefined,speedSample:'zero',stage:'active'});
+        return {latest:moving,history:[moving,stopped],supported:true};
+    }};if(n==='./archive')return require('../../apps/silin_cabin_diag/archive');if(n==='./export_client')return {publish(b){assert(Buffer.isBuffer(b));published++;return Promise.resolve({ok:true,url,expiresAt:Date.now()+60000});}};throw Error(n);},Date,Buffer,setImmediate});
     await impl.start({background:rec,ui:{onClick(k,fn){clicks[k]=fn;},image(){frames++;return Promise.resolve();}},theme:()=>({bg:'#000',text:'#fff',dim:'#ccc'}),canvas:()=>cv,loop(){}});
     assert(labels.some(s=>s.startsWith('QR 1 из')));
     await clicks.BTN_NEXT();assert(labels.some(s=>s.startsWith('QR 2 из')));
     await clicks.BTN_QR_PREV();assert(labels.filter(s=>s.startsWith('QR 1 из')).length>=2);
     await clicks.BTN_MODE();assert(labels.includes('Приборная панель'));await clicks.BTN_MODE();assert(labels.includes('Штатные цвета'));
     await clicks.BTN_MODE();assert(labels.includes('Автозапуск · 1CR'));
+    await clicks.BTN_MODE();assert(labels.includes('Журнал стробоскопа'));
+    assert(labels.some(s=>s.includes('Событие 2 из 2')),'first show most recent problem in motion');
+    await clicks.BTN_QR_PREV();assert(labels.some(s=>s.includes('Нажата кнопка SET')));
+    await clicks.BTN_NEXT();assert(labels.some(s=>s.includes('В момент события — есть движение')));
+    await clicks.BTN_REFRESH();assert.strictEqual(published,0,'browsing history must never start export');
+    labels.length=0;
     await clicks.BTN_MODE();assert(labels.includes('Архив журналов'));
     assert(labels.some(s=>s.includes('NRC 22')&&s.includes('условия не выполнены')));
     assert.strictEqual(published,0,'reading the local reason must not open a download');

@@ -3,6 +3,7 @@
 // No new vehicle commands, no raw bus traffic, no private settings or user data.
 // Each record is [sequence, producer timestamp ms, selection cycle, kind, values].
 const fs=require('fs'),crypto=require('crypto');
+const {StrobeHistory}=require('./strobe_history');
 const FILE='/tmp/silin-ambient-diagnostic-v1.json', LIMIT=384, MAX=128*1024, WINDOW=45000;
 const token=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(v)?v:'none';
 const number=v=>Number.isFinite(v)?Math.round(v):null;
@@ -24,6 +25,9 @@ function exteriorResult(note,source,moving){
     }
     else if(/standstill not confirmed|the car standing still/.test(note))result.reason='stationary-check';
     else if(/refused the diagnostic session/.test(note))result.reason='session-unconfirmed';
+    else if(/invalid reply/.test(note))result.reason='invalid-reply';
+    else if(/response pending/.test(note))result.reason='pending';
+    else if(/no headlight or lamp output control/.test(note))result.reason='controller-unavailable';
     else if(/no answer|no channel reading/.test(note))result.reason='no-data';
     else if(/headlights (are|got) hot/.test(note))result.reason='temperature';
     else if(/lights rest|lights have flashed/.test(note))result.reason='cooldown';
@@ -37,6 +41,7 @@ function exteriorResult(note,source,moving){
 class AmbientTrace{
     constructor(o){
         o=o||{};this.file=o.file||FILE;this.now=o.now||Date.now;
+        this.history=new StrobeHistory(o);
         this.epoch=crypto.randomBytes(12).toString('hex');this.seq=0;this.cycle=0;this.until=-Infinity;this.rows=[];
         this.note('ready',[],true);
     }
@@ -46,11 +51,25 @@ class AmbientTrace{
     exterior(note,source,moving){
         try{
             this.lastExterior=Object.assign({at:this.now()},exteriorResult(note,source,moving));
+            if(this.lastExterior.mode==='strobe'){
+                const row=this.history.complete(this.lastExterior,note);
+                // Preserve the v1 timestamp of the sample before cleanup as well.
+                if(row)this.lastExterior={at:row.at,mode:row.mode,reason:row.reason,speedSample:row.speedSample,
+                    nrc:row.nrc,stage:row.stage,unit:row.unit};
+            }
             this.save();
         }catch(e){} // the observation cannot interrupt the original controls
     }
+    leverDenied(unavailable){
+        try{
+            this.history.observe('begin','lever');
+            this.exterior('Strobe not started: '+(unavailable?'no headlight or lamp output control found':'application check'),
+                null,this.history.run.startSpeed==='unknown'?null:this.history.run.startSpeed==='nonzero');
+        }catch(e){}
+    }
     save(){
-        const data=Buffer.from(JSON.stringify({schema:1,producer:'ambient_config',epoch:this.epoch,rows:this.rows,lastExterior:this.lastExterior}),'utf8');
+        const data=Buffer.from(JSON.stringify({schema:1,producer:'ambient_config',epoch:this.epoch,rows:this.rows,
+            lastExterior:this.lastExterior,strobeHistory:this.history.rows}),'utf8');
         if(data.length>MAX)return false;
         const temp=this.file+'.'+process.pid+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';
         try{fs.writeFileSync(temp,data,{flag:'wx',mode:0o644});fs.chmodSync(temp,0o644);fs.renameSync(temp,this.file);}
