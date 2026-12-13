@@ -9,7 +9,7 @@ NAMES=json.loads((HERE/'names.json').read_text(encoding='utf-8'))
 APP_TITLE=NAMES['appTitle']
 SERVICE_TITLE=NAMES['serviceTitle']
 SOURCE_KEY='Maps on cluster'
-OLD_APP_TITLES={'Карты на приборах','Карты на приборках','Карты на приборках X400',APP_TITLE}
+OLD_APP_TITLES={'Карты на приборах','Карты на приборках','Карты на приборках X400','Карты на панели и проекции',APP_TITLE}
 
 
 def encoded(value):
