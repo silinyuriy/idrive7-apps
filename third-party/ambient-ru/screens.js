@@ -62,6 +62,22 @@ function app(id) {
     }
     return {load, Recorder, spec, theme, start, finish, t};
 }
+function checkControls(rec) {
+    const buttons = rec.targets.filter(b => b.w > 0 && b.h > 0);
+    assert(buttons.length, 'missing interactive controls');
+    const inside = (a,b) => a.x >= b.x && a.y >= b.y && a.x+a.w <= b.x+b.w && a.y+a.h <= b.y+b.h;
+    for (let i=0;i<buttons.length;i++) {
+        const a=buttons[i];
+        assert(inside(a,{x:0,y:0,w:rec.w,h:rec.h}), 'outside canvas: '+a.key);
+        for (const b of buttons.slice(i+1)) {
+            // A whole row may have its own embedded action. Sibling controls may not overlap.
+            if (inside(a,b) || inside(b,a)) continue;
+            const dx=Math.max(a.x,b.x)-Math.min(a.x+a.w,b.x+b.w);
+            const dy=Math.max(a.y,b.y)-Math.min(a.y+a.h,b.y+b.h);
+            assert(dx>=0 || dy>=0, 'touch overlap: '+a.key+' / '+b.key);
+        }
+    }
+}
 async function rgb() {
     const {load,Recorder,spec,theme,start,finish} = app('ambient_rgb');
     let def, loop, tab, rec;
@@ -82,6 +98,24 @@ async function rgb() {
         start(i);
         await loop();
         finish(rec);
+        checkControls(rec);
+    }
+    // Saving a custom colour enables a different set of buttons from the empty state.
+    const sample={mode:'solid',zone:'all',brightness:100,colour:{r:115,g:60,b:205}};
+    assert((await screen.svc.apply(sample)).ok);
+    screen.favs.add('#733CCD');
+    screen.favs.addPreset('Вечер',sample);
+    Object.assign(screen.dirty(),{colours:true,dual:true,modes:true});
+    for(let i=0;i<6;i++) {
+        labels=null;
+        screen.setPage(i);
+        await loop();
+        checkControls(rec);
+        if (i===0) {
+            const save=rec.targets.find(b=>b.key==='save');
+            const first=rec.targets.find(b=>b.key.indexOf('oem:')===0);
+            assert(first.x-(save.x+save.w)>=8,'leave a gap before the factory colours');
+        }
     }
     await screen.svc.stop('test complete');
 }

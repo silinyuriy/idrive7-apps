@@ -7,16 +7,16 @@
       "title": "Подсветка RGB",
       "author": "silinyuriy · RU",
       "description": "Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.",
-      "version": "0.6.1",
+      "version": "0.6.2",
       "mguHmi": [
         "ID7"
       ],
       "uninstallable": true,
       "artifact": {
-        "name": "ambient_rgb@0.6.1.tgz",
-        "size": 1110884,
-        "sha256": "02c92cfb50d436c9fa888d595e5805ded5a0eb20e08a5741e020e69b38f438fc",
-        "url": "ambient_rgb@0.6.1.tgz"
+        "name": "ambient_rgb@0.6.2.tgz",
+        "size": 1110880,
+        "sha256": "26f4ce334532efaf6b917fe1e5ff10605fe1919687327159bb15fa24a9444e5c",
+        "url": "ambient_rgb@0.6.2.tgz"
       },
       "icon": "ambient_rgb.png",
       "iconSha256": "dbf82d4517c960c837b0cdaa06e582eea672318ba665b1c35d7f53f9be413d6b"
