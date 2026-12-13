@@ -4,7 +4,7 @@
 
 **Русская редакция:** 18 пользовательских приложений, включая «Параметры двигателя» (Engine Vitals), «Монитор системы» (System Monitor) и «Карты на панели и проекции». [Текущее состояние и версии](PROJECT_STATUS.md) · [Проверенные экраны](https://idrive7-ru-catalog-yuriy.wryjive6.chatgpt.site/).
 
-**Сравнение приложений подсветки:** [отдельный каталог оригинальных Ambient RGB, Ambient и Lights](third-party/ambient-comparison/README.md). Рабочая «Подсветка» не заменяется.
+**Подсветка салона** · [Установить русские Ambient RGB, Ambient и Lights](third-party/ambient-ru/README.md) · [Сравнить оригиналы](third-party/ambient-comparison/README.md). Выберите один из этих двух источников. У приложений одинаковые идентификаторы. Наша «Подсветка» остаётся отдельным приложением.
 
 **«Подсветка» 2.8.18:** добавлена сохраняемая схема **Tiffany / розовый** для верхних и нижних зон салона. [Как включить](apps/ambient_config/README.ru.md).
 

@@ -1,0 +1,150 @@
+'use strict';
+// Offline acceptance test. Never load the BMW SDK or use a vehicle connection.
+const fs = require('fs'), path = require('path'), assert = require('assert');
+const root = path.resolve(process.argv[2]), shots = process.argv[3];
+const noop = () => {}, act = new Proxy({}, {get: () => noop});
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+let count = 0, name, labels, byPage = {};
+function app(id) {
+    const load = mod => require(path.join(root, id, mod));
+    const {Recorder,play} = load('kit/record'), {Canvas} = load('kit/canvas');
+    const {t,dict} = load('kit/i18n'), fonts = load('kit/fonts');
+    const spec = load('kit/app-spec.json'), theme = load('kit/themes').theme;
+    assert(/[А-я]/.test(spec.title));
+    for (const key of Object.keys(dict)) {
+        const word = dict[key];
+        assert.strictEqual(t(key), word, key);
+        const f = fonts.get('label', 19, word);
+        for (const c of word) if (c.trim() && /[А-яЁё]/.test(word)) {
+            assert(f.glyphs[c.codePointAt(0)], 'unknown glyph ' + c + ' in ' + key);
+        }
+    }
+    const original = Recorder.prototype.text;
+    let regions;
+    Recorder.prototype.text = function(s,x,y,size,c,opts) {
+        const text = opts && (opts.verbatim || (id !== 'p96_lights' && opts.literal)) ? String(s) : t(s);
+        const width = this.textWidth(s,size,opts);
+        if (labels) {
+            const align = opts && opts.align || 'left';
+            labels.push([text, Math.round(x), Math.round(y), size, Math.round(width), align]);
+            const left = x - width * ({left:0,center:0.5,right:1})[align];
+            assert(left >= -0.5 && left + width <= this.w + 0.5 && y <= this.h && y >= 0,
+                name + ' outside ' + this.w + 'x' + this.h + ': ' + text + ' at ' + [left,y,width]);
+            // Text in a cached layer uses local coordinates. Compare only within the same surface.
+            const rects = regions.get(this) || [];
+            for (const r of rects) {
+                if (Math.min(y,r.y)-Math.max(y-size*0.75,r.top)>1 &&
+                    Math.min(left+width,r.right)-Math.max(left,r.left)>1) {
+                    assert.fail(name + ': ' + text + ' overlaps ' + r.text);
+                }
+            }
+            rects.push({text,left,right:left+width,y,top:y-size*0.75});
+            regions.set(this,rects);
+        }
+        assert(Number.isFinite(width) && Number.isFinite(x) && Number.isFinite(y), String(s));
+        return original.apply(this, arguments);
+    };
+    function start(label) { labels = []; regions = new Map(); name = id + '-' + label; }
+    function finish(rec, w, h) {
+        w = w || 1600; h = h || 520;
+        assert(rec.words().length > 24, name);
+        const lines = labels.map(l => l[0]).join(' | ');
+        assert(/[А-яЁё]/.test(lines), name + ' missing Russian: ' + lines.slice(0,200));
+        assert(!/undefined|NaN|\uFFFD|\\n|Footwell/.test(lines), name);
+        byPage[name] = labels;
+        if (shots) {
+            const cv = new Canvas(w,h);
+            play(rec.words(),cv);
+            fs.writeFileSync(path.join(shots, name + '.png'),cv.png(8));
+        }
+        count++;
+        return lines;
+    }
+    return {load, Recorder, spec, theme, start, finish, t};
+}
+async function rgb() {
+    const {load,Recorder,spec,theme,start,finish} = app('ambient_rgb');
+    let def, loop, tab, rec;
+    const fake = path.join(root,'ambient_rgb','kit','mgu.js');
+    require.cache[fake] = {loaded:true, exports:{run:a => {def = a;}}};
+    const settings = {get:k => (spec.settings.find(s=>s.key===k)||{}).default,onChange:noop,set:noop};
+    assert.strictEqual(settings.get('backend'),'mock');
+    assert.strictEqual(settings.get('arm'),'off');
+    const ctx = {spec,theme,log:{info:noop,warn:noop,error:(...args)=>{throw new Error(args.join(' '));}},
+        settings,signals:{},dataDir:root,canvas:(w,h) => (rec=Object.assign(new Recorder(w,h),{own:true})),onTap:noop,onTab:f=>{tab=f;},
+        ui:{onClick:noop,image:noop},loop:(n,f,fn)=>{loop=fn;}};
+    load('app');
+    await def.start(ctx);
+    const screen = ctx.__ambient;
+    assert.strictEqual(screen.ctl().kind,'mock');
+    for (let i=0;i<6;i++) {
+        tab(i);
+        start(i);
+        await loop();
+        finish(rec);
+    }
+    await screen.svc.stop('test complete');
+}
+function zones() {
+    const {load,Recorder,theme,start,finish} = app('szs_ambient');
+    const L = load('looks'), P = load('pages'), set = L.defaultSet(), look = set.base;
+    const m = {act,set,look,edit:'base',zone:'all',part:'all',list:'all',page:0,paint:look.color || 'car',
+        own:true,now:look,mode:'sport',modes:['sport','comfort','eco'],lights:load('lin').sample(),lightsFrom:'sample',
+        profile:{guest:true},perProfile:false,key:'shared',names:[],notice:null,t:1000, badge:{text:'SPORT'}};
+    for (const v of ['look','presets','power','profile','drive']) {
+        m.view = v === 'drive' ? 'look' : v;
+        set.modesOn = v === 'drive';
+        start(v);
+        const rec = new Recorder(1600,520);
+        P.draw(0,rec,theme(),m);
+        const lines = finish(rec);
+        assert(!/ONE LOOK|WHOLE CABIN|BRIGHTNESS|SAVE THIS LOOK|GUEST/.test(lines), lines);
+    }
+}
+async function lights() {
+    const {load,Recorder,start,finish,t} = app('p96_lights');
+    const UI=load('garage_ui'), P=load('pages'), PF=load('profiles'), lin=load('lin');
+    assert.strictEqual(P.DEFAULTS.stalkFlash,'off');
+    assert.strictEqual(t('In the car now: 4   .   12 lights found'),'Схема BMW 4 · Найдено модулей — 12');
+    const st = {page:'main',tab:0,topic:0,settings:Object.assign({},P.DEFAULTS,{demo:'on'}),status:'SIMULATED',statusColor:'warm',demo:true,now:Date.now()};
+    const v = {armed:false,moving:false,presets:PF.inGroup('Party',{mine:[]}),preset:0,group:'Party',mineCount:0,view:null,beat:13,
+        flash:{pattern:'both',rate:'normal'},ambient:{scene:{kind:'solid',upper:{rgb:P.COLOURS[5][1],bright:80},lower:{rgb:P.COLOURS[5][1],bright:80}}},lamps:{running:null}};
+    v.ambient.lights=lin.sample().concat(Object.values(lin.PLACES).filter(([n])=>/Sunroof|seat back|Console|B-pillar|blade/.test(n)).map(([n])=>({name:n})));
+    v.carAmbient=4; v.ambient.n=v.ambient.lights.length;
+    async function draw(label) {
+        labels = null;
+        P.draw(UI.shotRec(Recorder),v,st,0,act);
+        await wait(shots ? 360 : 5);
+        start(label);
+        const rec = UI.shotRec(Recorder);
+        P.draw(rec,v,st,0,act);
+        return finish(rec,UI.RW,UI.RH+UI.SHOT_EXTRA);
+    }
+    await draw('cabin');
+    v.bmw={on:true,open:true,slot:4,before:7};
+    await draw('bmw');
+    v.bmw=null;
+    v.looks={open:true,list:[]};
+    await draw('looks');
+    v.looks=null;
+    v.modesOpen=true;
+    await draw('modes');
+    v.modesOpen=false;
+    for (st.tab=1;st.tab<P.PAGES.length;st.tab++) await draw('tab'+st.tab);
+    st.tab=0; st.page='settings'; await draw('settings');
+    st.page='help';
+    for(st.topic=0;st.topic<P.TOPICS.length+2;st.topic++) await draw('help'+st.topic);
+    st.page='main';
+    v.armed=true; v.moving=true; st.tab=1;
+    const moving = await draw('moving');
+    assert(moving.includes('Только на стоянке'),moving.slice(-250));
+}
+(async () => {
+    await rgb();
+    zones();
+    await lights();
+    if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
+    assert.strictEqual(count,28);
+    console.log('Offline Russian screens:',count, process.version);
+    process.exit(0);
+})().catch(err=>{console.error(err.stack);process.exit(1);});

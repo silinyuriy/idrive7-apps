@@ -1,0 +1,22 @@
+--- pages.js
++++ pages.js
+@@ -305 +305 @@
+-    const AH = Math.max(fadeCs ? 52 : 90, T + UI.hh() - 74 - 74 - 34 - gy - EXTRA);
++    const AH = Math.max(fadeCs ? 52 : 82, T + UI.hh() - 74 - 74 - 48 - gy - EXTRA);
+@@ -315,0 +316,3 @@
++        const widths = tiles.map(c => fadeCs ? cw : Math.max(2*r+7, cv.textWidth(c[0],14,{font:'bold',literal:true})));
++        const gapX = (w-40-widths.reduce((sum,z)=>sum+z,0))/n;
++        let edge=x+20;
+@@ -317 +320,3 @@
+-            const cx = x + 20 + cw * (i + 0.5);
++            const cell = widths[i]+gapX;
++            const cx = edge + cell/2;
++            edge += cell;
+@@ -320 +325 @@
+-            if (cv.target) cv.target(cx - cw / 2, cy - r - 8, cw, 2 * r + (fadeCs ? 16 : 40), c[2] ? act.customOpen : () => act.colour(c[1]), 'lcol|' + i, 12);
++            if (cv.target) cv.target(cx - cell / 2, cy - r - 8, cell, 2 * r + (fadeCs ? 16 : 40), c[2] ? act.customOpen : () => act.colour(c[1]), 'lcol|' + i, 12);
+@@ -808,2 +813,2 @@
+-    cv.text(name, cx, cy + r + 24, 14, sel ? C.text : C.dim, { font: sel ? 'bold' : 'label', align: 'center', literal: true });
+-    if (sel) UI.glowLine(cv, cx, cy + r + 32, Math.min(46, r * 1.6));
++    cv.text(name, cx, cy + r + 22, 14, sel ? C.text : C.dim, { font: sel ? 'bold' : 'label', align: 'center', literal: true });
++    if (sel) UI.glowLine(cv, cx, cy + r + 29, Math.min(46, r * 1.6));
