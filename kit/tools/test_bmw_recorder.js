@@ -91,6 +91,7 @@ async function run(){
     await clicks.BTN_NEXT();assert(labels.some(s=>s.startsWith('QR 2 из')));
     await clicks.BTN_QR_PREV();assert(labels.filter(s=>s.startsWith('QR 1 из')).length>=2);
     await clicks.BTN_MODE();assert(labels.includes('Приборная панель'));await clicks.BTN_MODE();assert(labels.includes('Штатные цвета'));
+    await clicks.BTN_MODE();assert(labels.includes('Автозапуск · 1CR'));
     await clicks.BTN_MODE();assert(labels.includes('Архив журналов'));
     clicks.BTN_REFRESH();await wait();await wait();await wait();
     assert.strictEqual(published,1);assert(encoded.includes(url));assert(labels.includes('Архив готов'));

@@ -24,6 +24,15 @@ db={'interfaces':{
 for i in range(60):
     db['interfaces'][WHEEL]['fields']['statusExtraButton%d'%i]={'notifier':{'id':33000+i}}
 # Broad discovery is retained only as metadata.
+climate='de.bmw.infotainment.climate.Climate2'
+db['interfaces'][climate]={'fields':{'statusAirConditionParkFunctions':{'getter':{'id':11},'dataRef':'Park'}}}
+db['datatypes']['Park']={'members':[{'name':'statusSetupRemoteStart'},{'name':'other'}]}
+signals,meta=verified_plan(db,spec)
+assert climate not in signals and meta['remoteStartFields']==[
+    {'iface':climate,'field':'statusAirConditionParkFunctions','members':['statusSetupRemoteStart']}]
+db['interfaces'][climate]['fields']['statusAirConditionParkFunctions']['getter']=None
+assert not verified_plan(db,spec)[1]['remoteStartFields']
+del db['interfaces'][climate]
 discovery_spec=deepcopy(spec)
 discovery=choose(db,discovery_spec)
 assert discovery_spec['signals'][extra]['operationCruiseButton']=='s'

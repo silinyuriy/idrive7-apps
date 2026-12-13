@@ -80,6 +80,8 @@ function trackerTests() {
     t.field('carplay', 'projectedGuidanceActive', true, 1);
     t.field('projected', 'waypoints', sample(), 2);
     eq(t.snapshot(2), expected, 'fresh getter after initial active flag');
+    t.field('guidance', 'guidingProvider', 'CAR_PLAY', 3);
+    eq(t.snapshot(3), expected, 'late confirmation of the same phone retains the route');
     eq(t.snapshot(50000), expected, 'reported arrival stays fixed as wall time passes');
     [15000, 30000, 89000].forEach((now) => t.field('projected', 'waypoints', sample(), now));
     eq(t.snapshot(90001), expected, 'strictly before TTL boundary');
@@ -289,6 +291,54 @@ function mockBuilders(options) {
     };
 }
 
+async function startupTests() {
+    for (const delay of [2240, 3746]) {
+        const c = new Clock(), b = mockBuilders({ clock: c, androidauto: true });
+        const app = new R.HudEtaRoute(b, {}, c.options());
+        await app.start(); await settle();
+        const cp = b.proxies.carplay, wp = b.proxies.projected.waypoints;
+        if (delay === 3746) b.proxies.guidance.guidingProvider.emit('NONE');
+        cp.projectedGuidanceMetadataAvailable.emit(false);
+        cp.projectedGuidanceActive.emit(true);
+        wp.emit(sample());
+        c.advance(delay); await settle();
+        eq(app.snapshot(), null, 'no early cached ETA while waiting for metadata');
+        const reads = wp.reads;
+        cp.projectedGuidanceMetadataAvailable.emit(true);
+        await settle();
+        eq(wp.reads, reads + 1, 'metadata triggers a fresh read without waiting for the next timer');
+        b.proxies.guidance.guidingProvider.emit('CAR_PLAY');
+        eq(app.snapshot(), expected, 'first route survives delayed provider and idle Android Auto');
+        cp.projectedGuidanceActive.emit(false);
+        cp.projectedGuidanceMetadataAvailable.emit(false);
+        cp.projectedGuidanceActive.emit(true);
+        wp.emit(sample());
+        cp.projectedGuidanceMetadataAvailable.emit(true);
+        await settle();
+        eq(app.snapshot(), null, 'a previous route remains blocked after warmup');
+        await app.stop();
+    }
+    const c = new Clock(), b = mockBuilders({ clock: c, androidauto: true });
+    const app = new R.HudEtaRoute(b, {}, c.options());
+    await app.start(); await settle();
+    const cp = b.proxies.carplay, metadata = cp.projectedGuidanceMetadataAvailable;
+    metadata.emit(false); cp.projectedGuidanceActive.emit(true);
+    b.values.projected.waypoints = sample();
+    b.values.carplay.projectedGuidanceMetadataAvailable = true;
+    c.advance(1000); await settle();
+    eq(app.snapshot(), expected, 'startup polling recovers a missed metadata signal');
+    metadata.emit(false);
+    c.advance(9000); await settle();
+    const reads = metadata.reads;
+    c.advance(1000); await settle();
+    eq(metadata.reads, reads, 'fast polling ends even if metadata remains unavailable');
+    cp.projectedGuidanceActive.emit(false);
+    metadata.emit(true); await settle();
+    eq(app.snapshot(), null, 'late metadata after cancellation is ignored');
+    await app.stop();
+    eq(Object.keys(c.jobs).length, 0, 'startup timers are released');
+}
+
 async function adapterTests() {
     const clock = new Clock(), b = mockBuilders({ clock: clock }), warnings = [];
     const app = new R.HudEtaRoute(b, { warn: (s) => warnings.push(s) }, clock.options());
@@ -418,7 +468,7 @@ async function adapterTests() {
 }
 
 async function main() {
-    parserTests(); trackerTests(); clockTests(); await adapterTests();
+    parserTests(); trackerTests(); clockTests(); await startupTests(); await adapterTests();
     process.stdout.write('HUD ETA route: ' + assertions + ' assertions passed on ' + process.version + '\n');
 }
 main().catch((e) => { process.stderr.write((e && e.stack || e) + '\n'); process.exitCode = 1; });

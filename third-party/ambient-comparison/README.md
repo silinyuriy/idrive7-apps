@@ -13,11 +13,11 @@ https://raw.githubusercontent.com/silinyuriy/idrive7-apps/main/third-party/ambie
 | Название в Store | ID | Версия | Источник |
 |---|---|---|---|
 | Ambient RGB | ambient_rgb | 0.6.0 | [Оригинальный релиз Gavin Cunningham](https://github.com/gavincunningham2003-dot/bmw/releases/tag/v0.6.0) |
-| Ambient | szs_ambient | 0.3.3 | [Оригинальные исходники SzymonStach19](https://github.com/SzymonStach19/ambient-modes/tree/6fc6f0ac5cf79c40ebce44fc1ea6a16e29a00797) |
-| Lights | p96_lights | 0.6.99 | [Оригинальный релиз Paget96 Garage](https://github.com/Paget96/Paget96-Garage/releases/tag/p96_lights%400.6.99) |
-| Paget96 Garage renderer | p96-renderd | 0.3.7 | [Оригинальный каталог Paget96](https://github.com/Paget96/Paget96-Garage/releases/tag/catalog) |
+| Ambient | szs_ambient | 0.3.6 | [Оригинальные исходники SzymonStach19](https://github.com/SzymonStach19/ambient-modes/tree/b233062808233fb008b6453383fe48d741577fe7) |
+| Lights | p96_lights | 0.6.147 | [Оригинальный релиз Paget96 Garage](https://github.com/Paget96/Paget96-Garage/releases/tag/p96_lights%400.6.147) |
+| Paget96 Garage renderer | p96-renderd | 0.3.8 | [Оригинальный каталог Paget96](https://github.com/Paget96/Paget96-Garage/releases/tag/catalog) |
 
-Для Lights требуется оригинальный p96-renderd (около 65 MB), а также idrive7-renderd >=2.1.18 и mgu-inputgate >=1.1.0. Ambient Szymon требует idrive7-renderd >=2.1.7 и mgu-inputgate >=1.0.0. В нашем основном репозитории эти общие компоненты уже представлены версиями 2.1.19 и 1.2.2 соответственно; установленные версии в автомобиле нужно проверить. Не удалять и не заменять общие рендереры без необходимости. Если обновление требует перезапуск, использовать обычный механизм Store.
+Для Lights требуется оригинальный p96-renderd (около 69 MB), а также idrive7-renderd >=2.1.18 и mgu-inputgate >=1.1.0. Ambient Szymon требует idrive7-renderd >=2.1.7 и mgu-inputgate >=1.0.0. В нашем основном репозитории эти общие компоненты уже представлены версиями 2.1.19 и 1.2.2 соответственно; установленные версии в автомобиле нужно проверить. Не удалять и не заменять общие рендереры без необходимости. Если обновление требует перезапуск, использовать обычный механизм Store.
 
 ## Испытание
 
@@ -30,8 +30,8 @@ https://raw.githubusercontent.com/silinyuriy/idrive7-apps/main/third-party/ambie
 ## Лицензии и происхождение
 
 - [Ambient RGB Personal Use Licence](https://github.com/gavincunningham2003-dot/bmw/blob/3162396048ca5543e535714f2e08bd309758db8b/bmw-g20-idrive-rgb/LICENSE): личное некоммерческое сравнение; никакой перепродажи или коммерческого использования. Пакет остаётся у автора.
-- [MIT — Ambient SzymonStach19](https://github.com/SzymonStach19/ambient-modes/blob/6fc6f0ac5cf79c40ebce44fc1ea6a16e29a00797/LICENSE), оригинальные уведомления в пакете и [архив исходников](published/szs_ambient-source-0.3.3.tar.gz). App Kit MIT, шрифт Manrope SIL OFL.
-- [GPL-3.0-only и NOTICE — Paget96 Garage](https://github.com/Paget96/Paget96-Garage/blob/c481e46880a988527daa5330959c7297b8082499/NOTICE). Неизменённые приложения и рендерер загружаются с GitHub автора; [исходники релиза Lights](https://github.com/Paget96/Paget96-Garage/tree/c481e46880a988527daa5330959c7297b8082499), [проект рендерера и исходники](https://github.com/Paget96/Paget96-Garage/tree/develop/renderer). Авторские имена, лицензии, оформление и встроенные уведомления сохранены. Не объединено с MIT-кодом нашей «Подсветки».
+- [MIT — Ambient SzymonStach19](https://github.com/SzymonStach19/ambient-modes/blob/b233062808233fb008b6453383fe48d741577fe7/LICENSE), оригинальные уведомления в пакете и [архив исходников](published/szs_ambient-source-0.3.6.tar.gz). App Kit MIT, шрифт Manrope SIL OFL.
+- [GPL-3.0-only и NOTICE — Paget96 Garage](https://github.com/Paget96/Paget96-Garage/blob/d655b4ff02378a0bf07d86a55aeb38f89b10b751/NOTICE). Неизменённые приложения и рендерер загружаются с GitHub автора; [исходники релиза Lights](https://github.com/Paget96/Paget96-Garage/tree/d655b4ff02378a0bf07d86a55aeb38f89b10b751), [проект рендерера и исходники](https://github.com/Paget96/Paget96-Garage/tree/develop/renderer). Авторские имена, лицензии, оформление и встроенные уведомления сохранены. Не объединено с MIT-кодом нашей «Подсветки».
 - Формат каталога: [MGU Store — Publishing apps](https://github.com/robertnisipeanu/mgu-store/blob/main/docs/PUBLISHING.md#2-catalog).
 
 **Примечание о формате и доступности.** Lights сохраняет официальный формат исходного пакета (`build: "unit"`): MGU Store сам связывает его с SDK головного устройства. Двухфайловая оболочка SDK в оригинальном пакете — код автора, а не SDK BMW. Наш каталог не хранит копии пакетов Paget96/Gavin; если разработчик удалит один из зафиксированных файлов (Paget96 хранит только последние версии в своём каталоге), потребуется обновить ссылки и контрольные суммы. 

@@ -239,6 +239,7 @@ class Control {
     }
 
     apply(reason) {
+        if (this._returningToBmw) return;
         reason = reason || this._activationReason;
         const t = this.target();
         if(this.trace)this.trace.target(t.why);
@@ -298,9 +299,15 @@ class Control {
         } finally { this._activationReason = previousReason; }
     }
 
-    carColour() {
+    carColour(manualPalette) {
         if(this.trace)this.trace.original();
-        this.settings.set('on', false);
+        // Changing follow can synchronously re-enter apply. Release the
+        // buses only once, after both choices are persisted.
+        this._returningToBmw = true;
+        try {
+            this.settings.set('on', false);
+            if (manualPalette === true) this.settings.set('follow', false);
+        } finally { this._returningToBmw = false; }
         try { this.log.info('ambient selection: original; target='+this.target().why); } catch (e) {}
         this.apply();
     }

@@ -23,6 +23,14 @@ function identify(reply){
 // service allowlist. Prevent new sends even inside a delayed TASU retry
 // after Stop, deadline or process/session change.
 function guardedLink(signals,log,allowed){
+    return openReadLink(signals,log,allowed,false);
+}
+// Separate single-use scope. A SET capture cannot read the vehicle order,
+// and the manual 1CR check cannot access the BDC or any other gateway DID.
+function orderLink(signals,log,allowed){
+    return openReadLink(signals,log,allowed,true);
+}
+function openReadLink(signals,log,allowed,order){
     const {ReadOnlyDiag}=require('./kit/readonly-diag');
     let p=null,closed=false,attempts=0;
     const shutdown=q=>{if(q&&q.shutdown)Promise.resolve().then(()=>q.shutdown()).catch(()=>{});};
@@ -37,9 +45,11 @@ function guardedLink(signals,log,allowed){
         onAvailable(q,fn){if(q!==p||closed)throw Error('BDC source closed');return signals.onAvailable(q,fn);},
         call(q,name,arg,ms){
             const d=bytes(arg&&arg.udsData);
-            if(closed||!allowed()||q!==p||name!=='sendTasuRequest'||!arg||arg.targetAddress!==ECU||
+            const permitted=order?attempts===0&&d[0]===0x3F&&d[1]===0x06:
+                attempts<LIMIT+1&&((d[0]===0xF1&&d[1]===0x50)||(d[0]===0xE4&&d[1]===0xB4));
+            if(closed||!allowed()||!p||q!==p||name!=='sendTasuRequest'||!arg||arg.targetAddress!==(order?0x10:ECU)||
                 arg.sourceAddress!==0xF2||arg.serviceID!==0x22||arg.subroutineID!==0||arg.udsDataLength!==2||d.length!==2||
-                !((d[0]===0xF1&&d[1]===0x50)||(d[0]===0xE4&&d[1]===0xB4))||attempts>=LIMIT+1)throw Error('blocked BDC diagnostic request');
+                !permitted)throw Error('blocked diagnostic request');
             attempts++;return signals.call(q,name,arg,Math.min(ms||2000,2000));
         }
     };
@@ -118,4 +128,4 @@ function startSetProbe(emit,entry,opt){
     entry.status='connecting';entry.samples=0;entry.presses=0;entry.releases=0;
     return {poll,stop:()=>stop('session-ended')};
 }
-module.exports={startSetProbe,decode,identify,ECU,INDEX,DID,LIMIT,WINDOW,INTERVAL,guardedLink};
+module.exports={startSetProbe,decode,identify,ECU,INDEX,DID,LIMIT,WINDOW,INTERVAL,guardedLink,orderLink};

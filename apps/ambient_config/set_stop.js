@@ -4,6 +4,12 @@
  * Called serially BETWEEN timed BDC flashes, never from a parallel timer.
  * Not a replacement for the existing physical stop paths. */
 const GAP_MS=750, MAX_SAMPLE_GAP_MS=3500, ID=[0xF1,0x50], SET=[0xE4,0xB4];
+// Only the read-only stop input uses this predicate. Zero is still mandatory
+// for the stationary RGB trial. SET never starts a pattern or changes cruise.
+function canReadStop(speedRaw, speedAge) {
+    return Number.isInteger(speedRaw) && speedRaw >= 0 && speedRaw < 65535 &&
+        Number.isFinite(speedAge) && speedAge >= 0 && speedAge <= 3000;
+}
 const bytes=v=>Array.isArray(v)||Buffer.isBuffer(v)||v instanceof Uint8Array?Array.prototype.slice.call(v):[];
 const positive=(r,d)=>r[0]===0x62&&r[1]===d[0]&&r[2]===d[1];
 function decode(r){r=bytes(r);return r.length===21&&positive(r,SET)&&(r[3]===0||r[3]===1)?r[3]:null;}
@@ -45,4 +51,4 @@ class SetStop {
         }
     }
 }
-module.exports={SetStop,decode,identity,GAP_MS,MAX_SAMPLE_GAP_MS};
+module.exports={SetStop,canReadStop,decode,identity,GAP_MS,MAX_SAMPLE_GAP_MS};

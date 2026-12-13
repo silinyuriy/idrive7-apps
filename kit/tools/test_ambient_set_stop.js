@@ -1,8 +1,12 @@
 'use strict';
 const assert=require('assert');
-const {SetStop,decode,identity,GAP_MS}=require('../../apps/ambient_config/set_stop');
+const {SetStop,canReadStop,decode,identity,GAP_MS}=require('../../apps/ambient_config/set_stop');
 const {Strobe}=require('../../apps/ambient_config/strobe');
 const ident=[0x62,0xF1,0x50,0x0F,0x26,0x80];
+assert(canReadStop(0, 0));
+assert(canReadStop(64 * 40, 3000), 'fresh nonzero speed permits only the stop input');
+for (const raw of [null, undefined, -1, 0.1, 65535, NaN]) assert(!canReadStop(raw, 0));
+for (const age of [-1, 3001, Infinity, NaN]) assert(!canReadStop(0, age));
 const sample=v=>[0x62,0xE4,0xB4,v].concat(new Array(17).fill(0));
 assert(identity(ident));assert(!identity([0x62,0xF1,0x50,0x0F,0x20,0x50]));
 assert.strictEqual(decode(sample(0)),0);assert.strictEqual(decode(sample(1)),1);
@@ -46,8 +50,13 @@ async function run(){
         else throw Error('unexpected service '+s);
         active--;return ans;
     }};
-    const log={info(){},warn(){}},p=new SetStop({diag,eligible:()=>true,now:()=>now,log});
+    const log={info(){},warn(){}},p=new SetStop({diag,eligible:()=>canReadStop(64 * 40, 100),now:()=>now,log});
     const s=new Strobe({diag,log,setStop:p,allowed:()=>null,now:()=>now,sleep:ms=>{now+=ms;return Promise.resolve();}});
+    s.kind='fn';await s._stopFromSet();
+    s.running='sequence';await s._stopFromSet();
+    s.kind='other';s.running='strobe';await s._stopFromSet();
+    assert.strictEqual(traffic.length,0,'no SET reads while stopped, in another mode or with another output');
+    s.running=null;
     s.kind='fn';await s.start({pattern:'both',lights:'high',rate:'fast'});
     assert.strictEqual(s.running,null);assert.strictEqual(reads,3);
     const stopIndex=traffic.findIndex((v,i)=>v[0]===0x22&&v[1][0]===0xE4&&i>traffic.findIndex(x=>x[0]===0x22&&x[1][0]===0xE4));

@@ -146,6 +146,26 @@ def cluster_match(unit, field, instance, expected):
             and exact_id(field.get('getter'), getter) and exact_id(field.get('notifier'), notifier)
             and (field.get('dataRef') or field.get('typeRef')) == ref)
 
+def remote_start_metadata(db):
+    """Names only. These declarations never add proxies or read climate state."""
+    out = []
+    for service, name in (
+        ('lsc.LSCDataSink', 'statusAirConditioningParkFunctions'),
+        ('climate.Climate2', 'statusAirConditionParkFunctions'),
+        ('climate.climatemaster.ClimateMaster', 'parkingFunctionsRES'),
+    ):
+        iface = 'de.bmw.infotainment.' + service
+        unit = db['interfaces'].get(iface)
+        fields = unit.get('fields') if isinstance(unit, dict) else None
+        field = fields.get(name) if isinstance(fields, dict) else None
+        if not isinstance(field, dict) or not any(valid_id(field.get(k)) for k in ('getter', 'notifier')):
+            continue
+        names = set(symbols(db, field).split())
+        kept = sorted(names.intersection({'statusSetupRemoteStart', 'statusEngineRunParkFunction', 'remoteEngineStartEnabled'}))
+        if kept:
+            out.append({'iface':iface,'field':name,'members':kept})
+    return out
+
 def verified_plan(db, spec):
     plans = {k: [] for k in CAP}
     omitted = []
@@ -207,7 +227,9 @@ def verified_plan(db, spec):
                     omitted.append({'mode':mode,'iface':row['iface'],'field':name,'reason':'metadata-only'})
     omitted.extend(discovery['omitted'])
     return safe_signals, {'schema':1,'expanded':True,'plans':plans,'omitted':omitted,
-        'bdcProbe':bdc_probe,'bdcTransport':'static-native-manifest; runtime proxy required' if bdc_probe else 'unavailable','scope':'verified static read-only declarations and bounded BDC test; additional candidates metadata only'}
+        'bdcProbe':bdc_probe,'bdcTransport':'static-native-manifest; runtime proxy required' if bdc_probe else 'unavailable',
+        'remoteStartFields':remote_start_metadata(db),
+        'scope':'verified read-only declarations, bounded BDC test and optional 1CR listing check. Climate fields are catalog names only.'}
 
 def extend(spec,catalog):
     if spec.get('id')!='silin_cabin_diag' or spec.get('diagnosticReadScope') is not True:

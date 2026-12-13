@@ -10,6 +10,7 @@ const EventEmitter = require('events');
 
 const STALE_MS = 90000;
 const CLOCK_STALE_MS = 30000;
+const STARTUP_MS = 8000;
 const NONE = 4294967295;
 const MAX_TRAVEL_SEC = 7 * 86400;
 const UNITS = {
@@ -191,6 +192,11 @@ class RouteTracker {
         return cp === aa ? null : cp ? 'carplay' : 'androidauto';
     }
 
+    carPlayActive() {
+        const cp = this.flags.carplay;
+        return cp.available !== false && cp.active === true && this.flags.androidauto.active !== true;
+    }
+
     _reset() {
         if (this.lastKey !== null) this.blockedKey = this.lastKey;
         this.current = null;
@@ -263,6 +269,12 @@ class RouteTracker {
                 return true;
             }
             if (!this._guide()) {
+                // A new CarPlay route may report its first waypoints while
+                // metadata is still false and Android Auto is idle. Preserve
+                // the previous route's blocked key. Require a fresh read once
+                // metadata arrives, never display the early value directly.
+                if ((!this.provider || this.provider === 'NONE' || this.provider === 'CAR_PLAY') &&
+                    this.carPlayActive() && this.flags.carplay.metadata === false) return false;
                 // Remember an inactive service's cache so a later true flag
                 // does not turn its identical last route into fresh data.
                 if (this.flags.carplay.active === false || this.flags.androidauto.active === false || this.blockedKey !== null) this.blockedKey = key;
@@ -284,7 +296,13 @@ class RouteTracker {
             if (name === 'projectedGuidanceActive') this.flags[source].active = value === true;
             else if (name === 'projectedGuidanceMetadataAvailable') this.flags[source].metadata = value === true ? true : value === false ? false : null;
         }
-        if (before !== this._guide() || oldProvider !== this.provider) this._reset();
+        const after = this._guide();
+        // The provider often arrives after the active flag and waypoints.
+        // Confirming the same single phone does not start a second route.
+        const confirmed = (!oldProvider || oldProvider === 'NONE') && before && before === after &&
+            ((after === 'carplay' && this.provider === 'CAR_PLAY') ||
+             (after === 'androidauto' && this.provider === 'ANDROID_AUTO'));
+        if (before !== after || (oldProvider !== this.provider && !confirmed)) this._reset();
         return true;
     }
 
@@ -299,10 +317,9 @@ class RouteTracker {
     // require an explicit CarPlay provider; the ETA fallback for an unknown
     // provider must never expose BMW/Android Auto turns as CarPlay guidance.
     navigationState() {
-        const cp = this.flags.carplay;
-        return { active: this.provider === 'CAR_PLAY' && cp.active === true &&
-            cp.available !== false && cp.metadata !== false && this.flags.androidauto.active !== true,
-        epoch: this.epoch };
+        const selected = this.provider === 'CAR_PLAY' && this.carPlayActive();
+        const waiting = this.flags.carplay.metadata === false;
+        return { active: selected && !waiting, warming: selected && waiting, epoch: this.epoch };
     }
 }
 
@@ -331,6 +348,7 @@ class HudEtaRoute extends EventEmitter {
         this.published = 'null';
         this.navigationPublished = null;
         this.preparePublished = false;
+        this.startupUntil = 0;
         this.nativeQueue = Promise.resolve();
     }
 
@@ -359,10 +377,10 @@ class HudEtaRoute extends EventEmitter {
     _publish() {
         // Raw early signal, independent of metadata and navigation provider.
         const cp = this.tracker.flags.carplay;
-        const prepare = this.running && cp.available === true && cp.active === true &&
-            this.tracker.flags.androidauto.active !== true;
+        const prepare = this.running && cp.available === true && this.tracker.carPlayActive();
         if (prepare !== this.preparePublished) {
             this.preparePublished = prepare;
+            this.startupUntil = prepare ? this.now() + STARTUP_MS : 0;
             this.emit('prepare', prepare);
         }
         const navigation = this.navigationState(), navigationKey = JSON.stringify(navigation);
@@ -380,9 +398,20 @@ class HudEtaRoute extends EventEmitter {
         const before = this.tracker.epoch;
         this.tracker.field(rec.service.source, name, value, this.now(), askedEpoch);
         this._publish();
-        if (before !== this.tracker.epoch) {
+        if (before !== this.tracker.epoch && rec.service.source !== 'projected') {
             const projected = this.records.filter((r) => r.service.source === 'projected')[0];
-            if (projected) { projected.due = 0; projected.again = true; }
+            if (!projected || !projected.proxy) return;
+            if (this.tracker._guide()) {
+                this.startupUntil = this.now() + STARTUP_MS;
+                const gen = projected.generation;
+                // Leave the subscription callback before touching the SDK.
+                // The waypoint notification can be part of the same batch.
+                Promise.resolve().then(() => {
+                    if (!this._valid(projected, gen) || this.tracker.current || !this.tracker._guide()) return;
+                    if (projected.busy) projected.again = true;
+                    else if (projected.proxy) return this._read(projected);
+                });
+            }
         }
     }
 
@@ -492,8 +521,8 @@ class HudEtaRoute extends EventEmitter {
             .then(() => {
                 if (!this._valid(rec, gen)) return;
                 rec.busy = false;
-                if (rec.again) rec.due = 0;
                 this._publish();
+                if (rec.again && this.tracker._guide() && !this.tracker.current) return this._read(rec);
             }, () => {
                 if (this._valid(rec, gen)) return this._lost(rec);
             });
@@ -502,8 +531,17 @@ class HudEtaRoute extends EventEmitter {
     _tick() {
         if (!this.running) return;
         this._publish();
+        const now = this.now();
+        const startup = this.preparePublished && now < this.startupUntil;
         this.records.forEach((rec) => {
-            if (!rec.busy && this.now() >= rec.due) {
+            // A notification can be missing at startup. Retry only the
+            // missing fields, once per tick, never bypass reconnect backoff.
+            const source = rec.service.source;
+            const pending = startup && rec.proxy && (
+                (source === 'carplay' && this.tracker.flags.carplay.metadata !== true) ||
+                (source === 'guidance' && this.tracker.provider !== 'CAR_PLAY') ||
+                (source === 'projected' && this.tracker._guide() && !this.tracker.current));
+            if (!rec.busy && (now >= rec.due || pending)) {
                 if (rec.proxy) this._read(rec);
                 else this._setup(rec);
             }
@@ -536,7 +574,7 @@ class HudEtaRoute extends EventEmitter {
     snapshot(now) { return this.running ? this.tracker.snapshot(now === undefined ? this.now() : now) : null; }
     navigationState() {
         const state = this.tracker.navigationState();
-        if (!this.running) state.active = false;
+        if (!this.running) { state.active = false; state.warming = false; }
         return state;
     }
 }

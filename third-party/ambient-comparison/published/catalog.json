@@ -25,14 +25,14 @@
       "id": "szs_ambient",
       "kind": "app",
       "title": "Ambient",
-      "version": "0.3.3",
+      "version": "0.3.6",
       "author": "SzymonStach19",
       "description": "Original Ambient for iDrive 7; built from the author's pinned MIT source.",
       "artifact": {
-        "name": "szs_ambient@0.3.3.tgz",
-        "size": 1590951,
-        "sha256": "360958a2e500c2f7c200bc1be9a269649775adaf1a7d60bcf20916d69d8afc49",
-        "url": "szs_ambient@0.3.3.tgz"
+        "name": "szs_ambient@0.3.6.tgz",
+        "size": 1591847,
+        "sha256": "93522bc7172fdac658c144bcfbc5e447d898ec761882a9b3c5e041b91a3f5eff",
+        "url": "szs_ambient@0.3.6.tgz"
       },
       "icon": "szs_ambient.png",
       "iconSha256": "62ec394d5c9116b7f171acad9943489d4f4a6002bdf0dbdde8175544b98bc17d",
@@ -51,7 +51,7 @@
       "title": "Paget96 Garage renderer",
       "author": "Danijel Markov (Paget96)",
       "description": "Original Garage GPU renderer; shared car models and its own display service.",
-      "version": "0.3.7",
+      "version": "0.3.8",
       "mguHmi": [
         "ID7",
         "ID8"
@@ -62,10 +62,10 @@
         "mgu-deploy": "0.6.1"
       },
       "artifact": {
-        "name": "p96-renderd@0.3.7.tgz",
-        "size": 65307623,
-        "sha256": "b5fc7367aaf0eb4c9aacccc9be2c032734985f3d1b8782b1e91e13c16a9b9bf8",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96-renderd%400.3.7.tgz"
+        "name": "p96-renderd@0.3.8.tgz",
+        "size": 69453933,
+        "sha256": "a693ac97120502f287c0af380ab61c69b5f6f52dc3a4ff124e45ed676c0730b1",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96-renderd%400.3.8.tgz"
       }
     },
     {
@@ -74,22 +74,22 @@
       "title": "Lights",
       "author": "Danijel Markov (Paget96)",
       "description": "Original Paget96 Garage Lights. Interior lighting comparison on a stationary vehicle.",
-      "version": "0.6.99",
+      "version": "0.6.147",
       "mguHmi": [
         "ID7",
         "ID8"
       ],
       "uninstallable": true,
       "requires": {
-        "p96-renderd": "0.3.7",
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
       "artifact": {
-        "name": "p96_lights@0.6.99.tgz",
-        "size": 1521029,
-        "sha256": "6e47ad001bd03b63c3f15553e6e3cded6d356ef791422a68d6d7268899b9769e",
-        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_lights%400.6.99.tgz"
+        "name": "p96_lights@0.6.147.tgz",
+        "size": 1574945,
+        "sha256": "ec17280a1cdfe51b97e9fa9d7edef8e83b862b43da945dc9822f0d2d8d2f4886",
+        "url": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_lights%400.6.147.tgz"
       },
       "icon": "https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_lights.png",
       "iconSha256": "fc1f6820201af11481d7800945ef395dc3f8431f1176ce885ef3ff74a0965c0f",

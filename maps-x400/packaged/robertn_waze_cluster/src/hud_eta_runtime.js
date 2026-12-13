@@ -235,6 +235,7 @@ class HudEtaRuntime extends EventEmitter {
             this.guidePrepareAt = this.now();
             if (this.connected && typeof this.cr.prepareGuide === 'function')
                 this.cr.prepareGuide(this.guidePrepare);
+            this.refresh();
         });
         this.route.on('change', () => this.refresh());
         this.navigation.on('change', () => this.refresh());
@@ -442,7 +443,10 @@ class HudEtaRuntime extends EventEmitter {
         const now = this.now();
         const data = this.started && this.enabled() ? this.route.snapshot(now) : null;
         const navigation = this.started && this.enabled() ? this.navigation.snapshot() : null;
-        if (this.connected && (data || navigation) && now - this.lastAsk >= STATUS_EVERY_MS) {
+        // Fetch geometry while the phone prepares the first route, without
+        // showing any text or owning a slot. Keep the normal freshness check.
+        const preparing = this.guidePrepare && now >= this.guidePrepareAt && now - this.guidePrepareAt < 12000;
+        if (this.connected && (data || navigation || preparing) && now - this.lastAsk >= STATUS_EVERY_MS) {
             this.lastAsk = now;
             this.cr.status();
         }

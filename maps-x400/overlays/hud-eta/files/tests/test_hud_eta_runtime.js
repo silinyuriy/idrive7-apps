@@ -142,6 +142,7 @@ eq(r.cr.visible().length, 0, 'no route means no layer');
 r.route.emit('prepare', true); r.route.emit('prepare', true);
 eq(r.cr.calls.filter(c => c[0] === 'guide_prepare'), [['guide_prepare',true]], 'early flag sends one preparation, no ETA required');
 eq(r.cr.visible().length,0,'prepare does not claim HUD');
+eq(r.cr.asks, 1, 'request geometry once while awaiting first route metadata');
 r.route.emit('prepare', false);
 eq(r.cr.calls.filter(c => c[0] === 'guide_prepare').slice(-1), [['guide_prepare',false]], 'cancel releases preparation');
 r.route.update({ arrival: '18:42', duration: '12 мин', distance: '8,4 км' });

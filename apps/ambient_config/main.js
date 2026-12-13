@@ -35,7 +35,7 @@ const { Lamps, stealthWhy, playWhy } = require('./lamps');
 const Presets = require('./presets');
 const { drawSequencer, drawStealth } = require('./seqview');
 const { Lever, beamOf, indicatorStop } = require('./lever');
-const { SetStop } = require('./set_stop');
+const { SetStop, canReadStop } = require('./set_stop');
 const SyncTrial = require('./sync_trial');
 const { SyncSession, vehicleReason } = require('./sync_session');
 const Parked = require('./kit/parked');
@@ -166,7 +166,7 @@ async function background(bg) {
         VehicleCondition: onCondition('VehicleCondition'),
         vehicleConditionNoCrc: onCondition('vehicleConditionNoCrc'),
     }, log).catch((e) => log.warn('vehicle state: ' + (e && e.message || e)));
-    // the speed; SET stop requires a fresh, explicit zero (not the bench fallback).
+    // Both SET and the stationary RGB trial need a fresh speed sample.
     let setSpeedRaw = null, setSpeedAt = -Infinity;
     signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
         statusCarSpeed2: (v) => {
@@ -238,7 +238,7 @@ async function background(bg) {
     // while the strobe runs, the ambient lights stop writing (the gateway takes one request at a time: theirs in
     // between got the strobe's refused)
     const setStop = new SetStop({ diag, log, eligible: () => !control._away && !panicked &&
-        setSpeedRaw === 0 && Date.now() >= setSpeedAt && Date.now() - setSpeedAt <= 3000 });
+        canReadStop(setSpeedRaw, Date.now() - setSpeedAt) });
     const strobe = new Lamps({ diag, log, allowed: gate, channels, setStop, hold: (on) => lights.hold('strobe', on) });
     strobe.on('learned', (c) => { try { if (chFile) fs.writeFileSync(chFile, JSON.stringify(c)); } catch (e) { log.warn('strobe: ' + e); } });
     // the headlight units for Stealth (reads only), only with its setting on
@@ -368,7 +368,7 @@ mgu.run({
         // and Sequencer with it; Stealth only with its own setting as well
         const tabs = () => TABS.concat(settings.get('strobe') === true ? ['Strobe', getLanguage() === 'ru' ? 'Сценарии' : 'Sequencer'].concat(settings.get('stealth') === true ? ['Stealth'] : []) : []);
         // editing: null (the driver's own look) or a driving mode whose look the Colour and Animations tabs change
-        let page = 0, part = 'all', dirty = true, editing = null;
+        let page = 0, part = 'all', dirty = true, editing = null, bmwPalette = false;
         const T0 = Date.now();
 
         const look = () => (editing ? control.modeLook(editing) || control.look() : control.look());
@@ -492,6 +492,15 @@ mgu.run({
             G.button(cv, t, 666, 464, 64, 44, '+', () => setBright(c.bright + 10), { key: 'b+' });
 
             G.panel(cv, t, 776, 44, 800, 468, editing ? format("{0} will look", MODE_NAMES[editing]) : 'In the car');
+            if (lights.state === 'none') bmwPalette = false;
+            if (!editing && lights.state !== 'none') {
+                const ru = getLanguage() === 'ru';
+                G.button(cv, t, 1320, 51, 230, 38, bmwPalette ? (ru ? 'Назад к RGB' : 'Back to RGB') :
+                    (ru ? 'Цвета BMW' : 'BMW colours'), () => {
+                    bmwPalette = !bmwPalette; return redraw();
+                }, { key: 'bmw-palette', primary: bmwPalette });
+                if (bmwPalette) return drawPalette(cv, t, ru);
+            }
             if (isOn() && needsModuleMap(l) && !editing) return drawProfileWaiting(cv, t);
             if (lights.state === 'none' && !editing) return drawBmwColours(cv, t);
             drawCarView(cv, t, CAR_BOX[0], shown(), pictureOf(carNow, l), Object.assign({ rhd: rhd(), joinUpperDash: Profiles.usesAllOtherZones(l) }, carView));
@@ -537,6 +546,43 @@ mgu.run({
             cv.text(format("Changing {0}'s look", MODE_NAMES[editing]), x, 222, 22, t.text, { font: 'bold' });
             cv.text(format("It shows whenever {0} is on.", MODE_NAMES[editing]), x, 250, 18, t.dim);
             G.button(cv, t, x, 280, 268, 48, 'Done', done, { primary: true, key: 'done' });
+        }
+
+        // Use the car's own stored scenes, including when RGB lamps are
+        // available. Never infer the hue or map custom RGBs to a stock slot.
+        const paletteFree = () => !control._away && !others.comfort && !lights.held &&
+                !(strobe && (strobe.running || strobe._starting)) && !(syncTest && ['running','armed'].includes(syncTest.status));
+        function drawPalette(cv, t, ru) {
+            const line = (en, text, y, colour) => G.boundedText(cv, ru ? text : en, 800, y, 23, colour || t.text, 740);
+            const custom = () => control.on() || control.target().look || settings.get('follow') !== false;
+            const allowed = () => page === 0 && bmwPalette && !editing && paletteFree() && !custom() && lights.syncReady();
+            line('One BMW palette selection for the whole interior.', 'Одна штатная схема для всего салона', 134);
+            line('Colours depend on the BMW menu.', 'Цвета зависят от палитры в меню BMW.', 172, t.dim);
+            if (!paletteFree() || !ambient.available || ambient.slot() === null) {
+                line('BMW palette unavailable or another effect is active.', 'Палитра недоступна или активен другой эффект.', 254, t.warn);
+                return;
+            }
+            if (custom()) {
+                line('First turn off RGB and driving mode changes.', 'Сначала отключите RGB и смену цвета по режиму езды.', 254);
+                line('Your profiles and favourites will be kept.', 'Профили и избранное сохранятся.', 292, t.dim);
+                G.button(cv, t, 800, 330, 400, 50, ru ? 'Отключить RGB и смену цвета' : 'Disable RGB and mode changes', () => {
+                    if (paletteFree() && bmwPalette && page === 0 && !editing) control.carColour(true);
+                    return redraw();
+                }, { key: 'bmw-release' });
+                return;
+            }
+            if (!allowed()) {
+                line('Waiting for RGB control to end.', 'Ожидание возврата управления BMW…', 254, t.warn);
+                return;
+            }
+            for (let n = 1; n <= SLOTS; n++) {
+                const i = n - 1;
+                G.button(cv, t, 800 + i % 4 * 188, 206 + Math.floor(i / 4) * 70, 174, 56, String(n), () => {
+                    ambient.pick(n, allowed); return redraw();
+                }, { key: 'bmw-slot-' + n, primary: n === ambient.slot(), busy: !ambient.canPick() });
+            }
+            line(ambient.error ? 'BMW did not accept the colour.' : 'Highlighted slot reported by BMW.',
+                ambient.error ? 'BMW не приняла запрос.' : 'Выделена схема, которую подтвердила BMW.', 458, ambient.error ? t.warn : t.dim);
         }
 
         // the body controller did not answer: BMW's own colours, as BMW's menu has them
@@ -907,8 +953,13 @@ mgu.run({
         setInterval(pauseCheck, 250);
         // moving lights redraw MOVE_DRAW_MS apart (the lights' writes share the app's one thread), the rest when something
         // changes
-        let movedAt = 0;
+        let movedAt = 0, paletteState = '';
         const tick = () => {
+            if (page === 0 && bmwPalette) {
+                // The end of a rate limit or release has no UI event.
+                const next = [paletteFree(), lights.syncReady(), ambient.canPick()].join();
+                if (next !== paletteState) { paletteState = next; dirty = true; }
+            }
             if (page === 3 && favView.expire()) dirty = true;
             if (page >= 4) { strobeSeen = Date.now(); pauseCheck(); }
             const moving = (lights.scene && S.moves(lights.scene)) || (page === 1 && control.on() && S.moves(look()));
@@ -946,7 +997,7 @@ mgu.run({
                 if (phase === 1) {
                     drag = null;
                     // the car's picture, where it shows (not over the body module's colour buttons)
-                    if (carAt(x, y) && (page === 1 || lights.state !== 'none' || editing)) {
+                    if (carAt(x, y) && (page === 1 || (!bmwPalette && lights.state !== 'none') || editing)) {
                         drag = { what: 'car', at: 0, x, y, x0: x, y0: y, r0: carView.roll, p0: carView.pitch, timer: null };
                         return true;
                     }
@@ -972,7 +1023,7 @@ mgu.run({
                 return null;
             });
         }
-        ctx.onTab((i) => { favView.reset(); page = i; if (i >= 2) editing = null; if (i >= 4) strobeSeen = Date.now(); pauseCheck(); return redraw(); });
+        ctx.onTab((i) => { favView.reset(); bmwPalette = false; page = i; if (i >= 2) editing = null; if (i >= 4) strobeSeen = Date.now(); pauseCheck(); return redraw(); });
         lights.on('change', () => { dirty = true; });
         ambient.on('change', () => { dirty = true; });
         others.on('change', () => { dirty = true; });

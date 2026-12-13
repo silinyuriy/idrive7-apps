@@ -13,6 +13,7 @@ on:
       - 'kit/tools/test_cluster_follow_up.js'
       - 'kit/tools/test_bmw_recorder.js'
       - 'kit/tools/test_bdc_set_probe.js'
+      - 'kit/tools/test_remote_start_check.js'
       - 'kit/tools/test_ambient_trace.js'
       - 'apps/ambient_config/diagnostic_trace.js'
       - 'kit/tools/test_bmw_export.js'
@@ -48,6 +49,7 @@ jobs:
       - run: node kit/tools/test_cluster_follow_up.js
       - run: node kit/tools/test_bmw_recorder.js
       - run: node kit/tools/test_bdc_set_probe.js
+      - run: node kit/tools/test_remote_start_check.js
       - run: node kit/tools/test_ambient_trace.js
       - run: node kit/tools/test_bmw_export.js
   preview:
@@ -69,6 +71,7 @@ jobs:
       - run: node --check dist/silin_cabin_diag/source/javascript/page.js
       - run: node --check dist/silin_cabin_diag/source/javascript/recorder.js
       - run: node --check dist/silin_cabin_diag/source/javascript/bdc_set_probe.js
+      - run: node --check dist/silin_cabin_diag/source/javascript/remote_start_check.js
       - run: node --check dist/silin_cabin_diag/source/javascript/ambient_probe.js
       - run: node --check dist/silin_cabin_diag/source/javascript/scene_probe.js
       - run: node --check dist/silin_cabin_diag/source/javascript/archive.js

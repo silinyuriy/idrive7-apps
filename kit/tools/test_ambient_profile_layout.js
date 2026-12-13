@@ -171,7 +171,10 @@ async function open(seed, options) {
             if (handlers.statusFESVehicleDynamicSwitchHMI) handlers.statusFESVehicleDynamicSwitchHMI({actualValueModeDrivingExperience: 4});
             return {proxy: {synthetic: true}};
         },
-        async set() { throw new Error('Unexpected synthetic BMW palette write'); },
+        async set(proxy, name, value) {
+            if (!options.palette) throw new Error('Unexpected synthetic BMW palette write');
+            options.palette.push({name, value});
+        },
     };
     let definition, last = null, frameColours = [], onTab, tick, frames = 0;
     const realLoad = Module._load;
@@ -371,6 +374,25 @@ async function run() {
         presetButtons(fresh, null);
         fresh.layout('fresh-install'); remember('explicit-selection-only');
     } finally { fresh.close(); }
+    const palette = [], stock = await open({lightsKnown: FIXTURE, follow: true, look: old, favs: [old]}, {palette});
+    try {
+        await stock.tap('bmw-palette');
+        stock.layout('bmw-release');
+        equal(palette.length, 0, 'opening BMW colours sends nothing');
+        await stock.tap('bmw-release');
+        stock.layout('bmw-palette');
+        equal(stock.values.favs, [old], 'BMW selection retains RGB favourites');
+        equal(stock.values.look, old, 'BMW selection retains the RGB profile');
+        equal(stock.values.follow, false, 'manual return to BMW disables mode changes');
+        await stock.selectWithController('bmw-slot-3');
+        equal(palette.length, 1, 'one native command even with both RGB buses available');
+        equal(palette[0].name, 'ambientLightInteriorColour', 'uses the OEM palette only');
+        equal(palette[0].value.controlMenuAmbientePanoramicRoofInteriorLighting, 'FARBAUSWAHL_3', 'selects slot three');
+        equal(stock.colourWrites().length, 0, 'native selection sends no addressed RGB');
+        equal(stock.background.ambient.slot(), 1, 'do not assume success before a car status update');
+        await stock.tap('bmw-palette');
+        stock.layout('bmw-closed');
+    } finally { stock.close(); }
     let saved, champagneSaved, scarletSaved, amberSaved;
     const selected = await open({lightsKnown: FIXTURE, look: old, on: true, keep: false, follow: true,
         mode_comfort: mode, mode_sport: 'original', favs: [old]});

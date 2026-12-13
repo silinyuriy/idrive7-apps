@@ -5,12 +5,13 @@
  * only posts explicit commands. An interrupted worker resumes with a gap.
  */
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
-const READ_PLAN=require('./read_plan'),PLANS=READ_PLAN.plans;
+const READ_PLAN=require('./read_plan'),PLANS=Object.assign({},READ_PLAN.plans,{order:[]});
 const {startSetProbe}=require('./bdc_set_probe');
+const {startCheck}=require('./remote_start_check');
 const {retain}=require('./archive');
 const {startSceneProbe}=require('./scene_probe');
 const {startAmbientProbe}=require('./ambient_probe');
-const DURATIONS={set:90000,cluster:300000,palette:180000};
+const DURATIONS={set:90000,cluster:300000,palette:180000,order:15000};
 const MAX_EVENTS=4096,MAX_BYTES=256*1024,MAX_STATE=2*1024*1024;
 const MODE_NAMES=Object.keys(DURATIONS);
 const ascii=s=>String(s).replace(/[^\x20-\x7e]/g,'?').slice(0,480);
@@ -41,7 +42,7 @@ function write(file,value){
 function report(s){
     const raw=Buffer.from(JSON.stringify({schema:1,mode:s.mode,id:s.id,startedAt:s.startedAt,endedAt:s.endedAt||null,
         end:s.end||'active',durationMs:Math.max(0,(s.endedAt||s.lastTick)-s.startedAt),limit:s.limit||false,
-        sources:s.sources||[],events:s.events||[],scope:'observed notifications, bounded BDC SET reads, passive Ambient journal and renderer log/status; not a full bus trace'}),'ascii');
+        sources:s.sources||[],events:s.events||[],scope:s.mode==='order'?'1CR listing in Standard FA only; not activation or eligibility':'observed notifications, bounded BDC SET reads, passive Ambient journal and renderer log/status; not a full bus trace'}),'ascii');
     return ['schema=1 live '+s.mode+' capture','codec=deflate-raw-base64','rawBytes='+raw.length,
         'rawSha256='+crypto.createHash('sha256').update(raw).digest('hex'),
         'events='+s.events.length+' end='+(s.end||'active'),'',zlib.deflateRawSync(raw,{level:9}).toString('base64')].join('\n')+'\n';
@@ -49,6 +50,7 @@ function report(s){
 class Recorder{
     constructor(bg,opts){
         const o=opts||{};this.dir=bg.dataDir;this.signals=bg.signals;this.log=bg.log;
+        this.checkFactory=o.checkFactory||startCheck;
         this.now=o.now||Date.now;this.pid=o.pid||process.pid;this.pidAlive=o.pidAlive||((pid)=>{try{process.kill(pid,0);return true;}catch(e){return e.code!=='ESRCH';}});
         this.probeFactory=o.probeFactory||startSceneProbe;this.ambientProbeFactory=o.ambientProbeFactory||startAmbientProbe;this.setProbeFactory=o.setProbeFactory||startSetProbe;this.bdcEnabled=o.bdcEnabled!==undefined?o.bdcEnabled:READ_PLAN.expansion.bdcProbe===true;this.schedule=o.setInterval||setInterval;this.cancel=o.clearInterval||clearInterval;
         this.stateFile=path.join(this.dir,'bmw-live-state.json');this.commandFile=path.join(this.dir,'bmw-live-command.json');this.lockFile=path.join(this.dir,'bmw-live-owner');
@@ -89,7 +91,8 @@ class Recorder{
         this.owner=true;this.state=this.snapshot();
         if(this.state.session){
             const s=this.state.session;
-            if(this.now()<s.startedAt||this.now()>=s.deadline){this.finish('interrupted-deadline');}
+            if(s.mode==='order'){this.finish('interrupted');}
+            else if(this.now()<s.startedAt||this.now()>=s.deadline){this.finish('interrupted-deadline');}
             else{this.bytes=JSON.stringify(s.events).length;this.append('capture','worker restarted; possible gap since last saved tick',true);this.openSources();}
         }
         return true;
@@ -118,6 +121,19 @@ class Recorder{
         s.phase='connecting';s.sources=[];
         const live=()=>this.owner&&this.state.session===s&&this.generation===g;
         const emit=(key,v,a)=>{if(live())this.append(key,v,a);};
+        if(s.mode==='order'){
+            // Persist first. A process restart must never replay a manual read.
+            if(!this.bdcEnabled||!this.save()){this.finish('unavailable');return;}
+            s.phase='recording';
+            this.orderProbe=this.checkFactory({signals:this.signals,now:this.now,start:s.startedAt,deadline:s.deadline,live,
+                done:result=>{
+                    if(!live())return;
+                    s.option1CR=result;
+                    emit('order.1CR',result,true);
+                    this.finish('checked');
+                }});
+            this.save();return;
+        }
         if(s.mode==='cluster'){this.probe=this.probeFactory(emit,{now:this.now});}
         if(s.mode==='palette'){
             const entry={tag:'ambient-trace',iface:'ambient_config',instance:'passive-journal',requested:['favourite','scene','request','response','drain'],installed:[],observed:{},status:'connecting'};
@@ -169,6 +185,8 @@ class Recorder{
     }
     stopSources(){
         ++this.generation;
+        if(this.orderProbe)this.orderProbe.stop();
+        this.orderProbe=null;
         for(const q of this.subs){try{Promise.resolve(q.res.shutdown()).catch(()=>{});}catch(e){}}
         this.subs=[];if(this.probe)try{this.probe.stop();}catch(e){}this.probe=null;if(this.setProbe)try{this.setProbe.stop();}catch(e){}this.setProbe=null;if(this.ambientProbe)try{this.ambientProbe.stop();}catch(e){}this.ambientProbe=null;this.pending=0;this.last.clear();
     }
@@ -191,6 +209,7 @@ class Recorder{
             const a=this.state.session;
             if(a){
                 if(this.now()<a.startedAt||this.now()>=a.deadline){this.finish('time-limit');return;}
+                if(this.orderProbe){this.orderProbe.poll();return;}
                 a.lastTick=this.now();
                 if(this.pending&&this.now()-a.startedAt>25000&&a.phase==='connecting'){
                     a.phase='recording';this.append('capture','some subscriptions still pending; see source status',true);

@@ -96,12 +96,13 @@ function decodeNext(reply) {
 }
 
 class NavigationTracker {
-    constructor() { this.active = false; this.routeEpoch = null; this.sequence = 0; this.current = null; this.at = null; }
+    constructor() { this.active = false; this.warming = false; this.routeEpoch = null; this.sequence = 0; this.current = null; this.at = null; }
     gate(state) {
         const active = object(state) && state.active === true && finite(state.epoch);
         const epoch = object(state) && finite(state.epoch) ? state.epoch : null;
-        if (active === this.active && epoch === this.routeEpoch) return false;
-        this.active = active; this.routeEpoch = epoch; this.sequence++;
+        const warming = !active && epoch !== null && state.warming === true;
+        if (active === this.active && warming === this.warming && epoch === this.routeEpoch) return false;
+        this.active = active; this.warming = warming; this.routeEpoch = epoch; this.sequence++;
         this.clear();
         return true;
     }
@@ -176,7 +177,7 @@ class HudNavRoute extends EventEmitter {
         this.warned = true;
     }
     _setup() {
-        if (!this.running || !this.tracker.active || this.busy || this.proxy) return Promise.resolve();
+        if (!this.running || this.busy || this.proxy) return Promise.resolve();
         const gen = this.generation; this.busy = true;
         return this._native(() => {
             if (!this._valid(gen)) return null;
@@ -230,8 +231,11 @@ class HudNavRoute extends EventEmitter {
         });
     }
     _drive() {
-        if (!this.running || !this.tracker.active || this.busy || this.now() < this.due) return Promise.resolve();
-        return this.proxy ? this._read() : this._setup();
+        if (!this.running || this.busy || this.now() < this.due) return Promise.resolve();
+        // While CarPlay prepares metadata, only connect the read service.
+        // _read() still requires an active, unambiguous route and fresh epoch.
+        if (!this.proxy && (this.tracker.active || this.tracker.warming)) return this._setup();
+        return this._read();
     }
     _tick() {
         if (!this.running) return;

@@ -152,7 +152,12 @@ async function adapterTests() {
     let n = new N.HudNavRoute(b, { warn: (s) => warnings.push(s) }, c.options(gate));
     await n.start();
     eq(b.builds, 0, 'disabled guidance opens no method proxy');
+    gate.emit('navigation', { active: false, warming: true, epoch: 1 }); await settle();
+    eq(b.builds, 1, 'early CarPlay preparation opens the read service once');
+    eq(b.calls.length, 0, 'no maneuver query before metadata');
+    eq(n.snapshot(), null, 'no content during preparation');
     gate.set(true); await settle();
+    eq(b.builds, 1, 'active route reuses the prepared service');
     eq(b.calls.length, 1, 'active gate initiates first read');
     eq(b.calls[0].method, 'queryContent', 'only read method');
     eq(b.calls[0].timeout, 900, 'same method timeout as existing Redline');

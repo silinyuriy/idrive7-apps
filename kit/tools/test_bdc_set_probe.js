@@ -44,6 +44,15 @@ async function run(){
     for(const patch of [{serviceID:0x2E},{targetAddress:0x29},{udsData:Buffer.from([0x11,0x22])}])assert.throws(()=>guard.call(pxy,'sendTasuRequest',Object.assign({},read,patch),500));
     allowed=false;assert.throws(()=>guard.call(pxy,'sendTasuRequest',read,500));
     guarded.close();await Promise.resolve();assert.strictEqual(shutdowns,1);assert.deepStrictEqual(actual,[0x22]);
+    allowed=true;
+    const single=ctx.module.exports.orderLink({proxy:async()=>proxy,call(q,n,a){actual.push(a.targetAddress);return Promise.resolve('NO_ERROR');}}, {},()=>allowed);
+    const gateway=await guard.proxy('com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu','SystemFunctionsInternalTasuInst1');
+    const order=Object.assign({},read,{targetAddress:0x10,udsData:Buffer.from([0x3f,0x06])});
+    for(const patch of [{serviceID:0x2e},{targetAddress:0x40},{udsData:read.udsData},{udsDataLength:3},{sourceAddress:0xf1}])
+        assert.throws(()=>guard.call(gateway,'sendTasuRequest',Object.assign({},order,patch),500));
+    await guard.call(gateway,'sendTasuRequest',order,500);
+    assert.throws(()=>guard.call(gateway,'sendTasuRequest',order,500));
+    single.close();assert.deepStrictEqual(actual,[0x22,0x10]);
     console.log('BDC SET: exact ID and length, three press/release cycles, invalid and initial state, identity mismatch, stop and deadline passed');
 }
 run().catch(e=>{console.error(e.stack);process.exitCode=1;});

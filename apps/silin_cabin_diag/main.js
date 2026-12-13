@@ -4,7 +4,7 @@
 const mgu=require('./kit/mgu'),qr=require('./kit/qr');
 const {reportPages,readCatalog}=require('./catalog'),{drawPage}=require('./page'),{Recorder,report}=require('./recorder');
 const {collect}=require('./archive'),{publish}=require('./export_client');
-const VER=15,ECL='M',W=1600,H=520,MODES=['set','cluster','palette','export'];
+const VER=15,ECL='M',W=1600,H=520,MODES=['set','cluster','palette','order','export'];
 mgu.run({
     background(bg){return new Recorder(bg).start();},
     async start(ctx){
@@ -28,7 +28,8 @@ mgu.run({
             const token=phase+'|'+mode+'|'+(finished?finished.id+'|'+finished.end:'')+'|'+(a?a.events.length+'|'+Math.ceil((a.deadline-v.now)/1000)+'|'+JSON.stringify(a.sources):'');
             if(token!==key){
                 const previous=key;key=token;
-                if(phase==='ready'&&(!pages.length||previous.split('|').slice(0,4).join('|')!==token.split('|').slice(0,4).join('|'))){
+                if(mode==='order'){pages=[];page=0;code=null;}
+                else if(phase==='ready'&&(!pages.length||previous.split('|').slice(0,4).join('|')!==token.split('|').slice(0,4).join('|'))){
                     pages=reportPages(report(finished),mode+'-live',qr.capacity(VER,ECL));page=0;code=null;
                 }else if(phase!=='ready'){pages=[];page=0;code=null;}
                 dirty=true;
@@ -40,7 +41,7 @@ mgu.run({
                 drawPage(cv,ctx.theme(),{mode,page,total:pages.length,code,phase,active:a,
                     events:a?a.events.length:finished?finished.events.length:0,
                     remaining:a?Math.max(0,Math.ceil((a.deadline-v.now)/1000)):0,
-                    report:finished?{ok:finished.end==='user-stop'||finished.end==='time-limit'}:null});
+                    report:finished?{ok:finished.end==='user-stop'||finished.end==='time-limit',option1CR:finished.option1CR||finished.end}:null});
                 await ui.image('MAIN_GFX',cv);
             }catch(e){dirty=true;throw e;}finally{sending=false;}
         }

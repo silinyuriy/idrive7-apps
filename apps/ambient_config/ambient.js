@@ -156,14 +156,27 @@ class Ambient extends EventEmitter {
 
     /* By hand: the driver's own colour from now. */
     setSlot(n) {
-        if (!(n >= 1 && n <= SLOTS)) return;
+        if (!Number.isInteger(n) || n < 1 || n > SLOTS) return;
         this._own = n;
         this._ours = null;
         this._write(n, 'hand');
     }
 
-    _write(n, why) {
-        this._want = { n, why };
+    // Manual selection with an RGB writer present. Never queue a palette
+    // change behind a scene, a diagnostic trial or an earlier slot request.
+    canPick() {
+        return this.available && this._slot !== null && !this._busy && !this._want &&
+            this.now() - this._last >= MIN_GAP_MS;
+    }
+
+    pick(n, allowed) {
+        if (!Number.isInteger(n) || n < 1 || n > SLOTS || !this.canPick() || !allowed()) return;
+        if (n === this._slot) return;
+        this._write(n, 'hand', allowed);
+    }
+
+    _write(n, why, allowed) {
+        this._want = { n, why, allowed };
         this._next();
     }
 
@@ -174,7 +187,7 @@ class Ambient extends EventEmitter {
             if (!this._timer) this._timer = setTimeout(() => { this._timer = null; this._next(); }, wait);
             return;
         }
-        const { n, why } = this._want;
+        const { n, why, allowed } = this._want;
         this._want = null;
         if (why === 'mode') this._ours = n;
         else if (why === 'own') this._ours = null;
@@ -183,7 +196,11 @@ class Ambient extends EventEmitter {
         this._busy = true;
         this._last = this.now();
         this.log.info('ambient: setting colour ' + n + ' (' + ({ mode: 'driving mode ' + this._mode, own: 'the driver\'s own back', hand: 'by hand' })[why] + ')');
-        Promise.resolve().then(() => this.signals.set(this._proxy, 'ambientLightInteriorColour', request(n)))
+        Promise.resolve().then(() => {
+            if (allowed && !allowed()) return;
+            if (why === 'hand') this._ours = null;
+            return this.signals.set(this._proxy, 'ambientLightInteriorColour', request(n));
+        })
             .then(() => { this.error = null; }, (e) => { this.error = String(e && e.message || e); this.log.warn('ambient: setting colour ' + n + ': ' + this.error); })
             .then(() => { this._busy = false; this.emit('change'); this._next(); });
     }
