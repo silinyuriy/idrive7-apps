@@ -53,7 +53,9 @@ mgu.run({
                 if(exporting)return;exported=null;exportError=null;exporting=true;dirty=true;
                 render().catch(()=>{});
                 setImmediate(()=>{Promise.resolve().then(()=>{if(!rec)throw Error('service-unavailable');const state=rec.snapshot();
-                    const built=collect(rec.dir,state,readCatalog(undefined,true));return publish(built.packed).then(v=>Object.assign(v,{count:built.manifest.recordings.length,bytes:built.packed.length}));
+                    const built=collect(rec.dir,state,readCatalog(undefined,true));
+                    const exterior=built.manifest.files.some(f=>f.name==='observations/last-exterior.json');
+                    return publish(built.packed).then(v=>Object.assign(v,{count:built.manifest.recordings.length,exterior,bytes:built.packed.length}));
                 }).then(v=>{exported=v;},e=>{exportError=String(e.message||'export-failed');}).then(()=>{exporting=false;dirty=true;render().catch(()=>{});});});return;
             }
             try{if(rec)rec.request(mode);}catch(e){if(ctx.log)ctx.log.warn('bmw capture command failed');}dirty=true;return render();});

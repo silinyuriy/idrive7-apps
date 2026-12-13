@@ -8,6 +8,25 @@ const token=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(v)?v:'none';
 const number=v=>Number.isFinite(v)?Math.round(v):null;
 function rgb(p){return p&&Array.isArray(p.rgb)&&p.rgb.length===3&&p.rgb.every(v=>Number.isInteger(v)&&v>=0&&v<=255)?p.rgb.slice():[null,null,null];}
 function look(s){return [token(s&&s.kind),token(s&&s.profile)].concat(rgb(s&&s.upper),[number(s&&s.upper&&s.upper.bright)],rgb(s&&s.lower),[number(s&&s.lower&&s.lower.bright)]);}
+// Restrict the snapshot to known outcomes. In particular a session without a
+// positive reply is not proof of a rejection by the body controller.
+function exteriorResult(note,source,moving){
+    const result={mode:/^Light show\b/.test(note)?'show':'strobe',
+        speedSample:moving===true?'nonzero':moving===false?'zero':'unknown',reason:'unknown'};
+    const nrc=/refused \(NRC ([0-9A-F]{2})\)$/.exec(note);
+    if(nrc){result.reason='negative-reply';result.nrc=nrc[1];}
+    else if(/standstill not confirmed|the car standing still/.test(note))result.reason='stationary-check';
+    else if(/refused the diagnostic session/.test(note))result.reason='session-unconfirmed';
+    else if(/no answer|no channel reading/.test(note))result.reason='no-data';
+    else if(/headlights (are|got) hot/.test(note))result.reason='temperature';
+    else if(/lights rest|lights have flashed/.test(note))result.reason='cooldown';
+    else if(/high beams did not follow/.test(note))result.reason='output-mismatch';
+    else if(/ done \(/.test(note))result.reason='time-limit';
+    else if(note==='Strobe stopped'&&['set-pressed','set-unavailable','indicator','beam-signal'].includes(source))result.reason=source;
+    else if(/ stopped$/.test(note))result.reason='stopped';
+    else if(/not started|Stopped by Stop all/.test(note))result.reason='app-check';
+    return result;
+}
 class AmbientTrace{
     constructor(o){
         o=o||{};this.file=o.file||FILE;this.now=o.now||Date.now;
@@ -15,17 +34,28 @@ class AmbientTrace{
         this.note('ready',[],true);
     }
     active(){return this.now()<=this.until;}
+    // Independent of the palette ring. Keep just the last result since this
+    // instance started. No settings, raw messages, exact speed or location.
+    exterior(note,source,moving){
+        try{
+            this.lastExterior=Object.assign({at:this.now()},exteriorResult(note,source,moving));
+            this.save();
+        }catch(e){} // the observation cannot interrupt the original controls
+    }
+    save(){
+        const data=Buffer.from(JSON.stringify({schema:1,producer:'ambient_config',epoch:this.epoch,rows:this.rows,lastExterior:this.lastExterior}),'utf8');
+        if(data.length>MAX)return false;
+        const temp=this.file+'.'+process.pid+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';
+        try{fs.writeFileSync(temp,data,{flag:'wx',mode:0o644});fs.chmodSync(temp,0o644);fs.renameSync(temp,this.file);}
+        finally{try{fs.unlinkSync(temp);}catch(e){}}
+        return true;
+    }
     note(kind,values,force,cycle){
         if(!force&&!this.active())return null;
         try{
             const row=[++this.seq,this.now(),cycle===undefined?this.cycle:cycle,kind,values];
             this.rows.push(row);if(this.rows.length>LIMIT)this.rows.shift();
-            const data=Buffer.from(JSON.stringify({schema:1,producer:'ambient_config',epoch:this.epoch,rows:this.rows}),'utf8');
-            if(data.length>MAX)return null;
-            const temp=this.file+'.'+process.pid+'.'+crypto.randomBytes(6).toString('hex')+'.tmp';
-            try{fs.writeFileSync(temp,data,{flag:'wx',mode:0o644});fs.chmodSync(temp,0o644);fs.renameSync(temp,this.file);}
-            finally{try{fs.unlinkSync(temp);}catch(e){}}
-            return row[0];
+            return this.save()?row[0]:null;
         }catch(e){return null;} // observation must never interfere with light control
     }
     begin(kind,values){this.cycle++;this.until=this.now()+WINDOW;return this.note(kind,values,true);}

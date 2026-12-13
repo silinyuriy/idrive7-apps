@@ -143,7 +143,7 @@ function indicatorStop(strobe, log) {
         last = direction;
         if (changed && strobe.running === 'strobe') {
             if (log) log.info('strobe: stop requested by directional indicator');
-            strobe.stop();
+            strobe.stop('indicator');
             return true;
         }
         return false;

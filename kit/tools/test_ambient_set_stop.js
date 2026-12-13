@@ -52,6 +52,8 @@ async function run(){
     }};
     const log={info(){},warn(){}},p=new SetStop({diag,eligible:()=>canReadStop(64 * 40, 100),now:()=>now,log});
     const s=new Strobe({diag,log,setStop:p,allowed:()=>null,now:()=>now,sleep:ms=>{now+=ms;return Promise.resolve();}});
+    const outcomes=[];
+    s.on('outcome',(note,source)=>outcomes.push([note,source]));
     s.kind='fn';await s._stopFromSet();
     s.running='sequence';await s._stopFromSet();
     s.kind='other';s.running='strobe';await s._stopFromSet();
@@ -64,6 +66,24 @@ async function run(){
     assert(traffic.slice(stopIndex+1).every(v=>v[0]===0x10&&v[1][0]===1||v[0]===0x2E&&v[1].slice(-2).every(b=>b===0)),'only original cleanup after SET');
     assert.deepStrictEqual(traffic[traffic.length-1],[0x10,[1]]);
     assert(s.restUntil>now,'rest protection preserved');
+    assert.deepStrictEqual(outcomes,[['Strobe stopped','set-pressed']]);
+    // Missing data must still cause the same fail-safe stop, with its own reason.
+    const missing=new Strobe({diag,log,setStop:{begin(){},async poll(){return 'unavailable';}},
+        allowed:()=>null,now:()=>now});
+    missing.on('outcome',(note,source)=>outcomes.push([note,source]));
+    missing.kind='fn';const before=traffic.length;
+    await missing.start({pattern:'both'});
+    assert.strictEqual(missing.running,null);
+    assert.strictEqual(missing.stopSource,'set-unavailable');
+    assert.deepStrictEqual(traffic.slice(before),[[0x10,[3]],[0x10,[1]]]);
+    assert.deepStrictEqual(outcomes.pop(),['Strobe stopped','set-unavailable']);
+    missing.leverBlocked();
+    assert.deepStrictEqual(outcomes.pop(),['Strobe not started: standstill not confirmed',null]);
+    assert.strictEqual(traffic.length,before+2);
+    missing.running='strobe';missing._stop=false;missing._say('Strobe starting...');
+    assert.strictEqual(missing.stopSource,null);
+    missing.stop('indicator');missing.stop('beam-signal');
+    assert.strictEqual(missing.stopSource,'indicator','first stop request wins');
     console.log('BDC SET stop: identity, exact bytes, edges, stale/moving/unsupported/refused, serialized stop and cleanup passed');
 }
 run().catch(e=>{console.error(e.stack);process.exitCode=1;});

@@ -240,6 +240,10 @@ async function background(bg) {
     const setStop = new SetStop({ diag, log, eligible: () => !control._away && !panicked &&
         canReadStop(setSpeedRaw, Date.now() - setSpeedAt) });
     const strobe = new Lamps({ diag, log, allowed: gate, channels, setStop, hold: (on) => lights.hold('strobe', on) });
+    strobe.on('outcome', (note, source) => {
+        const fresh = canReadStop(setSpeedRaw, Date.now() - setSpeedAt);
+        trace.exterior(note, source, !fresh ? null : setSpeedRaw !== 0);
+    });
     strobe.on('learned', (c) => { try { if (chFile) fs.writeFileSync(chFile, JSON.stringify(c)); } catch (e) { log.warn('strobe: ' + e); } });
     // the headlight units for Stealth (reads only), only with its setting on
     let headsAsked = false;
@@ -280,10 +284,10 @@ async function background(bg) {
                     if (strobe.running !== 'strobe') lever.quickReset();
                     if (strobe.running === 'strobe' && lever.quickStop(on, t, strobe.kind === 'fn')) {
                         log.info('strobe: experimental single-pull stop (combined beam signal)');
-                        strobe.stop();
+                        strobe.stop('beam-signal');
                     } else if ((strobe.running === 'strobe' || settings.get('strobeLever') === true) && lever.flashing(on, t)) {
                         log.info('strobe: stopped with the flasher lever held');
-                        strobe.stop();
+                        strobe.stop('beam-signal');
                     }
                     return;
                 }
@@ -291,7 +295,8 @@ async function background(bg) {
                 if (!lever.beam(on, t)) return;
                 // (while driving only with its setting, for private property)
                 const parkedOk = parked.moving() === false || settings.get('strobeLeverDriving') === true;
-                if (settings.get('strobeLever') !== true || !strobe.kind || strobe.running || gate('strobe') !== null || !parkedOk) return;
+                if (settings.get('strobeLever') !== true || !strobe.kind || strobe.running || gate('strobe') !== null) return;
+                if (!parkedOk) { strobe.leverBlocked(); return; }
                 lever.cool(t);
                 log.info('strobe: started with the flasher lever');
                 strobe.start(strobeOptions(settings, strobe)).catch((e) => log.warn('strobe: ' + e));
@@ -749,6 +754,13 @@ mgu.run({
         function strobeNote(note) {
             if (getLanguage() !== 'ru') return note;
             const source = String(note);
+            if (source === 'Strobe not started: standstill not confirmed') return 'Запуск с рычага отменён. Остановка автомобиля не подтверждена.';
+            if (source === 'Strobe stopped') {
+                if (strobe.stopSource === 'set-pressed') return 'Стробоскоп выключен кнопкой SET.';
+                if (strobe.stopSource === 'set-unavailable') return 'Стробоскоп выключен. Нет данных от кнопки SET.';
+                if (strobe.stopSource === 'indicator') return 'Стробоскоп выключен по сигналу поворотника.';
+                if (strobe.stopSource === 'beam-signal') return 'Стробоскоп выключен по сигналу дальнего света.';
+            }
             const plain = translate(source);
             if (plain !== source && !/[a-zA-Z]{3,}/.test(plain.replace(/\b(?:NRC|BDC|FLM01|FLM02|FLE)\b/g, ''))) return plain;
             const forms = [

@@ -24,6 +24,24 @@ function read(file){
         return d;
     }finally{if(fd!==undefined)fs.closeSync(fd);}
 }
+// This result predates the export. Never count it as a new recording or
+// forward arbitrary producer keys. Older versions simply have no snapshot.
+function latestExterior(file,now){
+    try{
+        const r=read(file||FILE).lastExterior,t=now===undefined?Date.now():now;
+        if(!r||!Number.isSafeInteger(r.at)||r.at<=0||r.at>t||t-r.at>3600000||
+            !['strobe','show'].includes(r.mode)||!['zero','nonzero','unknown'].includes(r.speedSample)||
+            !['stationary-check','session-unconfirmed','no-data','negative-reply','temperature','cooldown',
+                'output-mismatch','time-limit','set-pressed','set-unavailable','indicator','beam-signal',
+                'stopped','app-check','unknown'].includes(r.reason))return null;
+        const out={at:r.at,mode:r.mode,speedSample:r.speedSample,reason:r.reason};
+        if(r.reason==='negative-reply'){
+            if(typeof r.nrc!=='string'||!/^[0-9A-F]{2}$/.test(r.nrc))return null;
+            out.nrc=r.nrc;
+        }
+        return out;
+    }catch(e){return null;}
+}
 function startAmbientProbe(emit,entry,opt){
     const file=opt.file||FILE,now=opt.now||Date.now,live=opt.live||(()=>true),cursor=opt.cursor||{},startedAt=opt.startedAt;
     let closed=false;
@@ -54,4 +72,4 @@ function startAmbientProbe(emit,entry,opt){
         }
     },stop(){closed=true;}};
 }
-module.exports={startAmbientProbe,read,validRow,FILE};
+module.exports={startAmbientProbe,read,validRow,latestExterior,FILE};

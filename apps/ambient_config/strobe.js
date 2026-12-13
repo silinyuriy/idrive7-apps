@@ -144,14 +144,25 @@ class Strobe extends EventEmitter {
         }
     }
 
-    _say(note, type) { this.note = note; this.noteType = type || 'dim'; this.emit('change'); }
+    _say(note, type) {
+        this.note = note; this.noteType = type || 'dim';
+        if (note === 'Strobe starting...') this.stopSource = null;
+        if (!this.running && /^(Strobe|Light show)\b/.test(note)) {
+            // Report only after cleanup, never inside a flash loop. Keep the
+            // existing note intact for callers and translations.
+            this.emit('outcome', note, note === 'Strobe stopped' ? this.stopSource : null);
+        }
+        this.emit('change');
+    }
+
+    leverBlocked() { this._say('Strobe not started: standstill not confirmed', 'warn'); }
 
     // Only the timed BDC strobe (not continuous diagnostic output, learning,
     // light show or stealth). Read serially at flash boundaries; cleanup is unchanged.
     async _stopFromSet() {
         if (this._stop || this.running !== 'strobe' || this.kind !== 'fn' || !this.setStop) return this._stop;
         const reason = await this.setStop.poll(() => !this._stop && this.running === 'strobe');
-        if (reason) { this.log.info('strobe: stop requested by SET (' + reason + ')'); this.stop(); }
+        if (reason) { this.log.info('strobe: stop requested by SET (' + reason + ')'); this.stop(reason === 'pressed' ? 'set-pressed' : 'set-unavailable'); }
         return this._stop;
     }
 
@@ -785,7 +796,10 @@ class Strobe extends EventEmitter {
         return found;
     }
 
-    stop() { this._stop = true; }
+    stop(source) {
+        if (!this._stop && this.running === 'strobe') this.stopSource = source || null;
+        this._stop = true;
+    }
 }
 
 /*
