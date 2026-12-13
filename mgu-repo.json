@@ -312,7 +312,7 @@
         },
         "ru": {
           "title": "Служба карт",
-          "description": "Фоновая служба приложения «Карты на панели и проекции». Устанавливается вместе с приложением и выводит карту CarPlay или Android Auto."
+          "description": "Фоновая служба приложения «Maps on cluster». Устанавливается вместе с приложением и выводит карту CarPlay или Android Auto."
         },
         "sk": {
           "title": "Mapy na prístrojovke",
@@ -356,11 +356,11 @@
     {
       "id": "robertn_waze_cluster",
       "kind": "app",
-      "title": "Карты на панели и проекции",
+      "title": "Maps on cluster",
       "description": "Shows the CarPlay or Android Auto map on the instrument cluster, and on the HUD if you choose. On supported cars it turns on by itself after you install it and restart the head unit.",
       "requires": {
         "waze-on-cluster": "0.14.1019",
-        "cluster-render": "0.8.5024"
+        "cluster-render": "0.8.6024"
       },
       "uninstallable": true,
       "mguHmi": [
@@ -456,7 +456,7 @@
           "description": "Afișează harta CarPlay sau Android Auto pe bord și, dacă alegeți, pe HUD. Pe mașinile compatibile pornește singură după instalare și repornirea unității."
         },
         "ru": {
-          "title": "Карты на панели и проекции",
+          "title": "Maps on cluster",
           "description": "Показывает карту CarPlay или Android Auto на приборной панели, а по желанию — на HUD. На поддерживаемых автомобилях включается сама после установки и перезапуска головного устройства."
         },
         "sk": {

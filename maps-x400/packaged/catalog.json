@@ -1,17 +1,17 @@
 {
   "schema": 2,
-  "commit": "d890fb4eedaa61735af4495cfc5c5f8be5b8f670",
+  "commit": "2b3602255a21cdc2d9350c4d9007d033f6d25b1d",
   "components": [
     {
       "id": "cluster-render",
       "kind": "tool",
       "title": "Cluster renderer",
       "description": "Draws every app's layers on the instrument cluster and the HUD, sharing the display slots and one upload budget",
-      "version": "0.8.5024",
+      "version": "0.8.6024",
       "artifact": {
-        "name": "cluster-render@0.8.5024.tgz",
-        "size": 1086442,
-        "sha256": "46e0f6f284379323b4a8d22992d3ca2beb72a3842ed240e2a6f565850c7e0bc5"
+        "name": "cluster-render@0.8.6024.tgz",
+        "size": 1086429,
+        "sha256": "2db942810ce02cd585a07d5b0baaab00701e03bc9ef9e21d5a7fde2c2390d822"
       },
       "requires": {
         "mgu-deploy": "0.4.0"
@@ -155,18 +155,18 @@
     {
       "id": "robertn_waze_cluster",
       "kind": "app",
-      "title": "Карты на панели и проекции",
+      "title": "Maps on cluster",
       "description": "Shows the CarPlay or Android Auto map on the instrument cluster, and on the HUD if you choose. On supported cars it turns on by itself after you install it and restart the head unit.",
-      "version": "0.6.9021",
+      "version": "0.6.10021",
       "artifact": {
-        "name": "robertn_waze_cluster@0.6.9021.tgz",
-        "size": 197425,
-        "sha256": "4dc8c8c1aac07dae47dd2b83b89ebf5ad67ae4849f5c319e420f31a4911d3bfe"
+        "name": "robertn_waze_cluster@0.6.10021.tgz",
+        "size": 197392,
+        "sha256": "06800532c3a077b0607471d3c5f038ef939dcbd28aef184fac10233a819ceccf"
       },
       "build": "unit",
       "requires": {
         "waze-on-cluster": "0.14.1019",
-        "cluster-render": "0.8.5024"
+        "cluster-render": "0.8.6024"
       },
       "mguHmi": [
         "ID7"
@@ -262,7 +262,7 @@
           "description": "Afișează harta CarPlay sau Android Auto pe bord și, dacă alegeți, pe HUD. Pe mașinile compatibile pornește singură după instalare și repornirea unității."
         },
         "ru": {
-          "title": "Карты на панели и проекции",
+          "title": "Maps on cluster",
           "description": "Показывает карту CarPlay или Android Auto на приборной панели, а по желанию — на HUD. На поддерживаемых автомобилях включается сама после установки и перезапуска головного устройства."
         },
         "sk": {
@@ -415,7 +415,7 @@
         },
         "ru": {
           "title": "Служба карт",
-          "description": "Фоновая служба приложения «Карты на панели и проекции». Устанавливается вместе с приложением и выводит карту CarPlay или Android Auto."
+          "description": "Фоновая служба приложения «Maps on cluster». Устанавливается вместе с приложением и выводит карту CarPlay или Android Auto."
         },
         "sk": {
           "title": "Mapy na prístrojovke",
@@ -462,16 +462,16 @@
     "waze-on-cluster": 1796425698
   },
   "componentRevisions": {
-    "cluster-render": 5,
-    "robertn_waze_cluster": 9,
+    "cluster-render": 6,
+    "robertn_waze_cluster": 10,
     "waze-on-cluster": 1
   },
   "geometry": "504x368+400+72",
   "hudCollisionOverlay": {
-    "sha256": "3de7de303cd54ea7cefad8b5931bc2fb58e8d56bd229cd083ef5569b6ad05161"
+    "sha256": "d13fd4c8ea1f14b94df84671876a43eb85caca621641d4753b08a7279f87b648"
   },
   "hudEtaOverlay": {
-    "sha256": "95303e785142c2fb8a14223ef48364fc2c0da1e501166a3e885f693af42d6293"
+    "sha256": "c14398f4c5551886378631f567015e0c49093a6c213ff47e2976a98180a36592"
   },
   "reviewedUpstream": {
     "components": {
@@ -510,7 +510,7 @@
   "x400Revision": 1,
   "correspondingSource": {
     "name": "x400-source.tar.gz",
-    "size": 3498633,
-    "sha256": "21793399e4e1a7ac7c3d03f5a0e955136e34afaf846b5de1a83c68ef085e4dd7"
+    "size": 3499131,
+    "sha256": "9dde1eab47f4760e22609a38070666b3ca9157907ff5bf62328a83fe1753772c"
   }
 }
