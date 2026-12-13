@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'mgu-repo.json'
       - 'third-party/ambient-ru/**'
       - 'third-party/ambient-comparison/catalog.py'
       - 'third-party/ambient-comparison/published/catalog.json'
@@ -26,3 +27,5 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Validate Store artifacts, fonts, labels and layouts without a vehicle
         run: python3 third-party/ambient-ru/verify.py
+      - name: Validate main Store source and offline component builds
+        run: python3 third-party/ambient-ru/repo_tree.py

@@ -1,0 +1,92 @@
+{
+  "id": "p96-renderd",
+  "kind": "tool",
+  "version": "0.3.8",
+  "title": "Paget96 Garage renderer",
+  "description": "The GPU renderer of Paget96 Garage. Needed for every Garage app to work well: full screen, touch on every button, smooth 60 fps. Installed with any Garage app. It runs beside the Store's renderer and idrive7-renderd and takes nothing of theirs (its own socket, layers and touch). It also holds the rendered car that every Garage app draws (one copy for all apps).",
+  "mguHmi": [
+    "ID7",
+    "ID8"
+  ],
+  "optional": false,
+  "uninstallable": true,
+  "requires": {
+    "mgu-deploy": "0.6.1"
+  },
+  "files": [
+    {
+      "path": "p96-renderd",
+      "mode": "0755"
+    },
+    {
+      "path": "p96-renderd.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "foreground_gate.js",
+      "mode": "0644"
+    },
+    {
+      "path": "p96-renderd-hmi.sh",
+      "mode": "0644"
+    },
+    {
+      "path": "hmi_template.js",
+      "mode": "0644"
+    },
+    {
+      "path": "garage_car.bin",
+      "mode": "0644"
+    },
+    {
+      "path": "garage_drift.bin",
+      "mode": "0644"
+    },
+    {
+      "path": "SOURCE_SHA256",
+      "mode": "0644"
+    },
+    {
+      "path": "LICENSE",
+      "mode": "0644"
+    },
+    {
+      "path": "LICENSE.mgu-renderd",
+      "mode": "0644"
+    },
+    {
+      "path": "NOTICE",
+      "mode": "0644"
+    }
+  ],
+  "units": [
+    {
+      "name": "p96-renderd.service"
+    },
+    {
+      "name": "p96-renderd-hmi.service"
+    }
+  ],
+  "enable": [
+    {
+      "unit": "p96-renderd.service",
+      "target": "oapcontroller.service"
+    },
+    {
+      "unit": "p96-renderd-hmi.service",
+      "target": "hmi.service"
+    }
+  ],
+  "recmgr": [
+    "p96-renderd",
+    "p96-renderd-hmi"
+  ],
+  "restart": [
+    "p96-renderd.service"
+  ],
+  "keepRunning": true,
+  "postInstall": [
+    "p96-renderd-hmi.sh",
+    "--build"
+  ]
+}

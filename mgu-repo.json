@@ -551,6 +551,83 @@
         "ID7"
       ],
       "path": "tools/bmw-diag-export"
+    },
+    {
+      "id": "ambient_rgb",
+      "kind": "app",
+      "mguHmi": [
+        "ID7"
+      ],
+      "uninstallable": true,
+      "path": "third-party/ambient-ru/store/ambient_rgb",
+      "title": "Подсветка RGB",
+      "description": "Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.",
+      "build": {
+        "node": "third-party/ambient-ru/store/package.js",
+        "args": [
+          "{id}"
+        ],
+        "shared": [
+          "third-party/ambient-ru/published/ambient_rgb@0.6.2.tgz"
+        ]
+      }
+    },
+    {
+      "id": "szs_ambient",
+      "kind": "app",
+      "mguHmi": [
+        "ID7"
+      ],
+      "uninstallable": true,
+      "requires": {
+        "idrive7-renderd": "2.1.7",
+        "mgu-inputgate": "1.0.0"
+      },
+      "path": "third-party/ambient-ru/store/szs_ambient",
+      "title": "Подсветка по зонам",
+      "description": "Цвета и эффекты для зон салона, профилей и режимов езды. Есть автозапуск приложения.",
+      "build": {
+        "node": "third-party/ambient-ru/store/package.js",
+        "args": [
+          "{id}"
+        ],
+        "shared": [
+          "third-party/ambient-ru/published/szs_ambient@0.3.7.tgz"
+        ]
+      }
+    },
+    {
+      "id": "p96-renderd",
+      "kind": "tool",
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "uninstallable": true,
+      "requires": {
+        "mgu-deploy": "0.6.1"
+      },
+      "path": "third-party/ambient-ru/store/p96-renderd",
+      "title": "Графический модуль для «Света и салона»",
+      "description": "Оригинальный модуль Paget96 Garage. Отрисовка интерфейса и автомобиля."
+    },
+    {
+      "id": "p96_lights",
+      "kind": "app",
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "uninstallable": true,
+      "requires": {
+        "p96-renderd": "0.3.8",
+        "idrive7-renderd": "2.1.18",
+        "mgu-inputgate": "1.1.0"
+      },
+      "path": "third-party/ambient-ru/store/p96_lights",
+      "title": "Свет и салон (RU)",
+      "description": "Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.",
+      "build": "unit"
     }
   ]
 }

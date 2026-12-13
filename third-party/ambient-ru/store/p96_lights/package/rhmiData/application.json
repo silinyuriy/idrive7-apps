@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "1.3.0",
+  "application": {
+    "uuid": "b9235a97-8bb7-59d4-90d8-c5e089944043",
+    "type": "OnlineApp",
+    "name": "p96_lights",
+    "vendor": "custom",
+    "version": "0.6.148",
+    "defaultLanguage": "en_GB",
+    "stringBundleUuid": "a5c867f2-3a73-5097-b043-dd4f49168509",
+    "resourceBundleUuid": "39095dc4-e1da-5d93-a610-7e5b9068483a",
+    "entryPoints": [
+      {
+        "name": "P96_LIGHTS_ENTRY",
+        "uuid": "2d5e5ac8-3114-58cf-9c65-d9b7a9f5a2d2",
+        "textId": "SID_P96_LIGHTS_TITLE",
+        "icon": "p96_lights_icon.png",
+        "insertionStateId": 20974,
+        "insertionFocusId": 2,
+        "insertionMode": "INSERT_BELOW",
+        "insertionOrder": 0,
+        "insertionPriority": 0,
+        "previewType": "NONE",
+        "bookmarkable": true,
+        "private": false,
+        "appearance": "DEFAULT",
+        "isGroupHeader": false,
+        "insertionGroup": 0
+      }
+    ],
+    "uiDescriptions": [
+      {
+        "applicationFilePath": "./uiDescriptions/ID7/application.xml",
+        "uiDescriptionFilePath": "./uiDescriptions/ID7/uiDescription.json",
+        "hmi": [
+          "ID7"
+        ]
+      },
+      {
+        "applicationFilePath": "./uiDescriptions/ID8/application.xml",
+        "uiDescriptionFilePath": "./uiDescriptions/ID8/uiDescription.json",
+        "hmi": [
+          "ID8"
+        ]
+      }
+    ],
+    "variantGroups": [
+      {
+        "stringsPath": "./variantGroups/Common/texts",
+        "resourcesPath": "./variantGroups/Common/images",
+        "hmi": [
+          "ID7",
+          "ID8"
+        ],
+        "brands": [
+          "BMW"
+        ]
+      }
+    ]
+  }
+}

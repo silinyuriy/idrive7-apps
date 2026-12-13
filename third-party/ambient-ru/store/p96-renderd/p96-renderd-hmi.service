@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Danijel Markov (Paget96). Paget96 Garage, p96-renderd. See NOTICE.
+# p96-renderd's whole-screen page template, added to the Store renderer's widget copy before the HMI starts
+# (p96-renderd-hmi.sh). It mounts nothing; without the Store renderer's page template, or with its own whole-screen
+# one, it adds nothing and the apps draw as before.
+[Unit]
+Description=p96-renderd whole-screen page template for the HMI
+DefaultDependencies=no
+After=mgu-render-hmi.service
+Before=hmi.service
+Conflicts=shutdown.target
+Before=shutdown.target
+RequiresMountsFor=/var/opt/p96-renderd /mnt/dataro/data/hmi
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# at most 30 s, and never in the HMI's way: any failure leaves the stock start
+TimeoutStartSec=30
+# a crash writes no core dump for the head unit's crash handler (F220)
+LimitCORE=1
+ExecStart=-/bin/sh /var/opt/p96-renderd/current/p96-renderd-hmi.sh /var/opt/p96-renderd/current /var/opt/p96-renderd/hmi
+
+[Install]
+WantedBy=hmi.service

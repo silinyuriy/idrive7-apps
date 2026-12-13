@@ -13,14 +13,9 @@ Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96
 ## Установка на стоянке
 
 1. Сохраните настройки и верните управление светом BMW. Отключите другие контроллеры подсветки, включая фоновые службы и автозапуск. Установите для начала одно приложение. «Подсветка по зонам» может запускаться автоматически.
-2. Оставьте основной источник `silinyuriy/idrive7-apps` для общих компонентов. Отключите [каталог оригиналов](../ambient-comparison/README.md) и другие источники с теми же идентификаторами приложений. Русская сборка обновляет соответствующий оригинал с тем же ID. Наша «Подсветка» (`ambient_config`) имеет отдельный ID и останется установленной.
-3. Откройте **MGU Store → Настройки → Добавить источник → HTTPS** и укажите адрес
-
-```text
-https://raw.githubusercontent.com/silinyuriy/idrive7-apps/main/third-party/ambient-ru/published/catalog.json
-```
-
-4. Обновите список. Сверьте русское название, пометку RU у издателя и версию в таблице. Для «Света и салона» нужен также оригинальный `p96-renderd` 0.3.8 (около 69 МБ). Он приведён в каталоге со ссылкой на релиз автора и контрольной суммой. Зависимости и минимальные версии указаны в [каталоге](published/catalog.json). Если установщик предлагает понижение версии, не заменяйте уже установленную более новую сборку без резервной копии.
+2. В MGU Store откройте источник GitHub **`silinyuriy/idrive7-apps`**, ветка **`main`**, и обновите список. Отключите отдельные каталоги `ambient-ru` и `ambient-comparison`, если они подключены. Старая [ссылка HTTPS](published/catalog.json) сохранена для совместимости. Русские пакеты там и в основном источнике имеют те же версии и идентификаторы. Удалять установленное приложение из-за смены источника не нужно.
+3. Выберите по таблице одно приложение. Наша «Подсветка» (`ambient_config`) имеет отдельный ID и останется установленной. Перед сменой приложения верните управление BMW.
+4. Для «Света и салона» потребуется также оригинальный `p96-renderd` 0.3.8 (около 69 МБ). Модуль включён в основной источник. Согласитесь на установку его зависимостей через Store. Если установщик предлагает понижение версии, не заменяйте уже установленную более новую сборку без резервной копии.
 5. Сначала проверьте интерфейс без управления оборудованием. «Подсветка RGB» при первом запуске использует имитацию BDC. В обновлённом приложении могли сохраниться ваши прежние настройки. На машине оставляйте активным только один контроллер. Перед сменой приложения верните управление BMW.
 
 ## Что проверено
@@ -43,12 +38,15 @@ https://raw.githubusercontent.com/silinyuriy/idrive7-apps/main/third-party/ambie
 tmp=$(mktemp -d)
 mkdir "$tmp/inputs"
 python3 third-party/ambient-ru/build.py --cache "$tmp/inputs" --out "$tmp/out"
+python3 third-party/ambient-ru/repo_tree.py
 python3 third-party/ambient-ru/verify.py --cache "$tmp/inputs" --paget "$PAGET_SOURCE"
 ```
+
+Для нового выпуска после обновления `published/` выполните `python3 third-party/ambient-ru/repo_tree.py --write`, затем запустите обе проверки. Для Lights используется штатная сборка на устройстве. Два других приложения Store получает из проверенных архивов в этом репозитории. BMW SDK в репозиторий не входит.
 
 ## Авторы и исходный код
 
 * Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw . [Исходники](https://github.com/gavincunningham2003-dot/bmw/tree/3162396048ca5543e535714f2e08bd309758db8b/bmw-g20-idrive-rgb) и [лицензия](licenses/ambient_rgb/LICENSE). Разрешено только личное некоммерческое использование. Платная установка и другое коммерческое использование требуют отдельной лицензии автора.
 * [Ambient от SzymonStach19](https://github.com/SzymonStach19/ambient-modes/tree/b233062808233fb008b6453383fe48d741577fe7) распространяется по MIT. [Архив исходников](../ambient-comparison/published/szs_ambient-source-0.3.6.tar.gz). Уведомления и лицензии включены в пакет.
-* [Исходники Lights](https://github.com/Paget96/Paget96-Garage/tree/d655b4ff02378a0bf07d86a55aeb38f89b10b751), [GPL-3.0-only](licenses/p96_lights/LICENSE), [NOTICE](licenses/p96_lights/NOTICE) и [условия использования названий](licenses/p96_lights/TRADEMARKS.md). В модификации использованы новое название и собственный значок. [Оригинальный рендерер](https://github.com/Paget96/Paget96-Garage/tree/d655b4ff02378a0bf07d86a55aeb38f89b10b751/renderer) распространяет автор.
+* [Исходники Lights](https://github.com/Paget96/Paget96-Garage/tree/d655b4ff02378a0bf07d86a55aeb38f89b10b751), [GPL-3.0-only](licenses/p96_lights/LICENSE), [NOTICE](licenses/p96_lights/NOTICE) и [условия использования названий](licenses/p96_lights/TRADEMARKS.md). В модификации использованы новое название и собственный значок. [Оригинальный рендерер](https://github.com/Paget96/Paget96-Garage/tree/d655b4ff02378a0bf07d86a55aeb38f89b10b751/renderer) включён без изменений. Доступны [исходники и лицензии модуля](store/renderer-source.tar.gz) и [сведения об изображениях](../../docs/paget96-renderer-import.md).
 * Изменения от 13 декабря 2026 года доступны здесь в исходном виде под условиями соответствующего приложения. Их составляют словари JSON, `build.py`, `display.js`, `palette.patch`, файлы значка и [кириллические глифы](../../kit/localization/fonts/cyrillic-ru.json). В установочных архивах доступны также изменённые модули JavaScript и условия использования шрифта Ubuntu. Гарантия не предоставляется.

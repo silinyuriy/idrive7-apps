@@ -1,0 +1,40 @@
+{
+  "name": "p96_lights",
+  "version": "0.6.148",
+  "description": "Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.",
+  "main": "javascript/app.js",
+  "private": false,
+  "author": "custom",
+  "license": "GPL-3.0-only",
+  "engines": {
+    "node": ">=8.7.0"
+  },
+  "oapAppSettings": {
+    "maxDiskUsage": 20971520,
+    "cpuLimit": 60,
+    "memoryThresholdKB": 196608,
+    "priority": "PRIO_LOW",
+    "visibility": "FOREGROUND",
+    "latencyClass": "FOREGROUND",
+    "loggingId": "PGL1",
+    "userLoginRequired": false,
+    "backgroundPriority": 200,
+    "someipManifest": "manifest.json"
+  },
+  "mguAppStartType": "autostart",
+  "mguLocalOnly": true,
+  "mguHmi": [
+    "ID7",
+    "ID8"
+  ],
+  "files": [
+    "config",
+    "javascript",
+    "manifest.json",
+    "node_modules",
+    "npm-shrinkwrap.json",
+    "package.json",
+    "permissions.json",
+    "rhmiData"
+  ]
+}

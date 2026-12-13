@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Danijel Markov (Paget96). Paget96 Garage, p96-renderd. See NOTICE.
+# p96-renderd, the Paget96 Garage renderer, installed from the MGU Store (renderer/prebuilt/component.json).
+# It runs beside the Store's renderer (mgu-render) and idrive7-renderd and takes nothing of theirs: its own socket
+# (/run/p96-renderd/render.sock), its own ivi ids (0x5039...) and its own touch table (p96_render, port 30574).
+# Nothing persistent is written: the socket and its log live in /run, the touch table only while an app claims touch.
+[Unit]
+Description=Paget96 Garage renderer (p96-renderd)
+After=winston.service
+RequiresMountsFor=/var/opt
+# a renderer that keeps failing stops trying: the apps then draw through the Store's renderer as before. The Store's
+# deploy lays a drop-in over every tool unit (zz-mgu-deploy-limits.conf: 20 starts in 600 s) that replaces these two
+# lines, so ExecStart counts its own starts too: the sixth within 600 s ends at once with success, so on-failure does
+# not start it again. The times are kept in /run/p96-renderd.starts (gone at reboot); one from a clock gone back is dropped.
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+# root for the touch divert (nft) and the foreground gate (SOME/IP as root), in the compositor's group
+User=root
+Group=mgu_wayland
+Environment=XDG_RUNTIME_DIR=/run/wayland
+RuntimeDirectory=p96-renderd
+RuntimeDirectoryMode=0755
+# every start counts, then it waits for the compositor as long as it takes (a unit that stops or fails can restart the
+# whole head unit on iDrive 8, F341: waiting costs nothing), then the renderer replaces the shell (exec)
+ExecStart=/bin/sh -c 'f=/run/p96-renderd.starts; now=$$(date +%%s); n=0; keep=; for t in $$(cat $$f 2>/dev/null); do case $$t in ""|*[!0-9]*) continue;; esac; a=$$((now - t)); if [ $$a -ge 0 ] && [ $$a -lt 600 ]; then n=$$((n + 1)); keep="$$keep $$t"; fi; done; if [ $$n -ge 5 ]; then echo "p96-renderd: started 5 times in 10 min, it stops trying: the apps draw through the Store renderer"; exit 0; fi; echo $$keep $$now > $$f; i=0; while [ ! -S /run/wayland/wayland-0 ]; do i=$$((i + 1)); [ $$i -eq 120 ] && echo "p96-renderd: no compositor socket after 120 s, still waiting"; sleep 1; done; exec /var/opt/p96-renderd/current/p96-renderd -c /var/opt/p96-renderd/current/p96-renderd.conf'
+# its output also goes to /run/p96-renderd/renderd.log, which every Garage app can read and show as a QR log
+# (owner 2026-12-03 12:53: the renderer's log next to the apps'). /run is cleared at each start of the unit;
+# a systemd too old for append: keeps the journal only.
+StandardOutput=append:/run/p96-renderd/renderd.log
+StandardError=inherit
+# a stopped renderer leaves no touch divert behind (only our own table; other renderers' stay theirs)
+ExecStopPost=-/bin/sh -c 'nft delete table ip p96_render 2>/dev/null; true'
+Restart=on-failure
+RestartSec=3
+TimeoutStartSec=150
+TimeoutStopSec=5
+# a crash writes no core dump: RLIMIT_CORE 1 makes the kernel skip a piped core_pattern, so the head unit's crash
+# handler never gets one (F220); the shells and nft it runs get the same limit. At most 2 of the 4 cores and 48 tasks
+# (it runs about 5). No Nice= and no Slice=: the renderer draws what the driver sees, and the Store's own renderer has
+# neither (only its network uplink runs in standard.slice). No MemoryMax= until its use is measured on a car.
+LimitCORE=1
+CPUQuota=200%
+TasksMax=48
+
+[Install]
+WantedBy=oapcontroller.service

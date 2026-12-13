@@ -1,0 +1,3 @@
+# Exact copies of the renderer release and of the source tree tested for Lights.
+p96-renderd/** -text -whitespace linguist-vendored
+p96_lights/** -text -whitespace linguist-generated

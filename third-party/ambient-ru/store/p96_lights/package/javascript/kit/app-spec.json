@@ -1,0 +1,191 @@
+{
+  "id": "p96_lights",
+  "title": "Свет и салон (RU)",
+  "version": "0.6.148",
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "embed": "full",
+      "settings": true,
+      "title": "Свет и салон (RU)",
+      "buttons": [
+        [
+          "BTN_PAGE",
+          "Следующая страница"
+        ],
+        [
+          "BTN_PREV",
+          "Предыдущая страница"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Настройки"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "renderer",
+      "label": "Отрисовка",
+      "type": "choice",
+      "default": "auto",
+      "aliases": {
+        "garage": "auto"
+      },
+      "options": [
+        [
+          "auto",
+          "Графика приложения"
+        ],
+        [
+          "store",
+          "Графика MGU Store"
+        ],
+        [
+          "software",
+          "Программная"
+        ]
+      ]
+    },
+    {
+      "key": "fps",
+      "label": "Частота кадров",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Авто"
+        ],
+        [
+          15,
+          "15"
+        ],
+        [
+          30,
+          "30"
+        ],
+        [
+          60,
+          "60 кадр/с"
+        ]
+      ]
+    },
+    {
+      "key": "followAmbient",
+      "label": "Цвет интерфейса как в салоне",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "demo",
+      "label": "Деморежим",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Выкл."
+        ],
+        [
+          "on",
+          "Вкл."
+        ]
+      ],
+      "aliases": {
+        "auto": "off"
+      }
+    },
+    {
+      "key": "doorRed",
+      "label": "Сигнал открытой двери",
+      "type": "choice",
+      "default": "on",
+      "options": [
+        [
+          "on",
+          "Вкл."
+        ],
+        [
+          "off",
+          "Выкл."
+        ]
+      ]
+    },
+    {
+      "key": "chargeLight",
+      "label": "Подсветка при зарядке",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Выкл."
+        ],
+        [
+          "on",
+          "Вкл."
+        ]
+      ]
+    },
+    {
+      "key": "stalkFlash",
+      "label": "Запуск вспышек рычагом дальнего света",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Выкл."
+        ],
+        [
+          "2",
+          "2 движения рычага"
+        ],
+        [
+          "3",
+          "3 движения рычага"
+        ],
+        [
+          "4",
+          "4 движения рычага"
+        ],
+        [
+          "5",
+          "5 движений рычага"
+        ]
+      ]
+    },
+    {
+      "key": "units",
+      "label": "Единицы измерения",
+      "type": "choice",
+      "default": "metric",
+      "options": [
+        [
+          "metric",
+          "Метрические"
+        ],
+        [
+          "metric_psi",
+          "Метрические, давление в psi"
+        ],
+        [
+          "uk",
+          "Мили/ч и °C"
+        ],
+        [
+          "imperial",
+          "Британские"
+        ]
+      ]
+    }
+  ],
+  "config": null,
+  "startWidget": null,
+  "stateIds": {
+    "MAIN": 1
+  }
+}
