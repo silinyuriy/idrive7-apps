@@ -559,7 +559,7 @@ assert.strictEqual(SCR.MAX_SLOTS, 6, 'a screen holds up to 6 gauges');
     const unsetRec = new Recorder(1600, 520), unsetTexts = [], unsetText = unsetRec.text.bind(unsetRec);
     unsetRec.text = (s, ...args) => { unsetTexts.push(s); return unsetText(s, ...args); };
     unsetPrice.draw(unsetRec, theme('m_tricolour'));
-    assert.ok(unsetTexts.includes('Not set') && !unsetTexts.includes('0.00'), 'the price editor says unset, not a known zero price');
+    assert.ok(unsetTexts.includes('Price not set') && !unsetTexts.includes('0.00'), 'the price editor says unset, not a known zero price');
 
     /* ---------- the demo engine unit answers with values that make sense ---------- */
     const DEMO = require(path.join(ROOT, 'apps', 'live_data', 'demo'));
