@@ -4,19 +4,19 @@
     {
       "id": "ambient_rgb",
       "kind": "app",
-      "title": "Подсветка RGB",
+      "title": "Ambient RGB",
       "author": "silinyuriy · RU",
       "description": "Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.",
-      "version": "0.6.2",
+      "version": "0.6.3",
       "mguHmi": [
         "ID7"
       ],
       "uninstallable": true,
       "artifact": {
-        "name": "ambient_rgb@0.6.2.tgz",
-        "size": 1110880,
-        "sha256": "26f4ce334532efaf6b917fe1e5ff10605fe1919687327159bb15fa24a9444e5c",
-        "url": "ambient_rgb@0.6.2.tgz"
+        "name": "ambient_rgb@0.6.3.tgz",
+        "size": 1110940,
+        "sha256": "35febed83273800a0b41f9e5f1b935ba8a2aa1e2fe3fa2973b8a9158dd47db8c",
+        "url": "ambient_rgb@0.6.3.tgz"
       },
       "icon": "ambient_rgb.png",
       "iconSha256": "dbf82d4517c960c837b0cdaa06e582eea672318ba665b1c35d7f53f9be413d6b"
@@ -24,15 +24,15 @@
     {
       "id": "szs_ambient",
       "kind": "app",
-      "title": "Подсветка по зонам",
-      "version": "0.3.7",
+      "title": "Ambient",
+      "version": "0.3.8",
       "author": "silinyuriy · RU",
       "description": "Цвета и эффекты для зон салона, профилей и режимов езды. Есть автозапуск приложения.",
       "artifact": {
-        "name": "szs_ambient@0.3.7.tgz",
-        "size": 1636073,
-        "sha256": "76297a26b660180a4d540c4d1d14cf99fcbba8dbc80d7bccf47bf6351a7439e6",
-        "url": "szs_ambient@0.3.7.tgz"
+        "name": "szs_ambient@0.3.8.tgz",
+        "size": 1636693,
+        "sha256": "e8ac6a66f926fde2eda791f80950e5c61b98798778f1dda52678a1ac6bbc1459",
+        "url": "szs_ambient@0.3.8.tgz"
       },
       "icon": "szs_ambient.png",
       "iconSha256": "62ec394d5c9116b7f171acad9943489d4f4a6002bdf0dbdde8175544b98bc17d",
@@ -71,25 +71,24 @@
     {
       "id": "p96_lights",
       "kind": "app",
-      "title": "Свет и салон (RU)",
+      "title": "Lights RU",
       "author": "silinyuriy · RU",
       "description": "Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.",
-      "version": "0.6.148",
+      "version": "0.6.149",
       "mguHmi": [
         "ID7",
         "ID8"
       ],
       "uninstallable": true,
       "requires": {
-        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
       "artifact": {
-        "name": "p96_lights@0.6.148.tgz",
-        "size": 1645787,
-        "sha256": "368cd8b7dc5979c27ab595ab55312930086100fa6a0b602d186797efa7fe9c1f",
-        "url": "p96_lights@0.6.148.tgz"
+        "name": "p96_lights@0.6.149.tgz",
+        "size": 1645819,
+        "sha256": "3702202d4b371ffeeb158fcf5694f6b1a1ebf839c65a379f73eff082472f1fde",
+        "url": "p96_lights@0.6.149.tgz"
       },
       "icon": "p96_lights.png",
       "iconSha256": "45bf553b187f5d5271b1f1475163e256d97a142caf557dd76c5aa26e3e454b67",

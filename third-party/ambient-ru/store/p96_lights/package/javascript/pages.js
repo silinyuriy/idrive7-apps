@@ -34,7 +34,7 @@ const C = UI.C, T = UI.CONTENT_TOP, L = UI.MARGIN, R = UI.W - UI.MARGIN;
 // the shared control face of the OS X pass (lib/ui.js: buttons, pickers, inset fields)
 const ctlFace = UI.ctlFace;
 const lit = { literal: true };
-const TITLE = 'СВЕТ И САЛОН (RU)';
+const TITLE = 'LIGHTS RU';
 const TABS = ['Ambient', 'Shows', 'Outside'];
 
 const APP_ROWS = [

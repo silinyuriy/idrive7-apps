@@ -27,6 +27,9 @@ def verify(out, root, node, source):
             continue
         app = item['id']
         ver, title, about = LANG[app]
+        if app == 'p96_lights':
+            require(base['requires'].pop('p96-renderd') == '0.3.8', 'check renderer negotiation again')
+            require('p96-renderd' not in item['requires'], 'foreign renderer must not block install')
         for key in ('kind', 'requires', 'mguHmi', 'build', 'uninstallable'):
             require(item.get(key) == base.get(key), key + ' changed')
         require((item['version'], item['title'], item['description']) == (ver, title, about), 'catalog mismatch')
@@ -45,6 +48,8 @@ def verify(out, root, node, source):
         require(spec['version'] == ver and spec['title'] == title, 'settings mismatch')
         locale = json.loads(tree[KIT + 'locale.json'])
         require(locale == dict(language='ru', strings=read(HERE / (app + '.json'))), 'wrong locale')
+        for button, expected in [('Done', 'Готово'), ('Back', 'Назад'), ('Settings', 'Настройки')]:
+            require(locale['strings'].get(button) == expected, 'sheet label missing: ' + button)
         bundle = tree[COMMON + 'texts/en_US.json']
         require(title in json.loads(bundle).values(), 'top-level label missing')
         for name, data in tree.items():
@@ -55,6 +60,7 @@ def verify(out, root, node, source):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
         print(app, ver, 'OK', flush=True)
+    subprocess.run([node, HERE / 'test_zones.js', root / 'szs_ambient'], check=True, timeout=15)
     subprocess.run([node, HERE / 'screens.js', root], check=True, timeout=100)
     if source:
         import smoke
@@ -73,7 +79,7 @@ def compare(cache, out, scratch):
         files = ['package/permissions.json', 'package/manifest.json', KIT + 'mgu.js']
         files += [file for file in old if file.startswith(JS) and file.endswith('.js')
                   and file not in {KIT + x for x in ('canvas.js', 'record.js', 'i18n.js')}
-                  and file not in {'ambient_rgb': {JS + 'app.js'}, 'szs_ambient': {JS + 'pages.js'},
+                  and file not in {'ambient_rgb': {JS + 'app.js'}, 'szs_ambient': {JS + 'pages.js', JS + 'lights.js'},
                                    'p96_lights': {JS + 'pages.js', JS + 'garage_ui.js'}}[app]]
         require(all(old[file] == new[file] for file in files), 'unexpected code or permission change')
         require(not set(new).difference(old).difference(k for k in new if k.startswith('package/licenses/')

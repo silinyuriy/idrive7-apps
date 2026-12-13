@@ -112,7 +112,7 @@
   "Your applied lighting (nothing special)": "Текущая схема для всех режимов",
   "Use applied": "Взять текущую",
   "Apply a lighting first, then store it here": "Сначала примените схему, затем сохраните её здесь",
-  "Default": "Исходная",
+  "Default": "По умолчанию",
   "ON": "Вкл.",
   "OFF": "Выкл.",
   " on": " вкл.",
@@ -305,7 +305,7 @@
   "mode ": "Режим ",
   " (read-only)": " (только чтение)",
   "edit ": "Изменить ",
-  "Ambient RGB": "Подсветка RGB",
+  "Ambient RGB": "Ambient RGB",
   "Next page": "Следующая страница",
   "Settings": "Настройки",
   "iDrive 7 custom apps": "Приложения iDrive 7",
@@ -529,5 +529,14 @@
   "Welcome Approaching Light - On": "Подсветка при приближении включена",
   "Welcome Unlock - On": "Подсветка при отпирании включена",
   "Goodbye": "Свет при выходе",
-  "Emergency Stop - HardOn": "Аварийная остановка, принудительно вкл."
+  "Emergency Stop - HardOn": "Аварийная остановка, принудительно вкл.",
+  "Done": "Готово",
+  "Back": "Назад",
+  "Yes": "Да",
+  "No": "Нет",
+  " (default)": " (по умолчанию)",
+  "(default)": "(по умолчанию)",
+  "Reset": "Сбросить",
+  "Close": "Закрыть",
+  "Save": "Сохранить"
 }

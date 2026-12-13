@@ -1,0 +1,38 @@
+--- lights.js
++++ lights.js
+@@ -254,4 +254,21 @@
+     show(scene) {
++        // A 1.5 s blend from (or to) different zones expands one LIN
++        // broadcast into a frame of individual gateway writes. Such a frame
++        // may outlive the transition. Start the final static scene directly.
++        if (scene && scene.kind === 'blend' && scene.then && scene.then.kind === 'solid' &&
++            this.lights.length > 1 && !this.blind && !this._flash && !(this._overs && this._overs.size)) {
++            const active = this.lights.filter(l => !this.carOwns(l));
++            const different = (pick) => {
++                const seen = new Map();
++                return active.some(l => {
++                    const v = pick(l);
++                    const k = v ? v.rgb.join() + '/' + v.bright : 'off';
++                    if (!seen.has(l.bus)) seen.set(l.bus, k);
++                    return seen.get(l.bus) !== k;
++                });
++            };
++            if (different(scene.from) || different(l => this.at(l, scene.then, 0))) scene = scene.then;
++        }
+         const once = S.lasts(scene);
+         this.scene = scene; this.t0 = this.now(); this._frame = null;
+         clearTimeout(this._onceTimer);
+@@ -430,6 +447,13 @@
+             // a moving scene with lights of the bus in another colour (a zone or a light of its own): NAD 0 would show
+             // the moving colour on them for a moment every frame, until their own writes came - each light its own write
+             if (most && moving && count[top] < on.length) most = null;
++            // Do not repaint an already lit zone with a different colour
++            // just to change its neighbour. For a cold start, a broadcast
++            // must never black out the cabin before the individual writes.
++            if (most && count[top] < on.length) {
++                const live = on.some(l => { const v = this._last.get(l); return v && v.bright > 0; });
++                if (live || !most.bright || wants.some(w => !w.bright)) most = null;
++            }
+             if (most) items.push({ lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL, moving });
+             const own = [];
+             on.forEach((l, i) => { if (!most || key(wants[i]) !== top) own.push({ lights: [l], need: [l], want: wants[i], nad: l.nad, moving: movingL(l) }); });

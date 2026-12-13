@@ -75,6 +75,8 @@ def main():
     for path in sorted(ROOT.glob('apps/*/app.json')):
         spec = load(path)
         key = spec['id']
+        if key in conf['apps'].get('exclude', []):
+            continue  # these entries use a separate package builder and locale
         require(key == path.parent.name and key not in apps, 'App ID mismatch: ' + key)
         version(spec['version'])
         apps[key] = spec
@@ -91,7 +93,7 @@ def main():
     missing = []
     for key, spec in apps.items():
         localized = localize.localize_spec(spec, 'ru')
-        for field in ('id', 'version', 'signals', 'requires', 'config', 'assets'):
+        for field in ('id', 'title', 'version', 'signals', 'requires', 'config', 'assets'):
             require(localized.get(field) == spec.get(field), key + ': changed ' + field)
         for a,b in zip(spec.get('settings', []), localized.get('settings', [])):
             require(a['key'] == b['key'] and a['default'] == b['default'], key + ': changed setting identity/default')
@@ -127,6 +129,9 @@ def main():
                 require((src / 'javascript/LICENSE').is_file() and (src / 'javascript/NOTICE').is_file(),
                         'System Monitor distribution is missing its license notices')
             require(locale['language'] == 'ru', key + ': wrong staged language')
+            require(runtime['title'] == spec['title'], key + ': localized app name')
+            for table in (src / 'rhmiData/variantGroups/Common/texts').glob('*.json'):
+                require(load(table)['SID_' + key.upper() + '_TITLE'] == spec['title'], key + ': localized launcher')
             for setting in runtime.get('settings', []):
                 for field in ('label', 'group'):
                     caption = setting.get(field) or ''

@@ -18,9 +18,9 @@ sys.dont_write_bytecode = True
 import catalog as original
 
 LANG = {
-    'ambient_rgb': ('0.6.2', 'Подсветка RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
-    'szs_ambient': ('0.3.7', 'Подсветка по зонам', 'Цвета и эффекты для зон салона, профилей и режимов езды. Есть автозапуск приложения.'),
-    'p96_lights': ('0.6.148', 'Свет и салон (RU)', 'Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.'),
+    'ambient_rgb': ('0.6.3', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
+    'szs_ambient': ('0.3.8', 'Ambient', 'Цвета и эффекты для зон салона, профилей и режимов езды. Есть автозапуск приложения.'),
+    'p96_lights': ('0.6.149', 'Lights RU', 'Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -93,7 +93,7 @@ def translate(app, tree):
     for path in (HERE / 'licenses' / app).glob('*'):
         tree['package/licenses/' + path.name] = path.read_bytes()
     credit = {'ambient_rgb': GAVIN, 'p96_lights': CREDIT, 'szs_ambient': 'Based on https://github.com/SzymonStach19/ambient-modes'}[app]
-    tree['package/licenses/MODIFICATIONS.txt'] = (credit + '\n2026-12-13. Independent Russian adaptation. UI text, font, package metadata and layout. '
+    tree['package/licenses/MODIFICATIONS.txt'] = (credit + '\n2026-12-13. Independent Russian adaptation. UI text, font, package metadata and layout. Ambient also coalesces static scene transitions. '
         'Original terms apply. Source: https://github.com/silinyuriy/idrive7-apps/tree/main/third-party/ambient-ru\n').encode()
     if app == 'p96_lights':
         tree[COMMON + 'images/p96_lights_icon.png'] = (HERE / 'icon.png').read_bytes()
@@ -126,7 +126,7 @@ def translate(app, tree):
             path.write_bytes(tree[JS + 'pages.js'])
             subprocess.run(['patch', '-s', '--batch', '--fuzz=0', '-i', str(HERE / 'palette.patch'), 'pages.js'], cwd=d, check=True)
             source = path.read_text()
-        source = once(source, "const TITLE = 'LIGHTS';", "const TITLE = 'СВЕТ И САЛОН (RU)';")
+        source = once(source, "const TITLE = 'LIGHTS';", "const TITLE = 'LIGHTS RU';")
         # A missing model pack produces a list of long paths. Show a short, actionable reason.
         source = once(source, "drawCarView(cv, t, viewBox(), shown, colourOf, view);",
                       "const box = viewBox(); box.y += 24; box.h -= 24;\n        drawCarView(cv, t, box, shown, colourOf, view);")
@@ -150,6 +150,11 @@ def translate(app, tree):
         source = once(source, "font: 'bold', spacing: 1 });\n                cv.target(cx, 462", "font: 'bold', spacing: 0 });\n                cv.target(cx, 462")
         tree[JS + 'app.js'] = source.encode()
     if app == 'szs_ambient':
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'lights.js'
+            path.write_bytes(tree[JS + 'lights.js'])
+            subprocess.run(['patch', '-s', '--batch', '--fuzz=0', '-i', str(HERE / 'zones.patch'), 'lights.js'], cwd=d, check=True)
+            tree[JS + 'lights.js'] = path.read_bytes()
         # Leave the driver's own name untouched, even if it equals a UI label.
         source = tree[JS + 'pages.js'].decode()
         source = once(source, "align: align || 'left', font: font || 'label'", "align: align || 'left', font: font || 'label', literal: !!raw")
@@ -169,6 +174,10 @@ def build(cache, out):
             continue
         app = entry['id']
         ver, title, about = LANG[app]
+        # The Garage client negotiates Store, p96 and kit renderers at
+        # runtime. An older installation can belong to another Store source.
+        if app == 'p96_lights':
+            entry['requires'].pop('p96-renderd')
         source = entry['artifact']
         path = (UP / 'published' if app == 'szs_ambient' else cache) / source['name']
         if not path.exists():

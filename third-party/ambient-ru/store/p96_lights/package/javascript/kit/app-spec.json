@@ -1,14 +1,14 @@
 {
   "id": "p96_lights",
-  "title": "Свет и салон (RU)",
-  "version": "0.6.148",
+  "title": "Lights RU",
+  "version": "0.6.149",
   "screens": [
     {
       "name": "MAIN",
       "kind": "canvas",
       "embed": "full",
       "settings": true,
-      "title": "Свет и салон (RU)",
+      "title": "Lights RU",
       "buttons": [
         [
           "BTN_PAGE",

@@ -2,7 +2,7 @@
   "id": "adam_vitals",
   "title": "Engine Vitals",
   "description": "Boost, power, torque, gear, oil, coolant and transmission temperatures, with a warm-up guide and turbo cool-down",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "vendor": "custom",
   "loggingId": "OAD2",
   "iconGlyph": "gauge",

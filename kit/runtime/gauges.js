@@ -818,9 +818,9 @@ function header(cv, t, x, y, w, h, title, tabs, sel, badges, flat, compact) {
     const tw = tabWidths(cv, names, 23, opt, 170, 64, right - x - 20, 24);
     const tabsW = tw.reduce((a, b) => a + b, 0);
     let tx = x + 20;
-    const tsize = 38, titleW = title ? cv.textWidth(title, tsize) : 0;
+    const tsize = 38, titleW = title ? cv.textWidth(title, tsize, { literal: true }) : 0;
     if (title && tx + titleW + 40 + tabsW <= right) {
-        cv.text(title, tx, y + h / 2 + tsize * 0.36, tsize, t.text);
+        cv.text(title, tx, y + h / 2 + tsize * 0.36, tsize, t.text, { literal: true });
         tx += titleW + 40;
     }
     cv.tabRects = [];
@@ -842,7 +842,7 @@ function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
     const bh = 30, bsize = 17;
     const bws = (badges || []).map((b) => Math.max(bh * 3.5, cv.textWidth(b.text, bsize, bopt) + bh));
     const badgesW = bws.reduce((a, b) => a + b + bh * 0.4, 0);
-    const tsize = 32, titleW = title ? cv.textWidth(title, tsize) : 0;
+    const tsize = 32, titleW = title ? cv.textWidth(title, tsize, { literal: true }) : 0;
     const room = w - 20 - (badgesW ? badgesW + 12 : 0);
     let tabSize = 21;
     let tw = tabWidths(cv, names, tabSize, opt, 132, 44, room - 20, 20);
@@ -866,7 +866,7 @@ function headerCompact(cv, t, x, y, w, h, title, tabs, sel, badges) {
     cv.fillRect(x, y + h - 2, end - x, 2, withAlpha('#ffffff', 0.22));
     let tx = x + 20;
     if (showTitle) {
-        cv.text(title, tx, y + h / 2 + tsize * 0.36, tsize, t.text);
+        cv.text(title, tx, y + h / 2 + tsize * 0.36, tsize, t.text, { literal: true });
         tx += titleW + 32;
     }
     cv.tabRects = [];

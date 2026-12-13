@@ -10,7 +10,9 @@ function app(id) {
     const {Recorder,play} = load('kit/record'), {Canvas} = load('kit/canvas');
     const {t,dict} = load('kit/i18n'), fonts = load('kit/fonts');
     const spec = load('kit/app-spec.json'), theme = load('kit/themes').theme;
-    assert(/[А-я]/.test(spec.title));
+    assert.strictEqual(spec.title, {ambient_rgb:'Ambient RGB', szs_ambient:'Ambient', p96_lights:'Lights RU'}[id]);
+    assert.strictEqual(t('Done'), 'Готово');
+    assert.strictEqual(t('Back'), 'Назад');
     for (const key of Object.keys(dict)) {
         const word = dict[key];
         assert.strictEqual(t(key), word, key);

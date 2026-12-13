@@ -55,11 +55,13 @@ def localize_spec(spec, language, words=None, localize_widget=True):
     words = load_locale(language) if words is None else words
     s = copy.deepcopy(spec)
     s['version'] = package_version(s['version'], 'en' if language == 'ru' else language)
-    s['title'] = text(s['title'], words)
+    if language != 'ru':
+        s['title'] = text(s['title'], words)
     if localize_widget and language in ('zh-CN', 'ru') and isinstance(s.get('startWidget'), dict) and 'name' in s['startWidget']:
-        s['startWidget']['name'] = text(s['startWidget']['name'], words)
+        if language != 'ru' or s['startWidget']['name'] != s['title']:
+            s['startWidget']['name'] = text(s['startWidget']['name'], words)
     for screen in s.get('screens', []):
-        if 'title' in screen:
+        if 'title' in screen and not (language == 'ru' and screen['title'] == s['title']):
             screen['title'] = text(screen['title'], words)
         for button in screen.get('buttons', []):
             button[1] = text(button[1], words)

@@ -222,7 +222,7 @@
   "FLM02 headlights give a channel back after 2 s and take one channel a request, so they cannot be held dark": "FLM02 не поддерживает длительное отключение каналов",
   "no lamp control found yet": "Управление лампами пока недоступно",
   "a sequence needs the body controller's light functions; this car has ": "Нужны функции управления светом BDC. В машине ",
-  "Lights": "Свет и салон (RU)",
+  "Lights": "Lights RU",
   "Next page": "Следующая страница",
   "Previous page": "Предыдущая страница",
   "Settings": "Настройки",
@@ -700,5 +700,11 @@
   "Colors": "Цвета",
   "Low": "Низкий",
   "High": "Высокий",
-  "Scroll": "Прокрутка"
+  "Scroll": "Прокрутка",
+  " (default)": " (по умолчанию)",
+  "(default)": "(по умолчанию)",
+  "Default": "По умолчанию",
+  "Reset": "Сбросить",
+  "Apply": "Применить",
+  "Close": "Закрыть"
 }

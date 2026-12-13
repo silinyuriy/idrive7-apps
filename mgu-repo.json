@@ -560,7 +560,7 @@
       ],
       "uninstallable": true,
       "path": "third-party/ambient-ru/store/ambient_rgb",
-      "title": "Подсветка RGB",
+      "title": "Ambient RGB",
       "description": "Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.",
       "build": {
         "node": "third-party/ambient-ru/store/package.js",
@@ -568,7 +568,7 @@
           "{id}"
         ],
         "shared": [
-          "third-party/ambient-ru/published/ambient_rgb@0.6.2.tgz"
+          "third-party/ambient-ru/published/ambient_rgb@0.6.3.tgz"
         ]
       }
     },
@@ -584,7 +584,7 @@
         "mgu-inputgate": "1.0.0"
       },
       "path": "third-party/ambient-ru/store/szs_ambient",
-      "title": "Подсветка по зонам",
+      "title": "Ambient",
       "description": "Цвета и эффекты для зон салона, профилей и режимов езды. Есть автозапуск приложения.",
       "build": {
         "node": "third-party/ambient-ru/store/package.js",
@@ -592,7 +592,7 @@
           "{id}"
         ],
         "shared": [
-          "third-party/ambient-ru/published/szs_ambient@0.3.7.tgz"
+          "third-party/ambient-ru/published/szs_ambient@0.3.8.tgz"
         ]
       }
     },
@@ -608,7 +608,8 @@
         "mgu-deploy": "0.6.1"
       },
       "path": "third-party/ambient-ru/store/p96-renderd",
-      "title": "Графический модуль для «Света и салона»",
+      "title": "Paget96 Garage renderer",
+      "optional": true,
       "description": "Оригинальный модуль Paget96 Garage. Отрисовка интерфейса и автомобиля."
     },
     {
@@ -620,12 +621,11 @@
       ],
       "uninstallable": true,
       "requires": {
-        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
       "path": "third-party/ambient-ru/store/p96_lights",
-      "title": "Свет и салон (RU)",
+      "title": "Lights RU",
       "description": "Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.",
       "build": "unit"
     }
