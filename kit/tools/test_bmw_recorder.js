@@ -85,7 +85,7 @@ async function run(){
     const captureReport=Object.assign({},result,{mode:'set',events:result.events.concat(Array.from({length:80},(_,i)=>[i,'fixture',crypto.createHash('sha256').update(String(i)).digest('hex')]))});
     const rec={view:mode=>({active:null,report:mode==='set'?captureReport:null,pending:false,now:time}),request:()=>true,dir,snapshot:()=>({reports:{set:captureReport}})};
     const cv={clear(){return this;},textWidth(s,z){return s.length*z*0.6;},text(s){labels.push(s);},fillRect(){},textScale:1};
-    vm.runInNewContext(code,{require(n){if(n==='./kit/mgu')return{run:x=>{impl=x;}};if(n==='./kit/qr')return Object.assign({},qr,{encode(b,o){assert(Buffer.isBuffer(b));encoded.push(b.toString('ascii'));return qr.encode(b,o);}});if(n==='./catalog')return Object.assign({},require('../../apps/silin_cabin_diag/catalog'),{readCatalog:()=>({ok:true,set:'set schema'})});if(n==='./recorder')return require('../../apps/silin_cabin_diag/recorder');if(n==='./page')return require('../../apps/silin_cabin_diag/page');if(n==='./archive')return require('../../apps/silin_cabin_diag/archive');if(n==='./export_client')return {publish(b){assert(Buffer.isBuffer(b));published++;return Promise.resolve({ok:true,url,expiresAt:Date.now()+60000});}};throw Error(n);},Date,Buffer,setImmediate});
+    vm.runInNewContext(code,{require(n){if(n==='./kit/mgu')return{run:x=>{impl=x;}};if(n==='./kit/qr')return Object.assign({},qr,{encode(b,o){assert(Buffer.isBuffer(b));encoded.push(b.toString('ascii'));return qr.encode(b,o);}});if(n==='./catalog')return Object.assign({},require('../../apps/silin_cabin_diag/catalog'),{readCatalog:()=>({ok:true,set:'set schema'})});if(n==='./recorder')return require('../../apps/silin_cabin_diag/recorder');if(n==='./page')return require('../../apps/silin_cabin_diag/page');if(n==='./ambient_probe')return {latestExterior:()=>({at:Date.now(),mode:'strobe',reason:'negative-reply',nrc:'22',speedSample:'nonzero'})};if(n==='./archive')return require('../../apps/silin_cabin_diag/archive');if(n==='./export_client')return {publish(b){assert(Buffer.isBuffer(b));published++;return Promise.resolve({ok:true,url,expiresAt:Date.now()+60000});}};throw Error(n);},Date,Buffer,setImmediate});
     await impl.start({background:rec,ui:{onClick(k,fn){clicks[k]=fn;},image(){frames++;return Promise.resolve();}},theme:()=>({bg:'#000',text:'#fff',dim:'#ccc'}),canvas:()=>cv,loop(){}});
     assert(labels.some(s=>s.startsWith('QR 1 из')));
     await clicks.BTN_NEXT();assert(labels.some(s=>s.startsWith('QR 2 из')));
@@ -93,6 +93,8 @@ async function run(){
     await clicks.BTN_MODE();assert(labels.includes('Приборная панель'));await clicks.BTN_MODE();assert(labels.includes('Штатные цвета'));
     await clicks.BTN_MODE();assert(labels.includes('Автозапуск · 1CR'));
     await clicks.BTN_MODE();assert(labels.includes('Архив журналов'));
+    assert(labels.some(s=>s.includes('NRC 22')&&s.includes('условия не выполнены')));
+    assert.strictEqual(published,0,'reading the local reason must not open a download');
     clicks.BTN_REFRESH();await wait();await wait();await wait();
     assert.strictEqual(published,1);assert(encoded.includes(url));assert(labels.includes('Архив готов'));
     console.log('BMW live recorder: foreground return, exclusive worker, restart gap, six SET transitions, route start/end, scene trace, saved reports, timeout, limits and QR UI passed');

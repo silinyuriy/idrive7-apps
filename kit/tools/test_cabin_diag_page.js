@@ -32,3 +32,45 @@ for (const count of [0,2]) {
     drawPage(cv,t,{mode:'export',phase:'download',code:{size:77,get:()=>false},exported:{count,exterior:true,bytes:1024}});
     assert(rows.join(' ').includes(count?'Журналы и наружный свет':'Только наружный свет'));
 }
+
+const {clusterSummary,exteriorSummary}=require('../../apps/silin_cabin_diag/page');
+const config=[0,'kombi.statusConfigurationKombi5','{"statusNavigationDisplayType":"ANZEIGE_RADIOBUTTON_FAHRZEUGUMGEBUNG_AKTIV"}'];
+const mask=[1,'renderer.status','slot 0x105 status 2: 0x1000314 class 1024 map 3, 0x1000310 class 0 map 3, 0x10004f1 class 0 map 1'];
+const arrow=[2,'renderer.status','slot 0x105 status 2: 0x1000310 class 0 map 1, 0x10004f1 class 0 map 3'];
+const belt=[3,'renderer.status','slot 0x105 status 2: 0x1000314 class 1024 map 1, 0x10004f1 class 0 map 3'];
+const clear=[4,'renderer.status','slot 0x105 status 1: 0x1000310 class 0 map 0, 0x10004f1 class 0 map 0'];
+const blank=clusterSummary([config,mask]);
+assert(blank.includes('Окружение автомобиля')&&blank.includes('Пустое окно'));
+assert(clusterSummary([mask,arrow]).includes('Подсказка BMW'));
+assert(clusterSummary([mask,belt]).includes('ремне'));
+assert(clusterSummary([mask,clear]).includes('Оба окна скрыты'));
+assert.strictEqual(clusterSummary([mask,[5,'renderer.log','read limit; gap']]),'');
+assert.strictEqual(clusterSummary([config,mask,[5,'capture','worker restarted; possible gap']]),'');
+assert.strictEqual(clusterSummary([[0,config[1],'invalid'],[1,'kombi.statusHUDSelection','M_ANSICHT']]),'');
+assert.strictEqual(clusterSummary([[0,config[1],'{"statusNavigationDisplayType":"constructor"}']]),'');
+assert.strictEqual(clusterSummary([[0,'renderer.status','slot 0x105 status 2: 0x1000310 class 0 map 3']]),'');
+for(const reason of ['negative-reply','stationary-check','set-unavailable','time-limit','temperature','cooldown','no-data','unknown']){
+    const outcome={mode:'strobe',reason,speedSample:'nonzero',nrc:reason==='negative-reply'?'22':undefined};
+    const msg=exteriorSummary(outcome);
+    assert.strictEqual(msg.includes('NRC 22'),reason==='negative-reply');
+    assert(!msg.includes('скорост'));
+    for(const mode of ['export','cluster']){
+        for(const ready of [true,false]){
+            const rows=[],cv={textWidth:(s,z)=>s.length*(z*0.68+1),text(s,x,y,z){rows.push({s,x,y,z,w:this.textWidth(s,z)});},fillRect(){}};
+            drawPage(cv,t,{mode,phase:ready?'ready':mode==='cluster'?'recording':'idle',outcome,
+                code:ready?{size:77,get:()=>false}:null,exported:{count:1,bytes:1024,exterior:true,outcome},
+                active:{events:[config,mask]},report:{ok:true,events:[config,mask]},events:2,page:0,total:1,remaining:50});
+            assert(rows.some(v=>v.s===(mode==='cluster'?blank:msg)));
+            rows.forEach((v,i)=>{
+                assert(v.x+v.w<=1491&&v.y<=480&&v.z>=16,JSON.stringify(v));
+                if(i)assert(v.y-rows[i-1].y>=Math.max(v.z,rows[i-1].z));
+                if(ready)assert(v.x>=550);
+            });
+        }
+    }
+}
+assert(!exteriorSummary({reason:'negative-reply',nrc:'??'}).includes('NRC'));
+assert(!exteriorSummary({reason:'negative-reply',nrc:'31'}).includes('условия'));
+assert(exteriorSummary({reason:'negative-reply',nrc:'22',stage:'session',unit:'bdc'}).includes('BDC'));
+assert(exteriorSummary({reason:'negative-reply',nrc:'22',stage:'session',unit:'headlights'}).includes('Фары'));
+console.log('Cluster and last exterior observations: captions, boundaries, gaps and QR space passed');

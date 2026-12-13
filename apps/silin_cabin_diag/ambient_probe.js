@@ -38,6 +38,10 @@ function latestExterior(file,now){
         if(r.reason==='negative-reply'){
             if(typeof r.nrc!=='string'||!/^[0-9A-F]{2}$/.test(r.nrc))return null;
             out.nrc=r.nrc;
+            if(r.stage==='session'){
+                out.stage='session';
+                if(['bdc','headlights'].includes(r.unit))out.unit=r.unit;
+            }
         }
         return out;
     }catch(e){return null;}

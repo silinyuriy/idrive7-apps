@@ -4,21 +4,25 @@
 const mgu=require('./kit/mgu'),qr=require('./kit/qr');
 const {reportPages,readCatalog}=require('./catalog'),{drawPage}=require('./page'),{Recorder,report}=require('./recorder');
 const {collect}=require('./archive'),{publish}=require('./export_client');
+const {latestExterior}=require('./ambient_probe');
 const VER=15,ECL='M',W=1600,H=520,MODES=['set','cluster','palette','order','export'];
 mgu.run({
     background(bg){return new Recorder(bg).start();},
     async start(ctx){
         const {ui}=ctx,rec=ctx.background;
         let mode='set',page=0,pages=[],code=null,key='',dirty=true,sending=false;
-        let exporting=false,exported=null,exportError=null;
+        let exporting=false,exported=null,exportError=null,outcome=null;
         if(rec){const active=rec.view(mode).active;if(active)mode=active.mode;}
         async function render(){
             if(sending)return;
             if(mode==='export'){
                 if(exported&&Date.now()>=exported.expiresAt){exported=null;dirty=true;}
+                if(outcome&&Date.now()-outcome.at>3600000){outcome=null;dirty=true;}
                 if(!dirty)return;sending=true;dirty=false;
                 try{const cv=ctx.canvas(W,H).clear(ctx.theme().bg);const q=exported?qr.encode(Buffer.from(exported.url,'ascii'),{version:VER,ecl:ECL}):null;
-                    drawPage(cv,ctx.theme(),{mode:'export',phase:exporting?'pending':exported?'download':exportError?'export-error':'idle',code:q,exported,error:exportError});
+                    // Refresh on entering the page. A reading requires neither a new test nor a Wi-Fi connection.
+                    if(!exported&&!exporting)outcome=latestExterior();
+                    drawPage(cv,ctx.theme(),{mode:'export',phase:exporting?'pending':exported?'download':exportError?'export-error':'idle',code:q,exported,error:exportError,outcome});
                     await ui.image('MAIN_GFX',cv);
                 }catch(e){dirty=true;throw e;}finally{sending=false;}return;
             }
@@ -41,7 +45,7 @@ mgu.run({
                 drawPage(cv,ctx.theme(),{mode,page,total:pages.length,code,phase,active:a,
                     events:a?a.events.length:finished?finished.events.length:0,
                     remaining:a?Math.max(0,Math.ceil((a.deadline-v.now)/1000)):0,
-                    report:finished?{ok:finished.end==='user-stop'||finished.end==='time-limit',option1CR:finished.option1CR||finished.end}:null});
+                    report:finished?{ok:finished.end==='user-stop'||finished.end==='time-limit',option1CR:finished.option1CR||finished.end,events:finished.events}:null});
                 await ui.image('MAIN_GFX',cv);
             }catch(e){dirty=true;throw e;}finally{sending=false;}
         }
@@ -54,8 +58,8 @@ mgu.run({
                 render().catch(()=>{});
                 setImmediate(()=>{Promise.resolve().then(()=>{if(!rec)throw Error('service-unavailable');const state=rec.snapshot();
                     const built=collect(rec.dir,state,readCatalog(undefined,true));
-                    const exterior=built.manifest.files.some(f=>f.name==='observations/last-exterior.json');
-                    return publish(built.packed).then(v=>Object.assign(v,{count:built.manifest.recordings.length,exterior,bytes:built.packed.length}));
+                    return publish(built.packed).then(v=>Object.assign(v,{count:built.manifest.recordings.length,exterior:!!built.exterior,
+                        outcome:built.exterior,bytes:built.packed.length}));
                 }).then(v=>{exported=v;},e=>{exportError=String(e.message||'export-failed');}).then(()=>{exporting=false;dirty=true;render().catch(()=>{});});});return;
             }
             try{if(rec)rec.request(mode);}catch(e){if(ctx.log)ctx.log.warn('bmw capture command failed');}dirty=true;return render();});

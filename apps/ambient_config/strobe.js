@@ -117,6 +117,14 @@ const statusIndex = (kind, el) => KINDS[kind].first + el - 1;   // the output's 
 
 const hex = (b) => (b || []).map((x) => (x < 16 ? '0' : '') + x.toString(16).toUpperCase()).join(' ');
 
+// Preserve a final negative reply to session entry, without changing traffic or recovery.
+// No reply, a malformed frame or responsePending must not become an inferred rejection.
+function sessionCode(reply) {
+    return reply && reply.length === 3 && reply[0] === 0x7F && reply[1] === 0x10 &&
+        Number.isInteger(reply[2]) && reply[2] > 0 && reply[2] <= 255 && reply[2] !== 0x78 ?
+        ' (NRC ' + hex([reply[2]]) + ')' : '';
+}
+
 class Strobe extends EventEmitter {
     constructor(o) {
         super();
@@ -387,10 +395,11 @@ class Strobe extends EventEmitter {
         return max;
     }
 
-    async _sessions(n) {
+    async _sessions(n, observation) {
         let ok = true;
         for (const a of this.sides) {
             const r = await this._ask(a, 0x10, [n]);
+            if (observation && !observation.code) observation.code = sessionCode(r);
             ok = ok && !!(r && r[0] === 0x50);
         }
         return ok;
@@ -434,7 +443,7 @@ class Strobe extends EventEmitter {
         let step = 0, end = null;
         try {
             const r = await this._ask(BDC, 0x10, [0x03]);
-            if (!r || r[0] !== 0x50) { end = [what + ': the body controller refused the diagnostic session', 'warn']; return; }
+            if (!r || r[0] !== 0x50) { end = [what + ': the body controller refused the diagnostic session' + sessionCode(r), 'warn']; return; }
             while (!this._stop) {
                 if (this.running === 'strobe' && await this._stopFromSet()) break;
                 const stopWhy = this.allowed(this.running);
@@ -475,7 +484,7 @@ class Strobe extends EventEmitter {
         try {
             for (const a of [BDC].concat(m.sides)) {
                 const r = await this._ask(a, 0x10, [0x03]);
-                if (!r || r[0] !== 0x50) { end = ['Strobe: ' + hex([a]) + ' refused the diagnostic session', 'warn']; return; }
+                if (!r || r[0] !== 0x50) { end = ['Strobe: ' + hex([a]) + ' refused the diagnostic session' + sessionCode(r), 'warn']; return; }
             }
             const hot0 = await this._hottest();
             if (hot0 !== null && hot0 >= HOT_C) { end = ['Strobe not started: the headlights are hot (' + hot0 + ' °C)', 'warn']; return; }
@@ -588,7 +597,8 @@ class Strobe extends EventEmitter {
         let step = 0, end = null, states = null;
         try {
             if (head) {
-                if (!(await this._sessions(0x03))) { end = ['Strobe: the headlights refused the diagnostic session', 'warn']; return; }
+                const session = {};
+                if (!(await this._sessions(0x03, session))) { end = ['Strobe: the headlights refused the diagnostic session' + session.code, 'warn']; return; }
                 const before = {};
                 for (const a of this.sides) {
                     before[a] = await this._channels(a);
@@ -612,7 +622,7 @@ class Strobe extends EventEmitter {
                 }
             } else {
                 const r = await this._ask(BDC, 0x10, [0x03]);
-                if (!r || r[0] !== 0x50) { end = ['Strobe: the body controller refused the diagnostic session', 'warn']; return; }
+                if (!r || r[0] !== 0x50) { end = ['Strobe: the body controller refused the diagnostic session' + sessionCode(r), 'warn']; return; }
             }
             t.keep = this.now();
             const targets = head ? this.sides : [FL_L, FL_R];
@@ -702,7 +712,8 @@ class Strobe extends EventEmitter {
         let end = null, base = null;
         try {
             if (head) {
-                if (!(await this._sessions(0x03))) { end = ['Light show: the headlights refused the diagnostic session', 'warn']; return; }
+                const session = {};
+                if (!(await this._sessions(0x03, session))) { end = ['Light show: the headlights refused the diagnostic session' + session.code, 'warn']; return; }
                 base = {};
                 for (const a of this.sides) {
                     const now = await this._channels(a);
@@ -729,7 +740,7 @@ class Strobe extends EventEmitter {
                 }
             } else {
                 const s = await this._ask(BDC, 0x10, [0x03]);
-                if (!s || s[0] !== 0x50) { end = ['Light show: the body controller refused the diagnostic session', 'warn']; return; }
+                if (!s || s[0] !== 0x50) { end = ['Light show: the body controller refused the diagnostic session' + sessionCode(s), 'warn']; return; }
                 const r = await this._ask(BDC, 0x2E, DISCO.concat([100, 0, cycle, 0, (ms >> 8) & 0xFF, ms & 0xFF, 0, 0]));
                 if (!r || r[0] !== 0x6E) { end = ['Light show: the body controller refused (' + (r ? 'NRC ' + hex([r[2]]) : 'no answer') + ')', 'warn']; return; }
                 this._say('Light show on');

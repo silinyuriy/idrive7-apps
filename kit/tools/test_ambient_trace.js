@@ -44,6 +44,13 @@ for(const [note,src,reason] of expected){
 assert.strictEqual(read(file).rows.length,1,'no palette events injected');
 assert.strictEqual(latestExterior(file,now-1),null);
 assert.strictEqual(latestExterior(file,now+3600001),null);
+for(const [target,unit] of [['the body controller','bdc'],['40','bdc'],['the headlights','headlights'],['43','headlights']]){
+    second.exterior('Strobe: '+target+' refused the diagnostic session (NRC 22)',null,null);
+    assert.deepStrictEqual(latestExterior(file,now),{at:now,mode:'strobe',reason:'negative-reply',nrc:'22',
+        speedSample:'unknown',stage:'session',unit});
+}
+second.lastExterior.unit='unexpected';second.original();
+assert.strictEqual(latestExterior(file,now).unit,undefined);
 now=Date.now()-50;
 second.exterior('Strobe stopped: refused (NRC 22)',null,true);
 second.lastExterior.private='never export this';second.original();
@@ -54,6 +61,7 @@ const open=fs.openSync;
 try{
     fs.openSync=(fn,flags,mode)=>open(fn===FILE?file:fn,flags,mode);
     const a=collect(dir,{},null);
+    assert.deepStrictEqual(a.exterior,outcome);
     const raw=require('zlib').gunzipSync(a.packed).toString('utf8');
     assert(raw.includes('observations/last-exterior.json')&&raw.includes(JSON.stringify(outcome)));
     assert(!raw.includes('never export this')&&!raw.includes('set-pressed'));

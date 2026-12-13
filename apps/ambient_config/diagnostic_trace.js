@@ -13,8 +13,15 @@ function look(s){return [token(s&&s.kind),token(s&&s.profile)].concat(rgb(s&&s.u
 function exteriorResult(note,source,moving){
     const result={mode:/^Light show\b/.test(note)?'show':'strobe',
         speedSample:moving===true?'nonzero':moving===false?'zero':'unknown',reason:'unknown'};
-    const nrc=/refused \(NRC ([0-9A-F]{2})\)$/.exec(note);
-    if(nrc){result.reason='negative-reply';result.nrc=nrc[1];}
+    const nrc=/refused( the diagnostic session)? \(NRC ([0-9A-F]{2})\)$/.exec(note);
+    if(nrc){
+        result.reason='negative-reply';result.nrc=nrc[2];
+        if(nrc[1]){
+            result.stage='session';
+            if(/: (the body controller|40) refused/.test(note))result.unit='bdc';
+            else if(/: (the headlights|43|44) refused/.test(note))result.unit='headlights';
+        }
+    }
     else if(/standstill not confirmed|the car standing still/.test(note))result.reason='stationary-check';
     else if(/refused the diagnostic session/.test(note))result.reason='session-unconfirmed';
     else if(/no answer|no channel reading/.test(note))result.reason='no-data';

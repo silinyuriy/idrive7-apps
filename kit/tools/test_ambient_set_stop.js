@@ -84,6 +84,24 @@ async function run(){
     assert.strictEqual(missing.stopSource,null);
     missing.stop('indicator');missing.stop('beam-signal');
     assert.strictEqual(missing.stopSource,'indicator','first stop request wins');
+    // A positive cleanup or a different cleanup refusal cannot mask the original result.
+    for (const [reply,expected] of [
+        [[0x7f,0x10,0x22],'22'],[[0x7f,0x10,0x31],'31'],[null,null],
+        [[0x7f,0x10],null],[[0x7f,0x10,0x78],null],[[0x7f,0x22,0x22],null],[[0x62,0x00,0x22],null]
+    ]) {
+        const calls=[];
+        const refused=new Strobe({log,allowed:()=>null,now:()=>now,diag:{async physical(a,sid,d){
+            calls.push([sid,d[0]]);
+            return d[0]===3 ? reply : [0x7f,0x10,0x12];
+        }}});
+        refused.kind='fn';
+        let report;
+        refused.on('outcome',note=>{report=note;});
+        await refused.start({pattern:'both'});
+        assert.deepStrictEqual(calls,[[0x10,3],[0x10,1]]);
+        assert(report.includes('refused the diagnostic session'));
+        assert(expected?report.endsWith('(NRC '+expected+')'):!report.includes('NRC'));
+    }
     console.log('BDC SET stop: identity, exact bytes, edges, stale/moving/unsupported/refused, serialized stop and cleanup passed');
 }
 run().catch(e=>{console.error(e.stack);process.exitCode=1;});

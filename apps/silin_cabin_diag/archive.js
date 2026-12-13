@@ -56,8 +56,8 @@ function collect(dir,state,catalog){
     if(catalog&&catalog.ok){for(const k of ['set','cluster','palette'])if(typeof catalog[k]==='string')add('catalog/'+k+'.txt',catalog[k]);}
     else notes.push('catalog unavailable: '+(catalog&&catalog.reason||'not read'));
     add('catalog/read-plan.json',JSON.stringify(expansion,null,2)+'\n');
-    add('README.txt','BMW Diagnostics 1.1.8\nAll retained, completed read-only captures, timestamps and source coverage.\nEvent row: [milliseconds since session start, source, value]. Values may be redacted.\nNot a complete vehicle network trace. See source status, limit and gap markers.\nCatalog is metadata, not live values. 1CR in the vehicle order does not prove activation.\nOptional last-exterior.json: single Ambient outcome within one hour before export, independent of recordings. at = Unix ms. Speed sample at reporting does not establish cause.\n');
-    const manifest={schema:1,app:'silin_cabin_diag',version:'1.1.8',createdAt:new Date().toISOString(),
+    add('README.txt','BMW Diagnostics 1.1.9\nAll retained, completed read-only captures, timestamps and source coverage.\nEvent row: [milliseconds since session start, source, value]. Values may be redacted.\nNot a complete vehicle network trace. See source status, limit and gap markers.\nCatalog is metadata, not live values. 1CR in the vehicle order does not prove activation.\nOptional last-exterior.json: single Ambient outcome within one hour before export, independent of recordings. at = Unix ms. Speed sample at reporting does not establish cause.\n');
+    const manifest={schema:1,app:'silin_cabin_diag',version:'1.1.9',createdAt:new Date().toISOString(),
         scope:'retained completed captures; selected SOME/IP notifications/getters, manual 1CR check, bounded BDC SET reads, passive Ambient journal and renderer log/status; no full bus trace',
         historyPruned:state.historyPruned||0,notes,recordings:ordered.map(s=>({id:s.id,mode:s.mode,startedAt:s.startedAt,endedAt:s.endedAt,end:s.end,events:s.events.length,limit:!!s.limit})),
         files:entries.map(x=>({name:x.name,bytes:x.b.length,sha256:digest(x.b)}))};
@@ -68,6 +68,6 @@ function collect(dir,state,catalog){
     const packed=zlib.gzipSync(Buffer.concat(chunks,total),{level:6});
     if(packed.length>MAX_GZIP)throw Error('archive-compressed-limit');
     atomic(path.join(dir,'bmw-diagnostics-latest.tar.gz'),packed);
-    return {packed,manifest};
+    return {packed,manifest,exterior};
 }
 module.exports={collect,retain,valid,filename,MAX_GZIP,MAX_REPORT,tarEntry};

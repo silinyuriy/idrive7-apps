@@ -329,6 +329,7 @@ const writes = (diag, a) => diag.sent.filter((x) => x.indexOf(hex([a]) + ' 31 01
         await s.find(); diag.sent.length = 0;
         await s.start({});
         ok(!diag.sent.some((x) => / 31 01 30 00/.test(x)) && /refused the diagnostic session/.test(s.note), 'FLM no session: nothing written');
+        ok(s.note.endsWith('(NRC 22)'), 'preserved the explicit refusal before the cleanup session');
     }
     {
         let moving = false;

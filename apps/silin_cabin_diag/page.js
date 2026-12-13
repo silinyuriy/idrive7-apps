@@ -14,6 +14,63 @@ function routeProgress(events){
     }
     return {active,starts,ended};
 }
+// Observations only. M view on HUD does not establish that the M badge is visible on the cluster.
+const displayNames={
+    ANZEIGE_RADIOBUTTON_AUS_AKTIV:'Выкл.',
+    ANZEIGE_RADIOBUTTON_FAHRZEUGUMGEBUNG_AKTIV:'Окружение автомобиля',
+    ANZEIGE_RADIOBUTTON_KARTENANSICHT_AKTIV:'Карта',
+    ANZEIGE_RADIOBUTTON_TAFELANSICHT_AKTIV:'Табличный вид'
+};
+function clusterSummary(events){
+    let display='',scene='';
+    for(const row of events||[]){
+        const key=row[1],v=row[2];
+        if(key==='capture'&&/^worker restarted/.test(v)){display='';scene='';}
+        if(key==='kombi.statusConfigurationKombi5'){
+            display='';
+            try{
+                const name=JSON.parse(v).statusNavigationDisplayType;
+                if(typeof name==='string'&&Object.prototype.hasOwnProperty.call(displayNames,name))display=displayNames[name];
+            }catch(e){/* Never put arbitrary diagnostic data on screen. */}
+        }
+        if(key==='renderer.log'&&/\bgap\b/.test(v))scene='';
+        if(key!=='renderer.status'||!/^slot 0x105 status \d+:/.test(v))continue;
+        // A map value of 3 means parked. Missing or partial data is not evidence that the slot is clear.
+        const front=/\b(0x[0-9a-f]+) class \d+ map 1\b/i.exec(v);
+        const id=front?parseInt(front[1],16):null;
+        scene=id===0x10004f1?'Пустое окно на переднем плане':
+            id===0x1000310?'Подсказка BMW на переднем плане':
+            id===0x1000314?'Предупреждение о ремне':
+            !front&&/\b0x0*1000310 class 0 map 0\b/i.test(v)&&/\b0x0*10004f1 class 0 map 0\b/i.test(v)?
+                'Оба окна скрыты':'';
+    }
+    return [display?'Режим «'+display+'»':'',scene].filter(Boolean).join(' · ');
+}
+const reasons={
+    'stationary-check':'Приложение не подтвердило стоянку',
+    'session-unconfirmed':'Сеанс диагностики не подтверждён',
+    'no-data':'Нет ответа или данных',
+    'temperature':'Высокая температура фар',
+    'cooldown':'Обязательная пауза для охлаждения',
+    'output-mismatch':'Состояние фар не совпало с командой',
+    'time-limit':'Время работы истекло',
+    'set-pressed':'Нажата кнопка SET',
+    'set-unavailable':'Нет данных от кнопки SET',
+    indicator:'Сигнал поворотника',
+    'beam-signal':'Сигнал дальнего света',
+    stopped:'Остановка без уточнения',
+    'app-check':'Не пройдена проверка приложения'
+};
+function exteriorSummary(result){
+    if(!result)return 'За последний час сохранённых результатов нет.';
+    let reason='Причина неизвестна';
+    if(result.reason==='negative-reply'&&/^[0-9A-F]{2}$/.test(result.nrc)){
+        const unit=result.unit==='bdc'?'BDC':result.unit==='headlights'?'Фары':'Блок';
+        reason=(result.stage==='session'?unit+' · Вход в сеанс':'Отказ блока')+', NRC '+result.nrc+
+            (result.nrc==='22'?' — условия не выполнены':'');
+    }else if(Object.prototype.hasOwnProperty.call(reasons,result.reason))reason=reasons[result.reason];
+    return (result.mode==='show'?'Световое шоу':'Стробоскоп')+' · '+reason;
+}
 function drawPage(cv,t,s){
     const ready=!!s.code,x=ready?550:76,max=1490-x;
     const line=(str,y,size,color,font)=>{const opts={literal:true,font:font||'label',spacing:1};const w=cv.textWidth(str,size,opts);if(w>max)size=Math.floor(size*max/w)-1;cv.text(str,x,y,Math.max(12,size),color,opts);};
@@ -28,13 +85,14 @@ function drawPage(cv,t,s){
             line('Архив готов',183,30,t.ok||t.text);
             const contents=s.exported.exterior?(s.exported.count?'Журналы и наружный свет':'Только наружный свет'):'Журналов: '+s.exported.count;
             line(contents+' · '+Math.ceil(s.exported.bytes/1024)+' КБ',241,30,t.text);
-            line('Подключите телефон к Wi-Fi BMW.',305,28,t.text);
-            line('Откройте QR камерой телефона.',359,25,t.dim);
-            line('Скачайте архив и прикрепите его в чат.',413,25,t.dim);
+            line(exteriorSummary(s.exported.outcome),301,24,t.text);
+            line('Подключите телефон к Wi-Fi BMW.',359,25,t.dim);
+            line('Откройте QR камерой телефона и скачайте архив.',413,25,t.dim);
         }else{
         line(s.report.ok?'Запись сохранена':'Запись прервана — журнал сохранён',183,30,s.report.ok?(t.ok||t.text):(t.warn||t.text));
         line('QR '+(s.page+1)+' из '+s.total,241,36,t.text);
-        line('Событий: '+s.events,305,28,t.text);
+        const observed=s.mode==='cluster'&&clusterSummary(s.report.events);
+        line(observed||'Событий: '+s.events,305,observed?23:28,t.text);
         line('Сфотографируйте все страницы QR.',359,25,t.dim);
         line('Новая запись — «Запись / Стоп».',413,25,t.dim);
         }
@@ -64,11 +122,14 @@ function drawPage(cv,t,s){
             line('Не удалось открыть загрузку.',200,33,t.warn||t.text);
             line(s.error==='no-reports'?'Сначала завершите хотя бы одну запись.':s.error==='hotspot-off'?'Включите точку доступа Wi-Fi BMW.':s.error==='recording-active'?'Сначала остановите запись.':'Проверьте компонент выгрузки и Wi-Fi BMW.',270,27,t.dim);
             line('Нажмите «Создать архив» для повтора.',345,28,t.text);
+            if(s.outcome)line(exteriorSummary(s.outcome),413,24,t.text);
         }else{
-            line('Нажмите «Создать архив».',205,36,t.text);
-            line('Включите штатную точку доступа Wi-Fi BMW.',275,28,t.dim);
-            line('Все сохранённые журналы — в одном файле.',345,28,t.dim);
-            line('Если за последний час стробоскоп или шоу остановились, добавим причину.',413,24,t.dim);
+            line('Наружный свет · последний результат за час',180,28,t.dim);
+            line(exteriorSummary(s.outcome),239,32,t.text);
+            line(s.outcome&&s.outcome.nrc==='22'?'Блок не уточнил, какое именно условие не выполнено.':
+                'Здесь показан результат приложения «Подсветка».',296,24,t.dim);
+            line('Для выгрузки включите точку доступа Wi-Fi BMW.',359,25,t.dim);
+            line('Нажмите «Создать архив».',413,28,t.text);
         }
     }else if(s.phase==='connecting'||s.phase==='pending'){
         line('Подключение источников…',200,36,t.text);
@@ -97,7 +158,8 @@ function drawPage(cv,t,s){
             line('В штатном меню BMW смените цвет подсветки.',300,28,t.text);
             line('Вернитесь в диагностику.',355,28,t.text);
         }
-        line('Для завершения нажмите «Запись / Стоп».',413,25,t.dim);
+        const observed=s.mode==='cluster'&&clusterSummary(s.active&&s.active.events);
+        line(observed||'Для завершения нажмите «Запись / Стоп».',413,25,t.dim);
     }else if(s.phase==='error'){
         line('Фоновый регистратор недоступен.',205,34,t.warn||t.text);
         line('Запись не запущена.',275,28,t.dim);
@@ -108,4 +170,4 @@ function drawPage(cv,t,s){
     }
     line('Только на стоянке. Без команд управления автомобилем.',480,23,t.dim);
 }
-module.exports={drawPage,routeProgress};
+module.exports={drawPage,routeProgress,clusterSummary,exteriorSummary};

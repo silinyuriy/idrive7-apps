@@ -754,6 +754,12 @@ mgu.run({
         function strobeNote(note) {
             if (getLanguage() !== 'ru') return note;
             const source = String(note);
+            const session = /refused the diagnostic session(?: \(NRC ([0-9A-F]{2})\))?$/.exec(source);
+            if (session) {
+                const unit = /: (the body controller|40) refused/.test(source) ? 'BDC' :
+                    /: (the headlights|43|44) refused/.test(source) ? 'Фары' : 'Блок';
+                return unit + (session[1] ? ' · Отказ при открытии сеанса, NRC ' + session[1] : ' · Сеанс диагностики не подтверждён');
+            }
             if (source === 'Strobe not started: standstill not confirmed') return 'Запуск с рычага отменён. Остановка автомобиля не подтверждена.';
             if (source === 'Strobe stopped') {
                 if (strobe.stopSource === 'set-pressed') return 'Стробоскоп выключен кнопкой SET.';
@@ -770,7 +776,6 @@ mgu.run({
                 [/^(Strobe|Light show) not started: the headlights are hot \(([\d.]+) °C\)$/, (x) => format(x[1] + ' not started: the headlights are hot ({0} °C)', x[2])],
                 [/^Strobe stopped: the headlights got hot \(([\d.]+) °C\)$/, (x) => format('Strobe stopped: the headlights got hot ({0} °C)', x[1])],
                 [/^(Strobe|Light show): no channel reading from the headlight ([A-Fa-f0-9]+)$/, (x) => format(x[1] + ': no channel reading from the headlight {0}', x[2])],
-                [/^Strobe: ([A-Fa-f0-9]+) refused the diagnostic session$/, (x) => format('Strobe: {0} refused the diagnostic session', x[1])],
                 [/^(Strobe|Light show) done \((\d+) s\)$/, (x) => format(x[1] + ' done ({0} s)', x[2])],
                 [/^Learning: switch the high beam on with the stalk now \((\d+) s\)$/, (x) => format('Learning: switch the high beam on with the stalk now ({0} s)', x[1])],
                 [/^High beam learned: channel ([\d, ]+)\. Switch it off again\.$/, (x) => format('High beam learned: channel {0}. Switch it off again.', x[1])],
