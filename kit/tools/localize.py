@@ -103,7 +103,13 @@ def unicode_resources(ui, strings, language='en', prefix='SID_CN_STATIC_', words
                 visit(item)
 
     visit(ui)
+    # build_ui emits the launcher SID first. Preserve its name on matching
+    # title bars too, without changing ordinary controls like 'Redline'.
+    launcher = next(iter(strings), '')
+    app_name = strings.get(launcher) if language == 'ru' and launcher.endswith('_TITLE') else None
     for key in strings:
+        if app_name and key.endswith('_TITLE') and strings[key] == app_name:
+            continue
         strings[key] = text(strings[key], words)
         if credit(language) and key.endswith('_' + credit_name(language) + '_TITLE'):
             strings[key] = credit(language)['settingsTitle']

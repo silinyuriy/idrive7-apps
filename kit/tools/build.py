@@ -638,14 +638,6 @@ def build(app_id, language='en', preview_only=False):
     for lang, tbl in spec.get('strings', {}).items():
         strings.update(tbl)
 
-    # A name such as Redline is also a settings label. Keep only the
-    # launcher and matching screen titles literal after both RHMI passes.
-    if language == 'ru':
-        strings[sid(app_id, 'TITLE')] = spec['title']
-        for screen in spec['screens']:
-            if screen.get('title', spec['title']) == spec['title']:
-                strings[sid(app_id, screen['name'] + '_TITLE')] = spec['title']
-
     # --- source/ (the npm package) ---
     pkg = {
         'name': app_id, 'version': ver, 'description': spec.get('description', spec['title']),
