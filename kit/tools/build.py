@@ -247,6 +247,25 @@ def build_ui(spec, language='en', hmi='ID7'):
         strings[s] = text
         return {cell: {'value': s, 'type': 'StringId'}}
 
+    def credits(items=None):
+        # Canvas-only apps and apps with custom settings still need the same
+        # attribution in their resource bundles. Do not invent a settings
+        # screen or allocate component IDs when there is no native list.
+        rows = []
+        translation = credit(language)
+        if translation:
+            rows.append((credit_name(language), translation['settingsTitle'], translation['settingsLink']))
+        rows.append(('REPO_CREDITS', 'iDrive 7 custom apps',
+                     'GitHub cauliflowermossgrape · github.com/cauliflowermossgrape/idrive7-apps'))
+        for name, title, link in rows:
+            title_id, link_id = sid(app, name + '_TITLE'), sid(app, name + '_LINK')
+            strings[title_id], strings[link_id] = title, link
+            if items is not None:
+                items.append(comp('tworow', name, rows=[{
+                    'Text1stRow': {'value': title_id, 'type': 'StringId'},
+                    'Text2ndRow': {'value': link_id, 'type': 'StringId'},
+                }]))
+
     def settings_items(items):
         for s in spec['settings']:
             if s.get('hidden'):
@@ -276,23 +295,7 @@ def build_ui(spec, language='en', hmi='ID7'):
                 strings[sid(app, 'SET_' + s['key'])] = s['label']
                 items.append(comp('tworow', name, rows=[{'Text1stRow': {'value': s['label'], 'type': 'Text'},
                                                         'Text2ndRow': {'value': '', 'type': 'Text'}}]))
-        # Translated builds with a credit file only: credit for the translation (localize.py keeps its title)
-        if credit(language):
-            name = credit_name(language)
-            credit_title, credit_link = sid(app, name + '_TITLE'), sid(app, name + '_LINK')
-            strings[credit_title], strings[credit_link] = credit(language)['settingsTitle'], credit(language)['settingsLink']
-            items.append(comp('tworow', name, rows=[{
-                'Text1stRow': {'value': credit_title, 'type': 'StringId'},
-                'Text2ndRow': {'value': credit_link, 'type': 'StringId'},
-            }]))
-        # the project's own credit, last row
-        repo_title, repo_link = sid(app, 'REPO_CREDITS_TITLE'), sid(app, 'REPO_CREDITS_LINK')
-        strings[repo_title] = 'iDrive 7 custom apps'
-        strings[repo_link] = 'GitHub cauliflowermossgrape · github.com/cauliflowermossgrape/idrive7-apps'
-        items.append(comp('tworow', 'REPO_CREDITS', rows=[{
-            'Text1stRow': {'value': repo_title, 'type': 'StringId'},
-            'Text2ndRow': {'value': repo_link, 'type': 'StringId'},
-        }]))
+        credits(items)
 
     for scr in screens:
         cid = nid()
@@ -372,6 +375,8 @@ def build_ui(spec, language='en', hmi='ID7'):
         ui['containers'][str(cid)] = cont
         if main_id is None:
             main_id = cid
+    if sid(app, 'REPO_CREDITS_LINK') not in strings:
+        credits()
     xml.append('</application>')
     return '\n'.join(xml) + '\n', ui, strings, state_ids
 
