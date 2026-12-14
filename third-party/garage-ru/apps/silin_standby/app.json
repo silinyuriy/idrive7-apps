@@ -2,7 +2,7 @@
   "id": "silin_standby",
   "title": "Standby RU",
   "description": "Крупные часы, ночной режим, журнал поездок и заправок, место парковки и состояние автомобиля.",
-  "version": "1.1.140",
+  "version": "1.1.141",
   "vendor": "custom",
   "autostart": false,
   "loggingId": "SBS1",
@@ -12,6 +12,7 @@
     "ID8"
   ],
   "requires": {
+    "p96-renderd": "0.3.8",
     "idrive7-renderd": "2.1.18",
     "mgu-inputgate": "1.1.0"
   },

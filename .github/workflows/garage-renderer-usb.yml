@@ -1,0 +1,26 @@
+name: Paget96 Garage USB
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'third-party/ambient-ru/renderer_usb.py'
+      - '.github/workflows/garage-renderer-usb.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  usb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 third-party/ambient-ru/renderer_usb.py --out "$RUNNER_TEMP/usb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Paget96-renderer-0.3.8-USB
+          path: ${{ runner.temp }}/usb/
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0

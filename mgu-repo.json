@@ -509,6 +509,7 @@
       "title": "Datalog RU",
       "description": "Разгон, телеметрия, графики и журнал заездов. Для закрытой трассы.",
       "requires": {
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18"
       },
       "build": {
@@ -544,6 +545,7 @@
       "title": "Standby RU",
       "description": "Крупные часы, ночной режим, журнал поездок и заправок, место парковки и состояние автомобиля.",
       "requires": {
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
@@ -580,6 +582,7 @@
       "title": "Electric RU",
       "description": "Заряд, запас хода и расходы гибридов и электромобилей. Для бензиновой 530i не подходит.",
       "requires": {
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18"
       },
       "build": {
@@ -615,6 +618,7 @@
       "title": "Exhaust RU",
       "description": "Выпускные заслонки и их состояние. Требуется совместимое оборудование.",
       "requires": {
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18"
       },
       "build": {
@@ -650,6 +654,7 @@
       "title": "HUD RU",
       "description": "Проекция и приборная панель. Не включайте одновременно с другими приложениями для проекции.",
       "requires": {
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0",
         "cluster-render": "0.8.18"
@@ -687,6 +692,7 @@
       "title": "Road Conditions RU",
       "description": "Дорожные условия, риск гололёда и температура за бортом.",
       "requires": {
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
@@ -723,6 +729,7 @@
       "title": "Health RU",
       "description": "Состояние автомобиля, диагностика, история и обслуживание.",
       "requires": {
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18"
       },
       "build": {
@@ -816,7 +823,7 @@
       },
       "path": "third-party/ambient-ru/store/p96-renderd",
       "title": "Paget96 Garage renderer",
-      "optional": true,
+      "optional": false,
       "description": "Оригинальный модуль Paget96 Garage. Отрисовка интерфейса и автомобиля."
     },
     {
@@ -828,6 +835,7 @@
       ],
       "uninstallable": true,
       "requires": {
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },

@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.3', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.8', 'Ambient', 'Цвета и эффекты для зон салона, профилей и режимов езды. Есть автозапуск приложения.'),
-    'p96_lights': ('0.6.149', 'Lights RU', 'Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.'),
+    'p96_lights': ('0.6.150', 'Lights RU', 'Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -96,6 +96,7 @@ def translate(app, tree):
     tree['package/licenses/MODIFICATIONS.txt'] = (credit + '\n2026-12-13. Independent Russian adaptation. UI text, font, package metadata and layout. Ambient also coalesces static scene transitions. '
         'Original terms apply. Source: https://github.com/silinyuriy/idrive7-apps/tree/main/third-party/ambient-ru\n').encode()
     if app == 'p96_lights':
+        tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Require the original Garage renderer in MGU Store.\n'
         tree[COMMON + 'images/p96_lights_icon.png'] = (HERE / 'icon.png').read_bytes()
         source = tree[JS + 'garage_ui.js'].decode()
         source = once(source, "const CREDIT = 'Paget96 Garage by Danijel Markov (Paget96)';", "const CREDIT = '" + CREDIT + "';")
@@ -174,10 +175,6 @@ def build(cache, out):
             continue
         app = entry['id']
         ver, title, about = LANG[app]
-        # The Garage client negotiates Store, p96 and kit renderers at
-        # runtime. An older installation can belong to another Store source.
-        if app == 'p96_lights':
-            entry['requires'].pop('p96-renderd')
         source = entry['artifact']
         path = (UP / 'published' if app == 'szs_ambient' else cache) / source['name']
         if not path.exists():

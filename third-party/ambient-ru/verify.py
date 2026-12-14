@@ -28,8 +28,7 @@ def verify(out, root, node, source):
         app = item['id']
         ver, title, about = LANG[app]
         if app == 'p96_lights':
-            require(base['requires'].pop('p96-renderd') == '0.3.8', 'check renderer negotiation again')
-            require('p96-renderd' not in item['requires'], 'foreign renderer must not block install')
+            require(item['requires']['p96-renderd'] == '0.3.8', 'missing Garage renderer dependency')
         for key in ('kind', 'requires', 'mguHmi', 'build', 'uninstallable'):
             require(item.get(key) == base.get(key), key + ' changed')
         require((item['version'], item['title'], item['description']) == (ver, title, about), 'catalog mismatch')
@@ -51,7 +50,8 @@ def verify(out, root, node, source):
         for button, expected in [('Done', 'Готово'), ('Back', 'Назад'), ('Settings', 'Настройки')]:
             require(locale['strings'].get(button) == expected, 'sheet label missing: ' + button)
         bundle = tree[COMMON + 'texts/en_US.json']
-        require(title in json.loads(bundle).values(), 'top-level label missing')
+        launcher, = json.loads(tree['package/rhmiData/application.json'])['application']['entryPoints']
+        require(json.loads(bundle)[launcher['textId']] == title, 'launcher title mismatch')
         for name, data in tree.items():
             if name.startswith(COMMON + 'texts/') and name.endswith('.json'):
                 require(data == bundle, 'inconsistent RHMI labels')

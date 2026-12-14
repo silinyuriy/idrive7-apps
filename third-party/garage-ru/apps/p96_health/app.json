@@ -3,7 +3,7 @@
   "title": "Health RU",
   "name": "Health RU",
   "description": "Состояние автомобиля, диагностика, история и обслуживание.",
-  "version": "1.4.69",
+  "version": "1.4.70",
   "vendor": "custom",
   "author": "silinyuriy · RU",
   "loggingId": "OB48",
@@ -16,6 +16,7 @@
     "ID8"
   ],
   "requires": {
+    "p96-renderd": "0.3.8",
     "idrive7-renderd": "2.1.18"
   },
   "signals": {

@@ -1,5 +1,6 @@
 Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage
 2026-12-13. Independent RU builds by silinyuriy, based on d655b4ff02378a0bf07d86a55aeb38f89b10b751.
-Russian labels and display, Cyrillic font, independent names and icons, optional Garage renderer,
+Russian labels and display, Cyrillic font, independent names and icons,
 Store packaging and preserved Standby fork identity. See LICENSE and NOTICE.
+2026-12-14. Require the original Garage renderer 0.3.8 for all published apps.
 Corresponding source: https://github.com/silinyuriy/idrive7-apps/tree/main/third-party/garage-ru

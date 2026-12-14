@@ -74,21 +74,22 @@
       "title": "Lights RU",
       "author": "silinyuriy · RU",
       "description": "Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.",
-      "version": "0.6.149",
+      "version": "0.6.150",
       "mguHmi": [
         "ID7",
         "ID8"
       ],
       "uninstallable": true,
       "requires": {
+        "p96-renderd": "0.3.8",
         "idrive7-renderd": "2.1.18",
         "mgu-inputgate": "1.1.0"
       },
       "artifact": {
-        "name": "p96_lights@0.6.149.tgz",
-        "size": 1645819,
-        "sha256": "3702202d4b371ffeeb158fcf5694f6b1a1ebf839c65a379f73eff082472f1fde",
-        "url": "p96_lights@0.6.149.tgz"
+        "name": "p96_lights@0.6.150.tgz",
+        "size": 1645847,
+        "sha256": "867d6b89c50681a85c90c4739062c6973bcdc69959c8c63824f1cd638980c7cc",
+        "url": "p96_lights@0.6.150.tgz"
       },
       "icon": "p96_lights.png",
       "iconSha256": "45bf553b187f5d5271b1f1475163e256d97a142caf557dd76c5aa26e3e454b67",

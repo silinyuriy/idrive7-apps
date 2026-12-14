@@ -10,7 +10,12 @@ const released = ['p96_datalog', 'p96_electric', 'p96_exhaust', 'p96_health', 'p
 const prev = read(path.join(repo, 'third_party/standby-runtime/legacy/app.json'));
 const noop = () => {};
 assert.strictEqual(all.filter(e => e.id === 'p96-renderd').length, 1);
-assert.strictEqual(all.find(e => e.id === 'p96-renderd').optional, true);
+const daemon = all.find(e => e.id === 'p96-renderd');
+const renderer = read(path.join(repo, daemon.path, 'component.json'));
+assert.strictEqual(daemon.optional, false);
+assert.strictEqual(daemon.uninstallable, true);
+assert.strictEqual(renderer.version, '0.3.8');
+assert.deepStrictEqual(daemon.requires, renderer.requires);
 assert.strictEqual(all.filter(e => e.id === 'p96_video' || e.id === 'p96_standby').length, 0);
 for (const id of released.concat(['p96_video'])) {
     const matches = all.filter(e => e.id === id);
@@ -25,8 +30,10 @@ for (const id of released.concat(['p96_video'])) {
     assert.strictEqual(!!original.draft, draft);
     if (!draft) {
         assert.strictEqual(entry.title, spec.title);
-        assert(!Object.prototype.hasOwnProperty.call(entry.requires || {}, 'p96-renderd'));
-        assert(!Object.prototype.hasOwnProperty.call(spec.requires || {}, 'p96-renderd'));
+        assert.strictEqual(entry.requires['p96-renderd'], renderer.version, id);
+        // Runtime app-spec contains the UI only. Store reads the source manifest.
+        if (!lights) assert.deepStrictEqual(original.requires, entry.requires, id);
+        assert.strictEqual(entry.title, original.title, id);
     }
     assert(/^[A-Za-z ]+ RU$/.test(spec.title), spec.title);
     assert.strictEqual(spec.version, original.version);

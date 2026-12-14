@@ -81,7 +81,7 @@ def main(write, node):
             renderer(folder)
             spec = json.loads((folder / 'component.json').read_bytes())
             require((spec['id'], spec['version']) == (app, item['version']), 'wrong renderer')
-            entry.update(title='Paget96 Garage renderer', optional=True,
+            entry.update(title='Paget96 Garage renderer', optional=spec['optional'],
                          description='Оригинальный модуль Paget96 Garage. Отрисовка интерфейса и автомобиля.')
         else:
             pkg = PUBLISHED / item['artifact']['name']
