@@ -9,6 +9,7 @@ const re = new RegExp('(^|[^a-zA-Z_])(' + keys.sort((a,b) => b.length-a.length).
 function paint(s) {
     if (/^(Based on|Markov \(Paget96\)|github\.com|https?:|@)/.test(s)) return s;
     if (Object.prototype.hasOwnProperty.call(dict, s)) return dict[s];
+    if (/^Version \d+\.\d+\.\d+$/.test(s)) return 'Версия ' + s.slice(8);
     const clean = compact(s);
     const exact = folded[clean.toLowerCase()];
     if (exact) return clean.length > 2 && clean === clean.toUpperCase() && /[A-Z]/.test(clean) ? exact.toUpperCase() : exact;

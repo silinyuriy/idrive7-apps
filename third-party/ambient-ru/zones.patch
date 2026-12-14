@@ -1,6 +1,22 @@
 --- lights.js
 +++ lights.js
-@@ -254,4 +254,21 @@
+@@ -46,5 +46,7 @@
+
+ const echo = (sid, did) => (u) => (u[0] === sid + 0x40 && u[1] === did[0] && u[2] === did[1]) || (u[0] === 0x7f && u[1] === sid);
+-const same = (a, b) => !!a && !!b && Math.abs(a.bright - b.bright) < 2 && a.rgb.every((x, i) => Math.abs(x - b.rgb[i]) < 3);
++const lit = w => !!w && w.bright > 0 && w.rgb.some(c => c > 0);
++const same = (a, b, moving) => !!a && !!b && lit(a) === lit(b) && Math.abs(a.bright - b.bright) < (moving ? 2 : 1)
++    && a.rgb.every((x, i) => Math.abs(x - b.rgb[i]) < (moving ? 3 : 1));
+
+ class Lights extends EventEmitter {
+@@ -60,4 +62,5 @@
+         this._flash = null;
+         this._dim = 1;
++        this.syncStart = o.syncStart !== false;
+         this._last = new Map();        // light -> { rgb, bright, at }
+         this._release = [];            // [{ bus } (every light of it) | { light }] to give back to the car
+@@ -253,4 +256,22 @@
+
      show(scene) {
 +        // A 1.5 s blend from (or to) different zones expands one LIN
 +        // broadcast into a frame of individual gateway writes. Such a frame
@@ -17,22 +33,107 @@
 +                    return seen.get(l.bus) !== k;
 +                });
 +            };
-+            if (different(scene.from) || different(l => this.at(l, scene.then, 0))) scene = scene.then;
++            const fromDark = this.syncStart && active.every(l => !lit(scene.from(l)));
++            if (fromDark || different(scene.from) || different(l => this.at(l, scene.then, 0))) scene = scene.then;
 +        }
          const once = S.lasts(scene);
          this.scene = scene; this.t0 = this.now(); this._frame = null;
-         clearTimeout(this._onceTimer);
-@@ -430,6 +447,13 @@
-             // a moving scene with lights of the bus in another colour (a zone or a light of its own): NAD 0 would show
-             // the moving colour on them for a moment every frame, until their own writes came - each light its own write
-             if (most && moving && count[top] < on.length) most = null;
-+            // Do not repaint an already lit zone with a different colour
-+            // just to change its neighbour. For a cold start, a broadcast
-+            // must never black out the cabin before the individual writes.
-+            if (most && count[top] < on.length) {
-+                const live = on.some(l => { const v = this._last.get(l); return v && v.bright > 0; });
-+                if (live || !most.bright || wants.some(w => !w.bright)) most = null;
+@@ -312,10 +333,11 @@
+      * runs on them): no colour of ours, and given back now, so the car's shows at once. test null: ours again.
+      */
+-    carOwn(key, test) {
++    carOwn(key, test, deferKick) {
+         if (!test) { if (!this._own.delete(key)) return; }
+         else this._own.set(key, test);
+         this._release = this._release.filter((r) => !r.light).concat(this._ownRelease());
+         this._frame = null;
+-        this._kick();
++        // The app sets ownership and the new scene in one operation.
++        if (!deferKick) this._kick();
+     }
+     carOwns(light) { for (const t of this._own.values()) if (t(light)) return true; return false; }
+@@ -384,9 +406,10 @@
+                 // a light that moves holds its colour a short time (renewed often), a still one long (a still light in a
+                 // moving look held 5 s too, and with every light renewed one by one some ran out: the car's colour showed)
+-                const renew = it.moving ? MOVE_RENEW_MS : RENEW_MS, hold = it.moving ? this._moveHold(this._frame.n) : HOLD_S;
+-                const due = it.need.some((l) => { const had = this._last.get(l); return !same(it.want, had) || now - had.at > Math.min(renew, had.hold * 1000 - 2000); });
++                const renew = it.moving ? MOVE_RENEW_MS : RENEW_MS;
++                const hold = it.moving ? this._moveHold(it.opening ? it.lights.length : this._frame.n) : HOLD_S;
++                const due = it.need.some((l) => { const had = this._last.get(l); return !same(it.want, had, it.moving) || now - had.at > Math.min(renew, had.hold * 1000 - 2000); });
+                 if (!due) continue;
+                 this._frame.wrote = true;
+-                return { lights: it.lights, want: it.want, hold, frame: writeFrame(it.lights[0].bus, it.nad, it.want.rgb, it.want.bright, hold) };
++                return { lights: it.lights, want: it.want, hold, opening: it.opening, frame: writeFrame(it.lights[0].bus, it.nad, it.want.rgb, it.want.bright, hold) };
+             }
+         }
+@@ -421,17 +444,24 @@
+             wants.forEach((w) => { count[key(w)] = (count[key(w)] || 0) + 1; });
+             const top = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+-            // (NAD 0 reaches every light of the bus: only when all of them take a colour of ours)
+-            let most = on.length === all.length && count[top] > 1 ? wants.find((w) => key(w) === top) : null;
+-            // a still colour with lights of the bus in another one (upper and lower): NAD 0 only when the colour changes.
+-            // Its renewal (every 40 s) and the once-more after it went to every light, and the others showed the most
+-            // wanted colour until their own writes came (#264: the upper lights flashed the lower colour), so then only
+-            // the lights due are written, each its own colour.
+-            if (most && !moving && count[top] < on.length && on.every((l, i) => key(wants[i]) !== top || same(wants[i], this._last.get(l)))) most = null;
+-            // a moving scene with lights of the bus in another colour (a zone or a light of its own): NAD 0 would show
+-            // the moving colour on them for a moment every frame, until their own writes came - each light its own write
+-            if (most && moving && count[top] < on.length) most = null;
+-            if (most) items.push({ lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL, moving });
+-            const own = [];
+-            on.forEach((l, i) => { if (!most || key(wants[i]) !== top) own.push({ lights: [l], need: [l], want: wants[i], nad: l.nad, moving: movingL(l) }); });
++            const whole = on.length > 1 && on.length === all.length;
++            // A moving effect must never briefly repaint a steady zone.
++            const together = whole && (!moving || on.every(movingL));
++            if (together && count[top] === on.length) {
++                // A uniform scene needs one command, including renewals.
++                items.push({ lights: on, need: on, want: wants[0], nad: ALL, moving });
++                continue;
 +            }
-             if (most) items.push({ lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL, moving });
-             const own = [];
-             on.forEach((l, i) => { if (!most || key(wants[i]) !== top) own.push({ lights: [l], need: [l], want: wants[i], nad: l.nad, moving: movingL(l) }); });
++            // One common start for a dark bus, even when every zone has
++            // a different target. Never cover a BMW-owned, deliberately
++            // dark or already lit zone, a warning overlay or a known fault.
++            // Replan from the acknowledged colour before any corrections.
++            if (together && this.syncStart && this.scene && !all0 && !this.blind &&
++                wants.every(lit) && on.every(l => !l.fault && !l.blind && !lit(this._last.get(l)))) {
++                const primary = wants.find(w => key(w) === top);
++                const want = { rgb: primary.rgb, bright: Math.min.apply(null, wants.map(w => w.bright)) };
++                items.push({ lights: on, need: on, want, nad: ALL, moving, opening: true });
++                continue;
++            }
++            const own = on.map((l, i) => ({ lights: [l], need: [l], want: wants[i], nad: l.nad, moving: movingL(l) }));
+             if (moving) {
+                 const at = (it) => { const had = this._last.get(it.lights[0]); return had ? had.at : -Infinity; };
+@@ -515,5 +545,5 @@
+                 // one write at a time (the gateway takes no second); a busy gateway is asked again soon, not after 1 s
+                 try { reply = await this.diag.physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame), { retryBaseMs: 20, maxRetries: 10 }); } catch (e) { this.error = String(e && e.message || e); }
+-                if (reply && reply[0] === 0x6e) {
++                if (reply && reply[0] === 0x6e && echo(0x2e, w.frame)(reply)) {
+                     this._fails = 0; this.writes++; this._times.push(this.now());
+                     const took = this.now() - sent;
+@@ -526,4 +556,11 @@
+                         this._sentNow.add(l);
+                     });
++                    if (w.opening) this.log.info('ambient: common start accepted on bus ' + (w.lights[0].bus + 1) + ', modules ' + w.lights.length);
++                    // The driver can hand a zone (or the cabin) back to BMW
++                    // while the first write is waiting for its reply.
++                    if (!w.off && !this.scene && !this._flash && !(this._overs && this._overs.size)) this._giveBack();
++                    else if (!w.off && w.lights.some(l => this.carOwns(l))) {
++                        this._release = this._release.filter(r => !r.light).concat(this._ownRelease());
++                    }
+                     if (this.error) { this.error = null; this.emit('change'); }
+                 } else {
+@@ -532,8 +569,11 @@
+                     if (w.off && (w.r.tries || 0) + 1 < RELEASE_TRIES) this._release.push(Object.assign({}, w.r, { tries: (w.r.tries || 0) + 1 }));
+                     this.error = reply ? 'the body module refused (' + (reply[2] || 0).toString(16) + ')' : this.error || 'no answer from the body module';
+-                    if (++this._fails >= FAILS) {
++                    // A refused start must not fall through to a procession
++                    // of individual writes. Keep the existing pause on failure.
++                    if (w.opening || ++this._fails >= FAILS) {
+                         this.log.warn('lights: ' + this.error + ', pausing');
+                         this._fails = 0; this._pauseTill = this.now() + PAUSE_MS;
+-                        this._last.clear();
++                        if (!w.opening) this._last.clear();
++                        this._frame = null;
+                         this.emit('change');
+                     }

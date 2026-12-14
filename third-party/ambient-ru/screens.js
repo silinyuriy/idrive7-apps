@@ -12,6 +12,8 @@ function app(id) {
     const spec = load('kit/app-spec.json'), theme = load('kit/themes').theme;
     assert.strictEqual(spec.title, {ambient_rgb:'Ambient RGB', szs_ambient:'Ambient', p96_lights:'Lights RU'}[id]);
     assert.strictEqual(t('Done'), 'Готово');
+    assert.strictEqual(t(spec.title), spec.title);
+    assert.strictEqual(t('Version ' + spec.version), 'Версия ' + spec.version);
     assert.strictEqual(t('Back'), 'Назад');
     for (const key of Object.keys(dict)) {
         const word = dict[key];
@@ -122,7 +124,24 @@ async function rgb() {
     await screen.svc.stop('test complete');
 }
 function zones() {
-    const {load,Recorder,theme,start,finish} = app('szs_ambient');
+    const {load,Recorder,theme,start,finish,spec} = app('szs_ambient');
+    const values = {};
+    spec.settings.forEach(s => { values[s.key] = s.default; });
+    const sh = load('kit/sheet').listSheet({schema:spec.settings,
+        get:k => values[k], set:(k,v) => { values[k] = v; }}, null, {version:spec.version});
+    const sync = spec.settings.findIndex(s => s.key === 'syncStart');
+    assert(sync >= 0);
+    for (const enabled of [true,false]) {
+        start(enabled ? 'sync-on' : 'sync-off');
+        const rec = new Recorder(1600,520);
+        const targets = sh.draw(rec, theme());
+        const labels = finish(rec);
+        assert(labels.includes('Одновременный старт контуров') && labels.includes('Готово') && labels.includes('Версия ' + spec.version), labels);
+        assert.strictEqual(sh.rows()[sync].on, enabled);
+        if (enabled) targets.find(t => t.i === sync).act();
+        else { sh.focus = sync; sh.press(); }
+        assert.strictEqual(values.syncStart, !enabled);
+    }
     const L = load('looks'), P = load('pages'), set = L.defaultSet(), look = set.base;
     const m = {act,set,look,edit:'base',zone:'all',part:'all',list:'all',page:0,paint:look.color || 'car',
         own:true,now:look,mode:'sport',modes:['sport','comfort','eco'],lights:load('lin').sample(),lightsFrom:'sample',
@@ -180,7 +199,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count,28);
+    assert.strictEqual(count,30);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

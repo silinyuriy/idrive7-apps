@@ -1,7 +1,7 @@
 {
   "id": "p96_lights",
   "title": "Lights RU",
-  "version": "0.6.150",
+  "version": "0.6.151",
   "screens": [
     {
       "name": "MAIN",

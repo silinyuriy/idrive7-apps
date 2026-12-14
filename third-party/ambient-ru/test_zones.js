@@ -48,3 +48,136 @@ const dark = rig();
 dark.show({kind:'solid', upper:a, pick:l => l.nad === 1 ? b : {rgb:[0,0,0], bright:0}});
 assert.ok(dark._plan(0).every(it => it.nad !== 0));
 console.log('Ambient: 19 to 1, 10 changed only, OEM exclusion, smooth uniform fade and dark zones OK');
+
+// Exercise the packaged scene compiler and gate. The transport below never
+// opens the vehicle link. A pending promise lets us control the exact order.
+const lib = name => require(path.resolve(process.argv[2], name));
+const { sceneOf } = lib('looks');
+const { zoneOf } = lib('zones');
+const { partOf } = lib('scenes');
+const { gate } = lib('gate');
+const { settings, title } = lib('kit/app-spec.json');
+assert.strictEqual(title, 'Ambient');
+assert.strictEqual(settings.find(s => s.key === 'syncStart').default, true);
+
+const splitLook = { color: a, lights: {} };
+const palette = { color: a, lights: {} };
+for (let i = 1; i <= 19; i++) {
+    splitLook.lights['0.' + i] = split({nad: i});
+    palette.lights['0.' + i] = { rgb: [100 + i, 8, 24], bright: 40 - i };
+}
+function applyLook(lights, look) {
+    const next = sceneOf(look, zoneOf, partOf);
+    lights.carOwn('zones', next.car, true);
+    lights.show(next.scene);
+}
+function transport(lights, answer) {
+    const sent = [];
+    lights.log.warn = () => {};
+    lights.diag = gate({physical(target, sid, data) {
+        sent.push(data.slice());
+        if (answer && sent.length === 1) return answer(data);
+        return Promise.resolve([0x6e, data[0], data[1]]);
+    }});
+    return sent;
+}
+const accepted = w => [0x6e, w[0], w[1]];
+async function commonStart() {
+    for (const look of [splitLook, palette]) {
+        const lights = rig();
+        let ack;
+        const sent = transport(lights, () => new Promise(resolve => { ack = resolve; }));
+        applyLook(lights, look);
+        const running = lights._run();
+        assert.strictEqual(sent.length, 1);
+        assert.strictEqual(sent[0][2], 0);
+        assert.strictEqual(sent[0][3], 1);
+        assert.strictEqual(sent[0][4], look === palette ? 21 : 20);
+        assert.strictEqual(lights._last.size, 0);
+        ack(accepted(sent[0]));
+        await running;
+        lights.stop();
+        assert.strictEqual(lights.diag.blocked, 0);
+        assert.strictEqual(lights._last.size, 19);
+        assert.strictEqual(sent.filter(w => w[2] === 0).length, 1);
+        assert.strictEqual(sent.length, look === palette ? 20 : 10);
+        lights.lights.forEach(l => {
+            const target = look.lights['0.' + l.nad];
+            assert.deepStrictEqual(lights._last.get(l).rgb, target.rgb);
+            assert.strictEqual(lights._last.get(l).bright, target.bright);
+        });
+        lights._again();
+        assert.ok(lights._plan(0).every(it => it.nad !== 0), 'no second common colour on renewal');
+    }
+    for (const refusal of [null, [0x7f, 0x2e, 0x22], [0x6e, 0, 0]]) {
+        const failed = rig();
+        const sent = transport(failed, () => refusal);
+        applyLook(failed, palette);
+        await failed._run();
+        failed.stop();
+        assert.strictEqual(failed._last.size, 0);
+        assert.strictEqual(sent.length, 1, 'no individual fallback on missing or refused start');
+        assert.ok(failed.error && failed._pauseTill > failed.now());
+    }
+    const interrupted = rig();
+    let done;
+    const pending = transport(interrupted, () => new Promise(resolve => { done = resolve; }));
+    applyLook(interrupted, splitLook);
+    const running = interrupted._run();
+    interrupted.carColour();
+    done(accepted(pending[0]));
+    await running;
+    interrupted.stop();
+    assert.deepStrictEqual(pending.map(w => w.slice(2, 4)), [[0, 1], [0, 0]]);
+    assert.strictEqual(interrupted._last.size, 0);
+    // A changed look supersedes the queued colours when the first reply arrives.
+    const changed = rig();
+    let changeAck;
+    const before = transport(changed, () => new Promise(resolve => { changeAck = resolve; }));
+    applyLook(changed, splitLook);
+    const changing = changed._run();
+    applyLook(changed, {color: b});
+    changeAck(accepted(before[0]));
+    await changing;
+    changed.stop();
+    assert.deepStrictEqual(before.map(w => w[2]), [0, 0]);
+    assert.deepStrictEqual(before[1].slice(5, 8), b.rgb);
+    const uniform = rig();
+    const writes = transport(uniform);
+    applyLook(uniform, {color: b});
+    await uniform._run();
+    uniform.stop();
+    assert.strictEqual(writes.length, 1);
+    assert.deepStrictEqual(writes[0].slice(2,8), [0, 1, b.bright].concat(b.rgb));
+    const two = rig();
+    two.lights.slice(10).forEach(l => { l.bus = 1; });
+    applyLook(two, {color:a, lights:{'0.1':b, '1.11':b}});
+    const buses = two._plan(0);
+    assert.strictEqual(buses.length, 2);
+    assert.ok(buses.every(it => it.opening && it.nad === 0));
+    assert.notStrictEqual(buses[0].lights[0].bus, buses[1].lights[0].bus);
+    const fromDark = rig();
+    transition(fromDark, () => ({bright:0, rgb:[0,0,0]}), () => a);
+    assert.strictEqual(fromDark.scene.kind, 'solid');
+    const protectedCases = [
+        l => { l.syncStart = false; },
+        l => { l.lights[1].fault = true; },
+        l => { l.lights[2].blind = true; },
+        l => { l.carOwn('driver', light => light.nad === 4); },
+        l => { l.overlay('door', light => light.nad === 5, () => b); },
+        l => { l._last.set(l.lights[0], Object.assign({at:1000, hold:60}, b)); },
+        l => { applyLook(l, {color:a, lights:{'0.1':{rgb:[0,0,0], bright:20}}}); },
+        l => { applyLook(l, {color:a, lights:{'0.1':'car'}}); },
+        l => { applyLook(l, {color:a, lights:{'0.1':Object.assign({anim:'breathing'}, b)}}); }
+    ];
+    for (const protect of protectedCases) {
+        const safe = rig();
+        applyLook(safe, splitLook);
+        protect(safe);
+        const plan = safe._plan(0);
+        assert.ok(plan.length && plan.every(it => it.nad > 0), String(protect));
+        safe.stop();
+    }
+    console.log('Ambient: uniform, split, 19 distinct, renewal, reply ordering, abort, handback, two buses, exclusions OK');
+}
+commonStart().catch(err => { console.error(err); process.exitCode = 1; });

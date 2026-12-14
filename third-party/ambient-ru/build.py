@@ -18,9 +18,9 @@ sys.dont_write_bytecode = True
 import catalog as original
 
 LANG = {
-    'ambient_rgb': ('0.6.3', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
-    'szs_ambient': ('0.3.8', 'Ambient', 'Цвета и эффекты для зон салона, профилей и режимов езды. Есть автозапуск приложения.'),
-    'p96_lights': ('0.6.150', 'Lights RU', 'Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.'),
+    'ambient_rgb': ('0.6.4', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
+    'szs_ambient': ('0.3.9', 'Ambient', 'Подсветка по зонам с общим стартом контуров. Цвета и эффекты для профилей и режимов езды. Есть автозапуск приложения.'),
+    'p96_lights': ('0.6.151', 'Lights RU', 'Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -28,6 +28,8 @@ PUBLISHED = HERE / 'published'
 COMMON = 'package/rhmiData/variantGroups/Common/'
 JS = 'package/javascript/'
 KIT = JS + 'kit/'
+SYNC_LABEL = 'Одновременный старт контуров'
+SYNC_ID = 'SID_SZS_AMBIENT_SET_SYNCSTART'
 
 
 def encode(obj):
@@ -64,7 +66,10 @@ def translate(app, tree):
     for name in tree:
         if name.startswith(text_dir) and name.endswith('.json'):
             original.require(json.loads(tree[name]).keys() == strings.keys(), 'different SID set')
-            tree[name] = encode(strings)
+            translated = dict(strings)
+            if app == 'szs_ambient':
+                translated[SYNC_ID] = SYNC_LABEL
+            tree[name] = encode(translated)
     for name in ['package/package.json', 'package/npm-shrinkwrap.json', 'package/rhmiData/application.json',
                  KIT + 'app-spec.json'] + (['mgu-app.json'] if 'mgu-app.json' in tree else []):
         obj = json.loads(tree[name])
@@ -84,6 +89,8 @@ def translate(app, tree):
                 for row in setting.get('options', []):
                     if not str(row[1]).isdecimal():
                         row[1] = words[row[1]]
+            if app == 'szs_ambient':
+                obj['settings'].append(dict(key='syncStart', label=SYNC_LABEL, type='bool', default=True))
         tree[name] = encode(obj)
     tree[KIT + 'locale.json'] = encode({'language': 'ru', 'strings': words})
     tree[KIT + 'fonts/cyrillic.json'] = (REPO / 'kit/localization/fonts/cyrillic-ru.json').read_bytes()
@@ -95,6 +102,7 @@ def translate(app, tree):
     credit = {'ambient_rgb': GAVIN, 'p96_lights': CREDIT, 'szs_ambient': 'Based on https://github.com/SzymonStach19/ambient-modes'}[app]
     tree['package/licenses/MODIFICATIONS.txt'] = (credit + '\n2026-12-13. Independent Russian adaptation. UI text, font, package metadata and layout. Ambient also coalesces static scene transitions. '
         'Original terms apply. Source: https://github.com/silinyuriy/idrive7-apps/tree/main/third-party/ambient-ru\n').encode()
+    tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Localize the settings version label.\n'
     if app == 'p96_lights':
         tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Require the original Garage renderer in MGU Store.\n'
         tree[COMMON + 'images/p96_lights_icon.png'] = (HERE / 'icon.png').read_bytes()
@@ -151,6 +159,30 @@ def translate(app, tree):
         source = once(source, "font: 'bold', spacing: 1 });\n                cv.target(cx, 462", "font: 'bold', spacing: 0 });\n                cv.target(cx, 462")
         tree[JS + 'app.js'] = source.encode()
     if app == 'szs_ambient':
+        tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Add synchronized zone start and a Russian setting.\n'
+        # Mirror the settings sheet in the native HMI, retaining all old IDs.
+        ui = 'package/rhmiData/uiDescriptions/ID7/'
+        desc = json.loads(tree[ui + 'uiDescription.json'])
+        components = desc['containers']['8']['components']
+        original.require('15' not in components and components['10']['name'] == 'SET_PERPROFILE', 'settings changed')
+        checkbox = json.loads(json.dumps(components['10']))
+        checkbox['name'] = 'SET_SYNCSTART'
+        checkbox['rows'][0]['Text']['value'] = SYNC_ID
+        components['15'] = checkbox
+        tree[ui + 'uiDescription.json'] = encode(desc)
+        xml = tree[ui + 'application.xml'].decode()
+        start = xml.index('            <component id="10" type="checkBox"')
+        end = xml.index('            <component id="11"', start)
+        xml = xml[:end] + once(xml[start:end], 'component id="10"', 'component id="15"') + xml[end:]
+        tree[ui + 'application.xml'] = xml.encode()
+        source = tree[JS + 'app.js'].decode()
+        source = once(source, 'new Lights({ diag: link,', "new Lights({ syncStart: get('syncStart') !== false, diag: link,")
+        source = once(source, "if (k === 'perProfile')", "if (k === 'syncStart') lights.syncStart = get(k) !== false;\n                if (k === 'perProfile')")
+        # Avoid starting the old look between updating ownership and show()/carColour().
+        for test in ('null', 'sc.car'):
+            source = once(source, "lights.carOwn('zones', " + test + ");", "lights.carOwn('zones', " + test + ", true);")
+        source = once(source, 'blind: !!l.blind', 'blind: !!l.blind, fault: !!l.fault')
+        tree[JS + 'app.js'] = source.encode()
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / 'lights.js'
             path.write_bytes(tree[JS + 'lights.js'])

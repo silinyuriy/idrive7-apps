@@ -782,7 +782,7 @@
           "{id}"
         ],
         "shared": [
-          "third-party/ambient-ru/published/ambient_rgb@0.6.3.tgz"
+          "third-party/ambient-ru/published/ambient_rgb@0.6.4.tgz"
         ]
       }
     },
@@ -799,14 +799,14 @@
       },
       "path": "third-party/ambient-ru/store/szs_ambient",
       "title": "Ambient",
-      "description": "Цвета и эффекты для зон салона, профилей и режимов езды. Есть автозапуск приложения.",
+      "description": "Подсветка по зонам с общим стартом контуров. Цвета и эффекты для профилей и режимов езды. Есть автозапуск приложения.",
       "build": {
         "node": "third-party/ambient-ru/store/package.js",
         "args": [
           "{id}"
         ],
         "shared": [
-          "third-party/ambient-ru/published/szs_ambient@0.3.8.tgz"
+          "third-party/ambient-ru/published/szs_ambient@0.3.9.tgz"
         ]
       }
     },

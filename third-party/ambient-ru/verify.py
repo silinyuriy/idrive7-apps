@@ -52,6 +52,19 @@ def verify(out, root, node, source):
         bundle = tree[COMMON + 'texts/en_US.json']
         launcher, = json.loads(tree['package/rhmiData/application.json'])['application']['entryPoints']
         require(json.loads(bundle)[launcher['textId']] == title, 'launcher title mismatch')
+        if app == 'szs_ambient':
+            import xml.etree.ElementTree as ET
+            ui = 'package/rhmiData/uiDescriptions/ID7/'
+            components = json.loads(tree[ui + 'uiDescription.json'])['containers']['8']['components']
+            xml = ET.fromstring(tree[ui + 'application.xml'])
+            ids = [e.get('id') for e in xml.iter('component')]
+            require(len(ids) == len(set(ids)) and set(components) <= set(ids), 'settings ID mismatch')
+            sync, = [s for s in spec['settings'] if s['key'] == 'syncStart']
+            require(sync['type'] == 'bool' and sync['default'] is True, 'start default')
+            ident, = [key for key, c in components.items() if c['name'] == 'SET_SYNCSTART']
+            require(xml.find(".//container[@id='8']//component[@id='" + ident + "']").get('type') == 'checkBox', 'start checkbox')
+            sid = components[ident]['rows'][0]['Text']['value']
+            require(json.loads(bundle)[sid] == sync['label'] == 'Одновременный старт контуров', 'start label')
         for name, data in tree.items():
             if name.startswith(COMMON + 'texts/') and name.endswith('.json'):
                 require(data == bundle, 'inconsistent RHMI labels')
@@ -79,7 +92,7 @@ def compare(cache, out, scratch):
         files = ['package/permissions.json', 'package/manifest.json', KIT + 'mgu.js']
         files += [file for file in old if file.startswith(JS) and file.endswith('.js')
                   and file not in {KIT + x for x in ('canvas.js', 'record.js', 'i18n.js')}
-                  and file not in {'ambient_rgb': {JS + 'app.js'}, 'szs_ambient': {JS + 'pages.js', JS + 'lights.js'},
+                  and file not in {'ambient_rgb': {JS + 'app.js'}, 'szs_ambient': {JS + 'pages.js', JS + 'lights.js', JS + 'app.js'},
                                    'p96_lights': {JS + 'pages.js', JS + 'garage_ui.js'}}[app]]
         require(all(old[file] == new[file] for file in files), 'unexpected code or permission change')
         require(not set(new).difference(old).difference(k for k in new if k.startswith('package/licenses/')
