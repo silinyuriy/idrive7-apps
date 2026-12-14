@@ -799,14 +799,14 @@
       },
       "path": "third-party/ambient-ru/store/szs_ambient",
       "title": "Ambient",
-      "description": "Подсветка по зонам с общим стартом контуров. Цвета и эффекты для профилей и режимов езды. Есть автозапуск приложения.",
+      "description": "Три готовые схемы для 19 зон, 35 цветов и отдельные схемы водителя. Подсветка по профилям и режимам езды.",
       "build": {
         "node": "third-party/ambient-ru/store/package.js",
         "args": [
           "{id}"
         ],
         "shared": [
-          "third-party/ambient-ru/published/szs_ambient@0.3.9.tgz"
+          "third-party/ambient-ru/published/szs_ambient@0.3.10.tgz"
         ]
       }
     },

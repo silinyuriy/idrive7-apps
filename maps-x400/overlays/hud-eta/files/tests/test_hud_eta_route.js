@@ -339,6 +339,45 @@ async function startupTests() {
     eq(Object.keys(c.jobs).length, 0, 'startup timers are released');
 }
 
+async function prepareTests() {
+    const c = new Clock(), b = mockBuilders({ androidauto: true });
+    const a = new R.HudEtaRoute(b, {}, c.options());
+    const events = [];
+    a.on('prepare', on => events.push([on, c.time]));
+    await a.start(); await settle();
+    const p = b.proxies.guidance.guidingProvider, cp = b.proxies.carplay.projectedGuidanceActive;
+    eq(events, [], 'provider getter alone never arms');
+    p.emit('NONE'); p.emit('CAR_PLAY');
+    eq(events, [[true, 0]], 'live CarPlay provider arrives before active');
+    eq(a.navigationState().active, false, 'preparation does not invent navigation');
+    eq(a.snapshot(), null, 'no ETA from provider');
+    c.advance(2000); await settle();
+    eq(events.slice(-1), [[false, 2000]], 'unconfirmed lead expires');
+    p.emit('CAR_PLAY');
+    eq(events.length, 2, 'unchanged provider cannot renew');
+    p.emit('NONE'); p.emit('CAR_PLAY'); cp.emit(false);
+    eq(events.slice(-1), [[false, 2000]], 'explicit cancellation during lead');
+    cp.emit(true);
+    for (let n = 0; n < 5; n++) { c.advance(4000); await settle(); }
+    eq(events.slice(-5).map(e => e[0]), [true,true,true,true,true], 'renew beyond 12 seconds on fresh active samples');
+    p.emit('ANDROID_AUTO');
+    eq(events.slice(-1)[0][0], false, 'a different provider releases immediately');
+    cp.emit(false); p.emit('CAR_PLAY'); cp.emit(true);
+    b.proxies.carplay.failed = true;
+    c.advance(4000); await settle();
+    eq(events.slice(-1)[0][0], false, 'no renewal on loss of CarPlay');
+    await a.stop();
+    const c2 = new Clock(), b2 = mockBuilders({androidauto:true});
+    const a2 = new R.HudEtaRoute(b2, {}, c2.options()), renewed = [];
+    a2.on('prepare', v => renewed.push(v));
+    await a2.start(); await settle();
+    b2.proxies.carplay.projectedGuidanceActive.getValue = null;
+    b2.proxies.carplay.projectedGuidanceActive.emit(true);
+    c2.advance(10000); await settle();
+    eq(renewed,[true,false],'cached active flag cannot extend preparation');
+    await a2.stop();
+}
+
 async function adapterTests() {
     const clock = new Clock(), b = mockBuilders({ clock: clock }), warnings = [];
     const app = new R.HudEtaRoute(b, { warn: (s) => warnings.push(s) }, clock.options());
@@ -468,7 +507,7 @@ async function adapterTests() {
 }
 
 async function main() {
-    parserTests(); trackerTests(); clockTests(); await startupTests(); await adapterTests();
+    parserTests(); trackerTests(); clockTests(); await startupTests(); await prepareTests(); await adapterTests();
     process.stdout.write('HUD ETA route: ' + assertions + ' assertions passed on ' + process.version + '\n');
 }
 main().catch((e) => { process.stderr.write((e && e.stack || e) + '\n'); process.exitCode = 1; });

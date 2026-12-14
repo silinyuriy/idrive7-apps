@@ -24,7 +24,7 @@ const isNum = G.isNum;
 const two = (n) => (n < 10 ? '0' : '') + n;
 const date = (ms) => { const d = new Date(ms); return d.getDate() + '.' + two(d.getMonth() + 1) + '.' + d.getFullYear(); };
 const sp = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-const ago = (ms, now) => { const d = Math.round((now - ms) / DAY); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d < 60 ? d + ' days ago' : Math.round(d / 30) + ' months ago'; };
+const ago = (ms, now) => { const d = Math.round((now - ms) / DAY); return d <= 0 ? format('today') : d === 1 ? format('yesterday') : d < 60 ? format('{0} days ago', d) : format('{0} months ago', Math.round(d / 30)); };
 const brandName = (spec, b) => { const st = (spec.settings || []).find((x) => x.key === 'fuelBrand'), o = st && st.options.find((x) => x[0] === b); return o ? o[1] : b || 'Not noted'; };
 
 const lines = (cv, t, list, x, y, gap) => list.forEach((l, i) => cv.text(l, x, y + i * gap, i ? 18 : 20, i ? t.dim : t.text, { font: i ? 'label' : 'bold' }));
@@ -41,7 +41,7 @@ function fuel(cv, t, s) {
         cv.strokeRoundRect(44, 200, 520, 186, 12, 2, withAlpha(GO, 0.8));
         cv.text('Refuel seen', 64, 230, 15, GO, { font: 'bold', spacing: 0.3 });
         cv.text('+' + p.litres + ' l', 64, 277, 48, t.text, { font: 'num' });
-        cv.text(p.before + ' l > ' + p.after + ' l, ' + ago(p.at, now) + (isNum(p.km) ? ', at ' + sp(p.km) + ' km' : ''), 220, 267, 17, t.dim);
+        cv.text(format('{0} l > {1} l, {2}', p.before, p.after, ago(p.at, now)) + (isNum(p.km) ? format(', at {0} km', sp(p.km)) : ''), 220, 267, 17, t.dim);
         const details = [s.brand && s.brand !== 'none' ? brandName(s.spec, s.brand) : '', s.octane > 0 ? format('{0} octane', s.octane) : ''].filter(Boolean);
         const refuel = format('refuel');
         const saved = getLanguage() === 'ru' ? refuel + (details.length ? ' (' + details.join(', ') + ')' : '') : details.concat(refuel).join(' ');
@@ -113,12 +113,12 @@ function parts(cv, t, s) {
         if (isNum(odo)) { cv.fillRect(X(odo) - 1, y - 16, 3, 32, t.text); cv.text('now', X(odo), y + 28, 14, t.text, { align: 'center', font: 'bold' }); }
     }
     G.panel(cv, t, 24, 280, 1100, 232, 'Latest');
-    const rows = list.slice(-4).reverse().map((p) => [date(p.at), p.type, isNum(p.km) ? sp(p.km) + ' km' : '--', isNum(p.km) && isNum(odo) ? sp(odo - p.km) + ' km ago' : ago(p.at, s.now)]);
+    const rows = list.slice(-4).reverse().map((p) => [date(p.at), p.type, isNum(p.km) ? sp(p.km) + ' km' : '--', isNum(p.km) && isNum(odo) ? format('{0} km ago', sp(odo - p.km)) : ago(p.at, s.now)]);
     G.table(cv, t, 48, 330, 1060, [{ label: 'Date', w: 200 }, { label: 'Part', w: 400, font: 'bold' }, { label: 'Odometer', w: 220, align: 'right' }, { label: 'Since', w: 240, align: 'right' }], rows, { rowH: 38, size: 19, empty: 'None yet' });
     G.panel(cv, t, 1140, 280, 436, 232, 'Note a part or care');
     cv.text(s.partType, 1164, 360, 26, t.text, { font: 'bold' });
     cv.text('chosen in Settings > Noted in Garage', 1164, 388, 15, t.dim);
-    cv.text('done today' + (isNum(odo) ? ' at ' + sp(odo) + ' km' : ''), 1164, 418, 17, t.text);
+    cv.text(isNum(odo) ? format('done today at {0} km', sp(odo)) : format('done today'), 1164, 418, 17, t.text);
     if (cv.own && s.act) G.button(cv, t, 1164, 436, 388, 48, 'Note it', s.act.part, { confirm: true, primary: true, key: 'gl-part' });
     else cv.text(s.armed === 'part' ? 'Press Reset service again to note it' : 'Reset service twice: note it', 1164, 470, 17, s.armed === 'part' ? t.warn : t.dim);
 }
@@ -136,13 +136,13 @@ function milestones(cv, t, s) {
         const lo = Math.min.apply(null, all) - STEP_KM / 2, hi = Math.max.apply(null, all) + STEP_KM / 2, x0 = 64, x1 = 1536, X = (k) => x0 + (x1 - x0) * (k - lo) / (hi - lo), y = 250;
         cv.roundRect(x0, y - 3, x1 - x0, 6, 3, withAlpha(t.track, 0.9));
         if (isNum(odo)) cv.roundRect(x0, y - 3, X(odo) - x0, 6, 3, t.accent);
-        ms.forEach((m) => { cv.circle(X(m.km), y, 9, GO); cv.text(sp(m.km / 1000) + 'k', X(m.km), y - 18, 15, t.text, { align: 'center', font: 'bold' }); cv.text(date(m.at), X(m.km), y + 30, 13, t.dim, { align: 'center' }); });
-        if (isNum(r.nextKm)) { cv.arc(X(r.nextKm), y, 6, 9, 0, 360, t.dim); cv.text(sp(r.nextKm / 1000) + 'k', X(r.nextKm), y - 18, 15, t.dim, { align: 'center', font: 'bold' }); }
+        ms.forEach((m) => { cv.circle(X(m.km), y, 9, GO); cv.text(format('{0}k', sp(m.km / 1000)), X(m.km), y - 18, 15, t.text, { align: 'center', font: 'bold' }); cv.text(date(m.at), X(m.km), y + 30, 13, t.dim, { align: 'center' }); });
+        if (isNum(r.nextKm)) { cv.arc(X(r.nextKm), y, 6, 9, 0, 360, t.dim); cv.text(format('{0}k', sp(r.nextKm / 1000)), X(r.nextKm), y - 18, 15, t.dim, { align: 'center', font: 'bold' }); }
     } else cv.text('Milestones are noted as the odometer passes them.', 48, 250, 18, t.dim);
     G.panel(cv, t, 24, 330, 1552, 182, 'Passed');
     const rows = ms.slice(-3).reverse().map((m, i, a) => {
         const prev = ms[ms.indexOf(m) - 1], days = prev ? Math.round((m.at - prev.at) / DAY) : null;
-        return [sp(m.km) + ' km', date(m.at), ago(m.at, s.now), isNum(days) && days > 0 ? days + ' days, ' + Math.round(STEP_KM / days) + ' km a day' : '--'];
+        return [sp(m.km) + ' km', date(m.at), ago(m.at, s.now), isNum(days) && days > 0 ? format('{0} days, {1} km a day', days, Math.round(STEP_KM / days)) : '--'];
     });
     G.table(cv, t, 48, 378, 1500, [{ label: 'Milestone', w: 300, font: 'bold' }, { label: 'Date', w: 300 }, { label: 'When', w: 300 },
         { label: 'Since the one before', w: 600, align: 'right' }], rows, { rowH: 36, size: 18, empty: 'None yet: noted as the odometer passes them' });

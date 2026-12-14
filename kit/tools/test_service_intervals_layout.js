@@ -62,6 +62,12 @@ overview('intervals-filled-after', six, filled, currentOdo);
 overview('intervals-filled-eight', ITEMS, filled, 1234567, 7);
 overview('intervals-stored-no-odometer', six, filled, null);
 const state = {oil: {km: 78000, at: new Date(2026, 10, 15).getTime()}};
+const oilOnly = overview('intervals-oil-remaining', [ITEMS[0]], state, currentOdo);
+assert(oilOnly.serviceTexts.includes('Масло двигателя · до ТО 8 000 км'), oilOnly.serviceTexts.join(' '));
+const oilLate = overview('intervals-oil-overdue', [ITEMS[0]], state, 89200);
+assert(oilLate.serviceTexts.includes('Масло двигателя · просрочено на 1 200 км'), oilLate.serviceTexts.join(' '));
+assert.strictEqual(View.leftLine({it:ITEMS[0],s:{left:1234}}), 'Осталось 1 234 км');
+assert.strictEqual(View.leftLine({it:ITEMS[7],s:{left:-5}}), 'Просрочено на 5 дн.');
 let details;
 const settings = {get: key => key === 'demo' ? 'off' : key === 'oilKm' ? 10000 : 0};
 const more = More.create({log: {info() {}, warn() {}}, settings,

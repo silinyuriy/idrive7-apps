@@ -12,7 +12,7 @@ assert.strictEqual(P.identify([0x62,0xF1,0x50,0x0F,0x26,0x80]),'0F2680');
 async function run(){
     let now=1000,closed=0,calls=[],events=[],entry={},q=[0,1,1,0,1,0,1,0],ident=[0x62,0xF1,0x50,0x0F,0x26,0x80];
     const make=()=>P.startSetProbe((k,v)=>events.push([k,v]),entry,{now:()=>now,live:()=>true,linkFactory(){
-        return {link:{ready:true,available:true,async init(){},async read(ecu,did){calls.push([ecu,did]);assert.strictEqual(ecu,P.ECU);return did===P.INDEX?ident:r(q.shift());}},close(){closed++;}};
+        return {link:{ready:true,available:true,async init(){},async read(ecu,did){calls.push([ecu,did]);assert.strictEqual(ecu,P.ECU);return did===P.INDEX?ident:Array.isArray(q[0])?q.shift():r(q.shift());}},close(){closed++;}};
     }});
     let p=make();
     async function step(){await p.poll();now+=P.INTERVAL;}
@@ -22,6 +22,14 @@ async function run(){
     p.stop();await step();assert.strictEqual(calls.length,9);assert.strictEqual(closed,1);
     entry={};calls=[];ident=[0x62,0xF1,0x50,0x0F,0x20,0x50];p=make();
     await step();await step();await step();assert.strictEqual(entry.status,'unavailable');assert.deepStrictEqual(calls,[[P.ECU,P.INDEX]]);
+    entry={};calls=[];ident=[0x7F,0x22,0x22];p=make();
+    await step();await step();await step();
+    assert.strictEqual(entry.identityNrc,'22');assert.strictEqual(entry.setNrc,undefined);
+    assert.deepStrictEqual(calls,[[P.ECU,P.INDEX]]);
+    entry={};calls=[];ident=[0x62,0xF1,0x50,0x0F,0x26,0x80];q=[[0x7F,0x22,0x31]];p=make();
+    await step();await step();await step();
+    assert.strictEqual(entry.identityNrc,undefined);assert.strictEqual(entry.setNrc,'31');
+    assert.deepStrictEqual(calls,[[P.ECU,P.INDEX],[P.ECU,P.DID]]);
     entry={};calls=[];ident=[0x62,0xF1,0x50,0x0F,0x26,0x80];q=[1,0,0xFF,1,0,1];p=make();
     for(let i=0;i<8;i++)await step();
     assert.strictEqual(entry.presses,1,'no synthetic press on initial held or invalid gap');

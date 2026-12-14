@@ -238,7 +238,10 @@ function layout(){
             assert(visible.includes('UTC'));assert(visible.includes('0F26E8'));
             assert.strictEqual(visible.includes('принял код'),status==='accepted');
             assert.strictEqual(visible.includes('об отсутствии кода'),status==='absent');
-            if(status==='refused')assert(visible.includes('NRC 7E')&&visible.includes('1F2113'));
+            if(status==='refused'){
+                assert(visible.includes('NRC 7E')&&visible.includes('1F2113'));
+                assert(visible.includes('DME отклонил')&&visible.includes('Статус FSC неизвестен')&&visible.includes('ISTA'));
+            }
         }
     }
 }

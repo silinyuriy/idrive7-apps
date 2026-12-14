@@ -74,6 +74,7 @@ def verify(out, root, node, source):
                 target.write_bytes(data)
         print(app, ver, 'OK', flush=True)
     subprocess.run([node, HERE / 'test_zones.js', root / 'szs_ambient'], check=True, timeout=15)
+    subprocess.run([node, HERE / 'test_cabin.js', root / 'szs_ambient'], check=True, timeout=15)
     subprocess.run([node, HERE / 'screens.js', root], check=True, timeout=100)
     if source:
         import smoke
@@ -96,6 +97,7 @@ def compare(cache, out, scratch):
                                    'p96_lights': {JS + 'pages.js', JS + 'garage_ui.js'}}[app]]
         require(all(old[file] == new[file] for file in files), 'unexpected code or permission change')
         require(not set(new).difference(old).difference(k for k in new if k.startswith('package/licenses/')
+                    or (app == 'szs_ambient' and k == JS + 'cabin.js')
                     or k in {KIT + 'fonts/cyrillic.json', KIT + 'locale.json'}), 'unexpected file')
         print(app, 'rebuild and protected files OK', flush=True)
 

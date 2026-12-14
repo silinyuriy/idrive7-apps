@@ -109,4 +109,26 @@ const safe = screen('service', (dir, cv, theme) => require(path.join(dir, 'kit/k
 }).draw(cv,theme));
 assert(safe.includes('сбоев запуска подряд — 2. Включён базовый режим.'));
 assert(safe.includes('EIO 0x11') && safe.includes('при работе в фоне'));
-console.log('PASS Russian Live Data upper menus, battery history, charging state, kickdown comparison, saved trips in mph/km/h and recovery screen');
+// Synthetic odometer and saved entries exercise strings missing from the empty garage preview.
+const garageNow = Date.UTC(2026, 11, 14), dayMs = 86400000;
+function garagePage(view, odo, values) {
+    return screen('service', (dir, cv, theme) => {
+        const g = Object.assign({parts: [], milestones: [], fuel: []}, values);
+        require(path.join(dir, 'garage_view')).draw(cv, theme, view, {
+            g, live: {odo}, now: garageNow, partType: 'Oil and filter', spec: {settings: []}
+        });
+    });
+}
+const parts = garagePage('parts', 72654, {parts: [1, 9, 90].map((age,i) => ({
+    type:'Oil and filter', at:garageNow - age * dayMs, km:i === 0 ? 71400 : null
+}))});
+assert(parts.includes('Выполнено сегодня при пробеге 72 654 км') && parts.includes('Прошло'), parts);
+assert(parts.includes('1 254 км назад') && parts.includes('9 дн. назад') && parts.includes('3 мес. назад'), parts);
+const unknownOdo = garagePage('parts', null, {parts:[{type:'Tyres', at:garageNow - dayMs}]});
+assert(unknownOdo.includes('вчера') && unknownOdo.includes('Выполнено сегодня') && !unknownOdo.includes('при пробеге'), unknownOdo);
+const fuel = garagePage('fuel',72654,{pending:{litres:34,before:9,after:43,at:garageNow - dayMs,km:72643}});
+assert(fuel.includes('9 л > 43 л, вчера, пробег 72 643 км'), fuel);
+const milestones = garagePage('milestones',72654,{milestones:[{km:60000,at:garageNow-103*dayMs},{km:70000,at:garageNow-3*dayMs}]});
+assert(milestones.includes('100 дн., в среднем 100 км в день'),milestones);
+for(const page of [parts, unknownOdo, fuel, milestones]) assert(!/\b(?:done|today|yesterday|at|ago|months|days|km|since|a day)\b/i.test(page),page);
+console.log('PASS Russian Live Data upper menus, battery history, charging state, kickdown comparison, saved trips in mph/km/h and recovery screen, Service garage entries and dates');

@@ -1,0 +1,177 @@
+--- app.js
++++ app.js
+@@ -22,6 +22,7 @@
+ const Z = require('./zones');
+ const S = require('./scenes');
+ const P = require('./pages');
++const Cabin = require('./cabin');
+ const { powerOf, createLooks, lookFor, sceneOf, colourOf, cabinPaint, slotPaint, lightId, blendTo, MAX_COLORS, MAX_PRESETS } = require('./looks');
+ const { createProfile } = require('./profiles');
+ const { othersWrite } = require('./others');
+@@ -390,6 +391,18 @@
+                     });
+                     changed();
+                 }),
++                cabinUse: guard('cabin scheme', (i, expected) => {
++                    // A delayed tap must not apply the numbers from a previous discovery.
++                    if (!expected || expected !== Cabin.layout(lights.lights) || !Cabin.schemes[i]) return;
++                    used();
++                    looks.update(key(), s => {
++                        const next = Cabin.make(i, lights.lights, s.modes[ui0.edit] || s.base);
++                        if (!next) return;
++                        if (ui0.edit === 'base') s.base = next; else s.modes[ui0.edit] = next;
++                    });
++                    ui0.zone = 'all'; ui0.list = 'all'; ui0.part = 'all'; ui0.page = 0;
++                    apply(false); changed();
++                }),
+                 presetUse: guard('preset use', (i) => {
+                     used();
+                     looks.update(key(), (s) => {
+--- pages.js
++++ pages.js
+@@ -10,7 +10,7 @@
+  *               and every light of the zone as a numbered dot in its colour
+  *             3 the effect of what is chosen (still, breathing, cycling) and its speed (chevrons), the car's own
+  *               colour (a car), the brightness (ten steps between two suns)
+- *             4 the colour: 32 swatches; when cycling, a tap adds the colour (numbered, up to 8), the row below shows
++ *             4 the colour: 35 swatches; when cycling, a tap adds the colour (numbered, up to 8), the row below shows
+  *               the cycle, a bin clears it
+  *   bookmark  saved looks: a card each with its map in its colours (tap: put it on), a plus to save the look edited
+  *   person    one set of colours for every driver (two people) or one for each BMW profile (one person), the
+@@ -25,6 +25,7 @@
+ const D = require('./drive');
+ const S = require('./scenes');
+ const L = require('./looks');
++const Cabin = require('./cabin');
+ const I = require('./icons');
+
+ const TABS = ['AMBIENT'];
+@@ -36,6 +37,19 @@
+ for (let h = 0; h < 360; h += 15) SWATCHES.push(S.hsv(h, 1, 1));
+ [[255, 255, 255], [255, 196, 130], [190, 225, 255], [0, 70, 255], [255, 150, 200], [150, 255, 200], [190, 160, 255], [255, 210, 90]]
+     .forEach((c) => SWATCHES.push(c));
++const extraStart = SWATCHES.length;
++Cabin.extras.forEach(rgb => SWATCHES.push(rgb));
++// Preserve all original colour indices, including the cycle and power editors.
++function swatchBox(i, y, rowHeight) {
++    const second = i >= 16, cols = second ? SWATCHES.length - 16 : 16;
++    const w = (SPAN - (cols - 1) * 8) / cols;
++    return {x: X0 + (second ? i - 16 : i) * (w + 8), y: y + (second ? rowHeight : 0), w};
++}
++function nameSwatch(cv, i, x, y, w, h) {
++    if (i < extraStart) return;
++    text(cv, Cabin.labels[i - extraStart], x + w / 2, y + h / 2 + 5, 13,
++        i === extraStart + 1 ? '#ffffff' : '#05070a', 'center', 'bold', true);
++}
+
+ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+ const hex2 = (x) => ('0' + clamp(Math.round(x), 0, 255).toString(16)).slice(-2);
+@@ -246,14 +260,15 @@
+     I.sunBig(cv, RIGHT - 42, yd + 6, 44, p === 'car' ? C.dim : C.sub);
+
+     // 4. the colours (cycling: a tap adds or takes one, numbered in order)
+-    const ye = TOP + 334, cols = 16, sw = (SPAN - (cols - 1) * 8) / cols, sh = 40;
++    const ye = TOP + 334, sh = 40;
+     const seq = anim === 'cycle' ? p.colors || [] : null;
+     SWATCHES.forEach((rgb, i) => {
+-        const sx = X0 + (i % cols) * (sw + 8), sy = ye + Math.floor(i / cols) * (sh + 8);
++        const {x:sx, y:sy, w:sw} = swatchBox(i, ye, sh + 8);
+         const at = seq ? seq.findIndex((c) => same(c, rgb)) : -1, times = seq ? seq.filter((c) => same(c, rgb)).length : 0;
+         const on = seq ? at >= 0 : p !== 'car' && same(p, rgb);
+         if (on) cv.roundRect(sx - 3, sy - 3, sw + 6, sh + 6, 12, '#ffffff');
+         cv.roundRect(sx, sy, sw, sh, 10, hexOf(rgb));
++        if (at < 0) nameSwatch(cv, i, sx, sy, sw, sh);
+         if (at >= 0) { cv.circle(sx + sw - 13, sy + 13, 10, '#000000'); text(cv, times > 1 ? 'x' + times : at + 1, sx + sw - 13, sy + 18, 13, '#ffffff', 'center', 'bold'); }
+         if (cv.target) cv.target(sx, sy, sw, sh, () => a.color(rgb), 'sw:' + i, 10);
+     });
+@@ -273,11 +288,29 @@
+
+ /* ---------- saved looks ---------- */
+ function presetsPage(cv, m) {
+-    const a = m.act, list = m.set.presets || [], cols = 4, gw = 16, cw = (SPAN - (cols - 1) * gw) / cols, ch = 196;
+-    const cells = [{ add: true }].concat(list.map((p, i) => ({ p, i })));
+-    cells.slice(0, L.MAX_PRESETS + 1).forEach((cell, k) => {
+-        const x = X0 + (k % cols) * (cw + gw), y = TOP + 20 + Math.floor(k / cols) * (ch + gw);
+-        if (k > 7) return;
++    const a = m.act, list = m.set.presets || [], cols = 4, gw = 12, cw = (SPAN - (cols - 1) * gw) / cols, ch = 144;
++    const layout = m.lightsFrom === 'car' && Cabin.layout(m.lights);
++    const bw = (SPAN - 2 * gw) / 3;
++    Cabin.schemes.forEach((pair, i) => {
++        const x = X0 + i * (bw + gw), y = TOP + 6;
++        const selected = layout && L.sameLook(m.look, Cabin.make(i, m.lights, m.look));
++        cv.roundRect(x, y, bw, 86, 16, selected ? alpha(C.sel, 0.18) : C.card);
++        if (selected) cv.strokeRoundRect(x, y, bw, 86, 16, 3, C.sel);
++        text(cv, pair.name, x + 16, y + 30, 21, C.text, 'left', 'bold', true);
++        text(cv, layout ? (selected ? 'IN USE' : 'USE') : 'Нужно 19 зон', x + bw - 16, y + 29, 15, layout ? C.sel : C.sub, 'right', 'bold');
++        for (let n = 1; n <= 19; n++) {
++            const cx = x + 16 + (n - 0.5) * (bw - 32) / 19;
++            cv.circle(cx, y + 59, 10, hexOf(Cabin.isLine(n) ? pair.line : pair.rest));
++            text(cv, n, cx, y + 63, 12, Cabin.isLine(n) ? (i === 1 ? '#ffffff' : C.bg) :
++                (i === 1 ? C.bg : '#ffffff'), 'center', 'bold');
++        }
++        if (layout && cv.target) cv.target(x, y, bw, 86, () => a.cabinUse(i, layout), 'cabin:' + i, 16);
++    });
++    // Do not make a full library's eighth saved look disappear behind the add tile.
++    const cells = list.map((p, i) => ({ p, i }));
++    if (list.length < L.MAX_PRESETS) cells.unshift({ add: true });
++    cells.forEach((cell, k) => {
++        const x = X0 + (k % cols) * (cw + gw), y = TOP + 104 + Math.floor(k / cols) * (ch + gw);
+         if (cell.add) {
+             const full = list.length >= L.MAX_PRESETS;
+             cv.roundRect(x, y, cw, ch, 20, C.card);
+@@ -294,7 +327,7 @@
+         if (inUse) cv.strokeRoundRect(x, y, cw, ch, 20, 3, C.sel);
+         I.cabin(cv, x + 22, y + 18, 96, ch - 36, (z) => zoneHex(lk, z, m.t));
+         text(cv, cell.i + 1, x + cw - 24, y + 52, 40, C.text, 'right', 'bold');
+-        strip(cv, x + 140, y + 84, cw - 164, 12, lk, m.t);
++        strip(cv, x + 140, y + 62, cw - 164, 10, lk, m.t);
+         const use = () => a.presetUse(cell.i);
+         if (cv.target) cv.target(x, y, cw - 70, ch - 70, use, 'presetCard:' + cell.i, 20);
+         tile(cv, x + 140, y + ch - 60, cw - 218, 46, inUse, (xx, yy, s, c) => I.check(cv, xx, yy, s, c), use, 'presetUse:' + cell.i, { k: 0.75, label: inUse ? 'IN USE' : 'USE' });
+@@ -342,7 +375,7 @@
+ /* ---------- POWER ---------- */
+ /**
+  * The lights go toward one colour as the car pulls (the eDRIVE needle), smoothly, over whatever look is on: on / off,
+- * that colour (the same 32 swatches), its brightness, and a live bar: the look's colour -> the power colour, filled as
++ * that colour (the same 35 swatches), its brightness, and a live bar: the look's colour -> the power colour, filled as
+  * far as the light goes now.
+  */
+ function powerPage(cv, m) {
+@@ -379,11 +412,12 @@
+     }
+     I.sunBig(cv, sx0 + 10 * (sbw + 4) + 6, yd + 6, 44, C.sub);
+     // its colour
+-    const ye = TOP + 272, cols = 16, sw = (SPAN - (cols - 1) * 8) / cols, sh = 46;
++    const ye = TOP + 272, sh = 46;
+     SWATCHES.forEach((rgb, i) => {
+-        const sx = X0 + (i % cols) * (sw + 8), sy = ye + Math.floor(i / cols) * (sh + 10);
++        const {x:sx, y:sy, w:sw} = swatchBox(i, ye, sh + 10);
+         if (same(to, rgb)) cv.roundRect(sx - 3, sy - 3, sw + 6, sh + 6, 12, '#ffffff');
+         cv.roundRect(sx, sy, sw, sh, 10, hexOf(rgb));
++        nameSwatch(cv, i, sx, sy, sw, sh);
+         if (cv.target) cv.target(sx, sy, sw, sh, () => a.powerColor(rgb), 'psw:' + i, 10);
+     });
+ }
+--- lights.js
++++ lights.js
+@@ -45,6 +45,7 @@
+ const MOVE_HOLD_MAX_S = 30;    // a moving light's hold: at least MOVE_HOLD_S, twice a frame's time when that is longer, at most this
+
+ const echo = (sid, did) => (u) => (u[0] === sid + 0x40 && u[1] === did[0] && u[2] === did[1]) || (u[0] === 0x7f && u[1] === sid);
++const Cabin = require('./cabin');
+ const lit = w => !!w && w.bright > 0 && w.rgb.some(c => c > 0);
+ const same = (a, b, moving) => !!a && !!b && lit(a) === lit(b) && Math.abs(a.bright - b.bright) < (moving ? 2 : 1)
+     && a.rgb.every((x, i) => Math.abs(x - b.rgb[i]) < (moving ? 3 : 1));
+@@ -468,7 +469,11 @@
+                 // (front to back among equals: Node 8's sort is not stable, so the place breaks ties)
+                 own.map((it, i) => ({ it, i, at: at(it) })).sort((a, b) => (a.at - b.at) || (a.i - b.i)).forEach((x, i) => { own[i] = x.it; });
+             }
+-            items.push.apply(items, own);
++            // Static G30: send the neighbouring front door and dash back to
++            // back. This also works when fault flags prohibit the common start.
++            const queue = this.syncStart && !moving && whole && !this.blind && wants.every(lit)
++                ? Cabin.lineFirst(own) : own;
++            items.push.apply(items, queue);
+         }
+         // the buses in turn, starting with the one that went second last frame
+         const lead = this._lead % Math.max(1, byBus.length), order = byBus.slice(lead).concat(byBus.slice(0, lead));

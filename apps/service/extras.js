@@ -98,7 +98,10 @@ async function background(bg) {
         state.drives = state.drives.concat([d]).slice(-KEEP_DRIVES);
         try { fs.writeFileSync(F('drives.json'), JSON.stringify(state.drives)); } catch (e) { log.warn('service: drives: ' + e); }
         log.info('service: drive ' + d.km + ' km, oil max ' + d.maxOil);
-        state.garage.changed = true;          // the odometer is kept at the end of a drive
+        // Garage samples every other tick. A trip can end after a newer
+        // odometer update. Include it without sampling the fuel level twice.
+        state.garage.feed({ odo: v.odo }, Date.now());
+        state.garage.changed = true;
         saveGarage();
     };
     let n = 0;

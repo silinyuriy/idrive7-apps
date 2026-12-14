@@ -110,6 +110,19 @@ function historyPage(line,t,s){
         'Сигнал дальнего света — '+(beam||'нет данных')+'   ·   От запроса до события — '+(item.at-item.startAt)+' мс.',378,23,t.dim);
     line('«Назад» и «Далее» — события. «Раздел» — выгрузка архива.',441,23,t.dim);
 }
+// A SET capture reports BDC reads only. FSC and the vehicle order come from separate checks.
+function bdcSummary(b){
+    if(!b)return 'Нет данных BDC';
+    if(/^[0-9A-F]{2}$/.test(b.identityNrc))return 'BDC отклонил чтение индекса · NRC '+b.identityNrc;
+    if(/^[0-9A-F]{2}$/.test(b.setNrc))return 'BDC отклонил чтение SET · NRC '+b.setNrc;
+    if(b.index&&b.index!=='0F2680')return 'Индекс BDC '+b.index+' не поддерживается';
+    if(b.detail==='unexpected BDC identity')return 'Не удалось прочитать индекс BDC';
+    if(b.detail==='no BDC reply')return 'Нет ответа BDC при чтении SET';
+    if(b.detail==='unexpected')return 'Неизвестный формат ответа BDC';
+    if(b.status==='available')return 'BDC · чтений SET '+(b.samples||0)+' · нажатий '+(b.presses||0);
+    if(b.status==='invalid')return 'BDC не передал состояние кнопки SET';
+    return 'BDC · нет подтверждённых данных SET';
+}
 function fscPage(line,t,s){
     if(s.phase==='idle'){
         line('Принял ли блок двигателя код автозапуска?',179,33,t.text);
@@ -137,7 +150,7 @@ function fscPage(line,t,s){
         'unknown-state':'Неизвестный статус кода автозапуска.',
         'unknown-format':'Не удалось распознать ответ блока.',
         unsupported:'Эта версия блока пока не поддерживается.',
-        refused:id?'Блок отклонил запрос идентификатора.':'Блок отклонил запрос статуса FSC.',
+        refused:id?'DME отклонил запрос идентификатора.':'DME отклонил запрос статуса FSC.',
         'swt-error':'Блок вернул ошибку чтения статуса FSC.',
         'no-response':'Ответ блока двигателя не получен.',
         busy:'Диагностический канал занят.',
@@ -170,7 +183,9 @@ function fscPage(line,t,s){
     else if(r.fault1F2113==='not-reported')line('DME не сообщил об ошибке 1F2113. Это не подтверждает активацию.',341,23,t.dim);
     else if(r.fault1F2113==='unavailable')line('Проверить ошибку 1F2113 не удалось.',341,24,t.dim);
     else if(accepted)line('Принятый код сам по себе не гарантирует запуск двигателя с ключа.',341,24,t.dim);
-    line('Последняя проверка. Для повтора нажмите «Запись / Стоп».',410,24,t.dim);
+    const sessionRefusal=!id&&r.status==='refused'&&(r.nrc==='7E'||r.nrc==='7F');
+    line(sessionRefusal?'Проверьте FSC 017C0001 в DME 1 через BMW ISTA. Опция 1CR — в разделе 4.':
+        'Последняя проверка. Для повтора нажмите «Запись / Стоп».',410,24,t.dim);
 }
 function drawPage(cv,t,s){
     const ready=!!s.code,x=ready?550:76,max=1490-x;
@@ -194,7 +209,8 @@ function drawPage(cv,t,s){
         }else{
         line(s.report.ok?'Запись сохранена':'Запись прервана — журнал сохранён',183,30,s.report.ok?(t.ok||t.text):(t.warn||t.text));
         line('QR '+(s.page+1)+' из '+s.total,241,36,t.text);
-        const observed=s.mode==='cluster'&&clusterSummary(s.report.events);
+        const observed=s.mode==='cluster'?clusterSummary(s.report.events):
+            s.mode==='set'?bdcSummary((s.report.sources||[]).find(z=>z.tag==='bdc-set')):null;
         line(observed||'Событий: '+s.events,305,observed?23:28,t.text);
         line('Сфотографируйте все страницы QR.',359,25,t.dim);
         line('Новая запись — «Запись / Стоп».',413,25,t.dim);
@@ -257,7 +273,7 @@ function drawPage(cv,t,s){
                 line('BDC: SET '+(b.lastValue==='01'?'нажата':'отпущена')+' · нажатий '+(b.presses||0),300,28,t.text);
                 line('SET 2–3 с, пауза 2–3 с. Три раза.',355,27,t.text);
             }else if(b&&b.status==='connecting'&&!b.end){line('BDC: проверка подключения и индекса…',300,28,t.dim);line('Дождитесь состояния SET «отпущена».',355,27,t.dim);}
-            else{line('BDC: '+(b&&b.end?'опрос завершён':'источник недоступен'),300,28,t.warn||t.text);line('Остановите запись и выгрузите архив.',355,27,t.dim);}
+            else{line(bdcSummary(b),300,28,t.warn||t.text);line('Остановите запись и выгрузите архив.',355,27,t.dim);}
         }else{
             line('В штатном меню BMW смените цвет подсветки.',300,28,t.text);
             line('Вернитесь в диагностику.',355,28,t.text);

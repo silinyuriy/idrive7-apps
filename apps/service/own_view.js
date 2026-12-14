@@ -35,9 +35,10 @@ const colOf = (t, s) => (s.state === 'due' ? t.crit : s.state === 'soon' ? t.war
 const leftText = (x) => (x.it.unit === 'km' ? km(Math.abs(x.s.left)) : String(Math.abs(x.s.left)));
 const leftUnit = (x) => (x.it.unit === 'km' ? 'km' : 'days');
 /** One line for an item: "4 200 km left", "12 days overdue", "not marked yet". */
-function leftLine(x) {
+function leftLine(x, amountOnly) {
     if (x.s.state === 'unknown') return x.done ? 'needs the odometer' : 'not marked yet';
-    return leftText(x) + ' ' + leftUnit(x) + (x.s.left > 0 ? ' left' : ' overdue');
+    if (amountOnly) return leftText(x) + ' ' + leftUnit(x);
+    return format(x.s.left > 0 ? '{0} {1} left' : '{0} {1} overdue', leftText(x), leftUnit(x));
 }
 
 function overview(cv, t, s) {
@@ -54,7 +55,8 @@ function overview(cv, t, s) {
         px += 166;
     });
     const next = l.filter((x) => G.isNum(x.s.left)).sort((a, b) => (a.s.frac > b.s.frac ? -1 : 1))[0];
-    const right = s.note ? s.note : next ? 'Next: ' + next.it.name + (next.s.left > 0 ? ' in ' + leftText(next) + ' ' + leftUnit(next) : ', ' + leftText(next) + ' ' + leftUnit(next) + ' overdue') : 'Mark what was done with Mark done';
+    const right = s.note || (next ? format(next.s.left > 0 ? 'Next: {0} in {1} {2}' : 'Next: {0}, {1} {2} overdue',
+        next.it.name, leftText(next), leftUnit(next)) : 'Mark what was done with Mark done');
     G.boundedText(cv, right, p.x + p.w - 24, 112, s.note ? 19 : 22, s.note ? t.warn : t.text, p.x + p.w - 24 - px - 8, { align: 'right', font: 'bold' });
     if (!l.length) { G.panel(cv, t, 24, 140, 1552, 372, null); cv.text('No interval set: choose them in Settings', 48, 200, 26, t.dim); return; }
     const cols = 4, gap = 12, cw = (1552 - gap * (cols - 1)) / cols, rows = Math.ceil(l.length / cols), ch = Math.floor((372 - gap * (rows - 1)) / rows);
@@ -100,7 +102,7 @@ function history(cv, t, s) {
         all.slice(0, 9).map((x) => [day(x.h.at), { text: x.it.name, color: x.it === (l[s.sel] && l[s.sel].it) ? 'accent' : null }, G.isNum(x.h.km) ? km(x.h.km) + ' km' : '']),
         { rowH: 40, size: 20, empty: 'Nothing marked yet: Mark done' });
     const x = l[s.sel], it = x && x.it, r = it && record(s.store, it.key), hist = History.history(r);
-    G.panel(cv, t, 680, 44, 896, 468, it ? it.name + ': between services' : 'Between services');
+    G.panel(cv, t, 680, 44, 896, 468, it ? format('{0}: between services', it.name) : 'Between services');
     if (!it) return;
     const gaps = [];
     for (let i = 1; i < hist.length; i++) {

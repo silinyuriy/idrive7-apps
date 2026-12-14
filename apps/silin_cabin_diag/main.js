@@ -63,7 +63,7 @@ mgu.run({
                     events:a?a.events.length:finished?finished.events.length:0,
                     remaining:a?Math.max(0,Math.ceil((a.deadline-v.now)/1000)):0,
                     report:finished?{ok:finished.end==='user-stop'||finished.end==='time-limit',option1CR:finished.option1CR||finished.end,
-                        fsc017C:finished.fsc017C,end:finished.end,endedAt:finished.endedAt,events:finished.events}:null});
+                        sources:finished.sources,fsc017C:finished.fsc017C,end:finished.end,endedAt:finished.endedAt,events:finished.events}:null});
                 await ui.image('MAIN_GFX',cv);
             }catch(e){dirty=true;throw e;}finally{sending=false;}
         }

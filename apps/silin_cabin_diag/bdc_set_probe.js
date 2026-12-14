@@ -86,7 +86,11 @@ function startSetProbe(emit,entry,opt){
             if(stage==='identity'){
                 const identityReply=await handle.link.read(ECU,INDEX,1200),id=identify(identityReply);
                 if(!allowed())return;
-                if(!id){const b=bytes(identityReply);emit('bdc.identity-status',{length:b.length,nrc:b[0]===0x7F&&b[1]===0x22?hex(b[2]):null},true);}
+                if(!id){
+                    const b=bytes(identityReply);
+                    if(b.length===3&&b[0]===0x7F&&b[1]===0x22)entry.identityNrc=hex(b[2]);
+                    emit('bdc.identity-status',{length:b.length,nrc:entry.identityNrc||null},true);
+                }
                 entry.index=id;emit('bdc.identity',id||'no verified identity',true);
                 if(id!=='0F2680'){fail('unavailable','unexpected BDC identity');return;}
                 stage='sample';return;
@@ -100,6 +104,7 @@ function startSetProbe(emit,entry,opt){
             entry.samples=(entry.samples||0)+1;entry.lastValue=sample.value||null;
             if(sample.value!==undefined){entry.installed=['STAT_FGR_SET'];entry.observed=entry.observed||{};entry.observed.STAT_FGR_SET=(entry.observed.STAT_FGR_SET||0)+1;}
             emit('bdc.STAT_FGR_SET',sample,true);
+            if(sample.status==='refused')entry.setNrc=sample.nrc;
             if(sample.status==='refused'||sample.status==='unexpected'){fail('unavailable',sample.status+(sample.nrc?' NRC '+sample.nrc:''));return;}
             if(sample.status!=='valid'){
                 previous=null;

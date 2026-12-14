@@ -230,9 +230,13 @@ class HudEtaRuntime extends EventEmitter {
         this.guidePrepare = false;
         this.guidePrepareAt = -Infinity;
         this.route.on('prepare', (on) => {
-            if (!this.started || !this.enabled() || this.guidePrepare === on) return;
+            if (!this.started || !this.enabled()) return;
+            // Renew only on fresh positive phone samples. Coalesce repeated
+            // callbacks within a burst, without throttling cancellation.
+            const now = this.now(), age = now - this.guidePrepareAt;
+            if (this.guidePrepare === on && (!on || (age >= 0 && age < 3000))) return;
             this.guidePrepare = on === true;
-            this.guidePrepareAt = this.now();
+            this.guidePrepareAt = now;
             if (this.connected && typeof this.cr.prepareGuide === 'function')
                 this.cr.prepareGuide(this.guidePrepare);
             this.refresh();

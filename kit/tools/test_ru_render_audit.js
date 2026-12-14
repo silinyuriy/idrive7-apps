@@ -142,7 +142,8 @@ const nativeMenu = {};
 const nativeStrings = {};
 const nativeHmi = spec.id === 'doom' ? new (require(path.join(kit, 'hmi-text')).HmiText)() : null;
 const G=require(path.join(kit,'gauges'));
-const headerAudit = spec.id === 'doom' ? null : require('./ru-header-audit').auditHeaders(kit, spec.id, report);
+const diagnostics = spec.id === 'silin_cabin_diag';
+const headerAudit = spec.id === 'doom' || diagnostics ? null : require('./ru-header-audit').auditHeaders(kit, spec.id, report);
 const frame=G.frame;
 G.frame = function(cv, theme, tabs, selected, badges) {
     frames++;
@@ -348,6 +349,28 @@ hu.ui.text=function(name,value){
         if(next) for(let i=0;i<8;i++){await hu.handlers[next]({row:0});await hu.loopFn();capture('page-' + i, presented);pages++;}
     }
     let headerLabels = headerAudit ? headerAudit.summary() : {};
+    if (diagnostics) {
+        // BMW draws this native title and bottom bar. Check the actual
+        // staged RHMI labels and all seven sections without invoking Record.
+        const main = spec.screens.find(s => s.name === 'MAIN');
+        const buttons = ['BTN_QR_PREV','BTN_NEXT','BTN_MODE','BTN_REFRESH'];
+        const labels = ['Назад','Далее','Раздел','Запись / Стоп'];
+        if (!main.nativeChrome || main.title !== 'BMW Diagnostics' || main.buttons.length !== 4)
+            throw Error('Missing BMW Diagnostics native chrome');
+        main.buttons.forEach(([id,text],i) => {
+            if (id !== buttons[i] || text !== labels[i] || !hu.handlers[id]) throw Error('Diagnostic button ' + id);
+            headerLabels[id] = text;
+        });
+        const modes = require(path.join(stage,'source/javascript/page')).MODES;
+        if (modes.length !== 7 || !presented) throw Error('Missing diagnostic sections');
+        for (const mode of modes.slice(1)) {
+            presented = null;
+            await hu.handlers.BTN_MODE({row:0});
+            await hu.loopFn();
+            if (!capture('diagnostics-' + mode, presented)) errors.push('Missing section ' + mode);
+            pages++;
+        }
+    }
     if(spec.id==='doom'){
         if(!hu.handlers.BTN_PLAY || !hu.handlers.BTN_NEW || !hu.loops.GAME) throw new Error('Doom play, new game or game screen missing');
         await hu.handlers.BTN_NEW({row:0});

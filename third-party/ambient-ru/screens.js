@@ -146,13 +146,31 @@ function zones() {
     const m = {act,set,look,edit:'base',zone:'all',part:'all',list:'all',page:0,paint:look.color || 'car',
         own:true,now:look,mode:'sport',modes:['sport','comfort','eco'],lights:load('lin').sample(),lightsFrom:'sample',
         profile:{guest:true},perProfile:false,key:'shared',names:[],notice:null,t:1000, badge:{text:'SPORT'}};
-    for (const v of ['look','presets','power','profile','drive']) {
-        m.view = v === 'drive' ? 'look' : v;
+    const trace = require('../../kit/tools/fixtures/ambient_sync_trace_20261208.json');
+    m.lights = trace.requests[0][7].map((loc, i) => Object.assign(load('lin').place(loc), {bus:0, nad:i+1}));
+    m.lightsFrom = 'car';
+    const example = {color:{rgb:[255,0,255],bright:90},lights:{}};
+    [3,6,9,12,15,16,18].forEach(n => {example.lights['0.'+n] = {rgb:[0,255,160],bright:90};});
+    m.look = set.base = L.cleanLook(example);
+    m.paint = m.look.color;
+    set.presets = [{name:'Схема 1',look:m.look}];
+    for (const v of ['look','presets','power','profile','drive','full']) {
+        if (v === 'full') while (set.presets.length < L.MAX_PRESETS) set.presets.push({look:set.modes.sport});
+        m.view = v === 'drive' ? 'look' : v === 'full' ? 'presets' : v;
         set.modesOn = v === 'drive';
         start(v);
         const rec = new Recorder(1600,520);
         P.draw(0,rec,theme(),m);
         const lines = finish(rec);
+        if (m.view === 'presets') {
+            checkControls(rec);
+            assert.strictEqual(rec.targets.filter(t => /^cabin:/.test(t.key)).length, 3);
+            assert.strictEqual(rec.targets.filter(t => /^presetUse:/.test(t.key)).length, set.presets.length);
+        }
+        if (m.view === 'look' || m.view === 'power') {
+            assert.strictEqual(rec.targets.filter(t => /^p?sw:/.test(t.key)).length,35);
+            assert(lines.includes('Янтарный') && lines.includes('Сливовый') && lines.includes('Petrol'));
+        }
         assert(!/ONE LOOK|WHOLE CABIN|BRIGHTNESS|SAVE THIS LOOK|GUEST/.test(lines), lines);
     }
 }
@@ -199,7 +217,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count,30);
+    assert.strictEqual(count,31);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

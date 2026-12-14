@@ -84,7 +84,8 @@ PROFILES = {
 # strings identify programs, not UI labels; no word-wide exception is allowed.
 REVIEWED_IDENTIFIERS = {
     # The owner chose these exact names for the ambient preset buttons.
-    'ambient_config': {'Tiffany/Pink', 'Champagne/Indigo', 'Scarlet/Petrol'},
+    'ambient_config': {'Tiffany/Pink', 'Champagne/Indigo', 'Scarlet/Petrol', 'Amber/Plum'},
+    'silin_cabin_diag': {'Кнопка SET', 'Автозапуск · 1CR', 'Автозапуск · FSC 017C'},
     'sys_monitor': {
         'включая MainApp', 'HmiMain3D, mgu-render', 'HmiMain3D', 'MainApp',
         'Spotify', 'MGU STORE', 'MGU Store', 'M-Copilot', 'mgu-render',
@@ -104,6 +105,9 @@ def main():
     total=[]
     for p in sorted(ROOT.glob('apps/*/app.json')):
         i=p.parent.name
+        # Keep the exact published English product title. Never exclude
+        # individual words or a different app's title from review.
+        identifiers = REVIEWED_IDENTIFIERS.get(i, set()) | {json.loads(p.read_text())['title']}
         runs = []
         for profile, values in {'default': {}, **PROFILES.get(i, {})}.items():
             tag = i if profile == 'default' else i + '.' + profile
@@ -128,7 +132,7 @@ def main():
             counts=json.loads(coverage.read_text()) if coverage.exists() else {}
             reviewed = [item for item in observed
                         if item.get('source') == item.get('output')
-                        and item.get('output') in REVIEWED_IDENTIFIERS.get(i, set())]
+                        and item.get('output') in identifiers]
             observed = [item for item in observed if item not in reviewed]
             for item in observed:
                 print('REVIEW '+tag+' '+json.dumps(item,ensure_ascii=False),flush=True)

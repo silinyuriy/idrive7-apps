@@ -25,14 +25,14 @@
       "id": "szs_ambient",
       "kind": "app",
       "title": "Ambient",
-      "version": "0.3.9",
+      "version": "0.3.10",
       "author": "silinyuriy · RU",
-      "description": "Подсветка по зонам с общим стартом контуров. Цвета и эффекты для профилей и режимов езды. Есть автозапуск приложения.",
+      "description": "Три готовые схемы для 19 зон, 35 цветов и отдельные схемы водителя. Подсветка по профилям и режимам езды.",
       "artifact": {
-        "name": "szs_ambient@0.3.9.tgz",
-        "size": 1637364,
-        "sha256": "b679134ef62539ae1d5870014bc3636149c4c34778bc220ab3cb59aa02b4cb4b",
-        "url": "szs_ambient@0.3.9.tgz"
+        "name": "szs_ambient@0.3.10.tgz",
+        "size": 1639273,
+        "sha256": "dafb8c95f4945d7466850396acb6c9aa8f36effe957a47bd68c2c1eb993ead2d",
+        "url": "szs_ambient@0.3.10.tgz"
       },
       "icon": "szs_ambient.png",
       "iconSha256": "62ec394d5c9116b7f171acad9943489d4f4a6002bdf0dbdde8175544b98bc17d",

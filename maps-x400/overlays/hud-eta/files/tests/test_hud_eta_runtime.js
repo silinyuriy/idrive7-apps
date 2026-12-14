@@ -133,6 +133,20 @@ font.glyphs.forEach((g) => ['x', 'y', 'w', 'h', 'left', 'top', 'advance'].forEac
     });
 }));
 
+const renewal = rig();
+renewal.runtime.start(); renewal.cr.emit('ready');
+renewal.route.emit('prepare', true);
+for (let i = 0; i < 4; i++) {
+    renewal.tick(4000);
+    renewal.route.emit('prepare', true);
+    renewal.route.emit('prepare', true);
+}
+renewal.route.emit('prepare', false);
+eq(renewal.cr.calls.filter(c => c[0] === 'guide_prepare').map(c => c[1]),
+    [true,true,true,true,true,false], 'fresh active flag renews preparation while bursts collapse and cancel is immediate');
+eq(renewal.cr.visible().length, 0, 'no HUD ownership during renewal');
+renewal.runtime.stop();
+
 const r = rig();
 r.runtime.start();
 ok(r.runtime.enabled(), 'enabled on first install');

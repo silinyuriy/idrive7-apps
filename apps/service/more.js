@@ -107,7 +107,7 @@ function create(ctx, changed) {
         if (result.error) { say(result.error); return false; }
         if (!keepRecord(s, it.key, result.record)) { say('Could not save the personal journal. Please try again.'); return false; }
         log.info('service: own ' + it.key + ' done at ' + o + ' km' + (s.demo ? ' (demo)' : ''));
-        say(it.name + ' marked done at ' + (G.isNum(o) ? OwnView.km(o) + ' km' : 'today'));
+        say(G.isNum(o) ? format('{0} marked done at {1} km', it.name, OwnView.km(o)) : format('{0} marked done at today', it.name));
         return true;
     }
 
@@ -165,7 +165,7 @@ function create(ctx, changed) {
                 if (!x) return [['Interval', 'off']];
                 const w = wearOf(s)(x.it, x.done);
                 return [
-                    [x.s.left > 0 || x.s.state === 'unknown' ? (getLanguage() === 'ru' ? 'Service remaining' : 'Left') : 'Overdue', x.s.state === 'unknown' ? (x.done ? 'no odometer' : 'not marked') : OwnView.leftLine(x).replace(/ (left|overdue)$/, '')],
+                    [x.s.left > 0 || x.s.state === 'unknown' ? (getLanguage() === 'ru' ? 'Service remaining' : 'Left') : 'Overdue', x.s.state === 'unknown' ? (x.done ? 'no odometer' : 'not marked') : OwnView.leftLine(x, true)],
                     ['Maintenance interval', x.it.unit === 'km' ? OwnView.km(x.every) + ' km' : x.every + ' months'],
                     ['Last maintenance', x.done ? OwnView.day(x.done.at) : '--'],
                     w.applies && w.enough ? ['Wear since service', w.extra >= 1 ? '+' + Math.round(w.extra) + ' %' : 'normal'] : null,
@@ -226,11 +226,11 @@ function create(ctx, changed) {
     function wheelPress(s) {
         const sets = Wheels.setsOn(settings), set = sets[wheelPick % sets.length];
         if (!G.isNum(s.odo())) { say('Waiting for the odometer from the car'); return; }
-        if (!arm('wheels')) { say('Press again: ' + set.name + ' wheels on the car today'); return; }
+        if (!arm('wheels')) { say(format('Press again: {0} wheels on the car today', set.name)); return; }
         s.own.wheels = Wheels.swap(s.own.wheels, set.key, s.odo(), Date.now());
         save(s);
         log.info('service: ' + set.key + ' wheels on at ' + s.odo() + ' km' + (s.demo ? ' (demo)' : ''));
-        say(set.name + ' wheels marked on at ' + OwnView.km(s.odo()) + ' km');
+        say(format('{0} wheels marked on at {1} km', set.name, OwnView.km(s.odo())));
     }
     function drawBattery(cv, t, s, now) {
         const L = s.L, b = s.battery || {}, v = s.v || {};
@@ -252,13 +252,13 @@ function create(ctx, changed) {
         const g = s.garage;
         if (!g.pending) { say('No refuel waiting: it shows by itself after filling up while parked'); return; }
         const e = g.saveRefuel(settings.get('fuelBrand'), settings.get('octane'));
-        keepGarage(s); log.info('service: refuel saved ' + e.litres + ' l'); say('Saved: ' + e.litres + ' l');
+        keepGarage(s); log.info('service: refuel saved ' + e.litres + ' l'); say(format('Saved: {0} l', e.litres));
     }
     function dropRefuel(s) { if (!s.garage.pending) return; s.garage.dropRefuel(); keepGarage(s); say('Dropped: not a refuel'); }
     function notePart(s) {
         const type = settings.get('partType'), odo = s.odo();
         s.garage.markPart(type, odo, Date.now()); keepGarage(s);
-        say(type + ' noted at ' + (G.isNum(odo) ? OwnView.km(odo) + ' km' : 'today'));
+        say(G.isNum(odo) ? format('{0} noted at {1} km', type, OwnView.km(odo)) : format('{0} noted at today', type));
     }
 
     function help(cv, t) {
@@ -313,10 +313,10 @@ function create(ctx, changed) {
             const x = states(s, Date.now())[sel];
             if (!x) say('No interval set: choose them in Settings');
             else if (arm('own' + x.it.key)) markOwn(x.it.key, s);
-            else say('Press again to mark ' + x.it.name + ' done today');
+            else say(format('Press again to mark {0} done today', x.it.name));
         } else if (name === 'Wheels') wheelPress(s);
         else if (name === 'Garage' && viewOf('Garage') === 'fuel') saveRefuel(s);
-        else if (name === 'Garage' && viewOf('Garage') === 'parts') { if (arm('part')) notePart(s); else say('Press again to note: ' + settings.get('partType')); }
+        else if (name === 'Garage' && viewOf('Garage') === 'parts') { if (arm('part')) notePart(s); else say(format('Press again to note: {0}', settings.get('partType'))); }
         else say('Nothing to mark here: this page only reads');
         changed();
     }

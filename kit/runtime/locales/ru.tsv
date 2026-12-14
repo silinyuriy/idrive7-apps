@@ -2756,6 +2756,11 @@ Overdue	Просрочено
 Wear normal	Износ в норме
 Item	Позиция
 Between services	Между обслуживаниями
+{0}: between services	{0:text} · интервалы ТО
+{0} {1} left	Осталось {0} {1:text}
+{0} {1} overdue	Просрочено на {0} {1:text}
+Next: {0} in {1} {2}	{0:text} · до ТО {1} {2:text}
+Next: {0}, {1} {2} overdue	{0:text} · просрочено на {1} {2:text}
 Choose another item on Overview.	Выберите другую позицию на экране обзора.
 Next item chooses another item.	«Следующий пункт» — выбор другой позиции.
 Green: done in time. Yellow: later than the interval. The last bar: since the last service.	Зелёный — вовремя, жёлтый — позже срока. Последний столбец — после последнего ТО.
@@ -2776,10 +2781,28 @@ white line: average	Белая линия — среднее значение
 Parts and mods on the odometer	Детали и доработки по пробегу
 Latest	Последние
 Part	Деталь
-Since	С
-Note a part or care	Отметить замену детали или уход
-chosen in Settings > Noted in Garage	Выбрано в настройках журнала гаража
+Since	Прошло
+Note a part or care	Записать выполненную работу
+chosen in Settings > Noted in Garage	Выбрано в настройках гаража
 done today	Выполнено сегодня
+done today at {0} km	Выполнено сегодня при пробеге {0} км
+yesterday	вчера
+{0} km ago	{0} км назад
+{0} days ago	{0} дн. назад
+{0} months ago	{0} мес. назад
+{0} days, {1} km a day	{0} дн., в среднем {1} км в день
+{0}k	{0} тыс.
+{0} l > {1} l, {2}	{0} л > {1} л, {2}
+, at {0} km	, пробег {0} км
+Saved: {0} l	Заправлено {0} л
+{0} noted at {1} km	«{0:text}» записано при пробеге {1} км
+{0} noted at today	«{0:text}» записано сегодняшним числом
+Press again to note: {0}	Нажмите ещё раз, чтобы записать «{0:text}»
+Press again to mark {0} done today	Нажмите ещё раз, чтобы отметить «{0:text}» за сегодня
+{0} marked done at {1} km	«{0:text}» выполнено при пробеге {1} км
+{0} marked done at today	«{0:text}» выполнено сегодня
+Press again: {0} wheels on the car today	Нажмите ещё раз, чтобы отметить установку колёс «{0:text}»
+{0} wheels marked on at {1} km	Колёса «{0:text}» установлены при пробеге {1} км
 Press Reset service again to note it	Нажмите «Сброс ТО» ещё раз для записи
 Reset service twice: note it	Дважды нажмите «Сброс ТО» для записи
 Next milestone	Следующая отметка пробега
@@ -2980,7 +3003,6 @@ learned from {0} shifts	по переключениям ({0})
 Wear +{0}%	Износ +{0}%
 charge the car reports {0} %	Заряд по данным автомобиля: {0} %
 on since {0}	Установлены с {0}
-, at {0} km	, пробег {0} км
 {0} of 100 km since the swap	После замены пройдено {0} из 100 км
 {0} refuels saved	Заправок: {0}
 , the last {0}	, последняя — {0:text}

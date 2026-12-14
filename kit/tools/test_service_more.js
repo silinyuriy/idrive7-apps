@@ -253,8 +253,10 @@ const KOMBI = 'de.bmw.infotainment.KombiIF', CDS = 'de.bmw.infotainment.vehicle.
     a.bg.rec.now = () => rt;            // (the drive on a made-up clock: 2 s a tick at 50 km/h)
     for (let k = 1; k <= 45; k++) { rt += 2000; a.h[KOMBI].statusRangeTankStatus({ mileageKilometre: 61000 + k }); a.bg.tick(); }
     ok(fs.statSync(gj).mtimeMs === m0 && JSON.parse(fs.readFileSync(gj, 'utf8')).lastOdo === odo0, 'garage.json: not rewritten while driving (45 km, 45 ticks)');
+    // Pin the last update between background ticks, regardless of timer phase.
+    a.h[KOMBI].statusRangeTankStatus({ mileageKilometre: 61046 });
     a.bg.rec.flush();
-    ok(JSON.parse(fs.readFileSync(gj, 'utf8')).lastOdo === 61045, 'garage.json: the odometer written at the drive\'s end');
+    ok(JSON.parse(fs.readFileSync(gj, 'utf8')).lastOdo === 61046, 'garage.json: the odometer written at the drive\'s end');
     a.h['de.bmw.infotainment.vehicle.Vehicle2'].statusCarSpeed2({ speedVehicleCentreOfGravity: 0 });
     a.h[CDS].statusEngineSpeed2({ actualValueRPMEngineCrankshaft: 0 });
     a.clicks.BTN_DETAILS();
@@ -262,11 +264,11 @@ const KOMBI = 'de.bmw.infotainment.KombiIF', CDS = 'de.bmw.infotainment.vehicle.
     ok(/Nothing noted yet/.test(x) && /PARTS 2\/3/i.test(x), 'Garage > Parts: empty, plain words');
     a.clicks.BTN_RESET(); a.clicks.BTN_RESET();
     x = await a.draw();
-    ok(/Oil and filter noted at 61 045 km/.test(x), 'Garage > Parts: twice notes the part');
+    ok(/Oil and filter noted at 61 046 km/.test(x), 'Garage > Parts: twice notes the part');
     a.S.partType = 'Care';
     a.clicks.BTN_RESET(); a.clicks.BTN_RESET();
     x = await a.draw();
-    ok(/Care noted at 61 045 km/.test(x) && !/CARE 2\/3|Wax or sealant/i.test(x), 'Garage > Parts: care noted as an entry of the same list, no care schedule');
+    ok(/Care noted at 61 046 km/.test(x) && !/CARE 2\/3|Wax or sealant/i.test(x), 'Garage > Parts: care noted as an entry of the same list, no care schedule');
     a.clicks.BTN_DETAILS();
     x = await a.draw();
     ok(/NEXT MILESTONE/i.test(x) && /MILESTONES 3\/3/i.test(x), 'Garage > Milestones');

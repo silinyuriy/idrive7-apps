@@ -76,3 +76,15 @@ assert(!exteriorSummary({reason:'negative-reply',nrc:'31'}).includes('услов
 assert(exteriorSummary({reason:'negative-reply',nrc:'22',stage:'session',unit:'bdc'}).includes('BDC'));
 assert(exteriorSummary({reason:'negative-reply',nrc:'22',stage:'session',unit:'headlights'}).includes('Фары'));
 console.log('Cluster and last exterior observations: captions, boundaries, gaps and QR space passed');
+
+for(const [reading,expected] of [[{identityNrc:'22'},'индекса · NRC 22'],[{index:'0F2680',setNrc:'31'},'SET · NRC 31'],
+    [{index:'123456'},'не поддерживается'],[{detail:'no BDC reply'},'Нет ответа BDC']]){
+    for(const phase of ['recording','ready']){
+        const sources=[Object.assign({tag:'bdc-set',status:'unavailable'},reading)],rows=[];
+        const cv={textWidth:(s,z)=>s.length*z*0.68,text(s,x,y,z){rows.push(s);assert(x+this.textWidth(s,z)<=1491);},fillRect(){}};
+        const code=phase==='ready'?{size:77,get:()=>false}:null;
+        drawPage(cv,t,{mode:'set',phase,code,events:0,remaining:10,page:0,total:1,active:{sources},report:{ok:true,sources}});
+        const page=rows.join(' ');
+        assert(page.includes(expected)&&!page.includes('FSC'),page);
+    }
+}
