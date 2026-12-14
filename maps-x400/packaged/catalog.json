@@ -111,7 +111,7 @@
           "description": "Desenează straturile tuturor aplicațiilor pe bordul digital și pe HUD, împărțind pozițiile de afișare și un singur buget de transfer"
         },
         "ru": {
-          "title": "Рендерер приборной панели",
+          "title": "Cluster renderer",
           "description": "Отрисовывает слои всех приложений на приборной панели и HUD, распределяя места на экране и общий лимит загрузки"
         },
         "sk": {
@@ -308,7 +308,7 @@
     {
       "id": "waze-on-cluster",
       "kind": "tool",
-      "title": "Служба карт",
+      "title": "Maps on cluster service",
       "description": "Runs the cluster map in the background. It is installed with the Maps on cluster app, which you use to control it.",
       "version": "0.14.1029",
       "artifact": {
@@ -414,7 +414,7 @@
           "description": "Rulează în fundal harta de pe bord. Se instalează odată cu aplicația Hărți pe bord, din care îl controlați."
         },
         "ru": {
-          "title": "Служба карт",
+          "title": "Maps on cluster service",
           "description": "Фоновая служба приложения «Maps on cluster». Устанавливается вместе с приложением и выводит карту CarPlay или Android Auto."
         },
         "sk": {

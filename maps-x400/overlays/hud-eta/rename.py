@@ -54,7 +54,7 @@ def rename(root):
         value=json.loads(release_texts.read_text(encoding='utf-8'))
         replace_title(value['robertn_waze_cluster'],'title',APP_TITLE,OLD_APP_TITLES,str(release_texts))
         replace_title(value['waze-on-cluster'],'title',SERVICE_TITLE,
-                      OLD_APP_TITLES|{SERVICE_TITLE},str(release_texts))
+                      OLD_APP_TITLES|{'Служба карт',SERVICE_TITLE},str(release_texts))
         value['waze-on-cluster']['description']=NAMES['serviceDescription']
         outputs[release_texts]=encoded(value)
 

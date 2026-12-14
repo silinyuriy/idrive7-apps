@@ -65,6 +65,16 @@ def main():
     conf = load(ROOT / 'mgu-repo.json')
     require(conf['apps']['build']['args'] == ['{id}', '--language', 'ru'], 'Store build no longer Russian')
     require(conf['apps']['build']['output'] == 'dist/{id}@{version}.tgz', 'Store output contract changed')
+    # Store resolves a localized title before the default. Check both the
+    # normal app glob and the components with their own package builders.
+    def check_name(entry):
+        name = entry.get('title')
+        require(name and re.search(r'[A-Za-z]', name) and not re.search(r'[А-Яа-яЁё]', name),
+                entry['id'] + ': expected English display name')
+        require(entry.get('texts', {}).get('ru', {}).get('title', name) == name,
+                entry['id'] + ': Russian Store title overrides the name')
+    for entry in conf['tools'] + conf['components']:
+        check_name(entry)
     tools = {}
     for entry in conf['tools']:
         spec = load(ROOT / entry['path'] / 'component.json')
@@ -79,6 +89,7 @@ def main():
             continue  # these entries use a separate package builder and locale
         require(key == path.parent.name and key not in apps, 'App ID mismatch: ' + key)
         version(spec['version'])
+        check_name(spec)
         apps[key] = spec
     require(apps, 'No apps found')
     all_specs = {**tools, **apps}

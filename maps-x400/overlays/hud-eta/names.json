@@ -1,5 +1,5 @@
 {
   "appTitle": "Maps on cluster",
-  "serviceTitle": "Служба карт",
+  "serviceTitle": "Maps on cluster service",
   "serviceDescription": "Фоновая служба приложения «Maps on cluster». Устанавливается вместе с приложением и выводит карту CarPlay или Android Auto."
 }

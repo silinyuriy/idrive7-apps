@@ -39,6 +39,8 @@ def localize_component_name(component):
     if component['id']==APP_ID:
         component['title']=APP_TITLE
         component.setdefault('texts',{}).setdefault('ru',{})['title']=APP_TITLE
+    elif component['id']=='cluster-render':
+        component.setdefault('texts',{}).setdefault('ru',{})['title']=component.get('title','Cluster renderer')
     elif component['id']=='waze-on-cluster':
         component['title']=SERVICE_TITLE
         words=component.setdefault('texts',{}).setdefault('ru',{})

@@ -2,7 +2,7 @@
   "id": "silin-bmw-diag-export",
   "kind": "tool",
   "version": "1.0.0",
-  "title": "Выгрузка диагностики BMW",
+  "title": "BMW Diagnostics Export",
   "description": "Временная загрузка сохранённого архива через точку доступа BMW.",
   "mguHmi": [
     "ID7"
