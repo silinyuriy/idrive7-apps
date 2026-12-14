@@ -49,7 +49,7 @@ mgu.run({
             const token=phase+'|'+mode+'|'+(finished?finished.id+'|'+finished.end:'')+'|'+(a?a.events.length+'|'+Math.ceil((a.deadline-v.now)/1000)+'|'+JSON.stringify(a.sources):'');
             if(token!==key){
                 const previous=key;key=token;
-                if(mode==='order'){pages=[];page=0;code=null;}
+                if(mode==='order'||mode==='fsc'){pages=[];page=0;code=null;}
                 else if(phase==='ready'&&(!pages.length||previous.split('|').slice(0,4).join('|')!==token.split('|').slice(0,4).join('|'))){
                     pages=reportPages(report(finished),mode+'-live',qr.capacity(VER,ECL));page=0;code=null;
                 }else if(phase!=='ready'){pages=[];page=0;code=null;}
@@ -62,7 +62,8 @@ mgu.run({
                 drawPage(cv,ctx.theme(),{mode,page,total:pages.length,code,phase,active:a,
                     events:a?a.events.length:finished?finished.events.length:0,
                     remaining:a?Math.max(0,Math.ceil((a.deadline-v.now)/1000)):0,
-                    report:finished?{ok:finished.end==='user-stop'||finished.end==='time-limit',option1CR:finished.option1CR||finished.end,events:finished.events}:null});
+                    report:finished?{ok:finished.end==='user-stop'||finished.end==='time-limit',option1CR:finished.option1CR||finished.end,
+                        fsc017C:finished.fsc017C,end:finished.end,endedAt:finished.endedAt,events:finished.events}:null});
                 await ui.image('MAIN_GFX',cv);
             }catch(e){dirty=true;throw e;}finally{sending=false;}
         }

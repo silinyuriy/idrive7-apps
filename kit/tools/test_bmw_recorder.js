@@ -83,7 +83,9 @@ async function run(){
     const url='http://192.168.10.1:8476/0123456789abcdef0123456789abcdef/bmw-diagnostics.tar.gz';
     const code=fs.readFileSync(path.join(__dirname,'../../apps/silin_cabin_diag/main.js'),'utf8');
     const captureReport=Object.assign({},result,{mode:'set',events:result.events.concat(Array.from({length:80},(_,i)=>[i,'fixture',crypto.createHash('sha256').update(String(i)).digest('hex')]))});
-    const rec={view:mode=>({active:null,report:mode==='set'?captureReport:null,pending:false,now:time}),request:()=>true,dir,snapshot:()=>({reports:{set:captureReport}})};
+    let requested;
+    const fscReport={id:'fsc-check',end:'checked',events:[],endedAt:time,fsc017C:{status:'accepted',index:'0F26E8',state:'02',upgrade:'0001'}};
+    const rec={view:mode=>({active:null,report:mode==='set'?captureReport:mode==='fsc'&&requested==='fsc'?fscReport:null,pending:false,now:time}),request:mode=>{requested=mode;return true;},dir,snapshot:()=>({reports:{set:captureReport}})};
     const cv={clear(){return this;},textWidth(s,z){return s.length*z*0.6;},text(s){labels.push(s);},fillRect(){},textScale:1};
     vm.runInNewContext(code,{require(n){if(n==='./kit/mgu')return{run:x=>{impl=x;}};if(n==='./kit/qr')return Object.assign({},qr,{encode(b,o){assert(Buffer.isBuffer(b));encoded.push(b.toString('ascii'));return qr.encode(b,o);}});if(n==='./catalog')return Object.assign({},require('../../apps/silin_cabin_diag/catalog'),{readCatalog:()=>({ok:true,set:'set schema'})});if(n==='./recorder')return require('../../apps/silin_cabin_diag/recorder');if(n==='./page')return require('../../apps/silin_cabin_diag/page');if(n==='./ambient_probe')return {exteriorObservations(){
         const at=Date.now();
@@ -98,6 +100,10 @@ async function run(){
     await clicks.BTN_QR_PREV();assert(labels.filter(s=>s.startsWith('QR 1 из')).length>=2);
     await clicks.BTN_MODE();assert(labels.includes('Приборная панель'));await clicks.BTN_MODE();assert(labels.includes('Штатные цвета'));
     await clicks.BTN_MODE();assert(labels.includes('Автозапуск · 1CR'));
+    const before=encoded.length;
+    await clicks.BTN_MODE();assert(labels.includes('Автозапуск · FSC 017C'));assert.strictEqual(requested,undefined);
+    await clicks.BTN_REFRESH();assert.strictEqual(requested,'fsc');assert(labels.some(s=>s.includes('Блок двигателя принял код')));
+    assert.strictEqual(encoded.length,before,'FSC result must be readable without QR');
     await clicks.BTN_MODE();assert(labels.includes('Журнал стробоскопа'));
     assert(labels.some(s=>s.includes('Событие 2 из 2')),'first show most recent problem in motion');
     await clicks.BTN_QR_PREV();assert(labels.some(s=>s.includes('Нажата кнопка SET')));

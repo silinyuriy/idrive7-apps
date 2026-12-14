@@ -229,7 +229,7 @@ def verified_plan(db, spec):
     return safe_signals, {'schema':1,'expanded':True,'plans':plans,'omitted':omitted,
         'bdcProbe':bdc_probe,'bdcTransport':'static-native-manifest; runtime proxy required' if bdc_probe else 'unavailable',
         'remoteStartFields':remote_start_metadata(db),
-        'scope':'verified read-only declarations, bounded BDC test and optional 1CR listing check. Climate fields are catalog names only.'}
+        'scope':'verified read-only declarations, bounded BDC test and manual 1CR / DME FSC 017C checks. Climate fields are catalog names only.'}
 
 def extend(spec,catalog):
     if spec.get('id')!='silin_cabin_diag' or spec.get('diagnosticReadScope') is not True:

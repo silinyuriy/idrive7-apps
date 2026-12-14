@@ -1,8 +1,11 @@
 'use strict';
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
+// Use the packaged version on the MGU and the source manifest in local tests.
+const VERSION=fs.existsSync(path.join(__dirname,'kit','app-spec.json'))?
+    require('./kit/app-spec.json').version:require('./app.json').version;
 const MAX_RAW=6*1024*1024,MAX_GZIP=3*1024*1024,MAX_REPORT=1200*1024;
-const MODE=/^(set|cluster|palette|order)$/;
-const REPORT=/^bmw-live-(set|cluster|palette|order)-([0-9a-f]{24})\.json$/;
+const MODE=/^(set|cluster|palette|order|fsc)$/;
+const REPORT=/^bmw-live-(set|cluster|palette|order|fsc)-([0-9a-f]{24})\.json$/;
 const {expansion}=require('./read_plan');
 const {exteriorObservations}=require('./ambient_probe');
 const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
@@ -57,9 +60,9 @@ function collect(dir,state,catalog){
     if(catalog&&catalog.ok){for(const k of ['set','cluster','palette'])if(typeof catalog[k]==='string')add('catalog/'+k+'.txt',catalog[k]);}
     else notes.push('catalog unavailable: '+(catalog&&catalog.reason||'not read'));
     add('catalog/read-plan.json',JSON.stringify(expansion,null,2)+'\n');
-    add('README.txt','BMW Diagnostics 1.1.10\nAll retained, completed read-only captures, timestamps and source coverage.\nEvent row: [milliseconds since session start, source, value]. Values may be redacted.\nNot a complete vehicle network trace. See source status, limit and gap markers.\nCatalog is metadata, not live values. 1CR in the vehicle order does not prove activation.\nOptional last-exterior.json: single Ambient outcome within one hour before export, independent of recordings. at = Unix ms. Speed sample at reporting does not establish cause.\nOptional strobe-history.json: up to 16 completed attempts over 24 h, oldest first. startAt/at = Unix ms at request and event, speedAgeMs = sample age at event. confirmedOutputs counts acknowledged output requests, not physical flashes. A nonzero sample is not a cause code.\n');
-    const manifest={schema:1,app:'silin_cabin_diag',version:'1.1.10',createdAt:new Date().toISOString(),
-        scope:'retained completed captures; selected SOME/IP notifications/getters, manual 1CR check, bounded BDC SET reads, passive Ambient journal and renderer log/status; no full bus trace',
+    add('README.txt','BMW Diagnostics '+VERSION+'\nAll retained, completed read-only captures, timestamps and source coverage.\nEvent row: [milliseconds since session start, source, value]. Values may be redacted.\nNot a complete vehicle network trace. See source status, limit and gap markers.\nCatalog is metadata, not live values. 1CR in the vehicle order does not prove activation.\nFSC check: fsc017C is the result for DME1 SWID 017C0001 only. Only an explicit absent state means absent. Fault 1F2113 may be historical. No engine start is attempted.\nOptional last-exterior.json: single Ambient outcome within one hour before export, independent of recordings. at = Unix ms. Speed sample at reporting does not establish cause.\nOptional strobe-history.json: up to 16 completed attempts over 24 h, oldest first. startAt/at = Unix ms at request and event, speedAgeMs = sample age at event. confirmedOutputs counts acknowledged output requests, not physical flashes. A nonzero sample is not a cause code.\n');
+    const manifest={schema:1,app:'silin_cabin_diag',version:VERSION,createdAt:new Date().toISOString(),
+        scope:'retained completed captures; selected SOME/IP notifications/getters, manual 1CR and DME1 FSC 017C checks, bounded BDC SET reads, passive Ambient journal and renderer log/status; no full bus trace',
         historyPruned:state.historyPruned||0,notes,recordings:ordered.map(s=>({id:s.id,mode:s.mode,startedAt:s.startedAt,endedAt:s.endedAt,end:s.end,events:s.events.length,limit:!!s.limit})),
         files:entries.map(x=>({name:x.name,bytes:x.b.length,sha256:digest(x.b)}))};
     add('manifest.json',JSON.stringify(manifest,null,2)+'\n');

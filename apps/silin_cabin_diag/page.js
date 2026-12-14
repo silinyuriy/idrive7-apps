@@ -1,5 +1,5 @@
 'use strict';
-const TITLES={set:'Кнопка SET',cluster:'Приборная панель',palette:'Штатные цвета',order:'Автозапуск · 1CR',strobe:'Журнал стробоскопа',export:'Архив журналов'};
+const TITLES={set:'Кнопка SET',cluster:'Приборная панель',palette:'Штатные цвета',order:'Автозапуск · 1CR',fsc:'Автозапуск · FSC 017C',strobe:'Журнал стробоскопа',export:'Архив журналов'};
 const MODES=Object.keys(TITLES);
 function routeProgress(events){
     let active=null,starts=0,ended=0;
@@ -110,6 +110,68 @@ function historyPage(line,t,s){
         'Сигнал дальнего света — '+(beam||'нет данных')+'   ·   От запроса до события — '+(item.at-item.startAt)+' мс.',378,23,t.dim);
     line('«Назад» и «Далее» — события. «Раздел» — выгрузка архива.',441,23,t.dim);
 }
+function fscPage(line,t,s){
+    if(s.phase==='idle'){
+        line('Принял ли блок двигателя код автозапуска?',179,33,t.text);
+        line('На стоянке включите P и стояночный тормоз. Заглушите двигатель.',242,26,t.text);
+        line('Для режима диагностики трижды быстро нажмите Start/Stop без педали тормоза.',299,25,t.text);
+        line('Затем один раз нажмите «Запись / Стоп» в приложении.',356,27,t.text);
+        line('Проверка займёт до 15 секунд. Кодирование и запуск не выполняются.',414,23,t.dim);
+        return;
+    }
+    if(s.phase!=='ready'){
+        line('Проверяю разрешение в блоке двигателя…',200,34,t.text);
+        line('Дождитесь результата. Для отмены нажмите «Запись / Стоп».',266,26,t.dim);
+        return;
+    }
+    const report=s.report||{},r=report.fsc017C||{},id=r.stage==='identity';
+    const messages={
+        accepted:'Блок двигателя принял код автозапуска.',
+        loaded:'Код загружен. Принятие не подтверждено.',
+        absent:'Блок двигателя сообщил об отсутствии кода FSC.',
+        rejected:'Блок двигателя отклонил код автозапуска.',
+        cancelled:'Код автозапуска аннулирован.',
+        'not-listed':'В ответе блока нет строки 017C.',
+        'other-index':'Для 017C указан другой индекс версии.',
+        ambiguous:'В ответе несколько записей 017C.',
+        'unknown-state':'Неизвестный статус кода автозапуска.',
+        'unknown-format':'Не удалось распознать ответ блока.',
+        unsupported:'Эта версия блока пока не поддерживается.',
+        refused:id?'Блок отклонил запрос идентификатора.':'Блок отклонил запрос статуса FSC.',
+        'swt-error':'Блок вернул ошибку чтения статуса FSC.',
+        'no-response':'Ответ блока двигателя не получен.',
+        busy:'Диагностический канал занят.',
+        'transport-error':'Не удалось передать запрос через MGU.',
+        unavailable:'Диагностический канал недоступен.',
+        'user-stop':'Проверка остановлена.',
+        'time-limit':'Время проверки истекло.',
+        interrupted:'Проверка прервана.',panic:'Проверка прервана.'
+    };
+    const accepted=r.status==='accepted';
+    const detail=['DME 1'];
+    if(/^[0-9A-F]{6}$/.test(r.index))detail.push('Блок '+r.index);
+    if(/^[0-9A-F]{4}$/.test(r.upgrade))detail.push('Индекс '+r.upgrade);
+    for(const pair of [['state','FSC'],['nrc','NRC'],['swt','SWT']]){
+        if(/^[0-9A-F]{2}$/.test(r[pair[0]]))detail.push(pair[1]+' '+r[pair[0]]);
+    }
+    const date=new Date(report.endedAt);
+    if(Number.isFinite(date.getTime()))detail.push(date.toISOString().slice(0,19).replace('T',' ')+' UTC');
+    line(detail.join('   ·   '),163,22,t.dim);
+    line(messages[r.status||report.end]||'Результат недоступен.',222,33,accepted?(t.ok||t.text):t.text);
+    const hint=accepted?'Проверьте пункт дистанционного запуска в меню климата iDrive.':
+        ['absent','rejected','cancelled'].includes(r.status)?'Уточните в BMW возможность активации для вашего автомобиля.':
+        id?'Тип блока не подтверждён. Запрос FSC не отправлялся.':
+        r.nrc==='7E'||r.nrc==='7F'?'В текущем сеансе чтение недоступно. Статус FSC неизвестен.':
+        r.status==='busy'?'Завершите другие сеансы диагностики и повторите проверку.':
+        r.status==='no-response'?'Убедитесь, что автомобиль находится в режиме диагностики.':
+        'Статус FSC не подтверждён. По этому ответу нельзя исключить наличие кода.';
+    line(hint,281,25,t.text);
+    if(r.fault1F2113==='reported')line('Ошибка 1F2113 — неверный код автозапуска. Запись может быть старой.',341,24,t.warn||t.text);
+    else if(r.fault1F2113==='not-reported')line('DME не сообщил об ошибке 1F2113. Это не подтверждает активацию.',341,23,t.dim);
+    else if(r.fault1F2113==='unavailable')line('Проверить ошибку 1F2113 не удалось.',341,24,t.dim);
+    else if(accepted)line('Принятый код сам по себе не гарантирует запуск двигателя с ключа.',341,24,t.dim);
+    line('Последняя проверка. Для повтора нажмите «Запись / Стоп».',410,24,t.dim);
+}
 function drawPage(cv,t,s){
     const ready=!!s.code,x=ready?550:76,max=1490-x;
     const line=(str,y,size,color,font)=>{const opts={literal:true,font:font||'label',spacing:1};const w=cv.textWidth(str,size,opts);if(w>max)size=Math.floor(size*max/w)-1;cv.text(str,x,y,Math.max(12,size),color,opts);};
@@ -137,6 +199,8 @@ function drawPage(cv,t,s){
         line('Сфотографируйте все страницы QR.',359,25,t.dim);
         line('Новая запись — «Запись / Стоп».',413,25,t.dim);
         }
+    }else if(s.mode==='fsc'&&s.phase!=='error'){
+        fscPage(line,t,s);
     }else if(s.mode==='order'&&s.phase!=='error'){
         const result=s.report&&s.report.option1CR;
         if(s.phase==='ready'){
@@ -145,9 +209,7 @@ function drawPage(cv,t,s){
                 'no-response':'Шлюз не ответил.', 'user-stop':'Проверка остановлена.',
                 'time-limit':'Время проверки истекло.',interrupted:'Проверка прервана.'};
             line(reason[result]||'Данные комплектации недоступны.',200,34,result==='present'?(t.ok||t.text):t.text);
-            line(result==='present'?'Нет пункта в меню климата? Уточните в BMW статус активации по VIN.':
-                result==='not-listed'?'Проверьте наличие услуги для автомобиля в ConnectedDrive Store.':
-                'Наличие опции неизвестно. Уточните комплектацию в BMW по VIN.',266,27,t.text);
+            line('Для проверки блока двигателя откройте «Автозапуск · FSC 017C».',266,27,t.text);
         }else if(s.phase==='idle'){
             line('Проверить наличие опции 1CR в комплектации G30',200,34,t.text);
             line('Нажмите «Запись / Стоп». В журнал попадёт только результат.',266,27,t.text);
