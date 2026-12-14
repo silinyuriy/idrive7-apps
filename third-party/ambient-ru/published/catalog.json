@@ -25,14 +25,14 @@
       "id": "szs_ambient",
       "kind": "app",
       "title": "Ambient",
-      "version": "0.3.10",
+      "version": "0.3.11",
       "author": "silinyuriy · RU",
-      "description": "Три готовые схемы для 19 зон, 35 цветов и отдельные схемы водителя. Подсветка по профилям и режимам езды.",
+      "description": "Пять схем для 19 зон, включая «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.",
       "artifact": {
-        "name": "szs_ambient@0.3.10.tgz",
-        "size": 1639273,
-        "sha256": "dafb8c95f4945d7466850396acb6c9aa8f36effe957a47bd68c2c1eb993ead2d",
-        "url": "szs_ambient@0.3.10.tgz"
+        "name": "szs_ambient@0.3.11.tgz",
+        "size": 1639561,
+        "sha256": "569c001b46f88f1504af50b077e3bea7473f59313dc4224f65ab2c895a1fd824",
+        "url": "szs_ambient@0.3.11.tgz"
       },
       "icon": "szs_ambient.png",
       "iconSha256": "62ec394d5c9116b7f171acad9943489d4f4a6002bdf0dbdde8175544b98bc17d",

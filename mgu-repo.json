@@ -799,14 +799,14 @@
       },
       "path": "third-party/ambient-ru/store/szs_ambient",
       "title": "Ambient",
-      "description": "Три готовые схемы для 19 зон, 35 цветов и отдельные схемы водителя. Подсветка по профилям и режимам езды.",
+      "description": "Пять схем для 19 зон, включая «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.",
       "build": {
         "node": "third-party/ambient-ru/store/package.js",
         "args": [
           "{id}"
         ],
         "shared": [
-          "third-party/ambient-ru/published/szs_ambient@0.3.10.tgz"
+          "third-party/ambient-ru/published/szs_ambient@0.3.11.tgz"
         ]
       }
     },

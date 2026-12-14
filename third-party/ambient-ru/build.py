@@ -19,7 +19,7 @@ import catalog as original
 
 LANG = {
     'ambient_rgb': ('0.6.4', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
-    'szs_ambient': ('0.3.10', 'Ambient', 'Три готовые схемы для 19 зон, 35 цветов и отдельные схемы водителя. Подсветка по профилям и режимам езды.'),
+    'szs_ambient': ('0.3.11', 'Ambient', 'Пять схем для 19 зон, включая «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
     'p96_lights': ('0.6.151', 'Lights RU', 'Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
@@ -197,7 +197,7 @@ def translate(app, tree):
         source = once(source, "TOP + 100, 30, C.text, 'left', 'bold');", "TOP + 100, 30, C.text, 'left', 'bold', p && p.name && !p.guest);")
         source = once(source, "y + 100, 18, C.text, 'center', 'bold');", "y + 100, 18, C.text, 'center', 'bold', !!n.name);")
         tree[JS + 'pages.js'] = source.encode()
-        tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Add G30 cabin presets and palette, restore eighth saved look, prioritize adjacent light strips.\n'
+        tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Add five G30 cabin presets and a palette with dark Petrol and plum, restore eighth saved look, prioritize adjacent light strips.\n'
         tree[JS + 'cabin.js'] = (HERE / 'cabin.js').read_bytes()
         with tempfile.TemporaryDirectory() as d:
             files = ('pages.js', 'app.js', 'lights.js')

@@ -164,7 +164,8 @@ function zones() {
         const lines = finish(rec);
         if (m.view === 'presets') {
             checkControls(rec);
-            assert.strictEqual(rec.targets.filter(t => /^cabin:/.test(t.key)).length, 3);
+            assert.strictEqual(rec.targets.filter(t => /^cabin:/.test(t.key)).length, 5);
+            assert(lines.includes('Полярная ночь') && lines.includes('Коньяк'));
             assert.strictEqual(rec.targets.filter(t => /^presetUse:/.test(t.key)).length, set.presets.length);
         }
         if (m.view === 'look' || m.view === 'power') {
@@ -172,6 +173,19 @@ function zones() {
             assert(lines.includes('Янтарный') && lines.includes('Сливовый') && lines.includes('Petrol'));
         }
         assert(!/ONE LOOK|WHOLE CABIN|BRIGHTNESS|SAVE THIS LOOK|GUEST/.test(lines), lines);
+    }
+    // A prior discovery can be incomplete. Personal slots are still usable.
+    for (const ready of [true, false]) {
+        m.look = load('cabin').make(3, m.lights, m.look);
+        if (!ready) m.lights = m.lights.slice(0, 18);
+        const rec = new Recorder(1600,520);
+        start(ready ? 'polar' : 'discovering');
+        P.draw(0,rec,theme(),m);
+        const words = finish(rec);
+        checkControls(rec);
+        assert.strictEqual(rec.targets.filter(t => /^cabin:/.test(t.key)).length,ready ? 5 : 0);
+        assert.strictEqual(rec.targets.filter(t => /^presetUse:/.test(t.key)).length,8);
+        assert(words.includes(ready ? 'АКТИВНА' : 'Нужно 19 зон'));
     }
 }
 async function lights() {
@@ -217,7 +231,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count,31);
+    assert.strictEqual(count,33);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

@@ -2,13 +2,15 @@
 // Built-ins are separate from looks.json. Resolve the whole-cabin dot numbers in
 // exactly the order shown on screen, before the writer sorts lights by position.
 const L = require('./looks');
-const AMBER = [255, 179, 0], PLUM = [181, 42, 255], PETROL = [0, 213, 232];
+const AMBER = [255, 179, 0], PLUM = [112, 41, 99], PETROL = [0, 95, 102];
 const extras = [AMBER, PLUM, PETROL];
 const labels = ['Янтарный', 'Сливовый', 'Petrol'];
 const schemes = [
     { name: 'Янтарный / Синий', line: AMBER, rest: [0, 0, 255] },
     { name: 'Красный / Petrol', line: [255, 0, 0], rest: PETROL },
-    { name: 'Янтарный / Сливовый', line: AMBER, rest: PLUM }
+    { name: 'Янтарный / Сливовый', line: AMBER, rest: PLUM },
+    { name: 'Полярная ночь', line: [70, 255, 210], rest: [53, 21, 120] },
+    { name: 'Коньяк', line: [255, 121, 44], rest: [97, 12, 50] }
 ];
 const accents = [3, 6, 9, 12, 15, 16, 18];
 const isLine = n => accents.indexOf(n) >= 0;

@@ -7,10 +7,14 @@ const L = load('looks'), C = load('cabin'), P = load('pages'), lin = load('lin')
 const trace = require('../../kit/tools/fixtures/ambient_sync_trace_20261208.json');
 const lights = trace.requests[0][7].map((loc, i) => Object.assign(lin.place(loc), { bus: 0, nad: i + 1 }));
 const accent = [3,6,9,12,15,16,18];
-const pairs = [['#ffb300','#0000ff'],['#ff0000','#00d5e8'],['#ffb300','#b52aff']];
+const pairs = [
+    ['#ffb300','#0000ff'], ['#ff0000','#005f66'], ['#ffb300','#702963'],
+    ['#46ffd2','#351578'], ['#ff792c','#610c32']
+];
+assert.strictEqual(C.schemes.length, pairs.length);
 const quiet = {info(){},warn(){},error(s){throw Error(s);}};
 const copy = v => JSON.parse(JSON.stringify(v));
-assert.deepStrictEqual(P.SWATCHES.slice(32).map(P.hexOf), ['#ffb300','#b52aff','#00d5e8']);
+assert.deepStrictEqual(P.SWATCHES.slice(32).map(P.hexOf), ['#ffb300','#702963','#005f66']);
 assert.strictEqual(C.make(0, lights.slice(1)), null);
 assert.strictEqual(C.make(0, lights.slice(0,18).concat(lights[0])), null);
 assert.strictEqual(C.make(0, lights.map(l => Object.assign({ blind: true },l))), null);
@@ -24,7 +28,7 @@ function checkLook(look, list, pair, bright = 70) {
 const previous = L.cleanLook({color:{rgb:[255,0,255],bright:70},lights:{},power:{on:false,color:{rgb:[30,42,50],bright:60}}});
 for (const id of accent) previous.lights['0.'+id]={rgb:[0,255,160],bright:70};
 const swapped = lights.slice().reverse();
-checkLook(C.make(2,swapped,previous),swapped,pairs[2]);
+pairs.forEach((pair, i) => checkLook(C.make(i,swapped,previous),swapped,pair));
 const {Lights}=load('lights');
 async function writes(look, fault) {
     const sent=[];
@@ -58,6 +62,11 @@ async function exercise(){
     looks.update('shared',s=>{
         s.base=copy(previous);
         for(let i=1;i<=8;i++)s.presets.push({name:'Схема '+i,look:i===8?copy(previous):copy(s.modes.sport)});
+        // User copies of the lighter 0.3.10 colours stay unchanged.
+        s.presets[0].look=C.make(1,lights,previous);
+        s.presets[0].look.color.rgb=[0,213,232];
+        s.presets[1].look=C.make(2,lights,previous);
+        s.presets[1].look.color.rgb=[181,42,255];
     });
     looks.update('driver1',s=>{s.presets[0].name='Моя схема';});
     const read=()=>JSON.parse(fs.readFileSync(file,'utf8'));
@@ -92,19 +101,25 @@ async function exercise(){
             assert.deepStrictEqual(data.shared.base.power,before.shared.base.power);
             assert.deepStrictEqual(data.profiles,before.profiles);
         });
+        press('presetUse:0');
+        checkLook(read().shared.base,lights,['#ff0000','#00d5e8']);
+        press('presetUse:1');
+        checkLook(read().shared.base,lights,['#ffb300','#b52aff']);
         press('presetUse:7');
         checkLook(read().shared.base,lights,['#00ffa0','#ff00ff']);
         press('view:look');
         press('edit:sport');
         press('view:presets');
-        press('cabin:1');
-        checkLook(read().shared.modes.sport,lights,pairs[1],before.shared.modes.sport.color.bright);
+        pairs.forEach((pair,i)=>{
+            press('cabin:'+i);
+            checkLook(read().shared.modes.sport,lights,pair,before.shared.modes.sport.color.bright);
+        });
         assert.deepStrictEqual(read().shared.base,before.shared.base);
         assert.deepStrictEqual(L.createLooks({file,log:quiet}).set('shared').presets,before.shared.presets);
     }finally{
         global.setTimeout=later;global.setInterval=repeat;
         [file,known].forEach(name=>fs.unlinkSync(name));fs.rmdirSync(dir);
     }
-    console.log('Ambient: three 19-light schemes, original look, eight slots, modes, profile, paired front writes passed');
+    console.log('Ambient: five 19-light schemes, original look, eight slots, modes, profile, paired front writes passed');
 }
 exercise().catch(e=>{console.error(e.stack);process.exitCode=1;});

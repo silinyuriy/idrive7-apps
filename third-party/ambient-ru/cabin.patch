@@ -61,7 +61,7 @@
 +function nameSwatch(cv, i, x, y, w, h) {
 +    if (i < extraStart) return;
 +    text(cv, Cabin.labels[i - extraStart], x + w / 2, y + h / 2 + 5, 13,
-+        i === extraStart + 1 ? '#ffffff' : '#05070a', 'center', 'bold', true);
++        i === extraStart ? '#05070a' : '#ffffff', 'center', 'bold', true);
 +}
 
  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -84,7 +84,7 @@
          if (at >= 0) { cv.circle(sx + sw - 13, sy + 13, 10, '#000000'); text(cv, times > 1 ? 'x' + times : at + 1, sx + sw - 13, sy + 18, 13, '#ffffff', 'center', 'bold'); }
          if (cv.target) cv.target(sx, sy, sw, sh, () => a.color(rgb), 'sw:' + i, 10);
      });
-@@ -273,11 +288,29 @@
+@@ -273,11 +288,34 @@
 
  /* ---------- saved looks ---------- */
  function presetsPage(cv, m) {
@@ -95,31 +95,36 @@
 -        if (k > 7) return;
 +    const a = m.act, list = m.set.presets || [], cols = 4, gw = 12, cw = (SPAN - (cols - 1) * gw) / cols, ch = 144;
 +    const layout = m.lightsFrom === 'car' && Cabin.layout(m.lights);
-+    const bw = (SPAN - 2 * gw) / 3;
++    const count = Cabin.schemes.length, bw = (SPAN - (count - 1) * gw) / count, bh = 126;
 +    Cabin.schemes.forEach((pair, i) => {
-+        const x = X0 + i * (bw + gw), y = TOP + 6;
++        const x = X0 + i * (bw + gw), y = TOP + 6, mid = x + bw / 2;
 +        const selected = layout && L.sameLook(m.look, Cabin.make(i, m.lights, m.look));
-+        cv.roundRect(x, y, bw, 86, 16, selected ? alpha(C.sel, 0.18) : C.card);
-+        if (selected) cv.strokeRoundRect(x, y, bw, 86, 16, 3, C.sel);
-+        text(cv, pair.name, x + 16, y + 30, 21, C.text, 'left', 'bold', true);
-+        text(cv, layout ? (selected ? 'IN USE' : 'USE') : 'Нужно 19 зон', x + bw - 16, y + 29, 15, layout ? C.sel : C.sub, 'right', 'bold');
++        cv.roundRect(x, y, bw, bh, 16, selected ? alpha(C.sel, 0.18) : C.card);
++        if (selected) cv.strokeRoundRect(x, y, bw, bh, 16, 3, C.sel);
++        text(cv, pair.name, mid, y + 24, 21, C.text, 'center', 'bold', true);
++        // Same numbering as Whole cabin, in two rows so double digits remain legible.
++        const step = (bw - 20) / 10;
 +        for (let n = 1; n <= 19; n++) {
-+            const cx = x + 16 + (n - 0.5) * (bw - 32) / 19;
-+            cv.circle(cx, y + 59, 10, hexOf(Cabin.isLine(n) ? pair.line : pair.rest));
-+            text(cv, n, cx, y + 63, 12, Cabin.isLine(n) ? (i === 1 ? '#ffffff' : C.bg) :
-+                (i === 1 ? C.bg : '#ffffff'), 'center', 'bold');
++            const cx = mid + (n <= 10 ? n - 5.5 : n - 15) * step, cy = y + (n <= 10 ? 48 : 76);
++            const line = Cabin.isLine(n);
++            cv.circle(cx, cy, 11.5, hexOf(line ? pair.line : pair.rest));
++            text(cv, n, cx, cy + 5, 14, line ? C.bg : '#ffffff', 'center', 'bold');
 +        }
-+        if (layout && cv.target) cv.target(x, y, bw, 86, () => a.cabinUse(i, layout), 'cabin:' + i, 16);
++        const label = layout ? (selected ? 'IN USE' : 'USE') : 'Нужно 19 зон';
++        cv.roundRect(x + 14, y + 103, bw / 2 - 72, 7, 3, hexOf(pair.line));
++        cv.roundRect(mid + 58, y + 103, bw / 2 - 72, 7, 3, hexOf(pair.rest));
++        text(cv, label, mid, y + 112, 16, layout ? C.sel : C.sub, 'center', 'bold');
++        if (layout && cv.target) cv.target(x, y, bw, bh, () => a.cabinUse(i, layout), 'cabin:' + i, 16);
 +    });
 +    // Do not make a full library's eighth saved look disappear behind the add tile.
 +    const cells = list.map((p, i) => ({ p, i }));
 +    if (list.length < L.MAX_PRESETS) cells.unshift({ add: true });
 +    cells.forEach((cell, k) => {
-+        const x = X0 + (k % cols) * (cw + gw), y = TOP + 104 + Math.floor(k / cols) * (ch + gw);
++        const x = X0 + (k % cols) * (cw + gw), y = TOP + 6 + bh + gw + Math.floor(k / cols) * (ch + gw);
          if (cell.add) {
              const full = list.length >= L.MAX_PRESETS;
              cv.roundRect(x, y, cw, ch, 20, C.card);
-@@ -294,7 +327,7 @@
+@@ -294,7 +332,7 @@
          if (inUse) cv.strokeRoundRect(x, y, cw, ch, 20, 3, C.sel);
          I.cabin(cv, x + 22, y + 18, 96, ch - 36, (z) => zoneHex(lk, z, m.t));
          text(cv, cell.i + 1, x + cw - 24, y + 52, 40, C.text, 'right', 'bold');
@@ -128,7 +133,7 @@
          const use = () => a.presetUse(cell.i);
          if (cv.target) cv.target(x, y, cw - 70, ch - 70, use, 'presetCard:' + cell.i, 20);
          tile(cv, x + 140, y + ch - 60, cw - 218, 46, inUse, (xx, yy, s, c) => I.check(cv, xx, yy, s, c), use, 'presetUse:' + cell.i, { k: 0.75, label: inUse ? 'IN USE' : 'USE' });
-@@ -342,7 +375,7 @@
+@@ -342,7 +380,7 @@
  /* ---------- POWER ---------- */
  /**
   * The lights go toward one colour as the car pulls (the eDRIVE needle), smoothly, over whatever look is on: on / off,
@@ -137,7 +142,7 @@
   * far as the light goes now.
   */
  function powerPage(cv, m) {
-@@ -379,11 +412,12 @@
+@@ -379,11 +417,12 @@
      }
      I.sunBig(cv, sx0 + 10 * (sbw + 4) + 6, yd + 6, 44, C.sub);
      // its colour
