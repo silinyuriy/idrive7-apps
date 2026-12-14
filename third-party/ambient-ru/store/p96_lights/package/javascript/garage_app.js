@@ -124,7 +124,6 @@ mgu.run({
                     if (!d.p) throw new Error(d.error || 'no diagnostic link');
                     diag = turns(d); linkWhy = null;
                     lights = new Lights({ diag, log, known: settings.get('lightsKnown') });
-                    footwells();
                     lights.on('found', () => { if (!lights.blind && settings.get('frontHung') && asked) settings.set('frontHung', false, 'app'); asked = false; if (UI.look.ambient && !V.ours && !comfort) UI.look.ambient.read(lights.lights, now() - 30000); try { settings.set('lightsKnown', lights.lights, 'app'); } catch (e) { /* not saved */ } });
                     lamps = new Lamps({ diag, log, allowed: (w) => (V.run ? allowed(w === 'fogs' ? 'fogs' : 'lamps') : 'you stopped it'), hold: (on) => lights.hold('strobe', on), units: () => val('units') });
                     if (comfort) lights.hold('comfort', true);
@@ -135,6 +134,7 @@ mgu.run({
                     // the colour chosen last is put on again (kept until The car's own colour or Stop all)
                     lights.hold('left', left);
                     if (V.ours) applyAmbient();
+                    if (openDoors.length) syncDoorSignal();
                     lamps.on('beat', (b) => { if (V.playAt != null && V.run) V.playAt = now() - ((b + V.run.from) % PF.BEATS) * V.run.ms; });
                     findLamps();
                     search.tick();
@@ -382,20 +382,28 @@ mgu.run({
          * have it; which lights: door.js), over whatever colour is on, until the door shuts. Setting Open door red; armed only.
          */
         let openDoors = [];
-        // with a door open the footwells are the car's own: its bright white entry light, not a colour of ours
-        const footwells = () => { if (lights) lights.carOwn('entry', openDoors.length ? (l) => /^Footwell/.test((l && l.name) || '') : null); };
+        // Door events never hand the footwells back to the white entry light.
+        // On connection use the current door state, including changes while the link was opening.
+        const doorSignalOn = () => armed() && !bmw && val('doorRed') === 'on';
+        function syncDoorSignal() {
+            if (!lights) return;
+            const on = doorSignalOn(), two = val('doorTwo') === 'on';
+            Object.keys(DR.DOORS).forEach((k) => {
+                if (on && openDoors.includes(k)) {
+                    lights.overlay('door|' + k, (l) => DR.lightsOf(lights.lights, k, two).includes(l), DR.blink);
+                } else lights.overlay('door|' + k, null);
+            });
+        }
+        settings.onChange((k) => {
+            if (openDoors.length && (k === 'doorRed' || k === 'doorTwo' || k === 'demo')) syncDoorSignal();
+        });
         ctx.signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', {
             CentralLockingSystemAndPanelStatus: (v) => {
                 const now2 = Object.keys(DR.DOORS).filter((k) => v && (v[k] === 1 || /_OFFEN$/.test(String(v[k]))));
                 if (now2.join() === openDoors.join()) return;
-                const was = openDoors; openDoors = now2;
-                footwells();
-                if (!armed() || val('doorRed') !== 'on' || bmw) return;
-                link().then(() => {
-                    if (!lights) return;
-                    was.filter((k) => now2.indexOf(k) < 0).forEach((k) => lights.overlay('door|' + k, null));
-                    now2.forEach((k) => lights.overlay('door|' + k, (l) => DR.lightsOf(lights.lights, k, val('doorTwo') === 'on').indexOf(l) >= 0, DR.blink));
-                });
+                openDoors = now2;
+                if (lights) syncDoorSignal();
+                else if (openDoors.length && doorSignalOn()) link();
             },
         }, log).catch(() => {});
 
