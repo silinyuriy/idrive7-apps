@@ -25,14 +25,14 @@
       "id": "szs_ambient",
       "kind": "app",
       "title": "Ambient",
-      "version": "0.3.11",
+      "version": "0.3.12",
       "author": "silinyuriy · RU",
-      "description": "Пять схем для 19 зон, включая «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.",
+      "description": "Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.",
       "artifact": {
-        "name": "szs_ambient@0.3.11.tgz",
-        "size": 1639561,
-        "sha256": "569c001b46f88f1504af50b077e3bea7473f59313dc4224f65ab2c895a1fd824",
-        "url": "szs_ambient@0.3.11.tgz"
+        "name": "szs_ambient@0.3.12.tgz",
+        "size": 1639656,
+        "sha256": "cee0f012a53b13eb9290edfe182c1f8fe5734c8d485676aeae30141b8d153a2c",
+        "url": "szs_ambient@0.3.12.tgz"
       },
       "icon": "szs_ambient.png",
       "iconSha256": "62ec394d5c9116b7f171acad9943489d4f4a6002bdf0dbdde8175544b98bc17d",

@@ -799,14 +799,14 @@
       },
       "path": "third-party/ambient-ru/store/szs_ambient",
       "title": "Ambient",
-      "description": "Пять схем для 19 зон, включая «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.",
+      "description": "Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.",
       "build": {
         "node": "third-party/ambient-ru/store/package.js",
         "args": [
           "{id}"
         ],
         "shared": [
-          "third-party/ambient-ru/published/szs_ambient@0.3.11.tgz"
+          "third-party/ambient-ru/published/szs_ambient@0.3.12.tgz"
         ]
       }
     },

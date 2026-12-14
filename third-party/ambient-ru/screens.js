@@ -154,6 +154,8 @@ function zones() {
     m.look = set.base = L.cleanLook(example);
     m.paint = m.look.color;
     set.presets = [{name:'Схема 1',look:m.look}];
+    const schemes = ['Янтарный / Синий', 'Красный / Petrol', 'Янтарный / Сливовый',
+        'Полярная ночь', 'Коньяк', 'Золото / Изумруд'];
     for (const v of ['look','presets','power','profile','drive','full']) {
         if (v === 'full') while (set.presets.length < L.MAX_PRESETS) set.presets.push({look:set.modes.sport});
         m.view = v === 'drive' ? 'look' : v === 'full' ? 'presets' : v;
@@ -164,8 +166,14 @@ function zones() {
         const lines = finish(rec);
         if (m.view === 'presets') {
             checkControls(rec);
-            assert.strictEqual(rec.targets.filter(t => /^cabin:/.test(t.key)).length, 5);
-            assert(lines.includes('Полярная ночь') && lines.includes('Коньяк'));
+            const cards = rec.targets.filter(t => /^cabin:/.test(t.key)).sort((a,b) => a.x - b.x);
+            assert.strictEqual(cards.length, schemes.length);
+            cards.forEach((card, i) => {
+                assert.strictEqual(card.key, 'cabin:' + i);
+                const title = labels.find(l => l[0] === schemes[i]);
+                assert(title && title[1] - title[4]/2 >= card.x + 4 &&
+                    title[1] + title[4]/2 <= card.x + card.w - 4, 'scheme title: ' + schemes[i]);
+            });
             assert.strictEqual(rec.targets.filter(t => /^presetUse:/.test(t.key)).length, set.presets.length);
         }
         if (m.view === 'look' || m.view === 'power') {
@@ -175,17 +183,21 @@ function zones() {
         assert(!/ONE LOOK|WHOLE CABIN|BRIGHTNESS|SAVE THIS LOOK|GUEST/.test(lines), lines);
     }
     // A prior discovery can be incomplete. Personal slots are still usable.
-    for (const ready of [true, false]) {
-        m.look = load('cabin').make(3, m.lights, m.look);
+    for (const [page, index] of [['polar', 3], ['gold', 5], ['discovering', 5]]) {
+        const ready = page !== 'discovering';
+        m.look = load('cabin').make(index, m.lights, m.look);
         if (!ready) m.lights = m.lights.slice(0, 18);
         const rec = new Recorder(1600,520);
-        start(ready ? 'polar' : 'discovering');
+        start(page);
         P.draw(0,rec,theme(),m);
         const words = finish(rec);
         checkControls(rec);
-        assert.strictEqual(rec.targets.filter(t => /^cabin:/.test(t.key)).length,ready ? 5 : 0);
+        assert.strictEqual(rec.targets.filter(t => /^cabin:/.test(t.key)).length,ready ? schemes.length : 0);
         assert.strictEqual(rec.targets.filter(t => /^presetUse:/.test(t.key)).length,8);
-        assert(words.includes(ready ? 'АКТИВНА' : 'Нужно 19 зон'));
+        const active = labels.filter(l => l[0] === 'АКТИВНА');
+        assert.strictEqual(active.length, ready ? 1 : 0);
+        if (ready) assert.strictEqual(active[0][1], labels.find(l => l[0] === schemes[index])[1]);
+        else assert(words.includes('Нужно 19 зон'));
     }
 }
 async function lights() {
@@ -231,7 +243,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count,33);
+    assert.strictEqual(count,34);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

@@ -10,7 +10,8 @@ const schemes = [
     { name: 'Красный / Petrol', line: [255, 0, 0], rest: PETROL },
     { name: 'Янтарный / Сливовый', line: AMBER, rest: PLUM },
     { name: 'Полярная ночь', line: [70, 255, 210], rest: [53, 21, 120] },
-    { name: 'Коньяк', line: [255, 121, 44], rest: [97, 12, 50] }
+    { name: 'Коньяк', line: [255, 121, 44], rest: [97, 12, 50] },
+    { name: 'Золото / Изумруд', line: [255, 215, 0], rest: [0, 122, 77] }
 ];
 const accents = [3, 6, 9, 12, 15, 16, 18];
 const isLine = n => accents.indexOf(n) >= 0;

@@ -9,7 +9,7 @@ const lights = trace.requests[0][7].map((loc, i) => Object.assign(lin.place(loc)
 const accent = [3,6,9,12,15,16,18];
 const pairs = [
     ['#ffb300','#0000ff'], ['#ff0000','#005f66'], ['#ffb300','#702963'],
-    ['#46ffd2','#351578'], ['#ff792c','#610c32']
+    ['#46ffd2','#351578'], ['#ff792c','#610c32'], ['#ffd700','#007a4d']
 ];
 assert.strictEqual(C.schemes.length, pairs.length);
 const quiet = {info(){},warn(){},error(s){throw Error(s);}};
@@ -120,6 +120,6 @@ async function exercise(){
         global.setTimeout=later;global.setInterval=repeat;
         [file,known].forEach(name=>fs.unlinkSync(name));fs.rmdirSync(dir);
     }
-    console.log('Ambient: five 19-light schemes, original look, eight slots, modes, profile, paired front writes passed');
+    console.log('Ambient: six 19-light schemes, original look, eight slots, modes, profile, paired front writes passed');
 }
 exercise().catch(e=>{console.error(e.stack);process.exitCode=1;});

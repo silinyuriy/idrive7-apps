@@ -103,11 +103,11 @@
 +        if (selected) cv.strokeRoundRect(x, y, bw, bh, 16, 3, C.sel);
 +        text(cv, pair.name, mid, y + 24, 21, C.text, 'center', 'bold', true);
 +        // Same numbering as Whole cabin, in two rows so double digits remain legible.
-+        const step = (bw - 20) / 10;
++        const step = (bw - 12) / 10, radius = Math.min(11.5, (step - 2) / 2);
 +        for (let n = 1; n <= 19; n++) {
 +            const cx = mid + (n <= 10 ? n - 5.5 : n - 15) * step, cy = y + (n <= 10 ? 48 : 76);
 +            const line = Cabin.isLine(n);
-+            cv.circle(cx, cy, 11.5, hexOf(line ? pair.line : pair.rest));
++            cv.circle(cx, cy, radius, hexOf(line ? pair.line : pair.rest));
 +            text(cv, n, cx, cy + 5, 14, line ? C.bg : '#ffffff', 'center', 'bold');
 +        }
 +        const label = layout ? (selected ? 'IN USE' : 'USE') : 'Нужно 19 зон';
