@@ -328,8 +328,16 @@ async function scenario(m, name) {
     assert.deepStrictEqual(a.errors.filter((e) => !/temperature sensor/.test(e)), [], name + ': the app logged problems');
 }
 
+// A clean checkout has no ru-audit directory yet. Node 8 lacks recursive mkdir.
+function ensureDir(dir) {
+    if (fs.existsSync(dir)) return;
+    const parent = path.dirname(dir);
+    if (parent !== dir) ensureDir(parent);
+    fs.mkdirSync(dir);
+}
+
 (async () => {
-    if (PNG_DIR && !fs.existsSync(PNG_DIR)) fs.mkdirSync(PNG_DIR);
+    if (PNG_DIR) ensureDir(PNG_DIR);
     fakeTime();
     try {
         await scenario({ extra: 0, minText: 0 }, 'emulator');
