@@ -2,7 +2,12 @@
   "id": "edrive",
   "title": "eDrive",
   "description": "Real electric range (plug-in hybrids and fully electric cars such as the iX3), live battery power, cells and climate power, HV battery health (SOH) and energy, last charge, charge log, the 12 V battery (charge, voltage, what it does, regen, history) and a home-screen widget; on a 48 V mild hybrid its 48 V battery and DC/DC converter",
-  "version": "2.11.26",
+  "texts": {
+    "ru": {
+      "description": "Запас хода на электротяге, состояние тяговой батареи, напряжение ячеек, расход энергии и история зарядок. Данные АКБ 12 В, а для мягких гибридов — батареи 48 В и преобразователя DC/DC."
+    }
+  },
+  "version": "2.11.27",
   "autostart": true,
   "vendor": "custom",
   "loggingId": "OA9C",

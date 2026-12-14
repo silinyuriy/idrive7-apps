@@ -1,6 +1,6 @@
 {
   "name": "p96_lights",
-  "version": "0.6.155",
+  "version": "0.6.156",
   "description": "Семь схем для G30. При открытии дверей сохраняется цвет подсветки ног. Световые шоу только на стоянке.",
   "main": "javascript/app.js",
   "private": false,

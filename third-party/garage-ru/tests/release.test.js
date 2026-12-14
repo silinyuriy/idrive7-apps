@@ -102,6 +102,8 @@ for (const id of released.concat(['p96_video'])) {
     }
     if (id === 'p96_health') {
         assert.strictEqual(tr.t('Coming up'), 'Обратите внимание');
+        assert.strictEqual(tr.t('Engine oil (our interval): 2 800 km'), 'Моторное масло — по графику Health осталось 2 800 км');
+        assert.strictEqual(tr.t('Engine oil (your interval): 500 km'), 'Моторное масло — по вашему графику осталось 500 км');
         assert.strictEqual(tr.t('Engine oil: 1 700 km left'), 'До замены масла осталось 1 700 км');
         assert.strictEqual(tr.t('Clear 2 faults in 2 units?'), 'Стереть ошибки (2)? Блоков выбрано — 2');
         assert(tr.t('ENGINE UNIT TICKED: READINESS GOES BACK TO NOT READY').includes('СБРОС ГОТОВНОСТИ OBD'));
@@ -117,6 +119,46 @@ for (const id of released.concat(['p96_video'])) {
         assert(hud.drawable('Невский проспект', 24));
         assert(!hud.drawable('הרצל', 24));
     }
+    // Check what the renderer receives, including values assembled after startup.
+    const check = (source, expected) => {
+        const output = tr.t(source);
+        assert.strictEqual(output, expected, id + ' · ' + source + ' -> ' + output);
+        assert.strictEqual(tr.t(output), output, id + ' translated twice: ' + source);
+    };
+    if (id === 'p96_lights') {
+        check('About', 'О приложении');
+        check('All four units: 14 %, 38 records found, about 32 min left at most',
+            'Все блоки · 14 % · Найдено записей — 38 · Осталось до 32 мин');
+        check('Body controller: searching at 36A4, the range 3000 to 3FFF',
+            'Кузовной блок · Поиск по адресу 36A4 · Диапазон 3000–3FFF');
+        check('Done: 512 records read, kept in the app', 'Готово · Прочитано записей — 512 · Сохранено в приложении');
+    }
+    if (id === 'p96_health') {
+        for (const code of ['ATM','FLE','IHKA','KAFAS','PDC','FZD','VTG']) check(code, code);
+        check('Bus message missing', 'Нет сообщения по шине');
+        check('2 units hold a fault', 'Ошибки в двух блоках');
+        check('1 pt', '1 балл');
+        check('12 pts', '12 баллов');
+        check('22 pts', '22 балла');
+        check('Takes 4 off the score: a unit the car drives with', '−4 балла · Блок управления движением');
+        check('Losing about 0.03 bar a week while the others hold.',
+            'Давление падает примерно на 0,03 бар в неделю. В остальных шинах оно стабильно.');
+    }
+    if (id === 'p96_exhaust') {
+        check('filter at 640 °C, soot burning off: 9.1 g to 6.6 g',
+            'Фильтр 640 °C · При прожиге масса сажи снизилась с 9,1 г до 6,6 г');
+        check('7 weeks ago, cut short', '7 нед. назад · Прервано');
+    }
+    if (id === 'p96_datalog') {
+        check('Session, 23 laps', 'Заезд · 23 круга');
+        check('Gearbox oil stays in its range.', 'Температура масла в коробке передач в норме.');
+        check('E85 blend calculator', 'Расчёт смеси с E85');
+        check('ckup|', 'ckup|');
+    }
+    if (id === 'p96_electric') check('Cells: 96, spread 24 mV', 'Ячеек 96 · Разброс 24 мВ');
+    if (id === 'p96_hud') check('the gear and the speed', 'Передача и скорость');
+    if (id === 'silin_standby') check('Parked here', 'Место парковки');
+    if (id === 'p96_roadconditions') check('Ice risk', 'Риск гололёда');
     require('./screens.ru')(id, src, defs);
     console.log(id, spec.version, spec.title, spec.settings.length, draft ? 'draft' : 'OK');
 }

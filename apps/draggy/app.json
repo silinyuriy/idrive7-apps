@@ -2,7 +2,12 @@
   "id": "draggy",
   "title": "Drag Timer",
   "description": "Standing 0-100 and 1/4 mile, rolling 100-200, valid runs, slope, air and shifts per run, best times",
-  "version": "2.7.21",
+  "texts": {
+    "ru": {
+      "description": "Замеры разгона с места до 100 км/ч, с ходу от 100 до 200 км/ч и на четверть мили. Уклон, параметры воздуха, переключения и лучшие результаты."
+    }
+  },
+  "version": "2.7.22",
   "vendor": "custom",
   "loggingId": "OA94",
   "iconGlyph": "flag",

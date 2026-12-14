@@ -2,7 +2,12 @@
   "id": "dtc_scanner",
   "title": "Fault Scanner",
   "description": "Read and clear fault memory of every control unit, what each unit kept about a fault, how fast units answer, plus active Check Control messages and values that do not fit together or arrive late",
-  "version": "2.15.15",
+  "texts": {
+    "ru": {
+      "description": "Чтение и удаление ошибок блоков управления. Условия возникновения ошибок, время отклика блоков, сообщения Check Control и проверка показаний датчиков."
+    }
+  },
+  "version": "2.15.16",
   "vendor": "custom",
   "loggingId": "OA95",
   "iconGlyph": "engine",

@@ -2,7 +2,7 @@
   "id": "p96_hud",
   "title": "HUD RU",
   "description": "Проекция и приборная панель. Не включайте одновременно с другими приложениями для проекции.",
-  "version": "0.1.143",
+  "version": "0.1.144",
   "vendor": "custom",
   "loggingId": "PGH1",
   "internet": true,

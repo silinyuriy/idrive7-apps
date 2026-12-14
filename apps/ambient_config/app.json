@@ -2,7 +2,12 @@
   "id": "ambient_config",
   "title": "Ambient config",
   "description": "Any colour on the ambient light, animations, and a look for each driving mode",
-  "version": "2.8.50",
+  "texts": {
+    "ru": {
+      "description": "Выбор цвета и эффектов подсветки салона. Для каждого режима движения можно сохранить свою схему."
+    }
+  },
+  "version": "2.8.51",
   "vendor": "custom",
   "loggingId": "OAA4",
   "iconGlyph": "ambient",

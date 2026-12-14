@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "commit": "281be464968c50b88c297530fe7d59b9c45b2f7b",
+  "commit": "3b1f9124ac54f27dd5c5180936fd21f1041cfd57",
   "components": [
     {
       "id": "cluster-render",
@@ -157,11 +157,11 @@
       "kind": "app",
       "title": "Maps on cluster",
       "description": "Shows the CarPlay or Android Auto map on the instrument cluster, and on the HUD if you choose. On supported cars it turns on by itself after you install it and restart the head unit.",
-      "version": "0.6.12021",
+      "version": "0.6.13021",
       "artifact": {
-        "name": "robertn_waze_cluster@0.6.12021.tgz",
-        "size": 197185,
-        "sha256": "67a738588c0406e53c624d91280f55452f4b626bfadcb2cee5ed24bbf522509e"
+        "name": "robertn_waze_cluster@0.6.13021.tgz",
+        "size": 197227,
+        "sha256": "ed9fe51bfba611a432a39766607063761b6b7c33cde695c9a1feeac4009c854f"
       },
       "build": "unit",
       "requires": {
@@ -463,7 +463,7 @@
   },
   "componentRevisions": {
     "cluster-render": 6,
-    "robertn_waze_cluster": 12,
+    "robertn_waze_cluster": 13,
     "waze-on-cluster": 1
   },
   "geometry": "504x368+400+72",
@@ -471,7 +471,7 @@
     "sha256": "d13fd4c8ea1f14b94df84671876a43eb85caca621641d4753b08a7279f87b648"
   },
   "hudEtaOverlay": {
-    "sha256": "b7a814438e9120b4ca643893b42eef3cd5c0263334b28536a2d0fab20103bb44"
+    "sha256": "e154a83d97d05e4fe9ec96cd733ec0e582e1b9ce4b9eb254dfe480f8fda256b8"
   },
   "reviewedUpstream": {
     "components": {
@@ -510,7 +510,7 @@
   "x400Revision": 1,
   "correspondingSource": {
     "name": "x400-source.tar.gz",
-    "size": 3499115,
-    "sha256": "98d51a79f501426ed966948b6153f21e5411a03c14206be8d6fabd75e301f5ac"
+    "size": 3499190,
+    "sha256": "c46cac2d772492dc2179ba4887921a53dc1c6b4201012fd558940e7abea5b323"
   }
 }

@@ -2,7 +2,12 @@
   "id": "gforce",
   "title": "G-Force",
   "description": "Friction circle with grip envelope, peak g per direction and session records, and the last minute of driving saved when it matters, with replay",
-  "version": "1.7.16",
+  "texts": {
+    "ru": {
+      "description": "Продольные и поперечные перегрузки, пределы сцепления и рекорды за поездку. Запись и повтор последней минуты движения."
+    }
+  },
+  "version": "1.7.17",
   "vendor": "custom",
   "loggingId": "OA9B",
   "iconGlyph": "gforce",

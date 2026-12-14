@@ -6,7 +6,7 @@
   },
   "componentRevisions": {
     "cluster-render": 6,
-    "robertn_waze_cluster": 12,
+    "robertn_waze_cluster": 13,
     "waze-on-cluster": 1
   },
   "geometry": "504x368+400+72",
@@ -14,7 +14,7 @@
     "sha256": "d13fd4c8ea1f14b94df84671876a43eb85caca621641d4753b08a7279f87b648"
   },
   "hudEtaOverlay": {
-    "sha256": "b7a814438e9120b4ca643893b42eef3cd5c0263334b28536a2d0fab20103bb44"
+    "sha256": "e154a83d97d05e4fe9ec96cd733ec0e582e1b9ce4b9eb254dfe480f8fda256b8"
   },
   "reviewedUpstream": {
     "components": {

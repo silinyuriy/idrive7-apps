@@ -7,16 +7,16 @@
       "title": "Ambient RGB",
       "author": "silinyuriy · RU",
       "description": "Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "mguHmi": [
         "ID7"
       ],
       "uninstallable": true,
       "artifact": {
-        "name": "ambient_rgb@0.6.4.tgz",
-        "size": 1110985,
-        "sha256": "2898f34318a825e339046d3ad36b45c520f17bb25e6de140a3e5bd7732ed83d2",
-        "url": "ambient_rgb@0.6.4.tgz"
+        "name": "ambient_rgb@0.6.5.tgz",
+        "size": 1112078,
+        "sha256": "3d2eeca022a7f4413792f8662da319af40bdbee4882dca1f59373ef716e5b9d7",
+        "url": "ambient_rgb@0.6.5.tgz"
       },
       "icon": "ambient_rgb.png",
       "iconSha256": "dbf82d4517c960c837b0cdaa06e582eea672318ba665b1c35d7f53f9be413d6b"
@@ -25,14 +25,14 @@
       "id": "szs_ambient",
       "kind": "app",
       "title": "Ambient",
-      "version": "0.3.12",
+      "version": "0.3.13",
       "author": "silinyuriy · RU",
       "description": "Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.",
       "artifact": {
-        "name": "szs_ambient@0.3.12.tgz",
-        "size": 1639656,
-        "sha256": "cee0f012a53b13eb9290edfe182c1f8fe5734c8d485676aeae30141b8d153a2c",
-        "url": "szs_ambient@0.3.12.tgz"
+        "name": "szs_ambient@0.3.13.tgz",
+        "size": 1640741,
+        "sha256": "fafcb5382f8128ca3c32f406c261470198e7774d4a6463e81d43ca0194f5a786",
+        "url": "szs_ambient@0.3.13.tgz"
       },
       "icon": "szs_ambient.png",
       "iconSha256": "62ec394d5c9116b7f171acad9943489d4f4a6002bdf0dbdde8175544b98bc17d",
@@ -74,7 +74,7 @@
       "title": "Lights RU",
       "author": "silinyuriy · RU",
       "description": "Семь схем для G30. При открытии дверей сохраняется цвет подсветки ног. Световые шоу только на стоянке.",
-      "version": "0.6.155",
+      "version": "0.6.156",
       "mguHmi": [
         "ID7",
         "ID8"
@@ -86,10 +86,10 @@
         "mgu-inputgate": "1.1.0"
       },
       "artifact": {
-        "name": "p96_lights@0.6.155.tgz",
-        "size": 1650359,
-        "sha256": "9fb2993439e63ceef20ef38aef38c2be292e8853c54f3f257b50f52211b24039",
-        "url": "p96_lights@0.6.155.tgz"
+        "name": "p96_lights@0.6.156.tgz",
+        "size": 1651355,
+        "sha256": "1ba673db623f90994744e0b271924506e066337388b545dbc8cd5c011d30c694",
+        "url": "p96_lights@0.6.156.tgz"
       },
       "icon": "p96_lights.png",
       "iconSha256": "45bf553b187f5d5271b1f1475163e256d97a142caf557dd76c5aa26e3e454b67",

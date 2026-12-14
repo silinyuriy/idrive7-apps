@@ -2,7 +2,12 @@
   "id": "adam_vitals",
   "title": "Engine Vitals",
   "description": "Boost, power, torque, gear, oil, coolant and transmission temperatures, with a warm-up guide and turbo cool-down",
-  "version": "0.2.3",
+  "texts": {
+    "ru": {
+      "description": "Наддув, мощность, крутящий момент, передача и температуры двигателя и коробки передач. Подсказки по прогреву и охлаждению турбины."
+    }
+  },
+  "version": "0.2.4",
   "vendor": "custom",
   "loggingId": "OAD2",
   "iconGlyph": "gauge",

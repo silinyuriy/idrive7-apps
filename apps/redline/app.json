@@ -2,7 +2,12 @@
   "id": "redline",
   "title": "Redline",
   "description": "Full-screen rev tach with shift lights, gear, shift scoring and cold-engine rev guard; shift times, pull per gear and kickdowns; HUD by @biscotit",
-  "version": "2.1.23",
+  "texts": {
+    "ru": {
+      "description": "Полноэкранный тахометр, индикатор переключения и рекомендуемый предел оборотов при прогреве. Замеры времени переключений, разгона на каждой передаче и кикдауна. Проекция от @biscotit."
+    }
+  },
+  "version": "2.1.24",
   "vendor": "custom",
   "autostart": true,
   "loggingId": "OA97",

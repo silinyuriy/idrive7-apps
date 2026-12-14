@@ -6,9 +6,9 @@ Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96
 
 | Страница в MGU Store | Исходное приложение | Версия автора → RU | Экран из пакета |
 |---|---|---|---|
-| Ambient RGB | Ambient RGB · Gavin Cunningham | 0.6.0 → **0.6.4** | [Цветовой круг](screens/ambient_rgb-0.png) |
-| Ambient | Ambient · SzymonStach19 | 0.3.6 → **0.3.12** | [Режимы езды](screens/szs_ambient-drive.png) |
-| Lights RU | Lights · Danijel Markov | 0.6.147 → **0.6.155** | [Цвета и зоны](screens/p96_lights-cabin.png) · [Схемы G30](screens/p96_lights-g30.png) |
+| Ambient RGB | Ambient RGB · Gavin Cunningham | 0.6.0 → **0.6.5** | [Цветовой круг](screens/ambient_rgb-0.png) |
+| Ambient | Ambient · SzymonStach19 | 0.3.6 → **0.3.13** | [Режимы езды](screens/szs_ambient-drive.png) |
+| Lights RU | Lights · Danijel Markov | 0.6.147 → **0.6.156** | [Цвета и зоны](screens/p96_lights-cabin.png) · [Схемы G30](screens/p96_lights-g30.png) |
 
 ## Установка на стоянке
 
@@ -52,7 +52,7 @@ python3 third-party/ambient-ru/verify.py --cache "$tmp/inputs" --paget "$PAGET_S
 * Изменения от 13 и 14 декабря 2026 года доступны здесь в исходном виде под условиями соответствующего приложения. Их составляют словари JSON, `build.py`, `display.js`, `palette.patch`, `zones.patch`, `lights-ru.patch`, `g30.js`, [общий интерфейс Garage](../garage-ru/lib/ui.js), файлы значка и [кириллические глифы](../../kit/localization/fonts/cyrillic-ru.json). В установочных архивах доступны также изменённые модули JavaScript и условия использования шрифта Ubuntu. Гарантия не предоставляется.
 
 
-## Схемы G30 в Lights RU 0.6.155
+## Схемы G30 в Lights RU 0.6.156
 
 При открытии двери Lights RU сохраняет выбранный цвет в зоне ног (№ 13 и 19 на этой G30). Красное мигание полосы на открытой двери можно отдельно выключить в разделе «Подсветка салона» переключателем «Сигнал открытой двери». Он работает и при уже открытой двери. В режиме «Только цвета BMW» освещением по-прежнему управляет автомобиль. Настройки плафонов не меняются.
 
@@ -74,7 +74,7 @@ python3 third-party/ambient-ru/verify.py --cache "$tmp/inputs" --paget "$PAGET_S
 
 [Проверка на записи G30](test_lights_g30.js) сверяет адреса и значения RGB для всех семи схем. В симуляторе также проверены нажатия и сохранность пользовательских схем. Цвет и яркость светодиодов нужно оценить в автомобиле.
 
-## Схемы для 19 контуров в Ambient 0.3.12
+## Схемы для 19 контуров в Ambient 0.3.13
 
 Обновите **Ambient** на месте. Не удаляйте приложение и не очищайте его данные. Сохранённые схемы остаются в профиле водителя. Шесть встроенных схем расположены [в верхнем ряду](screens/szs_ambient-presets.png) и не занимают ни одну из [восьми ячеек](screens/szs_ambient-full.png). На снимках показаны демонстрационные данные.
 

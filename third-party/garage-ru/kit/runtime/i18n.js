@@ -44,9 +44,9 @@ const keys = Object.keys(folded).filter(k => k.length > 1 && k.length < 165 && k
 const re = new RegExp('(^|[^a-zA-Z_])(' + keys.sort((a,b) => b.length-a.length).map(escape).join('|') + ')(?=$|[^a-zA-Z_])', 'gi');
 // Translate formatted labels as a whole. Vehicle values and their units are never parsed back into the model.
 function count(n, a, b, c) { return n + ' ' + [a, b, c][PLURAL_RULES.ru(n)]; }
-const units = { 'km/h':'км/ч', 'l/100 km':'л/100 км', 'kWh/100 km':'кВт·ч/100 км', 'km':'км', 'm':'м', 'min':'мин', 'h':'ч', 's':'с', 'ms':'мс', 'l':'л', 'V':'В', 'rpm':'об/мин', 'bar':'бар', 'hPa':'гПа', 'kWh':'кВт·ч', 'kW':'кВт', 'hp':'л. с.', 'Nm':'Н·м', 'px':'пикс.', 'deg':'°', 'fps':'кадр/с', 'g':'г', 'kg':'кг', 'mi':'мили', 'mph':'миль/ч' };
+const units = { 'lb-ft':'фунт·фут', 'kPa':'кПа', 'mV':'мВ', 'ft':'фут.', 'km/h':'км/ч', 'l/100 km':'л/100 км', 'kWh/100 km':'кВт·ч/100 км', 'km':'км', 'm':'м', 'min':'мин', 'h':'ч', 's':'с', 'ms':'мс', 'l':'л', 'V':'В', 'rpm':'об/мин', 'bar':'бар', 'hPa':'гПа', 'kWh':'кВт·ч', 'kW':'кВт', 'hp':'л. с.', 'Nm':'Н·м', 'px':'пикс.', 'deg':'°', 'fps':'кадр/с', 'g':'г', 'kg':'кг', 'mi':'мили', 'mph':'миль/ч' };
 function measurement(s) {
-    return s.replace(/\b(?:kWh\/100 km|l\/100 km|km\/h|km|mi|mph|kWh|kW|Nm|hPa|bar|rpm|ms|min|kg|px|deg|fps|hp)\b|(\d\s+)([hmVsl])\b/g,
+    return s.replace(/\b(?:kWh\/100 km|l\/100 km|km\/h|km|mi|mph|kWh|kW|Nm|hPa|kPa|mV|lb-ft|ft|bar|rpm|ms|min|kg|px|deg|fps|hp)\b|(\d\s+)([hmVsl])\b/g,
         (u, n, single) => n ? n + (units[single] || single) : units[u]);
 }
 const weekdays = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
@@ -65,6 +65,7 @@ function serviceText(s) {
         return t(m[1]) + ' — ваш интервал превышен на ' + distance(m[2]) + '. До планового ТО по регламенту BMW ещё ' + distance(m[3]) + '.';
     if ((m = /^(.+): (the factory interval passed too|your interval passed): (.+)$/.exec(s)))
         return t(m[1]) + ' — ' + (m[2][0] === 't' ? 'интервал BMW' : 'ваш интервал') + ' превышен на ' + distance(m[3].replace(/^over by | over$/g, ''));
+    if ((m = /^(.+) \(our interval\): (.+)$/.exec(s))) return t(m[1]) + ' — по графику Health осталось ' + distance(m[2]);
     if ((m = /^(.+) \(your interval\): (.+)$/.exec(s))) return t(m[1]) + ' — по вашему графику осталось ' + distance(m[2]);
     if ((m = /^(?:(.+): )?this month$/.exec(s))) return m[1] ? t(m[1]) + ' — в этом месяце' : 'В этом месяце';
     if ((m = /^(?:(.+): )?([\d .,\u00a0\u202f]+ (?:mi|km|months?)) (left|over)$/i.exec(s))) {
@@ -79,6 +80,23 @@ function serviceText(s) {
 function healthText(s) {
     let m;
     const decimal = value => String(value).replace(/(\d)\.(\d)/g, '$1,$2');
+    if ((m = /^(\d+) pts?$/.exec(s))) return count(m[1], 'балл', 'балла', 'баллов');
+    if ((m = /^Not ready yet: (.+)\. They finish by themselves over normal drives\.$/.exec(s)))
+        return 'Остались проверки — ' + m[1].split(', ').map(t).join(', ') + '. Они завершатся автоматически во время поездок.';
+    if ((m = /^(ready|not ready), (checked all the time|done this drive|running this drive|not run this drive)$/.exec(s)))
+        return (m[1] === 'ready' ? 'Готово' : 'Не готово') + ' · ' + ({'checked all the time':'Постоянный контроль', 'done this drive':'Проверено за поездку', 'running this drive':'Идёт проверка', 'not run this drive':'В эту поездку проверки не было'})[m[2]];
+    if ((m = /^Seen again, (\d+)(?:st|nd|rd|th) time$/.exec(s))) return 'Повторное появление · ' + m[1] + '-й раз';
+    if ((m = /^Losing about (.+) a week while the others hold\.$/.exec(s)))
+        return 'Давление падает примерно на ' + decimal(measurement(m[1])) + ' в неделю. В остальных шинах оно стабильно.';
+    if ((m = /^(?:Takes (\d+) off the score|No effect on the score): (.+)$/.exec(s)))
+        return (m[1] ? '−' + count(m[1], 'балл', 'балла', 'баллов') : 'Без влияния на оценку') + ' · ' + t(m[2]);
+    if ((m = /^Cleared (\d+) of (\d+) units$/.exec(s))) return 'Очищена память блоков · ' + m[1] + ' из ' + m[2];
+    if ((m = /^Back at once: (.+)\. Its cause is still there: have it looked at\.$/.exec(s)))
+        return 'Ошибка появилась снова · ' + t(m[1]) + '. Причина сохранилась. Нужна диагностика.';
+    if ((m = /^(Slowly down|Up|Down) (\d+) points? in (\d+) weeks?: (.+)$/.exec(s)))
+        return 'За ' + m[3] + ' нед. оценка ' + (m[1] === 'Up' ? 'выросла' : 'снизилась') + ' на ' + count(m[2], 'балл', 'балла', 'баллов') + '. ' + t(m[4]);
+    if ((m = /^Lowest ([\d.]+) V$/.exec(s))) return 'Минимум ' + decimal(m[1]) + ' В';
+    if ((m = /^Tyres: (FL|FR|RL|RR) low$/.exec(s))) return 'Низкое давление · ' + ({FL:'слева спереди', FR:'справа спереди', RL:'слева сзади', RR:'справа сзади'})[m[1]];
     // The lines displayed beside the QR code are assembled from the current readings.
     if ((m = /^Health (\d+|--) of 100, (.*)\. Checked (.+)\.$/.exec(s)))
         return 'Оценка ' + m[1] + ' из 100 · ' + (m[2] ? t(m[2]) + ' · ' : '') + measurement(m[3].replace(/\b([A-Z][a-z]{2})\b/g,
@@ -157,6 +175,14 @@ function healthText(s) {
 function exhaustText(s) {
     let m;
     const value = v => measurement(v).replace(/(\d)\.(\d)/g,'$1,$2').replace(/\bg\b/g,'г').replace(/\bmbar\b/g,'мбар');
+    if ((m = /^soot ([\d.]+ g), burning$/.exec(s))) return 'Сажа ' + value(m[1]) + ' · Идёт прожиг';
+    if ((m = /^filter at (.+? °[CF])(?:, soot burning off: (.+ g) to (.+ g))?$/.exec(s)))
+        return 'Фильтр ' + m[1] + (m[2] ? ' · При прожиге масса сажи снизилась с ' + value(m[2]) + ' до ' + value(m[3]) : '');
+    if ((m = /^(.+ g|--), (.+) g a minute$/.exec(s))) return value(m[1]) + ' · ' + value(m[2]) + ' г/мин';
+    if ((m = /^and in (.+) \(remove\)$/.exec(s))) return 'В режиме ' + m[1] + ' · Убрать';
+    if ((m = /^(-?\d+) starts?$/.exec(s))) return count(m[1], 'пуск', 'пуска', 'пусков');
+    if ((m = /^(\d+ (?:weeks?|days?) ago), cut short$/.exec(s))) return t(m[1]) + ' · Прервано';
+    if ((m = /^back after it drops (.+) rpm \(no flapping\)$/.exec(s))) return 'Возврат при снижении на ' + m[1] + ' об/мин, чтобы заслонка не дёргалась';
     if ((m = /^(\d+) more rules?$/.exec(s))) return 'Ещё ' + count(m[1], 'правило', 'правила', 'правил');
     if ((m = /^(?:(\d+) on, )?every rule and Add a rule are on All rules$/.exec(s)))
         return (m[1] ? 'Включено ' + m[1] + '. ' : '') + 'Настройка и добавление в разделе «Все правила»';
@@ -221,7 +247,95 @@ function exhaustText(s) {
         return (m[1] ? 'Сейчас ' + m[1] + '. ' : '') + 'В режиме Sport заслонка обычно открывается, а коробка позже повышает передачу.';
     return null;
 }
+// These labels are assembled from live readings. Match the complete label,
+// before the generic dictionary can split it into unrelated words.
+function datalogText(s) {
+    let m;
+    if ((m = /^Session, (\d+) laps?$/.exec(s))) return 'Заезд · ' + count(m[1], 'круг', 'круга', 'кругов');
+    if ((m = /^could be (.+) with your best sectors$/.exec(s))) return 'По лучшим секторам · ' + m[1];
+    if ((m = /^Ready\. A slide counts from (.+?)\. Only on a closed course\.$/.exec(s))) return 'Учёт заноса от ' + m[1] + '. Только на закрытой трассе.';
+    if ((m = /^Dyno sheet: pull in (\d+)(?:st|nd|rd|th) gear, (.+)$/.exec(s))) return 'Замер на ' + m[1] + '-й передаче · ' + t(m[2]);
+    if ((m = /^(today|yesterday)[, ]+(\d\d?:\d\d)(?: (Large g|Hard brake|Full throttle|Manual))?$/i.exec(s)))
+        return (/^today/i.test(m[1]) ? 'Сегодня' : 'Вчера') + ', ' + m[2] + (m[3] ? ' · ' + t(m[3]) : '');
+    if ((m = /^(\d+) runs?, (.+?), air (.+?), (.+)$/.exec(s))) return count(m[1], 'заезд','заезда','заездов') + ' · ' + measurement(m[2] + ' · ' + m[3] + ' · ' + m[4]);
+    if ((m = /^The newest (\d+) of (\d+)\. Tap a run to open it, A and B to compare/.exec(s))) return 'Последние ' + m[1] + ' из ' + m[2] + '. Нажмите на заезд для просмотра. Для сравнения выберите A и B.';
+    if ((m = /^Run (\d+), (.+)$/.exec(s))) return 'Заезд ' + m[1] + ' · ' + m[2];
+    if ((m = /^Runs, (.+)$/.exec(s))) return 'Заезды · ' + t(m[1]);
+    if ((m = /^Last run, (.+)$/.exec(s))) return 'Последний заезд · ' + measurement(m[1]);
+    if ((m = /^RUNNING (.+)$/.exec(s))) return 'ИДЁТ ЗАЕЗД · ' + measurement(m[1]);
+    if ((m = /^you (.+), the car (.+)$/.exec(s))) return 'Водитель ' + measurement(m[1]) + ' · Авто ' + measurement(m[2]);
+    if ((m = /^([\d.]+ s) +flat +([\d.]+ s)$/.exec(s))) return measurement(m[1] + ' · без уклона ' + m[2]);
+    if ((m = /^([\d.]+ %) (uphill|downhill) \((.+)\), flat (.+)$/.exec(s))) return (m[2] === 'uphill' ? 'Подъём ' : 'Спуск ') + m[1] + ' (' + measurement(m[3]) + ') · Без уклона ' + measurement(m[4]);
+    if ((m = /^the air explains (.+) of (.+)$/.exec(s))) return 'Влияние воздуха ' + measurement(m[1]) + ' · Разница ' + measurement(m[2]);
+    if ((m = /^(?:in standard air|corrected): (.+)$/.exec(s))) return 'С поправкой на воздух · ' + measurement(m[1]);
+    if ((m = /^(\d+) to (\d+) (km\/h|mph)$/.exec(s))) return m[1] + '–' + m[2] + ' ' + units[m[3]];
+    if ((m = /^top (.+), brake (.+), boost (.+)$/.exec(s))) return measurement('Пик ' + m[1] + ' · Торможение ' + m[2] + ' · Наддув ' + m[3]);
+    if ((m = /^Replay, (.+)$/.exec(s))) return 'Повтор · ' + m[1];
+    if ((m = /^([\d.-]+ s) from the event$/.exec(s))) return 'От события · ' + measurement(m[1]);
+    if ((m = /^(\d+°) (right|left) +([\d.]+ s) +([\d.]+ (?:m|ft)) +(\d+) changes? of side$/.exec(s)))
+        return m[1] + (m[2] === 'right' ? ' вправо' : ' влево') + ' · ' + measurement(m[3] + ' · ' + m[4]) + ' · Смен направления ' + m[5];
+    if ((m = /^(\d+) (kW|hp|Nm|lb-ft) at ([\d ]+) rpm(, corrected)?(, est\.)?$/.exec(s)))
+        return measurement(m[1] + ' ' + m[2] + ' при ' + m[3] + ' rpm') + (m[4] ? ' · с поправкой' : '') + (m[5] ? ' · оценка' : '');
+    if ((m = /^From (\d+) hard pulls?, (.+) at full throttle$/.exec(s))) return 'Разгонов под нагрузкой ' + m[1] + ' · Полный газ ' + measurement(m[2]);
+    if ((m = /^Upgrade first: (.+)$/.exec(s))) return 'В первую очередь · ' + t(m[1]);
+    if ((m = /^density alt\. (.+)$/.exec(s))) return 'Высота по плотности воздуха · ' + measurement(m[1]);
+    if ((m = /^bar, target (.+)$/.exec(s))) return 'бар · цель ' + m[1];
+    if ((m = /^(after filter|before throttle), (.+) vs outside$/.exec(s))) return (m[1] === 'after filter' ? 'После фильтра' : 'До дросселя') + ' · ' + m[2] + ' к наружной';
+    if ((m = /^(.+) over intake$/.exec(s))) return m[1] + ' к температуре на впуске';
+    if ((m = /^Up to (.+) over outside\.$/.exec(s))) return 'Выше наружной температуры на ' + m[1] + ' или меньше.';
+    if ((m = /^peak last run (.+)$/.exec(s))) return 'Пик заезда · ' + measurement(m[1]);
+    if ((m = /^actuator (.+)$/.exec(s))) return 'Привод · ' + m[1];
+    if ((m = /^wastegate (.+) open$/.exec(s))) return 'Перепускной клапан открыт на ' + m[1];
+    if ((m = /^target (.+? °[CF]) +thermostat (.+?) +fan (.+)$/.exec(s))) return 'Цель ' + m[1] + ' · Термостат ' + m[2] + ' · Вентилятор ' + measurement(m[3]);
+    if ((m = /^(engine oil|gearbox oil|coolant) ([-\d]+ °[CF])$/.exec(s))) return ({'engine oil':'Масло ДВС','gearbox oil':'Масло АКПП',coolant:'ОЖ'})[m[1]] + ' ' + m[2];
+    if ((m = /^Front (.+), rear (.+)$/.exec(s))) return measurement('Передняя ось ' + m[1] + ' · Задняя ' + m[2]);
+    if ((m = /^Front minus rear: (.+)$/.exec(s))) return 'Разница скоростей осей · ' + measurement(m[1]);
+    if ((m = /^Transfer case: (.+)$/.exec(s))) return 'Раздаточная коробка · ' + m[1];
+    if ((m = /^To fill up to (E\d+)$/.exec(s))) return 'Заправка до ' + m[1];
+    if ((m = /^Mix after: (E\d+)$/.exec(s))) return 'После заправки · ' + m[1];
+    if ((m = /^Set (\d+)$/.exec(s))) return 'Набор ' + m[1];
+    if ((m = /^Oil ready from (.+?), hot over (.+?)\. The exhaust gas line/.exec(s))) return 'Масло прогрето от ' + m[1] + ', горячее — выше ' + m[2] + '. Температура выхлопа доступна при наличии датчика.';
+    if ((m = /^Cold oil is thick .*?: (\d+) rpm on a petrol, (\d+) rpm on a diesel\. It climbs with the engine oil from (.+?) and with the gearbox oil from (.+?);.+?(\d+) rpm under it/.exec(s)))
+        return 'На холодном масле предел ниже. Для бензинового двигателя — ' + m[1] + ' об/мин, для дизеля — ' + m[2] + ' об/мин. Порог растёт по мере прогрева масла двигателя (' + t(m[3]) + ') и коробки (' + t(m[4]) + '). Учитывается меньшее из двух ограничений. Подсказка появляется за ' + m[5] + ' об/мин до предела.';
+    if ((m = /^Each part from cold to warm: engine oil (.+?), coolant (.+?), gearbox oil (.+?)\./.exec(s))) return 'Диапазон прогрева масла двигателя ' + t(m[1]) + ', ОЖ ' + t(m[2]) + ', масла коробки ' + t(m[3]) + '.';
+    if ((m = /^Ready from (.+?), normal up to (.+? °[CF])(?:, too hot over (.+? °[CF]))?\./.exec(s)))
+        return 'Прогрето от ' + m[1] + ', норма до ' + m[2] + '.' + (m[3] ? ' Перегрев выше ' + m[3] + '.' : ' Для МКПП показаний нет.');
+    if ((m = /^The newest (\d+) runs are kept on the head unit\.$/.exec(s))) return 'В памяти iDrive хранятся последние ' + count(m[1],'заезд','заезда','заездов') + '.';
+    if ((m = /^Target from your Settings: (.+?) (hot|cold)\. The car sends/.exec(s))) return 'Целевое давление ' + measurement(m[1]) + (m[2] === 'hot' ? ' после прогрева.' : ' на холодных шинах.') + ' Данные датчиков шин обновляются примерно раз в минуту.';
+    if ((m = /^Closed while boost builds, opens at (.+?) to hold the target/.exec(s))) return 'При росте наддува клапан закрыт. Для поддержания давления открывается при ' + measurement(m[1]) + '. На холостом ходу полностью открыт.';
+    return null;
+}
+function electricText(s) {
+    let m;
+    if ((m = /^learned from your driving, (.+) to (.+) km$/.exec(s))) return 'По вашим поездкам · ' + m[1] + '–' + m[2] + ' км';
+    if ((m = /^(\d+) charges?, (.+)$/.exec(s))) return count(m[1],'зарядка','зарядки','зарядок') + ' · ' + m[2];
+    if ((m = /^(.+ kWh), (\d+) drives?$/.exec(s))) return measurement(m[1]) + ' · ' + count(m[2],'поездка','поездки','поездок');
+    if ((m = /^(.+ kWh), regen (.+ kWh)$/.exec(s))) return measurement(m[1] + ' · Рекуперация ' + m[2]);
+    if ((m = /^(\d+ min) to (\d+ %), (.+)$/.exec(s))) return measurement(m[1]) + ' до ' + m[2] + ' · ' + measurement(m[3]);
+    if ((m = /^(\d+) to (\d+) %$/.exec(s))) return m[1] + '–' + m[2] + ' %';
+    if ((m = /^(.+) \(fuel (.+) l\)$/.exec(s))) return m[1] + ' (топливо ' + m[2] + ' л)';
+    if ((m = /^(.+ kWh)(?: and (.+) l)? per 100 km, (.+)$/.exec(s))) return measurement(m[1] + (m[2] ? ' и ' + m[2] + ' л' : '') + ' на 100 км · ' + m[3]);
+    if ((m = /^Cells: (\d+), spread (.+) mV$/.exec(s))) return 'Ячеек ' + m[1] + ' · Разброс ' + m[2] + ' мВ';
+    if ((m = /^lowest (.+) V \(cell (\d+)\), highest (.+) V \(cell (\d+)\)$/.exec(s))) return 'Мин. ' + m[1] + ' В (№ ' + m[2] + ') · Макс. ' + m[3] + ' В (№ ' + m[4] + ')';
+    if ((m = /^cells (.+) to (.+ °[CF]), coolant (.+)$/.exec(s))) return 'Ячейки ' + m[1] + '…' + m[2] + ' · ОЖ ' + m[3];
+    if ((m = /^oil (.+), coolant (.+); oil (.+), coolant (.+ °[CF])$/.exec(s))) return 'Масло ' + m[1] + ' → ' + m[3] + ', ОЖ ' + m[2] + ' → ' + m[4];
+    if ((m = /^peak (.+), average (.+ kW)$/.exec(s))) return 'Пик ' + m[1] + ' · Среднее ' + measurement(m[2]);
+    if ((m = /^12 V side (.+) V, (.+) A$/.exec(s))) return 'Сеть 12 В · ' + m[1] + ' В, ' + m[2] + ' А';
+    if ((m = /^temperature (.+), (.+) of (.+) Ah$/.exec(s))) return m[1] + ' · ' + m[2] + ' из ' + m[3] + ' А·ч';
+    if ((m = /^(.+) A, (.+) kW, (charging|supplying|idle)$/.exec(s))) return m[1] + ' А · ' + m[2] + ' кВт · ' + ({charging:'Заряд',supplying:'Разряд',idle:'Покой'})[m[3]];
+    if ((m = /^in \(charging, regen\) (.+)$/.exec(s))) return 'Заряд и рекуперация · ' + measurement(m[1]);
+    return null;
+}
+
 function formatted(s) {
+    if (dict['Datalog RU']) {
+        const data = datalogText(s);
+        if (data !== null) return data;
+    }
+    if (dict['Electric RU']) {
+        const electric = electricText(s);
+        if (electric !== null) return electric;
+    }
     if (dict['Show on the HUD']) {
         const busy = /^The HUD is held by (.+): ours comes back when it lets go$/.exec(s);
         if (busy) return 'Проекция занята (' + busy[1] + '). Вывод возобновится автоматически.';
@@ -237,6 +351,17 @@ function formatted(s) {
         if (health !== null) return health;
     }
     let m;
+    if ((m = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) (.+)$/.exec(s))) {
+        const day = ({Sun:'Вс', Mon:'Пн', Tue:'Вт', Wed:'Ср', Thu:'Чт', Fri:'Пт', Sat:'Сб'})[m[1]];
+        const date = /^(\d{1,2}) ([A-Z][a-z]{2})(, [\d:]+)?$/.exec(m[2]);
+        if (date) {
+            const month = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ').indexOf(date[2]);
+            if (month >= 0) return day + ', ' + date[1] + ' ' + months[month] + (date[3] || '');
+        }
+        if (/^\d+\.\d+\./.test(m[2])) return day + ', ' + measurement(m[2].replace(/(\d)\.(\d+ (?:kWh|l|km))/g, '$1,$2'));
+    }
+    if ((m = /^(Front|Rear) (left|right) is (.+) (?:below|lower than) the others\.$/.exec(s)))
+        return (m[1] === 'Front' ? 'Спереди' : 'Сзади') + (m[2] === 'left' ? ' слева' : ' справа') + ' давление на ' + measurement(m[3]).replace(/(\d)\.(\d)/g, '$1,$2') + ' ниже, чем в остальных шинах.';
     if (/(?:left|over|next|coming up|this month|interval|tyre:|12 V battery:)/.test(s)) {
         const service = serviceText(s);
         if (service != null) return service;

@@ -11,6 +11,47 @@ import sys
 HERE = Path(__file__).resolve().parent
 MARKER = 'MAPS_X400_HUD_ETA'
 
+RU_CONTROLS = {
+    "Restart head unit": "Перезапустить головное устройство",
+    "Hide BMW's turn box": "Скрыть подсказки навигации BMW",
+    "Not supported on this head unit": "Головное устройство не поддерживает функцию",
+    "Not supported — no cluster display": "Нет экрана на приборной панели",
+    "Not supported — this cluster": "Эта приборная панель не поддерживается",
+    "Not supported — this CarPlay version": "Версия CarPlay не поддерживается",
+    "Not supported — this Android Auto version": "Версия Android Auto не поддерживается",
+    "Changed by another tool": "Изменено другой программой",
+    "Removed after restart": "Патч будет удалён после перезапуска",
+    "Removed — head unit kept restarting": "Патч удалён из-за повторных перезапусков",
+    "Removed — Android Auto crashed": "Патч удалён из-за сбоя Android Auto",
+    "Patched after restart": "Патч применится после перезапуска",
+    "Cluster map: {0}": "Карта на приборной панели — {0}",
+    "Showing {0}": "На экране — {0}",
+    "Hide phone's turn card": "Скрыть подсказки навигации с телефона",
+    "Failed — press Patch to try again": "Сбой. Для повтора нажмите «Применить патч»",
+    "{0} — possible in {1} min": "{0} — повтор через {1} мин",
+    "Possible in {0} min": "Повтор через {0} мин",
+    "{0} MB": "{0} МБ",
+    "{0} KB": "{0} КБ",
+    "Wi-Fi hotspot off": "Точка доступа Wi-Fi выключена",
+    "the head unit stayed on": "головное устройство не выключилось",
+    "Too large to save": "Файл слишком велик",
+    "Show on": "Где показывать карту",
+    "Cluster": "Приборная панель",
+    "HUD (experimental)": "Проекция (тест)",
+    "Cluster and HUD (experimental)": "Панель и проекция (тест)",
+    "HUD": "Проекция",
+    "HUD map: {0}": "Карта на проекции — {0}",
+    "Showing": "Отображается",
+    "Centre": "По центру",
+    "{0} px right": "Вправо на {0} пкс",
+    "{0} px left": "Влево на {0} пкс",
+    "{0} px up": "Вверх на {0} пкс",
+    "{0} px down": "Вниз на {0} пкс",
+    "Own settings for this driver": "Отдельные настройки для этого водителя",
+    "Driver profile can't be read": "Не удалось прочитать профиль водителя",
+    "Keep HUD map over BMW's pop-ups": "Карта на проекции поверх уведомлений BMW"
+}
+
 PREVIOUS_WORDS = {
     'HUD ETA': 'ETA на проекции',
     'Show arrival on HUD': 'Время прибытия на проекции',
@@ -413,6 +454,11 @@ def apply(root):
     for locale_path in source_locales + runtime_locales:
         value = json.loads(locale_path.read_text())
         words = value['words'] if locale_path.parent == root / 'locales' else value
+        # Change existing controls only. ETA labels are added separately below.
+        if locale_path.stem == 'ru':
+            for en, ru in RU_CONTROLS.items():
+                if en in words:
+                    words[en] = ru
         for en, ru in WORDS.items():
             new = ru if locale_path.stem == 'ru' else en
             if en in words and words[en] not in (en, new, PREVIOUS_WORDS.get(en), 'Расположение подсказок' if en == 'ETA placement' else None):

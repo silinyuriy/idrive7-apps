@@ -2,7 +2,12 @@
   "id": "brake_test",
   "title": "Brake Test",
   "description": "100-0 and 200-0 braking distance, peak decel and brake-fade tracking",
-  "version": "1.5.41",
+  "texts": {
+    "ru": {
+      "description": "Тормозной путь со 100 и 200 км/ч до остановки, пиковое замедление и изменение эффективности торможения при повторных замерах."
+    }
+  },
+  "version": "1.5.42",
   "vendor": "custom",
   "loggingId": "OA99",
   "iconGlyph": "brake",

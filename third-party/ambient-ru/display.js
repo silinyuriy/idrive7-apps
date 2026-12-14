@@ -6,10 +6,44 @@ const escape = s => s.replace(/[.*+?^\u0024{}()|[\]\\]/g, '\\$&');
 Object.keys(dict).forEach(k => { folded[compact(k).toLowerCase()] = dict[k].trim(); });
 const keys = Object.keys(folded).filter(k => k.length > 1 && k.length < 165 && k.indexOf('|') < 0);
 const re = new RegExp('(^|[^a-zA-Z_])(' + keys.sort((a,b) => b.length-a.length).map(escape).join('|') + ')(?=$|[^a-zA-Z_])', 'gi');
+// Translate the complete reading status before "about" can match the About menu.
+// Preserve all addresses, raw values, refusal codes and times.
+function readingStatus(s) {
+    let m;
+    if ((m = /^(.+): searching(?: at ([\dA-F]+))?, the range ([\dA-F]+) to ([\dA-F]+)$/.exec(s)))
+        return t(m[1]) + ' · Поиск' + (m[2] ? ' по адресу ' + m[2] : '') + ' · Диапазон ' + m[3] + '–' + m[4];
+    if ((m = /^(.+): (starting|asking which software it has|reading again the records found before)(?:, now ([\dA-F]+))?$/.exec(s)))
+        return t(m[1]) + ' · ' + t(m[2]) + (m[3] ? ' · ' + m[3] : '');
+    if ((m = /^All four units: (\d+) %, (\d+) records found, (.+)$/.exec(s))) {
+        const eta = m[3].replace(/ left at most$/, '');
+        const time = eta === 'working out how long it takes' ? 'Расчёт времени' :
+            eta === 'less than a minute' ? 'Осталось меньше минуты' :
+            'Осталось до ' + eta.replace(/^about /, '').replace(/\bh\b/g, 'ч').replace(/\bmin\b/g, 'мин');
+        return 'Все блоки · ' + m[1] + ' % · Найдено записей — ' + m[2] + ' · ' + time;
+    }
+    if ((m = /^(Searching|Reading|Asking), (\d+) %, (\d+) found$/.exec(s)))
+        return ({Searching:'Поиск', Reading:'Чтение', Asking:'Запрос'})[m[1]] + ' · ' + m[2] + ' % · Найдено ' + m[3];
+    if ((m = /^Done, (\d+) found$/.exec(s))) return 'Готово · Найдено ' + m[1];
+    if ((m = /^(Done|So far): (\d+) records read(, kept in the app)?$/.exec(s)))
+        return (m[1] === 'Done' ? 'Готово' : 'Пока') + ' · Прочитано записей — ' + m[2] + (m[3] ? ' · Сохранено в приложении' : '');
+    if ((m = /^(?:(.+): )?(\d+) records( \(extended session\))?(?:, refused (.+?))?(?:, (\d+) silent)?$/.exec(s)))
+        return (m[1] ? t(m[1]) + ' · ' : '') + 'Записей — ' + m[2] + (m[3] ? ' (расширенный сеанс)' : '') +
+            (m[4] ? ' · Отказы ' + m[4].replace(/ x /g, ' × ') : '') + (m[5] ? ' · Без ответа ' + m[5] : '');
+    if ((m = /^(.+): not read yet, (.+)$/.exec(s))) return t(m[1]) + ' · Ещё не прочитано · ' + t(m[2]);
+    if ((m = /^(.+): no answer( \(.+\))?$/.exec(s))) return t(m[1]) + ' · Нет ответа' + (m[2] || '');
+    if ((m = /^(.+) ([\dA-F]{4}), (byte|bytes) (.+)$/.exec(s)))
+        return t(m[1]) + ' ' + m[2] + ' · ' + (m[3] === 'byte' ? 'Байт ' : 'Байты ') + m[4].replace(/ to /g, ' → ').replace(/ and (\d+) more$/, ' и ещё $1');
+    if ((m = /^and (\d+) more, in the app's log$/.exec(s))) return 'Ещё ' + m[1] + ' в журнале приложения';
+    return null;
+}
 function paint(s) {
     if (/^(Based on|Markov \(Paget96\)|github\.com|https?:|@)/.test(s)) return s;
     if (Object.prototype.hasOwnProperty.call(dict, s)) return dict[s];
     if (/^Version \d+\.\d+\.\d+$/.test(s)) return 'Версия ' + s.slice(8);
+    if (dict['All four units:'] || dict['Body controller']) {
+        const status = readingStatus(s);
+        if (status !== null) return status;
+    }
     const clean = compact(s);
     const exact = folded[clean.toLowerCase()];
     if (exact) return clean.length > 2 && clean === clean.toUpperCase() && /[A-Z]/.test(clean) ? exact.toUpperCase() : exact;

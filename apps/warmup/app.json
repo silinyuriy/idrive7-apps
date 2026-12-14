@@ -2,7 +2,12 @@
   "id": "warmup",
   "title": "Warm-Up",
   "description": "Oil and coolant warm-up calculator (time to ready), ready for harder driving, safe rev limit, turbo cool-down, a cold start counter, and each drive summed up, compared and before / after a change",
-  "version": "1.12.19",
+  "texts": {
+    "ru": {
+      "description": "Время прогрева масла и охлаждающей жидкости, рекомендуемый предел оборотов и охлаждение турбины. Учёт холодных пусков и сравнение поездок."
+    }
+  },
+  "version": "1.12.20",
   "vendor": "custom",
   "loggingId": "OA9A",
   "iconGlyph": "temp",

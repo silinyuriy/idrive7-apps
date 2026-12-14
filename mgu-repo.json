@@ -38,6 +38,11 @@
       "path": "kit/renderd/prebuilt",
       "title": "GPU renderer",
       "description": "The apps' own GPU renderer (mgu-render): draws them at 60 fps, beside the MGU Store's Renderer; installed with the apps (iDrive 7 and iDrive 8)",
+      "texts": {
+        "ru": {
+          "description": "Отрисовка приложений с помощью графического процессора с частотой до 60 кадров/с. Устанавливается вместе с приложениями для iDrive 7 и 8."
+        }
+      },
       "mguHmi": [
         "ID7",
         "ID8"
@@ -48,6 +53,11 @@
       "path": "kit/renderd/inputgate/tool",
       "title": "Controller gate",
       "description": "Lets the apps have the iDrive controller (tabs, page buttons, settings, Doom); loads into the HMI at the next start (iDrive 7 and iDrive 8)",
+      "texts": {
+        "ru": {
+          "description": "Управление вкладками, кнопками, настройками приложений и игрой Doom с контроллера iDrive. Модуль загружается при следующем запуске iDrive 7 или 8."
+        }
+      },
       "needs": [
         "renderer"
       ],
@@ -782,7 +792,7 @@
           "{id}"
         ],
         "shared": [
-          "third-party/ambient-ru/published/ambient_rgb@0.6.4.tgz"
+          "third-party/ambient-ru/published/ambient_rgb@0.6.5.tgz"
         ]
       }
     },
@@ -806,7 +816,7 @@
           "{id}"
         ],
         "shared": [
-          "third-party/ambient-ru/published/szs_ambient@0.3.12.tgz"
+          "third-party/ambient-ru/published/szs_ambient@0.3.13.tgz"
         ]
       }
     },

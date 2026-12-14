@@ -2,7 +2,12 @@
   "id": "zf8hp",
   "title": "Transmission Config",
   "description": "Transmission Config, experimental ZF 8HP monitor: live data, clutch fill adaptations, shift maps and temperature history",
-  "version": "1.5.28",
+  "texts": {
+    "ru": {
+      "description": "Экспериментальный монитор АКПП ZF 8HP. Текущие показания, адаптации наполнения муфт, карты переключений и история температуры масла."
+    }
+  },
+  "version": "1.5.29",
   "vendor": "custom",
   "loggingId": "OAA2",
   "iconGlyph": "8HP",

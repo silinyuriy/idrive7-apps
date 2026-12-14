@@ -18,9 +18,9 @@ sys.dont_write_bytecode = True
 import catalog as original
 
 LANG = {
-    'ambient_rgb': ('0.6.4', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
-    'szs_ambient': ('0.3.12', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.155', 'Lights RU', 'Семь схем для G30. При открытии дверей сохраняется цвет подсветки ног. Световые шоу только на стоянке.'),
+    'ambient_rgb': ('0.6.5', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
+    'szs_ambient': ('0.3.13', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
+    'p96_lights': ('0.6.156', 'Lights RU', 'Семь схем для G30. При открытии дверей сохраняется цвет подсветки ног. Световые шоу только на стоянке.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -103,6 +103,7 @@ def translate(app, tree):
     tree['package/licenses/MODIFICATIONS.txt'] = (credit + '\n2026-12-13. Independent Russian adaptation. UI text, font, package metadata and layout. Ambient also coalesces static scene transitions. '
         'Original terms apply. Source: https://github.com/silinyuriy/idrive7-apps/tree/main/third-party/ambient-ru\n').encode()
     tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Localize the settings version label.\n'
+    tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Review Russian UI and format reading progress as complete messages.\n'
     if app == 'p96_lights':
         tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Require the original Garage renderer in MGU Store.\n'
         tree[COMMON + 'images/p96_lights_icon.png'] = (HERE / 'icon.png').read_bytes()

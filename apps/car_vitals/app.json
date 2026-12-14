@@ -2,7 +2,12 @@
   "id": "car_vitals",
   "title": "M Vitals",
   "description": "Live engine, thermal, intake / fuel / ignition, tyre and chassis gauges",
-  "version": "2.28.13",
+  "texts": {
+    "ru": {
+      "description": "Показания двигателя, системы охлаждения, впуска, подачи топлива и зажигания, а также данные о шинах и шасси."
+    }
+  },
+  "version": "2.28.14",
   "vendor": "custom",
   "loggingId": "OA93",
   "iconGlyph": "gauge",

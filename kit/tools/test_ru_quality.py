@@ -44,6 +44,44 @@ def labels(spec):
             yield option[1]
         yield from setting.get('labels', {}).values()
 
+def check_placeholders(path, words):
+    # The optional :text specifier localizes a nested label, preserving its slot.
+    def slots(value):
+        return sorted(re.findall(r'\{(\d+)(?::[^}]+)?\}', value))
+    for key, value in words.items():
+        require(isinstance(value, str) and value.strip() and '\ufffd' not in value,
+                f'{path}: empty or invalid translation of {key!r}')
+        require(slots(key) == slots(value), f'{path}: format arguments changed for {key!r}')
+
+def check_other_catalogs(conf):
+    garage = ROOT / 'third-party/garage-ru/kit/runtime/locales'
+    ambient = ROOT / 'third-party/ambient-ru'
+    check_placeholders(garage, load(garage / 'ru.json'))
+    for item in conf['components']:
+        if item['kind'] != 'app':
+            continue
+        app = item['id']
+        if app == 'robertn_waze_cluster':
+            root = ROOT / item['path']
+            path, = root.glob(app + '@*/locales/ru.json')
+            hmi = path.parents[1] / 'rhmiData/variantGroups/Common/texts'
+            ru, en = load(hmi / 'ru_RU.json'), load(hmi / 'en_GB.json')
+            require(ru.keys() == en.keys() and ru['SID_WOC_TITLE'] == item['title'] and
+                    ru['SID_WOC_LOGS'] == 'Журналы', app + ': missing Russian HMI labels')
+            controls = load(path)
+            require(controls.get("Hide phone's turn card") == 'Скрыть подсказки навигации с телефона' and
+                    controls.get("Hide BMW's turn box") == 'Скрыть подсказки навигации BMW',
+                    app + ': check the phone and BMW hint labels')
+            check_placeholders(path, controls)
+            continue
+        elif item['path'].startswith('third-party/garage-ru/apps/'):
+            path = garage / 'apps' / app / 'ru.json'
+        elif item['path'].startswith('third-party/ambient-ru/store/'):
+            path = ambient / (app + '.json')
+        else:
+            continue
+        check_placeholders(path, load(path))
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--preview', action='store_true')
@@ -63,12 +101,16 @@ def main():
         tsv[k] = v
     require(tsv == words, 'ru.tsv and ru.json differ; run sync_locales.py ru')
     conf = load(ROOT / 'mgu-repo.json')
+    check_placeholders(LOCALES / 'ru.json', words)
+    check_other_catalogs(conf)
     require(conf['apps']['build']['args'] == ['{id}', '--language', 'ru'], 'Store build no longer Russian')
     require(conf['apps']['build']['output'] == 'dist/{id}@{version}.tgz', 'Store output contract changed')
     # Store resolves a localized title before the default. Check both the
     # normal app glob and the components with their own package builders.
     def check_name(entry):
         name = entry.get('title')
+        description = entry.get('texts', {}).get('ru', {}).get('description', entry.get('description', ''))
+        require(re.search(r'[А-Яа-яЁё]', description), entry['id'] + ': missing Russian Store description')
         require(name and re.search(r'[A-Za-z]', name) and not re.search(r'[А-Яа-яЁё]', name),
                 entry['id'] + ': expected English display name')
         for lang, table in entry.get('texts', {}).items():
@@ -105,6 +147,9 @@ def main():
     missing = []
     for key, spec in apps.items():
         localized = localize.localize_spec(spec, 'ru')
+        require(re.search(r'[А-Яа-яЁё]', localized.get('description', '')), key + ': missing Russian package description')
+        require(localize.localize_spec(spec, 'en').get('description') == spec.get('description'),
+                key + ': original package description changed')
         for field in ('id', 'title', 'version', 'signals', 'requires', 'config', 'assets'):
             require(localized.get(field) == spec.get(field), key + ': changed ' + field)
         for a,b in zip(spec.get('settings', []), localized.get('settings', [])):
