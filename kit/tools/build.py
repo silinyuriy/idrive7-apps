@@ -638,6 +638,11 @@ def build(app_id, language='en', preview_only=False):
     for lang, tbl in spec.get('strings', {}).items():
         strings.update(tbl)
 
+    # Both the installed and package bundles use this table for every
+    # language. Check the actual launcher resource before preview exits.
+    if language == 'ru' and strings.get(sid(app_id, 'TITLE')) != spec['title']:
+        raise ValueError(app_id + ': translated launcher title')
+
     # --- source/ (the npm package) ---
     pkg = {
         'name': app_id, 'version': ver, 'description': spec.get('description', spec['title']),

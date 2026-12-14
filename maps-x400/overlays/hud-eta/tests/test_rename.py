@@ -48,6 +48,23 @@ class RenameTests(unittest.TestCase):
         subprocess.run(['node',str(self.app/'tools/gen_locales.js')],check=True,capture_output=True)
         self.assertEqual(before,{p:p.read_bytes() for p in unchanged})
 
+    def test_all_launcher_languages_and_runtime_keep_their_other_words(self):
+        tables=list((self.tree/'rhmiData/variantGroups/Common/texts').glob('*.json'))
+        locales=list((self.tree/'locales').glob('*.json'))
+        self.assertIn('ko_KR.json',[p.name for p in tables])
+        before={p:json.loads(p.read_bytes()) for p in tables+locales}
+        # Test regeneration even when the saved source already has English titles.
+        source=self.app/'locales/ko.json'
+        value=json.loads(source.read_text())
+        value['words'][rename.SOURCE_KEY]='지도'
+        source.write_text(json.dumps(value))
+        rename.rename(self.app)
+        subprocess.run(['node',str(self.app/'tools/gen_locales.js')],check=True,capture_output=True)
+        for path,expected in before.items():
+            key='SID_WOC_TITLE' if path in tables else rename.SOURCE_KEY
+            expected[key]=rename.APP_TITLE
+            self.assertEqual(json.loads(path.read_bytes()),expected,path.name)
+
     def test_unexpected_source_title_is_rejected_before_writing(self):
         source=self.app/'locales/ru.json'
         value=json.loads(source.read_text()); value['words']['Maps on cluster']='Changed upstream product'

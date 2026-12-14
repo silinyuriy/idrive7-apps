@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rename the Russian presentation without changing application identity/data."""
+"""Use one English app name without changing localized controls or application identity."""
 import json
 import sys
 from pathlib import Path
@@ -35,17 +35,30 @@ def rename(root):
     runtime_locale=tree/'locales/ru.json'
     if not source_locale.is_file() and not runtime_locale.is_file():
         raise ValueError('Russian app locale is missing')
-    for path in (source_locale,runtime_locale):
+    for path in sorted(source_locale.parent.glob('*.json')) + sorted(runtime_locale.parent.glob('*.json')):
         if not path.is_file():
             continue
         value=json.loads(path.read_text(encoding='utf-8'))
-        words=value['words'] if path==source_locale else value
-        replace_title(words,SOURCE_KEY,APP_TITLE,OLD_APP_TITLES,str(path))
+        words=value['words'] if path.parent==source_locale.parent else value
+        if path.stem=='ru':
+            replace_title(words,SOURCE_KEY,APP_TITLE,OLD_APP_TITLES,str(path))
+        else:
+            if not isinstance(words.get(SOURCE_KEY),str):
+                raise ValueError(f'{path}: missing app name')
+            words[SOURCE_KEY]=APP_TITLE
         outputs[path]=encoded(value)
-    texts=tree/'rhmiData/variantGroups/Common/texts/ru_RU.json'
-    value=json.loads(texts.read_text(encoding='utf-8'))
-    replace_title(value,'SID_WOC_TITLE',APP_TITLE,OLD_APP_TITLES,str(texts))
-    outputs[texts]=encoded(value)
+    directory=tree/'rhmiData/variantGroups/Common/texts'
+    if not (directory/'ru_RU.json').is_file():
+        raise ValueError('Russian RHMI labels are missing')
+    for texts in sorted(directory.glob('*.json')):
+        value=json.loads(texts.read_text(encoding='utf-8'))
+        if texts.stem=='ru_RU':
+            replace_title(value,'SID_WOC_TITLE',APP_TITLE,OLD_APP_TITLES,str(texts))
+        else:
+            if not isinstance(value.get('SID_WOC_TITLE'),str):
+                raise ValueError(f'{texts}: missing launcher title')
+            value['SID_WOC_TITLE']=APP_TITLE
+        outputs[texts]=encoded(value)
 
     # Full upstream source has a separate Store/catalog translation. This is
     # metadata outside the native artifacts; no native source/binary is edited.

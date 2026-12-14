@@ -32,15 +32,21 @@ class PipelineTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name)
 
+    def test_store_names_only(self):
+        for ident,title in zip(prepare.IDS,('Cluster renderer','Maps on cluster service','Maps on cluster')):
+            component={'id':ident,'title':title,'texts':{'ko':{'title':'지도','description':'설명'}}}
+            prepare.localize_component_name(component)
+            self.assertEqual(component['texts']['ko'],{'title':title,'description':'설명'})
+
     def test_component_revision_and_dependencies(self):
         self.assertEqual(prepare.own_version('0.8.24','cluster-render'),'0.8.6024')
         self.assertEqual(prepare.own_version('0.14.29','waze-on-cluster'),'0.14.1029')
-        self.assertEqual(prepare.own_version('0.6.21',prepare.APP_ID),'0.6.10021')
+        self.assertEqual(prepare.own_version('0.6.21',prepare.APP_ID),'0.6.11021')
         app=self.root/'apps'/prepare.APP_ID; (app/'package').mkdir(parents=True)
         publish.write(app/'mgu-app.json',{'version':'0.6.21','tree':'package'})
         publish.write(app/'package/package.json',{'version':'0.6.21'})
         publish.write(app/'release.json',{'requires':{'cluster-render':'0.8.24','waze-on-cluster':'0.14.19'}})
-        prepare.version_component(self.root,prepare.APP_ID,'0.6.21','0.6.10021')
+        prepare.version_component(self.root,prepare.APP_ID,'0.6.21','0.6.11021')
         self.assertEqual(publish.read(app/'release.json')['requires'],
                          {'cluster-render':'0.8.6024','waze-on-cluster':'0.14.1019'})
         with self.assertRaises(SystemExit):
@@ -135,16 +141,16 @@ class PipelineTests(unittest.TestCase):
         source=self.root/'source'; source.mkdir()
         app=source/'apps'/prepare.APP_ID
         (app/'src').mkdir(parents=True); (app/'package').mkdir()
-        manifest={'schema':1,'id':prepare.APP_ID,'version':'0.6.10021','tree':'package',
+        manifest={'schema':1,'id':prepare.APP_ID,'version':'0.6.11021','tree':'package',
                   'modules':['src/entry.js','src/hud.js'],'sdk':[]}
         publish.write(app/'mgu-app.json',manifest)
         (app/'src/entry.js').write_text('entry\n'); (app/'src/hud.js').write_text('HUD\n')
-        publish.write(app/'package/package.json',{'name':prepare.APP_ID,'version':'0.6.10021'})
+        publish.write(app/'package/package.json',{'name':prepare.APP_ID,'version':'0.6.11021'})
         (app/'package/rhmiData').mkdir()
-        publish.write(app/'package/rhmiData/application.json',{'application':{'version':'0.6.10021'}})
+        publish.write(app/'package/rhmiData/application.json',{'application':{'version':'0.6.11021'}})
         (app/'package/LICENSE-font.txt').write_text('Complete font license\n')
         app_manifest=copy.deepcopy(manifest)
-        app_manifest['tree']=prepare.APP_ID+'@0.6.10021'
+        app_manifest['tree']=prepare.APP_ID+'@0.6.11021'
         entries={'mgu-app.json':app_manifest}
         for p in app.rglob('*'):
             if p.is_file() and p.name!='mgu-app.json':
@@ -280,7 +286,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_missing_license_is_refused_before_source_publication(self):
         out,repo,source,staged=self.fixture()
-        artifact=out/(prepare.APP_ID+'@0.6.10021.tgz')
+        artifact=out/(prepare.APP_ID+'@0.6.11021.tgz')
         finalize.check_exported_app(source,artifact)
         (source/'apps'/prepare.APP_ID/'package/LICENSE-font.txt').unlink()
         with self.assertRaisesRegex(ValueError,'absent from committed source'):

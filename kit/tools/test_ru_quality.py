@@ -71,8 +71,9 @@ def main():
         name = entry.get('title')
         require(name and re.search(r'[A-Za-z]', name) and not re.search(r'[А-Яа-яЁё]', name),
                 entry['id'] + ': expected English display name')
-        require(entry.get('texts', {}).get('ru', {}).get('title', name) == name,
-                entry['id'] + ': Russian Store title overrides the name')
+        for lang, table in entry.get('texts', {}).items():
+            require(table.get('title', name) == name,
+                    entry['id'] + ': ' + lang + ' Store title overrides the name')
     for entry in conf['tools'] + conf['components']:
         check_name(entry)
     tools = {}
@@ -141,8 +142,6 @@ def main():
                         'System Monitor distribution is missing its license notices')
             require(locale['language'] == 'ru', key + ': wrong staged language')
             require(runtime['title'] == spec['title'], key + ': localized app name')
-            for table in (src / 'rhmiData/variantGroups/Common/texts').glob('*.json'):
-                require(load(table)['SID_' + key.upper() + '_TITLE'] == spec['title'], key + ': localized launcher')
             for setting in runtime.get('settings', []):
                 for field in ('label', 'group'):
                     caption = setting.get(field) or ''

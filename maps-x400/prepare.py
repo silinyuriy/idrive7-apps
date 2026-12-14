@@ -14,7 +14,7 @@ APP_ID = 'robertn_waze_cluster'
 IDS = ('cluster-render', 'waze-on-cluster', 'robertn_waze_cluster')
 GEOMETRY = '504x368+400+72'
 REV = 1
-COMPONENT_REVISIONS = {'cluster-render': 6, 'waze-on-cluster': 1, APP_ID: 10}
+COMPONENT_REVISIONS = {'cluster-render': 6, 'waze-on-cluster': 1, APP_ID: 11}
 APP_NAMES=json.loads((HERE/'overlays/hud-eta/names.json').read_text(encoding='utf-8'))
 APP_TITLE=APP_NAMES['appTitle']
 SERVICE_TITLE=APP_NAMES['serviceTitle']
@@ -40,12 +40,17 @@ def localize_component_name(component):
         component['title']=APP_TITLE
         component.setdefault('texts',{}).setdefault('ru',{})['title']=APP_TITLE
     elif component['id']=='cluster-render':
-        component.setdefault('texts',{}).setdefault('ru',{})['title']=component.get('title','Cluster renderer')
+        component.setdefault('title','Cluster renderer')
+        component.setdefault('texts',{}).setdefault('ru',{})['title']=component['title']
     elif component['id']=='waze-on-cluster':
         component['title']=SERVICE_TITLE
         words=component.setdefault('texts',{}).setdefault('ru',{})
         words['title']=SERVICE_TITLE
         words['description']=APP_NAMES['serviceDescription']
+    # Store resolves localized metadata before the default component name.
+    for words in component.get('texts',{}).values():
+        if 'title' in words:
+            words['title']=component['title']
 
 def change(p, old, new):
     s = p.read_text(encoding='utf-8')
