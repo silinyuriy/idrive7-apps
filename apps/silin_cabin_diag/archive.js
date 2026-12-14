@@ -28,10 +28,15 @@ function retain(dir,s,meta){
     if(!valid(s))return;
     const b=Buffer.from(JSON.stringify(s),'utf8');if(b.length>MAX_REPORT)throw Error('report-limit');
     atomic(path.join(dir,filename(s)),b);
-    // Keep at most nine completed sessions; latest of each section remains in recorder state.
-    const names=fs.readdirSync(dir).filter(n=>REPORT.test(n)).map(n=>({n,st:fs.lstatSync(path.join(dir,n))}))
+    // A one-shot FSC check must not evict a saved drive or SET test.
+    // Each pool rotates independently; recorder state also keeps each mode's latest report.
+    const fsc=s.mode==='fsc',limit=fsc?3:9;
+    const names=fs.readdirSync(dir).filter(n=>{
+        const match=REPORT.exec(n);
+        return match&&(match[1]==='fsc')===fsc;
+    }).map(n=>({n,st:fs.lstatSync(path.join(dir,n))}))
         .filter(x=>x.st.isFile()).sort((a,b)=>b.st.mtimeMs-a.st.mtimeMs||(a.n===filename(s)?-1:b.n===filename(s)?1:b.n.localeCompare(a.n)));
-    for(const a of names.slice(9)){fs.unlinkSync(path.join(dir,a.n));meta.historyPruned=(meta.historyPruned||0)+1;}
+    for(const a of names.slice(limit)){fs.unlinkSync(path.join(dir,a.n));meta.historyPruned=(meta.historyPruned||0)+1;}
 }
 function tarEntry(name,data){
     if(!/^[a-zA-Z0-9_.\/-]+$/.test(name)||name.includes('..')||name.length>99)throw Error('tar-name');

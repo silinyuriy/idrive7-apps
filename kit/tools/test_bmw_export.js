@@ -30,6 +30,19 @@ async function run(){
     assert.strictEqual(a.manifest.recordings.length,11);const files=untar(a.packed);
     for(const f of a.manifest.files)assert.strictEqual(crypto.createHash('sha256').update(files[f.name]).digest('hex'),f.sha256);
     assert.strictEqual(JSON.parse(files['recordings/cluster-'+s(12,'cluster').id+'.json']).events.length,3);
+    // A full existing history, then several short FSC checks and a new drive.
+    // Each rotation must preserve the other pool, including file contents.
+    for(let i=14;i<=18;i++)retain(dir,s(i,'fsc'),state);
+    const mixed=collect(dir,state,null),after=untar(mixed.packed);
+    assert.strictEqual(mixed.manifest.historyPruned,4);
+    for(const key of Object.keys(files).filter(k=>k.startsWith('recordings/')))assert(files[key].equals(after[key]));
+    const fsc=Object.keys(after).filter(k=>k.startsWith('recordings/fsc-'));
+    assert.strictEqual(fsc.length,3);
+    assert(fsc.includes('recordings/fsc-'+s(18,'fsc').id+'.json'));
+    retain(dir,s(19,'cluster'),state);
+    const final=collect(dir,state,null),rotated=untar(final.packed);
+    assert.strictEqual(final.manifest.historyPruned,5);
+    for(const key of fsc)assert(after[key].equals(rotated[key]));
     assert.throws(()=>collect(dir,{session:s(1,'set')},null),/recording-active/);
     assert(decode(a.packed.toString('base64')).equals(a.packed));assert.strictEqual(decode('bad'),null);
     let time=1000;const t=new Transfer({address:()=> '127.0.0.1',port:0,now:()=>time}),srv=control(t);
