@@ -3,7 +3,7 @@
   "title": "Exhaust RU",
   "name": "Exhaust",
   "description": "Выпускные заслонки и их состояние. Требуется совместимое оборудование.",
-  "version": "1.2.146",
+  "version": "1.2.147",
   "vendor": "custom",
   "author": "silinyuriy · RU",
   "loggingId": "PGE1",
@@ -443,6 +443,22 @@
         [
           "2",
           "Bank 2 (engine unit 0x13)"
+        ]
+      ]
+    },
+    {
+      "key": "carBody",
+      "label": "Car illustration",
+      "type": "choice",
+      "default": "g30",
+      "options": [
+        [
+          "g30",
+          "G30 LCI"
+        ],
+        [
+          "g20",
+          "G20 3D"
         ]
       ]
     },

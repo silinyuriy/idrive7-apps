@@ -75,7 +75,167 @@ function serviceText(s) {
     }
     return null;
 }
+// Health builds complete messages after polling a unit. Translate those before the word fallback.
+function healthText(s) {
+    let m;
+    const decimal = value => String(value).replace(/(\d)\.(\d)/g, '$1,$2');
+    // The lines displayed beside the QR code are assembled from the current readings.
+    if ((m = /^Health (\d+|--) of 100, (.*)\. Checked (.+)\.$/.exec(s)))
+        return 'Оценка ' + m[1] + ' из 100 · ' + (m[2] ? t(m[2]) + ' · ' : '') + measurement(m[3].replace(/\b([A-Z][a-z]{2})\b/g,
+            mon => ({Jan:'янв.',Feb:'февр.',Mar:'марта',Apr:'апр.',May:'мая',Jun:'июня',Jul:'июля',Aug:'авг.',Sep:'сент.',Oct:'окт.',Nov:'нояб.',Dec:'дек.'}[mon] || mon)));
+    if ((m = /^Faults: (\d+) stored, (none|\d+) active\.$/.exec(s)))
+        return 'Ошибок в памяти — ' + m[1] + (m[2] === 'none' ? '. Активных нет.' : '. Активных — ' + m[2] + '.');
+    if ((m = /^\s*([0-9A-F]{6}) (.* \(.+?\))(?:, seen (once|\d+ times))?\.$/.exec(s)))
+        return m[1] + ' · ' + t(m[2]) + (m[3] ? ' · ' + count(parseInt(m[3], 10) || 1, 'раз', 'раза', 'раз') : '');
+    if ((m = /^12 V battery: rests at ([\d.]+) V, (.+)\.$/.exec(s))) return 'АКБ в покое · ' + decimal(m[1]) + ' В · ' + t(m[2]);
+    if ((m = /^(?:(Oil: level (?:OK|low)\.) )?Service: (.+?) ([\d ].+|this month)\.$/.exec(s)))
+        return (m[1] ? t(m[1]) + ' ' : '') + 'ТО · ' + t(m[2]) + ' · ' + t(m[3]).replace(' months',' мес.').replace(' month',' мес.');
+    if ((m = /^Tyres: (front|rear) (left|right) (.*)(slowly losing air| low)\.$/.exec(s)))
+        return t(m[1] + ' ' + m[2]).replace(/^./, c => c.toUpperCase()) + ' шина · ' + decimal(measurement(m[3])).replace(/, $/,' · ') +
+            (m[4] === ' low' ? ' ниже нормы' : 'Давление снижается');
+    if ((m = /^Readiness: (\d+) of (\d+) ready(?: \(not: (.+)\))?, engine light (on|off)\.$/.exec(s)))
+        return 'Проверки OBD · ' + m[1] + ' из ' + m[2] + ' · Check Engine ' + (m[4] === 'on' ? 'горит' : 'не горит') +
+            (m[3] ? ' · Осталось проверить — ' + m[3].split(', ').map(t).join(', ') : '');
+    if ((m = /^Next service parts: (.+)\.$/.exec(s))) return 'Для ТО · ' + m[1].split(', ').map(name => t(name).toLowerCase()).join(', ');
+    if ((m = /^The (engine unit \(DME\)|second engine unit \(DME 2, bank 2\)|instrument cluster|unit at 0x[0-9A-F]+)(.+)$/i.exec(s))) {
+        const unit = /^engine/i.test(m[1]) ? 'Блок DME' : /^second/i.test(m[1]) ? 'Блок DME 2' :
+            /^instrument/i.test(m[1]) ? 'Панель приборов' : 'Блок ' + m[1].slice(-4);
+        const status = m[2];
+        if (status === ' stopped answering') return unit + ' не отвечает';
+        if (status.startsWith(' stopped answering')) return unit + ' не отвечает. Идёт повторный опрос. Показаны последние данные.';
+        if ((m = /^ answers in ([\d.]+) s and every/.exec(status))) return unit + ' отвечает за ' + decimal(m[1]) + ' с. Данные согласуются.';
+        if ((m = /^ answers late: ([\d.]+) s /.exec(status))) return unit + ' отвечает с задержкой. В среднем ' + decimal(m[1]) + ' с на запрос.';
+        if ((m = /^ left (\d+) of the last (\d+) questions/.exec(status))) return unit + ' пропустил запросы (' + m[1] + ' из ' + m[2] + '). Данные могут устареть.';
+        if (status.startsWith(': not enough questions')) return unit + ' · Мало данных для оценки связи';
+    }
+    if ((m = /^Misfires, (usually|normal) (\d+) to (\d+) since cleared on a (\S+)\. The shaded band is normal\.$/.exec(s)))
+        return 'Пропуски после сброса. Для ' + m[4] + (m[1] === 'usually' ? ' ориентир ' : ' норма ') + m[2] + '–' + m[3] + '. Этот диапазон выделен на графике.';
+    if ((m = /^due in ([\d ]+) (months?|km|mi)( over)?$/.exec(s)))
+        return (m[3] ? 'Просрочено на ' : 'Замена через ') + m[1] + ' ' + (m[2].startsWith('month') ? 'мес.' : units[m[2]]);
+    if (s === 'due in this month') return 'Замена в этом месяце';
+    if (s === 'due in ') return 'Срок неизвестен';
+    if ((m = /^OK, ([\d.]+) l above min$/.exec(s))) return 'На ' + decimal(m[1]) + ' л выше минимума';
+    if ((m = /^Warm-up, (.+)$/.exec(s))) return 'Прогрев · ' + t(m[1]).toLowerCase();
+    if ((m = /^(\d+) months? ago$/.exec(s))) return m[1] + ' мес. назад';
+    if ((m = /^(\d+) years?$/.exec(s))) return count(m[1], 'год', 'года', 'лет');
+    if ((m = /^yours ([\d ]+ (?:km|mi|years?|months?))$/.exec(s))) return 'Интервал ' + t(m[1]);
+    if ((m = /^([\d.]+) (bar|psi) low$/.exec(s))) return '−' + decimal(measurement(m[1] + ' ' + m[2]));
+    if ((m = /^Losing about (.+) a week more than the others\.$/.exec(s))) return 'За неделю теряет на ' + decimal(measurement(m[1])) + ' больше других шин.';
+    if ((m = /^Rests above ([\d.]+) V\. No sign/.exec(s))) return 'В покое от ' + decimal(m[1]) + ' В. Признаков слабой ячейки нет.';
+    if ((m = /^Rests below ([\d.]+) V: a long drive/.exec(s))) return 'В покое ниже ' + decimal(m[1]) + ' В. Зарядите АКБ.';
+    if ((m = /^([\d.]+) V: charge it$/.exec(s))) return 'Порог зарядки ' + decimal(m[1]) + ' В';
+    if ((m = /^While driving the voltage averages ([\d.]+) V: the battery is charged as it should be\.$/.exec(s))) return 'В движении в среднем ' + decimal(m[1]) + ' В. Зарядка в норме.';
+    if ((m = /^(Slowly down|Up|Down) (\d+) points? in (\d+) weeks?\.$/.exec(s))) return 'За ' + m[3] + ' нед. оценка ' + (m[1] === 'Up' ? 'выросла' : 'снизилась') + ' на ' + count(m[2], 'балл', 'балла', 'баллов') + '.';
+    if ((m = /^(Fault memory|Info memory|Permanent) \((\d+)\)$/.exec(s))) return ({'Fault memory':'Ошибки','Info memory':'Инфо','Permanent':'Постоянные'}[m[1]]) + ' (' + m[2] + ')';
+    if (/^\d+ (?:faults?|info|permanent)(?:, \d+ (?:info|permanent))*$/.test(s))
+        return s.split(', ').map(v => v.replace(/ faults?$/, ' ош.').replace(/ info$/, ' инф.').replace(/ permanent$/, ' пост.')).join(', ');
+    if ((m = /^(.+ \([A-Z0-9]+\)) +\. +(.+?) +\. +(-\d+ score|no effect on the score)$/.exec(s)))
+        return t(m[1]) + ' · ' + t(m[2]) + ' · ' + (m[3][0] === '-' ? 'Оценка ' + m[3].split(' ')[0] : 'Без влияния на оценку');
+    if ((m = /^seen (once|\d+ times), (.*?)(?:, ([\d ]+ (?:km|mi)))?$/.exec(s)))
+        return 'Срабатываний ' + (parseInt(m[1], 10) || 1) + (m[2] ? ' · ' + t(m[2]) : '') + (m[3] ? ' · ' + measurement(m[3]) : '');
+    if ((m = /^(This|Last) drive: (\d+) min, (\d+) readings, compared in like conditions$/.exec(s)))
+        return (m[1] === 'This' ? 'Текущая' : 'Последняя') + ' поездка · ' + m[2] + ' мин · ' + count(m[3], 'замер', 'замера', 'замеров') + ' в сходных условиях';
+    if ((m = /^(\d+) times? this drive, up to (.+) off$/.exec(s))) return 'Случаев за поездку ' + m[1] + ' · До ' + decimal(measurement(m[2])).replace('rad/s²','рад/с²');
+    if ((m = /^The (front|rear) (left|right) tyre loses pressure while the others hold \((.+) this drive\):/.exec(s)))
+        return t(m[1][0].toUpperCase() + m[1].slice(1) + ' ' + m[2]) + ' шина теряет давление быстрее остальных. Разница за поездку ' + decimal(measurement(m[3])) + '. Проверьте шину и вентиль.';
+    if ((m = /^Cylinder (\d+) runs rougher than the others(.*)$/.exec(s)))
+        return 'Цилиндр ' + m[1] + ' работает неровно' + m[2].replace('at idle','на холостом ходу').replace('below 2 000 rpm','до 2 000 об/мин').replace('2 000 to 3 500 rpm','при 2 000–3 500 об/мин').replace('above 3 500 rpm','выше 3 500 об/мин').replace('part load','частичная нагрузка').replace('light load','малая нагрузка').replace('high load','высокая нагрузка');
+    if ((m = /^(today|yesterday|\d+ (?:days?|weeks?|months?) ago), (\d+:\d+|\d+ min)$/.exec(s))) return t(m[1]) + ' · ' + measurement(m[2]);
+    if ((m = /^Misfires, 90 days: (\d+)\. (.*)$/i.exec(s))) {
+        const p = /^Mostly cylinder (\d+)/.exec(m[2]);
+        return 'Пропусков за 90 дней — ' + m[1] + '. ' + (p ? 'Чаще в цилиндре ' + p[1] + '. Проверьте свечу и катушку.' :
+            /too few/i.test(m[2]) ? 'Мало данных для вывода.' : /spread/i.test(m[2]) ? 'Распределены по разным цилиндрам.' : 'Пропусков нет.');
+    }
+    if ((m = /^(Misfire|Knock control|Running lean|Running rich|Rough running|Fuel rail low|Running hot)(?:, cylinder (\d+))?(?:, (\d+) times)?(?:, ([-\d.]+) ° back)?$/.exec(s)) && (m[2] || m[3] || m[4]))
+        return (m[1] === 'Misfire' ? 'Пропуск' : m[1] === 'Knock control' ? 'Коррекция УОЗ' : t(m[1])) + (m[2] ? ' · Цил. ' + m[2] : '') + (m[3] ? ' × ' + m[3] : '') + (m[4] ? ' ' + decimal(m[4]) + '°' : '');
+    if (/^[\d ]+ rpm, /.test(s) && /% load|, gear \d|, coolant /.test(s))
+        return measurement(s).replace(' load','').replace('gear ', 'пер. ').replace('reverse','задний ход').replace('coolant ', 'ОЖ ');
+    return null;
+}
+// Exhaust stores rules in the upstream format. Localize the composed display strings,
+// including units, without changing names, conditions, hysteresis or stored data.
+function exhaustText(s) {
+    let m;
+    const value = v => measurement(v).replace(/(\d)\.(\d)/g,'$1,$2').replace(/\bg\b/g,'г').replace(/\bmbar\b/g,'мбар');
+    if ((m = /^(\d+) more rules?$/.exec(s))) return 'Ещё ' + count(m[1], 'правило', 'правила', 'правил');
+    if ((m = /^(?:(\d+) on, )?every rule and Add a rule are on All rules$/.exec(s)))
+        return (m[1] ? 'Включено ' + m[1] + '. ' : '') + 'Настройка и добавление в разделе «Все правила»';
+    if ((m = /^(.*?)(, waits until the car is on|, the car reads it at (\d+) %|, demo)$/.exec(s)))
+        return t(m[1]) + (m[3] ? ' · Положение ' + m[3] + ' %' : m[2] === ', demo' ? ' · Демо' : ' · Ожидание включения зажигания');
+    if ((m = /^by rule: (.+)$/.exec(s))) return 'По правилу «' + t(m[1]) + '»';
+    if ((m = /^above (.+) rpm: the car has it$/.exec(s))) return 'Свыше ' + m[1] + ' об/мин · Штатное управление';
+    if ((m = /^Flap log: (\d+:\d+) (open|close|car)(?:, (.+))?$/.exec(s)))
+        return 'Журнал · ' + m[1] + ' · ' + t(m[2].toUpperCase()) + (m[3] ? ' · ' + t(m[3]) : '');
+    if ((m = /^(\d+) of (\d+) ready$/.exec(s))) return 'Выполнено ' + m[1] + ' из ' + m[2];
+    if ((m = /^(active now: )?(Open|Close|Car decides) (.+?)(?: \((left|right) flap\))?$/.exec(s))) {
+        const condition = c => {
+            if (c.startsWith('from ')) return t(c.slice(5));
+            if (c.startsWith('in ')) return 'режим ' + c.slice(3);
+            const threshold = /^(while the coolant is |while the exhaust is |when the load is )?(above|below) ([-\d ]+) (\S+), back (?:below|above) ([-\d ]+)$/.exec(c);
+            if (threshold) {
+                const name = {'while the coolant is ':'ОЖ ', 'while the exhaust is ':'выхлоп ', 'when the load is ':'нагрузка '}[threshold[1]] || '';
+                const unit = ' ' + value(threshold[4]), up = threshold[2] === 'above';
+                return name + (up ? '> ' : '< ') + threshold[3] + unit + '. Отмена ' + (up ? '< ' : '> ') + threshold[5] + unit;
+            }
+            return value(c).replace('when the load is ', 'нагрузка ').replace('while the coolant is ', 'ОЖ ')
+                .replace('while the exhaust is ', 'выхлоп ').replace(/(\d+)(?:st|nd|rd|th) gear/, '$1-й передачи')
+                .replace(/, back (above|below) ([\d ]+)$/, ' · Отмена $1 $2')
+                .replace(/\babove\b/g,'выше').replace(/\bbelow\b/g,'ниже');
+        };
+        if (/^(from |in |when the |while the |above |below )/.test(m[3]))
+            return (m[1] ? 'Действует · ' : '') + (m[4] ? (m[4] === 'left' ? 'Слева' : 'Справа') + ' · ' : '') +
+                (m[2] === 'Car decides' ? 'Штатно' : t(m[2])) + ' · ' + m[3].split(', and ').map(condition).join(' и ');
+    }
+    if ((m = /^(Coolant |Exhaust |Load )?(above|below) (.+)$/i.exec(s)))
+        return (m[1] ? ({'Coolant ':'ОЖ', 'Exhaust ':'Выхлоп','Load ':'Нагрузка'}[m[1]] || '') + ' ' + m[2] : m[2])
+            .replace(/above/i, m[1] ? 'выше' : 'Выше').replace(/below/i, m[1] ? 'ниже' : 'Ниже') + ' ' +
+            value(m[3]).replace(/(\d+)(?:st|nd|rd|th) gear/, '$1-й передачи');
+    if ((m = /^back after it (drops|rises) (.+) \(no flapping\)$/.exec(s)))
+        return 'Отмена при ' + (m[1] === 'drops' ? 'снижении' : 'росте') + ' на ' + value(m[2]);
+    if ((m = /^(\d+)(?:st|nd|rd|th)$/.exec(s))) return m[1] + '-я';
+    if ((m = /^Engine load (\d+ %)$/.exec(s))) return 'Нагрузка ' + m[1];
+    if ((m = /^([\d ]+ rpm), (\d+)(?:st|nd|rd|th) gear$/.exec(s))) return value(m[1]) + ' · ' + m[2] + '-я передача';
+    if ((m = /^coolant (.+ °[CF])$/.exec(s))) return 'ОЖ ' + m[1];
+    if ((m = /^engine unit: (\d+) answers?$/.exec(s))) return 'По данным блока двигателя · ' + m[1];
+    if ((m = /^pressure across it ([-\d]+) mbar(?:, bank 2 ([-\d]+) mbar)?$/.exec(s)))
+        return 'Перепад давления ' + m[1] + (m[2] ? ' / ' + m[2] : '') + ' мбар';
+    if ((m = /^([-\d.]+) g soot$/.exec(s))) return value(m[1]) + ' г сажи';
+    if (/^(?:soot |ash )[\d.]+ g/.test(s))
+        return value(s).replace('soot ', 'Сажа ').replace('ash ', 'Зола ').replace(/ +[.,] +/g,' · ');
+    if ((m = /^([\d.]+) g(?: now)?$/.exec(s))) return value(m[1]) + ' г';
+    if ((m = /^(\d+)k( (?:km|mi))?$/.exec(s))) return m[1] + ' тыс.' + value(m[2] || '');
+    if ((m = /^(\d+) this week$/.exec(s))) return 'За неделю — ' + m[1];
+    if ((m = /^this morning, outside (.+)$/.exec(s))) return 'Утром · На улице ' + m[1];
+    if ((m = /^The longest this week: (\d+) min\./.exec(s))) return 'Самая долгая поездка за неделю — ' + m[1] + ' мин. Для регенерации полезны 15–20 мин при оборотах выше 2 000 об/мин.';
+    if ((m = /^every (\d+) days(?:, about (.+))?$/.exec(s))) return 'Раз в ' + count(m[1], 'день', 'дня', 'дней') + (m[2] ? ' · около ' + value(m[2]) : '');
+    if ((m = /^(today|yesterday|\d+ (?:days?|weeks?) ago), (.+ (?:km|mi)) ago$/.exec(s)))
+        return t(m[1]).replace(' назад','') + ' · ' + value(m[2]);
+    if ((m = /^(today|yesterday|\d+ (?:days?|weeks?) ago), (.+)$/.exec(s))) {
+        const detail = m[2] === 'with the app closed' ? 'Приложение было закрыто' :
+            value(m[2]).replace(' ago',' назад').replace(' % to ', '–').replace(' г to ', '–');
+        return t(m[1]) + ' · ' + detail;
+    }
+    if ((m = /^(.*?)( ago)?, (counted by the car|by the car's own average)$/.exec(s)))
+        return value(m[1]).replace('about ', 'около ').replace('due', 'Пора') + (m[2] ? ' назад' : '') + ' · По данным авто';
+    if ((m = /^(?:Now (.+)\. )?Sport opens the flap on most cars and holds the gears longer, so the engine revs higher$/.exec(s)))
+        return (m[1] ? 'Сейчас ' + m[1] + '. ' : '') + 'В режиме Sport заслонка обычно открывается, а коробка позже повышает передачу.';
+    return null;
+}
 function formatted(s) {
+    if (dict['Show on the HUD']) {
+        const busy = /^The HUD is held by (.+): ours comes back when it lets go$/.exec(s);
+        if (busy) return 'Проекция занята (' + busy[1] + '). Вывод возобновится автоматически.';
+        if (s.startsWith('Speed limits: map of ')) return s.replace('Speed limits: map of ', 'Ограничения скорости · ');
+        if (s.startsWith('Fetching the map of ')) return s.replace('Fetching the map of ', 'Загрузка карты · ');
+    }
+    if (dict['Car illustration']) {
+        const exhaust = exhaustText(s);
+        if (exhaust !== null) return exhaust;
+    }
+    if (dict['Per cylinder']) {
+        const health = healthText(s);
+        if (health !== null) return health;
+    }
     let m;
     if (/(?:left|over|next|coming up|this month|interval|tyre:|12 V battery:)/.test(s)) {
         const service = serviceText(s);
@@ -139,7 +299,7 @@ function formatted(s) {
     if ((m = /^(\d+) of (\d+) drives this week were under 10 min([.:])/.exec(s))) return 'За неделю ' + m[1] + ' из ' + m[2] + ' поездок короче 10 мин.' + (m[3] === ':' ? ' Фильтр не успевает очищаться.' : '');
     if ((m = /^about (.+), if you drive like the last weeks$/.exec(s))) return '≈ ' + measurement(m[1]) + ' при прежнем темпе';
     if ((m = /^(\d+) (weeks?|days?) ago(, cut short)?$/.exec(s))) return m[1] + (/^week/.test(m[2]) ? ' нед.' : ' дн.') + ' назад' + (m[3] ? ' · Прервано' : '');
-    if ((m = /^(\d+) % of about (.+) g$/.exec(s))) return m[1] + ' % от ≈ ' + m[2] + ' г';
+    if ((m = /^(\d+) % of about (.+) g$/.exec(s))) return m[1] + ' % от примерно ' + m[2] + ' г';
     if ((m = /^(\d+) % to (\d+) %, (.+)$/.exec(s))) return m[1] + '–' + m[2] + ' %, ' + measurement(m[3]);
     if ((m = /^The last one finished, (.+?)[.](?: (\d+) of the last (\d+) were cut short[.])?$/.exec(s))) return 'Завершена ' + t(m[1]) + (m[2] ? '. Прервано ' + m[2] + ' из ' + m[3] : '');
     if ((m = /^Catalyst working after (.+?) \(about (.+?)\)\./.exec(s))) return 'Катализатор прогрелся за ' + measurement(m[1]) + ' (≈ ' + m[2] + '). До прогрева смесь богаче, а звук громче.';
@@ -149,10 +309,7 @@ function formatted(s) {
     if ((m = /^straight, (.+) and more$/.exec(s))) return 'По прямой от ' + measurement(m[1]);
     if ((m = /^load (\d+) %$/.exec(s))) return 'Заполнение ' + m[1] + ' %';
     if ((m = /^soot ([\d.]+) g[ .,]+ash ([\d.]+) g(.*)$/.exec(s))) return 'Сажа ' + m[1] + ' г · Зола ' + m[2] + ' г' + m[3];
-    if ((m = /^(?:next one in )?about (\d+) % more load$/.exec(s))) return 'До регенерации ещё ≈ ' + m[1] + ' %';
-    if ((m = /^Close while the coolant is below (.+), back above (.+)$/.exec(s))) return 'Закрыть при температуре ОЖ ниже ' + m[1] + ', вернуть выше ' + m[2] + '°';
-    if ((m = /^Open above (.+) rpm, back below (.+)$/.exec(s))) return 'Открыть выше ' + m[1] + ' об/мин, вернуть ниже ' + m[2];
-    if ((m = /^Open when the load is above (.+) %, back below (.+)$/.exec(s))) return 'Открыть при нагрузке свыше ' + m[1] + ' %, вернуть при снижении до ' + m[2] + ' %';
+    if ((m = /^(?:next one in )?about (\d+) % more load$/.exec(s))) return 'До регенерации ещё около ' + m[1] + ' %';
     if ((m = /^engine starts at (.+)$/.exec(s))) return 'Запуск ДВС при ' + m[1];
     if ((m = /^estimate for (.+), (.+) to (.+) km$/.exec(s))) return 'При ' + m[1] + ' ≈ ' + m[2] + '–' + m[3] + ' км';
     if ((m = /^of (.+) kWh full, health (.+)$/.exec(s))) return 'Из ' + m[1] + ' кВт·ч · Остаточная ёмкость ' + m[2];

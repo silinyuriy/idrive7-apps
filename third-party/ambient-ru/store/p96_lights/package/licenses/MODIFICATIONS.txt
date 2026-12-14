@@ -4,3 +4,4 @@ Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96
 2026-12-14. Require the original Garage renderer in MGU Store.
 2026-12-14. Russian UI, focus outlines, shared settings and seven G30 cabin presets with Mint / Pink first.
 Lights RU 0.6.154. Keep footwell colours when doors open and apply door signal changes immediately.
+Lights RU 0.6.155. Localize time zones and car paint options in Settings.

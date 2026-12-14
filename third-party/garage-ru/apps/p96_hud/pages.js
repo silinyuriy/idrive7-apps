@@ -92,7 +92,7 @@ const HELP_TOPICS = TOPICS.concat([UI.REPORT_TOPIC, UI.DATA_TOPIC]);
 /** A layout's picture on a dark tile: the HUD picture as it is, black being the glass. */
 const TILE_ID = { drive: 0x6b0d0011, track: 0x6b0d0012, turn: 0x6b0d0013, minimal: 0x6b0d0014, map: 0x6b0d0015 };
 const tileKey = {};
-function layoutTile(cv, x, y, w, h, id, name, sub, on, f, onPress) {
+function layoutTile(cv, x, y, w, h, id, name, on, f, onPress) {
     const key = JSON.stringify(f);
     if (tileKey[id] !== key) {
         const c = new Canvas(H.IW, H.IH);
@@ -107,8 +107,9 @@ function layoutTile(cv, x, y, w, h, id, name, sub, on, f, onPress) {
     cv.roundRect(x + 8, y + 8, w - 16, ih, 6, [3, 10, 24, 235]);
     if (cv.image) cv.image(TILE_ID[id], x + 8, y + 8, w - 16, ih);
     if (on) cv.strokeRoundRect(x, y, w, h, 8, 2, C.accent);
-    cv.text(name, x + 14, y + ih + 34, 18, on ? C.accent : C.text, { font: 'bold', literal: true });
-    UI.fitText(cv, sub, x + 14, y + ih + 56, 14, C.sub || C.dim, lit, w - 28);
+    // The short title fits even at the minimum font size enforced by Garage.
+    UI.fitText(cv, name, x + w / 2, y + ih + 33, 17, on ? C.accent : C.text,
+        { font: 'bold', align: 'center', literal: true }, w - 8);
     if (cv.target) cv.target(x, y, w, h, onPress, 'hudlay|' + id, 10);
 }
 
@@ -145,11 +146,18 @@ function glassLine(glass, s) {
 function pageHud(cv, f, st, act) {
     const s = st.settings, lw = UI.pw(760), hh = UI.hh();
     UI.card(cv, L, T, lw, hh, 'On the glass', { info: INFO.glass });
-    PV.draw(cv, L + 20, T + 56, lw - 40, hh - 106, Object.assign({}, f, { layout: s.hudOn === 'test' ? f.layout : s.hudLayout }), placeOf(s));
+    // Map attribution belongs under the preview. Keep the two status lines, map
+    // and navigation warning apart even on the shortest display.
+    const cluster = s.clusterLook === 'theme' || s.clusterLook === 'tiles';
+    const map = s.speedLimit === true && st.mapLine ? UI.wrap(cv, st.mapLine[0], 13, lw - 40).slice(0, 3) : [];
+    const notes = map.length * 19 + (cluster ? 20 : 0);
+    PV.draw(cv, L + 20, T + 56, lw - 40, hh - 106 - notes, Object.assign({}, f, { layout: s.hudOn === 'test' ? f.layout : s.hudLayout }), placeOf(s));
+    map.forEach((line, i) => cv.text(line, L + 20, T + hh - 20 - notes + i * 19, 13,
+        st.mapLine[1] === 'warn' ? C.amber : C.dim, lit));
     const on = glassLine(st.glass, s);
     UI.fitText(cv, on[0], L + 20, T + hh - 20, 14, on[1], lit, lw - 40);
     // what the cluster says now (panel.js), while Instrument cluster is on
-    if (s.clusterLook === 'theme' || s.clusterLook === 'tiles') {
+    if (cluster) {
         const p = String(st.panel || 'off');
         const cl = p === 'nocut' ? ['Cluster: this renderer cannot keep BMW\'s gear and messages free, so nothing is shown. Update Cluster renderer', C.amber]
             : p === 'blocked' ? ['Cluster: the renderer turned pictures off. Update Cluster renderer in the Store', C.red]
@@ -161,22 +169,21 @@ function pageHud(cv, f, st, act) {
     }
     const x = L + lw + 14, w = R - x;
     UI.card(cv, x, T, w, hh, 'Layout', { info: INFO.layout });
-    const n = LAYOUTS.length, tw = (w - 40 - 12 * (n - 1)) / n, th = Math.round((tw - 16) * H.IH / H.IW) + 72;
+    const n = LAYOUTS.length, tw = (w - 40 - 12 * (n - 1)) / n, th = Math.round((tw - 16) * H.IH / H.IW) + 46;
     // the tiles show one still example (st.tileFrame) where the app gives one: drawn once, not every frame (D36)
-    LAYOUTS.forEach((l, i) => layoutTile(cv, x + 20 + i * (tw + 12), T + 52, tw, th, l[0], l[1], l[2], s.hudLayout === l[0], st.tileFrame || f, () => act.set('hudLayout', l[0])));
-    let ry = T + 52 + th + 42;
+    LAYOUTS.forEach((l, i) => layoutTile(cv, x + 20 + i * (tw + 12), T + 52, tw, th, l[0], l[1], s.hudLayout === l[0], st.tileFrame || f, () => act.set('hudLayout', l[0])));
+    // Give the selected layout the full row. Russian captions used to wrap outside the five tiles.
+    const selected = LAYOUTS.find(l => l[0] === s.hudLayout) || LAYOUTS[0];
+    UI.fitText(cv, selected[2], x + 20, T + 52 + th + 25, 14, C.sub || C.dim, lit, w - 40);
+    const tight = st.navMute && hh < 340;
+    let ry = T + 52 + th + (tight ? 61 : 68);
     cv.text('Show on the HUD', x + 20, ry + 6, 16, C.dim, lit);
     UI.segmented(cv, x + w - 20, ry, [['off', 'Off'], ['on', 'On'], ['test', 'Test']], s.hudOn, (v) => act.set('hudOn', v), 'hudon');
-    ry += 56;
+    ry += tight ? 48 : 56;
     cv.text('The next turn while a route runs', x + 20, ry + 6, 16, C.dim, lit);
     UI.toggle(cv, x + w - 20, ry, s.navTurn !== false, (v) => act.set('navTurn', v), 'hudnav');
     // I392: the two car settings that leave the turn empty; no app named, as Waze's beta now gives CarPlay its turns
-    if (st.navMute) UI.wrap(cv, 'No arrow: the phone guides but the car gets no turns. In iDrive, keep BMW\'s turn instructions on and the cluster\'s centre area on something other than Off or Assisted Driving View.', 14, w - 40).forEach((ln, i) => cv.text(ln, x + 20, ry + 44 + i * 19, 14, C.amber, lit));
-    // Speed limit (limit.js, mapget.js): the map's state, and the map's attribution (ODbL) while a map is in use
-    if (s.speedLimit === true && st.mapLine) {
-        const ml = UI.wrap(cv, st.mapLine[0], 13, w - 40).slice(0, 3);
-        ml.forEach((ln, i) => cv.text(ln, x + 20, T + hh - 20 - (ml.length - 1 - i) * 18, 13, st.mapLine[1] === 'warn' ? C.amber : C.dim, lit));
-    }
+    if (st.navMute) UI.wrap(cv, 'No arrow: the phone guides but the car gets no turns. In iDrive, keep BMW\'s turn instructions on and the cluster\'s centre area on something other than Off or Assisted Driving View.', 14, w - 40).forEach((ln, i) => cv.text(ln, x + 20, ry + 31 + i * 19, 14, C.amber, lit));
 }
 
 function pagePosition(cv, f, st, act) {

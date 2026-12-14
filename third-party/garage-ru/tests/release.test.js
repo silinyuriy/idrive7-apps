@@ -117,5 +117,6 @@ for (const id of released.concat(['p96_video'])) {
         assert(hud.drawable('Невский проспект', 24));
         assert(!hud.drawable('הרצל', 24));
     }
+    require('./screens.ru')(id, src, defs);
     console.log(id, spec.version, spec.title, spec.settings.length, draft ? 'draft' : 'OK');
 }

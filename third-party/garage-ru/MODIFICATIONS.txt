@@ -4,4 +4,6 @@ Russian labels and display, Cyrillic font, independent names and icons,
 Store packaging and preserved Standby fork identity. See LICENSE and NOTICE.
 2026-12-14. Require the original Garage renderer 0.3.8 for all published apps.
 2026-12-14. Revised Russian terminology, service reminders, settings layout and controller focus outlines.
+2026-12-14. Revised Health, HUD and Exhaust translations and layout.
+Exhaust includes an original interactive G30 LCI illustration and a G20 option.
 Corresponding source: https://github.com/silinyuriy/idrive7-apps/tree/main/third-party/garage-ru
