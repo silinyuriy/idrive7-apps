@@ -1,6 +1,7 @@
 // From idrive7-apps, apps/ambient_config/scenes.js (MIT: Copyright (c) 2026 cauliflowermossgrape and contributors; lamps.js and
-// presets.js came from Paget96's Exterior Lights, PR #254). See NOTICE. Kept as it is so fixes can be compared.
+// presets.js came from Paget96's Exterior Lights, PR #254). See NOTICE. Lights RU also supports G30 cabin schemes.
 'use strict';
+const G30 = require('./g30');
 /**
  * scenes.js - what each light shows at a moment. Pure: a scene and a light in, { rgb, bright } out.
  *
@@ -58,6 +59,7 @@ const partOf = (light) => (light.part === 'upper' && decorLower && /\bdecor\b/i.
 
 /** What a light shows: the scene, the light ({ part, name, y }), t ms since the scene started. */
 function lightAt(scene, light, t) {
+    if (scene.g30 && scene.kind === 'solid') return G30.colour(scene, light);
     const own = scene[partOf(light) === 'upper' ? 'upper' : 'lower'] || scene.upper;
     const base = scene.upper, k = PERIOD[scene.speed] || 1;
     switch (scene.kind) {

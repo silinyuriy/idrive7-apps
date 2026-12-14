@@ -1,7 +1,7 @@
 {
   "id": "p96_lights",
   "title": "Lights RU",
-  "version": "0.6.151",
+  "version": "0.6.152",
   "screens": [
     {
       "name": "MAIN",
@@ -28,7 +28,7 @@
   "settings": [
     {
       "key": "renderer",
-      "label": "Отрисовка",
+      "label": "Способ отрисовки",
       "type": "choice",
       "default": "auto",
       "aliases": {
@@ -37,15 +37,15 @@
       "options": [
         [
           "auto",
-          "Графика приложения"
+          "Garage"
         ],
         [
           "store",
-          "Графика MGU Store"
+          "Store"
         ],
         [
           "software",
-          "Программная"
+          "Программный"
         ]
       ]
     },
@@ -116,7 +116,7 @@
     },
     {
       "key": "chargeLight",
-      "label": "Подсветка при зарядке",
+      "label": "Индикация зарядки",
       "type": "choice",
       "default": "off",
       "options": [
@@ -132,7 +132,7 @@
     },
     {
       "key": "stalkFlash",
-      "label": "Запуск вспышек рычагом дальнего света",
+      "label": "Вспышки по команде рычага",
       "type": "choice",
       "default": "off",
       "options": [

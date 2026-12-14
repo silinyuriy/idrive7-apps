@@ -70,6 +70,14 @@ for (const id of released.concat(['p96_video'])) {
     const draw = frame();
     ui.settingsPage(draw, [], defs, noop, {title:spec.title,appLabel:spec.title,onBack:noop,onHelp:noop});
     assert(draw.words().length > 100, id);
+    if (!draft) {
+        const dialog = ui.shotRec(Recorder);
+        ui.dialog(dialog, {title:'Reminder',buttons:[{label:'OK',kind:'primary',run:noop}]});
+        const ok = dialog.targets.find(q => q.key === 'p96dlg|0');
+        assert(ok && Math.abs(ok.r / ok.h - 8 / 48) < 1e-6, id + ' focus follows the button');
+        assert.strictEqual(tr.t('Garage GPU'), 'Garage');
+        assert.strictEqual(tr.t('Store GPU'), 'Store');
+    }
     if (id === prev.id) {
         const pkg = read(path.join(src, '../package.json'));
         assert.strictEqual(pkg.oapAppSettings.loggingId, prev.loggingId);
@@ -80,11 +88,30 @@ for (const id of released.concat(['p96_video'])) {
         assert.strictEqual(tr.t('Thursday, 26 November'), 'Четверг, 26 ноября');
         assert.strictEqual(tr.t('00:10 to 00:45'), '00:10–00:45');
     }
+    if (id === 'p96_exhaust') {
+        assert.strictEqual(tr.t('Move up'), 'Переместить выше');
+        assert.strictEqual(tr.t('Do not'), 'По возможности');
+        for (const tail of ['', ': keep driving steadily, above 2 000 rpm']) {
+            assert(tr.t('switch off now if you can avoid it' + tail).startsWith('не глушите двигатель'));
+        }
+        assert.strictEqual(tr.t('Flap control'), 'Управление заслонкой');
+    }
+    if (id === 'p96_health' || id === 'p96_datalog') {
+        assert.strictEqual(tr.t('Fuel rail'), 'Топливная рампа');
+        assert.strictEqual(tr.t('FUEL RAIL'), 'ТОПЛИВНАЯ РАМПА');
+    }
     if (id === 'p96_health') {
+        assert.strictEqual(tr.t('Coming up'), 'Обратите внимание');
+        assert.strictEqual(tr.t('Engine oil: 1 700 km left'), 'До замены масла осталось 1 700 км');
         assert.strictEqual(tr.t('Clear 2 faults in 2 units?'), 'Стереть ошибки (2)? Блоков выбрано — 2');
         assert(tr.t('ENGINE UNIT TICKED: READINESS GOES BACK TO NOT READY').includes('СБРОС ГОТОВНОСТИ OBD'));
     }
-    if (id === 'p96_datalog') assert.strictEqual(tr.t('Manifold pressure'), 'Давление во впуске');
+    if (id === 'p96_datalog') {
+        assert.strictEqual(tr.t('Manifold pressure'), 'Давление во впуске');
+        assert.strictEqual(tr.t('Laps'), 'Круги');
+        assert.strictEqual(tr.t('Lap times'), 'Время кругов');
+        assert.strictEqual(tr.t('Could be'), 'Идеальный круг');
+    }
     if (id === 'p96_hud') {
         const hud = require(path.join(src,'hud-draw'));
         assert(hud.drawable('Невский проспект', 24));

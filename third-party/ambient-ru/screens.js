@@ -64,7 +64,7 @@ function app(id) {
         count++;
         return lines;
     }
-    return {load, Recorder, spec, theme, start, finish, t};
+    return {load, Recorder, spec, theme, start, finish, t, layer: () => { regions = new Map(); }};
 }
 function checkControls(rec) {
     const buttons = rec.targets.filter(b => b.w > 0 && b.h > 0);
@@ -201,8 +201,12 @@ function zones() {
     }
 }
 async function lights() {
-    const {load,Recorder,start,finish,t} = app('p96_lights');
+    const {load,Recorder,start,finish,t,layer} = app('p96_lights');
     const UI=load('garage_ui'), P=load('pages'), PF=load('profiles'), lin=load('lin');
+    // A modal intentionally covers the dimmed page. Check its labels against
+    // other labels on the modal, separately from the already checked page.
+    const hold=UI.dialogHold;
+    UI.dialogHold=function() { if (labels) layer(); return hold.apply(UI,arguments); };
     assert.strictEqual(P.DEFAULTS.stalkFlash,'off');
     assert.strictEqual(t('In the car now: 4   .   12 lights found'),'Схема BMW 4 · Найдено модулей — 12');
     const st = {page:'main',tab:0,topic:0,settings:Object.assign({},P.DEFAULTS,{demo:'on'}),status:'SIMULATED',statusColor:'warm',demo:true,now:Date.now()};
@@ -213,18 +217,35 @@ async function lights() {
     async function draw(label) {
         labels = null;
         P.draw(UI.shotRec(Recorder),v,st,0,act);
-        await wait(shots ? 360 : 5);
+        await wait(shots || label==='looks-delete' || label==='modes' ? 360 : 5);
         start(label);
         const rec = UI.shotRec(Recorder);
         P.draw(rec,v,st,0,act);
         return finish(rec,UI.RW,UI.RH+UI.SHOT_EXTRA);
     }
     await draw('cabin');
+    const before = v.ambient, g = load('g30');
+    v.schemesOpen = true;
+    assert((await draw('g30-unavailable')).includes('просмотр'));
+    const locations = require('../../kit/tools/fixtures/ambient_sync_trace_20261208.json').requests[0][7];
+    v.ambient = {lights:locations.map((loc,i)=>Object.assign(lin.place(loc),{bus:0,nad:i+1})),n:19,scene:g.make(0,80)};
+    v.schemesReady = v.armed = true;
+    const g30 = await draw('g30');
+    for (const pair of g.pairs) for (const label of pair[0].split(' / ')) assert(g30.includes(label),label);
+    v.schemesReady = v.armed = v.schemesOpen = false;
+    v.ambient = before;
     v.bmw={on:true,open:true,slot:4,before:7};
     await draw('bmw');
     v.bmw=null;
     v.looks={open:true,list:[]};
     await draw('looks');
+    const lk=load('looks');
+    v.looks.list=lk.clean([lk.of('Look 1',g.make(1,80),{},{}),lk.of('Sport',g.make(4,70),{},{})]);
+    v.looks.sel=0; v.looks.on=[true,false];
+    const filled=await draw('looks-saved');
+    assert(filled.includes('Схема 1') && filled.includes('Sport') && !filled.includes('Look 1'));
+    v.looks.ask=true;
+    assert((await draw('looks-delete')).includes('Удалить «Схема 1»?'));
     v.looks=null;
     v.modesOpen=true;
     await draw('modes');
@@ -243,7 +264,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count,34);
+    assert.strictEqual(count,38);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

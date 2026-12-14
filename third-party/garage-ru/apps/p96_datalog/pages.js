@@ -455,7 +455,7 @@ function cockpitEditor(cv, m, t, S) {
         const bx = x + pw - 22, by = y + 22;
         ctlFace(cv, bx - 15, by - 15, 30, 30, 'ctl');
         cv.line(bx - 6, by - 6, bx + 6, by + 6, 2.4, C.text); cv.line(bx + 6, by - 6, bx - 6, by + 6, 2.4, C.text);
-        if (cv.target) cv.target(bx - 22, by - 22, 44, 44, () => S.take(i, p.key), 'ckx|' + p.key, 22);
+        if (cv.target) cv.target(bx - 22, by - 22, 44, 44, () => S.take(i, p.key), 'ckx|' + p.key, 8);
         CK.grid.push({ x, y, w: pw, h: ph, key: p.key, idx: k, xb: { x: bx - 22, y: by - 22, w: 44, h: 44 } });
     });
     if (CK.over === places.length && CK.drag) cv.strokeRoundRect(L, T, lw, CK.gridBox.h, 8, 2, withA(C.accent, 0.6));
@@ -533,17 +533,17 @@ function renameDialog(cv, m, t, S) {
                     const kx = rx + k * (kw + 6), ky = fy + 66 + r * (kh + 6), lower = e.text.length > 0 && e.text[e.text.length - 1] !== ' ', shown = lower ? ch.toLowerCase() : ch;
                     ctlFace(c, kx, ky, kw, kh, 'ctl');
                     c.text(shown, kx + kw / 2, ky + 29, 20, C.text, { font: 'label', align: 'center', literal: true });
-                    if (c.target) c.target(kx, ky, kw, kh, () => { if (e.text.length < CKS.NAME_MAX) e.text += shown; }, 'ckkey|' + ch, 4);
+                    if (c.target) c.target(kx, ky, kw, kh, () => { if (e.text.length < CKS.NAME_MAX) e.text += shown; }, 'ckkey|' + ch, 8);
                 });
             });
             // space and delete either side of the last row of letters (one row less: the dialog fits a short screen)
             const sy = fy + 66 + 3 * (kh + 6), rx3 = x + (w - (7 * (kw + 6) - 6)) / 2, sw = rx3 - x - 12, dx = rx3 + 7 * (kw + 6) + 6, dw = x + w - dx;
             ctlFace(c, x, sy, sw, kh, 'ctl');
             c.text('space', x + sw / 2, sy + 29, 18, C.soft, { font: 'label', align: 'center', literal: true });
-            if (c.target) c.target(x, sy, sw, kh, () => { if (e.text && e.text.length < CKS.NAME_MAX && !/ $/.test(e.text)) e.text += ' '; }, 'ckkey|space', 4);
+            if (c.target) c.target(x, sy, sw, kh, () => { if (e.text && e.text.length < CKS.NAME_MAX && !/ $/.test(e.text)) e.text += ' '; }, 'ckkey|space', 8);
             ctlFace(c, dx, sy, dw, kh, 'ctl');
             c.text('delete', dx + dw / 2, sy + 29, 18, C.soft, { font: 'label', align: 'center', literal: true });
-            if (c.target) c.target(dx, sy, dw, kh, () => { e.text = e.text.slice(0, -1); }, 'ckkey|del', 4);
+            if (c.target) c.target(dx, sy, dw, kh, () => { e.text = e.text.slice(0, -1); }, 'ckkey|del', 8);
         },
         buttons: [{ label: 'Cancel', run: () => { m.ui.cname = null; } }, { label: 'Save', kind: 'primary', run: () => { S.rename(e.i, e.text); m.ui.cname = null; } }],
     };

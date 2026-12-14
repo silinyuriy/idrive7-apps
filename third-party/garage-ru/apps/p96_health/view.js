@@ -117,7 +117,7 @@ function checkOpen(cv, x, y, w, h, c) {
     // the name with its icon, the DEMO mark and the (i) on the right, as every value block
     for (let k = 3; k >= 1; k--) cv.circle(x + 13, y + 14, 6 + k * 5, UI.withAlpha(color, 0.06));
     UI.drawIcon(cv, CARD_ICON[c.cap] || 'check', x + 13, y + 14, 24, ic, ic);
-    UI.fitText(cv, c.label, x + 38, y + 21, 18, C.dim, { font: 'label', literal: true }, w - 38 - 90);
+    UI.fitText(cv, c.label, x + 38, y + 21, 18, C.dim, { font: 'label', literal: true }, w - 38 - 64);
     UI.demoTag(cv, x, y - 11, w + 6, info(c.info));
     if (info(c.info)) UI.infoIcon(cv, x + w - 14, y + 15);
     UI.infoTarget(cv, x + w - 64, y - 8, 64, 48, info(c.info));
@@ -187,18 +187,18 @@ function overviewCards(S) {
     const cp = S.caps, has = (k) => M.has(cp, k);
     return [
         { cap: 'faults', label: 'Faults', info: 'faults', color: sc.faults ? sc.faults.color : 'dim', value: S.units ? String(fl.length) : '--',
-            unit: act ? 'active' : 'stored', sub: S.ready && S.ready.mil ? 'the engine light is on' : !S.units ? 'not read yet' : act ? act + ' failing now' : fl.length ? 'none active, nothing urgent' : 'all clear' },
+            unit: act ? 'всего' : 'в памяти', sub: S.ready && S.ready.mil ? 'the engine light is on' : !S.units ? 'not read yet' : act ? act + ' failing now' : fl.length ? 'none active, nothing urgent' : 'all clear' },
         { cap: 'volts', label: '12 V battery', info: 'battery12', color: bv.color, value: b.rest != null ? b.rest.toFixed(1) : '--', unit: 'V resting',
             frac: b.rest != null ? M.restCharge(b.rest) / 100 : null, sub: b.rest != null ? 'about ' + M.restCharge(b.rest) + ' % charged' : bv.word.toLowerCase() },
-        { cap: 'oilLevel', label: 'Engine oil', info: 'oil', color: oil.oilCl == null ? 'dim' : oil.oilCl < 20 ? 'bad' : 'ok', value: oil.oilCl == null ? '--' : oil.oilCl < 20 ? 'LOW' : 'OK',
-            unit: 'level', frac: oil.oilCl == null ? null : Math.min(1, oil.oilCl / 100),
+        { cap: 'oilLevel', label: 'Уровень масла', info: 'oil', color: oil.oilCl == null ? 'dim' : oil.oilCl < 20 ? 'bad' : 'ok', value: oil.oilCl == null ? '--' : oil.oilCl < 20 ? 'LOW' : 'OK',
+            unit: '', frac: oil.oilCl == null ? null : Math.min(1, oil.oilCl / 100),
             sub: has('oilTemp') && oil.oilTemp != null ? Math.round(UNITS.of((S.values || {}).units).temp(oil.oilTemp)) + ' ' + UNITS.of((S.values || {}).units).tempU + ', ' + (oil.oilTemp >= 80 ? 'warm' : 'warming up') : 'level from the engine unit' },
         { cap: 'cbs', label: 'Service', info: 'service', color: svc ? svc.color : 'dim', value: svc ? (svc.kmLeft != null ? M.fmtThousands(UNITS.of((S.values || {}).units).dist(svc.kmLeft)) : String(svc.monthsLeft)) : '--',
             unit: svc ? (svc.kmLeft != null ? UNITS.of((S.values || {}).units).distU : 'months') : '', frac: svc ? svc.frac : null, sub: svc ? svc.name.toLowerCase() + ' is next' : 'no service list yet' },
         { cap: 'tpms', label: 'Tyres', info: 'tyres', color: ty.color || 'dim', value: low || (ty.color === 'ok' ? 'OK' : '--'),
             unit: low ? (pr[low] != null && ty.lowBy ? ty.lowByText + ' low' : 'losing air') : '',
             sub: low ? 'others fine' : ty.color === 'ok' ? 'all four hold' : 'no pressures yet' },
-        { cap: 'cc', label: 'Check Control', info: 'cc', color: S.cc == null ? 'dim' : S.cc ? 'warm' : 'ok', value: S.cc == null ? '--' : String(S.cc), unit: 'messages',
+        { cap: 'cc', label: 'Check Control', info: 'cc', color: S.cc == null ? 'dim' : S.cc ? 'warm' : 'ok', value: S.cc == null ? '--' : String(S.cc), unit: '',
             sub: S.cc == null ? 'not heard yet' : S.cc ? 'see the cluster' : 'dashboard is clear' },
     ].filter((c) => has(c.cap));
 }
@@ -241,17 +241,17 @@ function faults(cv, S, V, A, t) {
     const by = TOP + UI.hh() - 64;
     let bx = X1 - 20;
     const clearW = UI.dialogButton(cv, bx, by, V.mem === 'info' ? 'Clear info...' : 'Clear faults...', 'bad');
-    if (cv.target) cv.target(bx - clearW, by, clearW, 48, A.askClear, 'clear', 24);
+    if (cv.target) cv.target(bx - clearW, by, clearW, 48, A.askClear, 'clear', 8);
     bx -= clearW + 8;
     const saveW = UI.dialogButton(cv, bx, by, 'Save report', null);
-    if (cv.target) cv.target(bx - saveW, by, saveW, 48, A.save, 'save', 24);
+    if (cv.target) cv.target(bx - saveW, by, saveW, 48, A.save, 'save', 8);
     let list = M.listOf(S.units, V.mem);
     if (V.unit != null) list = list.filter((d) => d.addr === V.unit);
     // a fault without its words: they can come from the internet (owner 2026-12-09 05:34), only on a tap
     if (!S.demo && A.describe && list.some((d) => !T.known(d.code, d.addr))) {
         bx -= saveW + 8;
         const dw = UI.dialogButton(cv, bx, by, 'Describe faults...', 'primary');
-        if (cv.target) cv.target(bx - dw, by, dw, 48, A.describe, 'describe', 24);
+        if (cv.target) cv.target(bx - dw, by, dw, 48, A.describe, 'describe', 8);
     }
     // the list scrolls with a finger, as the side menu (owner 2026-12-09 05:03)
     const ly = TOP + 76, lh = by - 34 - ly, sc = UI.scroller(cv, 'faults|' + V.mem + '|' + V.unit, rx + 14, ly, rw - 22, lh, list.length * 138 - 14);
@@ -295,7 +295,7 @@ function faultDetail(cv, S, V, A, t, rx, rw) {
     ctlFace(cv, x, TOP + 14, bw, 48, 'ctl');
     chev(cv, x + 26, TOP + 38, 16, 'left', C.accent);
     cv.text('Back to the list', x + 46, TOP + 45, 18, C.text, { font: 'bold', literal: true });
-    if (cv.target) cv.target(x, TOP + 14, bw, 48, A.back, 'detailback', 24);
+    if (cv.target) cv.target(x, TOP + 14, bw, 48, A.back, 'detailback', 8);
     cv.text(d.code + '   ' + M.unitName(d.addr), x, TOP + 92, 16, C.dim, { font: 'bold', spacing: 1, literal: true });
     UI.fitText(cv, T.faultText(d.code, M.unitName(d.addr), S.demo, d.addr), x, TOP + 124, 24, C.text, { font: 'bold', literal: true }, rw - 60);
     const fcd = M.faultCost(d), ptsd = Math.round(fcd.cost);
@@ -448,7 +448,7 @@ function clearDialog(units, ticked, h, mem) {
         const aw = Math.ceil(cv.textWidth('All but the engine', 15, { font: 'bold' })) + 30;
         ctlFace(cv, x + lw - aw, y - 6, aw, 30, 'ctl');
         cv.text('All but the engine', x + lw - aw / 2, y + 14, 15, C.accent, { font: 'bold', align: 'center', literal: true });
-        if (cv.target) cv.target(x + lw - aw, y - 6, aw, 30, h.all, 'clearall', 15);
+        if (cv.target) cv.target(x + lw - aw, y - 6, aw, 30, h.all, 'clearall', 8);
         // every unit, in a list a finger scrolls (an info memory is kept by many units)
         const sc = UI.scroller(cv, 'clearunits|' + m, x - 4, y + 30, lw + 8, hh - 64, units.length * 46);
         sc.begin();
@@ -460,7 +460,7 @@ function clearDialog(units, ticked, h, mem) {
             const nf = u.dtcs.filter((q) => q.mem === m).length;
             cv.text(M.unitName(u.addr), x + 48, yy + 27, 18, on ? C.text : C.dim, { font: on ? 'bold' : 'label', literal: true });
             cv.text(eng && !on ? 'needs its own tick' : nf + (nf === 1 ? one : many), x + lw - 14, yy + 26, 15, eng ? C.amber : C.dim, { align: 'right', literal: true });
-            if (cv.target) cv.target(x, yy, lw, 40, () => h.tick(u.addr), 'tick|' + u.addr, 14);
+            if (cv.target) cv.target(x, yy, lw, 40, () => h.tick(u.addr), 'tick|' + u.addr, 8);
         });
         sc.end();
         // kept under the unit list: it ran on under the engine warning box (UI pass 2026-12-10); the last line on the foot
@@ -662,7 +662,7 @@ function addPartBody(S, V, A) {
                 const yy = y + 24 + i * 36, on = (V.dialog.pick || []).indexOf(p) >= 0, had = (S.parts || []).indexOf(p) >= 0;
                 ctlFace(cv, gx, yy, cw - 40, 30, on ? 'primary' : 'ctl');
                 cv.text(p + (had ? '  (on the list)' : ''), gx + 16, yy + 21, 16, on ? C.onAccent : had ? C.dim : C.soft, { font: on ? 'bold' : 'label', literal: true });
-                if (cv.target && !had) cv.target(gx, yy, cw - 40, 30, () => A.pick(p), 'pick|' + p, 16);
+                if (cv.target && !had) cv.target(gx, yy, cw - 40, 30, () => A.pick(p), 'pick|' + p, 8);
             });
         });
         cv.text('Picked parts show on the Service page and in the report you share with your mechanic.', x, y + h + 34, 14, C.dim, { literal: true });

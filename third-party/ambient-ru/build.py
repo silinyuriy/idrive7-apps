@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.4', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.12', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.151', 'Lights RU', 'Цвета BMW, схемы салона и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.'),
+    'p96_lights': ('0.6.152', 'Lights RU', 'Шесть схем для G30, цвета BMW и наружный свет. Световые шоу только на стоянке. Отдельная русская редакция.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -106,24 +106,9 @@ def translate(app, tree):
     if app == 'p96_lights':
         tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Require the original Garage renderer in MGU Store.\n'
         tree[COMMON + 'images/p96_lights_icon.png'] = (HERE / 'icon.png').read_bytes()
-        source = tree[JS + 'garage_ui.js'].decode()
-        source = once(source, "const CREDIT = 'Paget96 Garage by Danijel Markov (Paget96)';", "const CREDIT = '" + CREDIT + "';")
-        # Reserve the bottom of the help rail for the unmodified attribution, including on iDrive 7.
-        source = once(source, 'fit = Math.floor((hh - 44) / rowH)', 'fit = Math.max(1, Math.floor((hh - 74) / rowH))')
-        source = once(source, 'if (!inRail) fitText(cv, opts.credit || CREDIT, MARGIN + 34, top + hh - 10, 13, C.dim, { literal: true }, lw - 56);',
-                      """if (!inRail) {
-        const parts = ['Based on Paget96 Garage by', 'Danijel Markov (Paget96) -', 'github.com/Paget96/Paget96-Garage'];
-        parts.forEach((s,i) => cv.text(s, MARGIN+26, top+hh-43+i*17, 12, C.dim, {literal:true,verbatim:true}));
-    }""")
-        # Wrap words in the display language. Keep the width and drawing paths consistent.
-        source = once(source, "const o = opts || {}, mo = o.font ? { font: o.font } : undefined;",
-                      "const o = opts || {}, mo = { font: o.font, verbatim: o.verbatim };\n    if (!o.verbatim) str = tr(str);")
-        # In a side-by-side help card both the illustration and its captions must fit left of the rule.
-        source = once(source, 'const bh = Math.max(90, Math.min(200, h - 16)), bw = Math.round(bh * 2), bx = Math.round(x + w * 0.46 - bw / 2)',
-                      'const bh = Math.max(64, Math.min(200, h - 16, (w - 148) / 2)), bw = Math.round(bh * 2), bx = Math.round(x + 24)')
-        source = once(source, 'const sx = bx - 110;', 'const sx = x + 7;')
-        source = once(source, 'Math.round(bx + bw + 40 + s / 2)', 'Math.round((bx + bw + x + w) / 2)')
-        tree[JS + 'garage_ui.js'] = source.encode()
+        # Share the localized Garage UI, including help layout, focus geometry and settings.
+        tree[JS + 'garage_ui.js'] = (HERE.parent / 'garage-ru/lib/ui.js').read_bytes()
+        tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Russian UI, focus outlines, shared settings and G30 cabin presets.\n'
         # Raw captions are common on the Garage pages. Measure their displayed string too.
         # Exempt the text editor, names and URLs, even when a name happens to be an English UI term.
         for file in ('record.js', 'canvas.js'):
@@ -148,6 +133,14 @@ def translate(app, tree):
         source = once(source, "'On now: ' + list[onNow].name + '. Up to 8 looks; pick one to save over it, rename or delete it.'",
                       "'Сейчас — ' + list[onNow].name + '. Можно заменить, переименовать или удалить выбранную схему.'")
         tree[JS + 'pages.js'] = source.encode()
+        tree[JS + 'g30.js'] = (HERE / 'g30.js').read_bytes()
+        with tempfile.TemporaryDirectory() as d:
+            names = ('pages.js', 'garage_app.js', 'looks.js', 'scenes.js')
+            for n in names:
+                (Path(d) / n).write_bytes(tree[JS + n])
+            subprocess.run(['patch', '-s', '--batch', '--fuzz=0', '-p0', '-i', str(HERE / 'lights-ru.patch')], cwd=d, check=True)
+            for n in names:
+                tree[JS + n] = (Path(d) / n).read_bytes()
     if app == 'ambient_rgb':
         source = tree[JS + 'app.js'].decode()
         source = once(source, "cv.text('›',", "cv.text('>',")

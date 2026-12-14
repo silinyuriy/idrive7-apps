@@ -2,7 +2,7 @@
   "id": "p96_electric",
   "title": "Electric RU",
   "description": "Заряд, запас хода и расходы гибридов и электромобилей. Для бензиновой 530i не подходит.",
-  "version": "0.1.110",
+  "version": "0.1.111",
   "vendor": "custom",
   "autostart": true,
   "loggingId": "PGV1",

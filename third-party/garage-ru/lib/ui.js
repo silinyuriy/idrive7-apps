@@ -2539,8 +2539,8 @@ function slider(cv, x, cy, w, value, o) {
     const at = (i) => (steps ? steps[G.clamp(i, 0, steps.length - 1)] : G.clamp(i, lo, hi));
     const st = steps ? 1 : o.step || 1;
     if (o.onChange && cv.target) {
-        cv.target(x, cy - 22, 36, 44, () => o.onChange(at(pos - st)), key + '|-', 4);
-        cv.target(bx, cy - 22, 42, 44, () => o.onChange(at(pos + st)), key + '|+', 4);
+        cv.target(x - 6, cy - 21, 42, 42, () => o.onChange(at(pos - st)), key + '|-', RR.ctl);
+        cv.target(bx, cy - 21, 42, 42, () => o.onChange(at(pos + st)), key + '|+', RR.ctl);
         if (steps) steps.forEach((s, i) => { const sx = tx0 + tw * i / Math.max(1, steps.length - 1), half = tw / Math.max(1, steps.length - 1) / 2; cv.target(Math.max(tx0 - 6, sx - half), cy - 18, Math.min(half * 2, tw), 36, () => o.onChange(s), key + '|' + i, 4); });
     }
     return { x: x, y: cy - 22, w: w, h: 44 };
@@ -2555,7 +2555,7 @@ function squareButton(cv, x, y, s, glyph, run, key) {
     else if (glyph === 'up' || glyph === 'down') { const d = glyph === 'up' ? -1 : 1; cv.stroke([[cx - 7, cy - d * 3.5], [cx, cy + d * 3.5], [cx + 7, cy - d * 3.5]], 1.8, gc); }
     else cv.stroke([[cx - 3, cy - 7], [cx + 4, cy], [cx - 3, cy + 7]], 1.8, gc);
     if (!run && cv.alpha) cv.alpha(1);
-    if (run && cv.target) cv.target(x, y, s, s, run, key, 4);
+    if (run && cv.target) cv.target(x, y, s, s, run, key, RR.ctl);
 }
 /**
  * A list row as a tile a little lighter than the page (D30, the car's store list): an icon square left, the title
@@ -3374,7 +3374,7 @@ function button(cv, x, y, label, onPress, opts) {
         c.text(label, w / 2, h / 2 + typeSize(size) * 0.36, size, opts.filled ? C.onAccent : C.text, { font: 'label', align: 'center' });
     }, cv.textScale), x, y);
     if (off && cv.alpha) cv.alpha(1);
-    if (onPress && !off && cv.target) cv.target(x - 5, y - 6, w + 10, h + 12, onPress, 'p96button|' + (opts.key || label), RR.ctl);
+    if (onPress && !off && cv.target) cv.target(x, y, w, h, onPress, 'p96button|' + (opts.key || label), RR.ctl);
     return w;
 }
 
@@ -3387,12 +3387,13 @@ const optList = (options) => options.map((o) => (Array.isArray(o) ? o : [o, Stri
  */
 /** How wide a settings row's control is: a switch, a stepper, a list stepper or the segmented choice. */
 const SWATCH = 46;             // a colour disc and the room round it
-function ctlWidth(cv, r) {
+const PICKER_W = 300;
+function ctlWidth(cv, r, room) {
     if (r.type === 'bool') return 82;
     if (r.type === 'number') return 160;
     if (r.swatch) return (r.options || []).length * SWATCH;
     const sw = segWidth(cv, r.options || []);
-    return r.list || sw > 560 ? 260 : sw;
+    return r.list || r.dialog || sw > room ? PICKER_W : sw;
 }
 /** str cut with ... to fit w at this size. */
 /*
@@ -3536,7 +3537,7 @@ function pick(cv, x, cy, on, name, onPress, key) {
 
 /* ---------- page heads for How to use and Settings ---------- */
 
-/** A glass back pill in place of the tabs: a round-ended chevron and the page name. Tapping it goes back. */
+/** A glass back button in place of the tabs: a round-ended chevron and the page name. Tapping it goes back. */
 function backPill(cv, label, onBack) {
     if (menuOn(cv)) return;                // the header menu goes back to the pages
     const x0 = headLeft(cv), bh = 56, y0 = HEAD_CY - bh / 2, w = 80 + Math.ceil(cv.textWidth(label, 20, { font: 'label' }));
@@ -3545,7 +3546,7 @@ function backPill(cv, label, onBack) {
         chevron(c, 32, bh / 2, 18, -1, C.accent);
         c.text(label, 50, bh / 2 + 7, 20, C.text, { font: 'label' });
     }, cv.textScale), x0, y0);
-    if (onBack && cv.target) cv.target(x0, y0, w, bh, onBack, 'p96back', bh / 2);
+    if (onBack && cv.target) cv.target(x0, y0, w, bh, onBack, 'p96back', RR.ctl);
 }
 
 /** The credit every copy keeps (NOTICE, term 1). */
@@ -3612,7 +3613,7 @@ function howToUse(cv, topics, sel, t, opts) {
         listBand(cv, MARGIN + 12, yy + 2, lw - 24, 44, f);
         const col = f >= 0.999 ? selInk() : f <= 0.001 ? C.text : mix(C.text, selInk(), f);
         fitText(cv, (i + 1) + '  ' + tr(topics[i].title), MARGIN + 34, yy + 30, 18, col, { font: 'label', literal: true }, lw - 56);
-        if (opts.onSelect && cv.target) cv.target(MARGIN + 12, yy, lw - 24, 48, () => opts.onSelect(i), 'p96topic|' + i, 24);
+        if (opts.onSelect && cv.target) cv.target(MARGIN + 12, yy, lw - 24, 48, () => opts.onSelect(i), 'p96topic|' + i, RR.ctl);
     }
     // who made it, under the list, once
     if (!inRail) {
@@ -3724,7 +3725,7 @@ function stepValue(row, v, dir) {
  * with a > ; a tap opens the list (pickDialog, drawn by overlay()). The car's colour shows its preview beside it.
  */
 function listPicker(cv, right, cy, r, v, set) {
-    const o = r.options || [], cur = o.filter((x) => String(x[0]) === String(v))[0], w = 300, h = 44, x = right - w, y = cy - h / 2;
+    const o = r.options || [], cur = o.filter((x) => String(x[0]) === String(v))[0], w = PICKER_W, h = 44, x = right - w, y = cy - h / 2;
     let label = cur ? cur[1] : '--';
     if (r.key === 'carColour' && String(v) === 'auto') label = look.carPaintCode ? 'Auto: ' + look.carPaintCode + (PAINT.nameOf(look.carPaintCode) ? ' ' + PAINT.nameOf(look.carPaintCode) : '') : 'Auto detect';
     ctlFace(cv, x, y, w, h);
@@ -3735,7 +3736,7 @@ function listPicker(cv, right, cy, r, v, set) {
     }
     fitText(cv, label, x + (r.key === 'carColour' ? 46 : 16), cy + 7, 17, C.text, { font: 'label', literal: true }, w - 74);
     cv.stroke([[right - 20, cy - 7], [right - 13, cy], [right - 20, cy + 7]], 1.8, C.soft);
-    if (cv.target) cv.target(x, y, w, h, () => { look.pick = { r: r, v: v, set: set, off: null }; }, 'set|' + r.key, 4);
+    if (cv.target) cv.target(x, y, w, h, () => { look.pick = { r: r, v: v, set: set, off: null }; }, 'set|' + r.key, RR.ctl);
 }
 /** The list of a long choice over the page: every option in a list that scrolls by finger (or its arrows), the chosen
  *  one ticked; the car's colour with the car beside it, at a slant from the front, in the colour picked. */
@@ -3914,12 +3915,18 @@ function settingRows(cv, x, y, w, h, rows, values, onChange) {
     const pitch = rowPitch(h, rows.length);
     const n = Math.min(rows.length, Math.max(1, Math.floor(h / pitch)));
     rows.slice(0, n).forEach((r, i) => {
-        const yy = y + i * pitch, cy = yy + pitch / 2, cw = ctlWidth(cv, r), room = w - cw - 24;
+        const yy = y + i * pitch, cy = yy + pitch / 2;
         // the hint under the name counts too: a wide choice beside a short name sat over the hint (Health, Fuel rail scale; UI pass 2026-12-10)
         const nameW = Math.max(cv.textWidth(tr(r.label), 24, { font: 'label' }), r.hint ? cv.textWidth(tr(r.hint), 17, { font: 'label' }) : 0);
         const ctlRoom = w - Math.min(nameW, w * 0.45) - 24;
-        fitText(cv, String(tr(r.label)), x, r.hint ? cy - 5 : cy + 8, 24, C.text, { font: 'label', literal: true }, Math.max(80, Math.min(room, w - Math.min(cw, ctlRoom) - 24)));
-        if (r.hint) fitText(cv, String(tr(r.hint)), x, cy + 21, 17, pale(), { font: 'label', literal: true, up: 4 }, Math.max(60, w - Math.min(cw, ctlRoom) - 24));
+        // Match rowControl's actual choice of segmented field or list picker.
+        const labelW = Math.max(80, w - ctlWidth(cv, r, ctlRoom) - 24);
+        let size = 17, lines = r.hint ? wrap(cv, tr(r.hint), size, labelW, 'label') : [];
+        while (lines.length > 1 && size > 14) lines = wrap(cv, tr(r.hint), --size, labelW, 'label');
+        const two = lines.length > 1;
+        fitText(cv, String(tr(r.label)), x, r.hint ? cy - (two ? 13 : 5) : cy + 8, 24, C.text, { font: 'label', literal: true }, labelW);
+        if (lines.length > 2) lines = [lines[0], lines.slice(1).join(' ')];
+        lines.forEach((line, k) => fitText(cv, line, x, cy + (two ? 9 : 21) + k * 21, size, pale(), { font: 'label', literal: true, verbatim: true }, labelW));
         if (i < n - 1) hline(cv, x, yy + pitch - 1, w);
         rowControl(cv, r, x + w, cy, values, onChange, ctlRoom);
     });
@@ -4141,7 +4148,7 @@ function infoPopup(cv, info, t, opts) {
     if (fade) cv.alpha(1);
     if (cv.target && a > 0.5) {
         cv.target(PX + PW - 60, PY + 20, 40, 40, onClose, 'p96popx', 20);
-        cv.target(PX + PW - 180, PY + PH - 74, 140, 48, onClose, 'p96popok', 24);
+        cv.target(PX + PW - 180, PY + PH - 74, 140, 48, onClose, 'p96popok', RR.ctl);
     }
 }
 /**
@@ -4399,7 +4406,7 @@ function dialog(cv, d, t, opts) {
     const bts = d.buttons || [];
     for (let i = bts.length - 1; i >= 0; i--) {
         const b = bts[i], bw = dialogButton(cv, right, by, b.label, b.kind);
-        if (cv.target && b.run && a > 0.5) cv.target(right - bw, by, bw, 48, b.run, 'p96dlg|' + i, 24);
+        if (cv.target && b.run && a > 0.5) cv.target(right - bw, by, bw, 48, b.run, 'p96dlg|' + i, RR.ctl);
         right -= bw + 16;
     }
     if (fade) cv.alpha(1);

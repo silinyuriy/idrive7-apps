@@ -51,8 +51,42 @@ function measurement(s) {
 }
 const weekdays = ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
 const months = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+// Health builds service reminders at run time, sometimes several per dialog.
+// Keep the original CBS data, units and reminder identifiers in the model.
+function serviceText(s) {
+    let m;
+    const distance = v => measurement(v).replace(/ months?$/, ' мес.').replace(/ (?:years?|y)$/, ' г.').replace(/(\d)\.(\d)/g, '$1,$2');
+    if ((m = /^(\d+) things coming up$/.exec(s))) return count(m[1], 'напоминание', 'напоминания', 'напоминаний');
+    if ((m = /^(.+) is next$/i.exec(s))) return /^engine oil$/i.test(m[1]) ? 'Замена масла' : t(m[1]);
+    if ((m = /^(Front|Rear) (left|right) tyre: losing about (.+) a week more than the others$/i.exec(s)))
+        return t(m[1] + ' ' + m[2]) + ' шина теряет примерно на ' + distance(m[3]) + ' в неделю больше остальных.';
+    if ((m = /^12 V battery: (weak|charge it)$/i.exec(s))) return /weak/i.test(m[1]) ? 'Проверьте аккумулятор 12 В' : 'Зарядите аккумулятор 12 В';
+    if ((m = /^(.+): your interval passed (.+) ago; the factory's comes in (.+)$/.exec(s)))
+        return t(m[1]) + ' — ваш интервал превышен на ' + distance(m[2]) + '. До планового ТО по регламенту BMW ещё ' + distance(m[3]) + '.';
+    if ((m = /^(.+): (the factory interval passed too|your interval passed): (.+)$/.exec(s)))
+        return t(m[1]) + ' — ' + (m[2][0] === 't' ? 'интервал BMW' : 'ваш интервал') + ' превышен на ' + distance(m[3].replace(/^over by | over$/g, ''));
+    if ((m = /^(.+) \(your interval\): (.+)$/.exec(s))) return t(m[1]) + ' — по вашему графику осталось ' + distance(m[2]);
+    if ((m = /^(?:(.+): )?this month$/.exec(s))) return m[1] ? t(m[1]) + ' — в этом месяце' : 'В этом месяце';
+    if ((m = /^(?:(.+): )?([\d .,\u00a0\u202f]+ (?:mi|km|months?)) (left|over)$/i.exec(s))) {
+        const val = distance(m[2]);
+        if (/^engine oil$/i.test(m[1]) && m[3] === 'left') return 'До замены масла осталось ' + val;
+        const state = m[3] === 'left' ? 'осталось ' : 'просрочено на ';
+        return (m[1] ? t(m[1]) + ' — ' + state : state[0].toUpperCase() + state.slice(1)) + val;
+    }
+    return null;
+}
 function formatted(s) {
     let m;
+    if (/(?:left|over|next|coming up|this month|interval|tyre:|12 V battery:)/.test(s)) {
+        const service = serviceText(s);
+        if (service != null) return service;
+    }
+    if ((m = /^about (\d+) % charged$/.exec(s))) return 'Заряд около ' + m[1] + ' %';
+    if ((m = /^(\d+) failing now$/.exec(s))) return 'Активных ошибок — ' + m[1];
+    if ((m = /^(-?\d+ °[CF]), (warm|warming up)$/.exec(s))) return m[1] + (m[2] === 'warm' ? ' · Масло прогрето' : ' · Прогрев');
+    if ((m = /^learning, (.+)$/.exec(s))) return 'Запись трассы · ' + measurement(m[1]);
+    if ((m = /^([\d.]+ (?:mi|km)), learned on your first lap$/.exec(s))) return measurement(m[1]) + ' · По первому кругу';
+    if ((m = /^lap (\d+)$/i.exec(s))) return 'Круг ' + m[1];
     if ((m = /^(\d+)\s+to\s+(\d+) of (\d+)$/.exec(s))) return m[1] + '–' + m[2] + ' из ' + m[3];
     if ((m = /^(\d+)\s{2,}([A-Za-z].+)$/.exec(s))) return m[1] + '  ' + t(m[2]);
     if ((m = /^([A-Z][a-z]+), (\d+) ([A-Z][a-z]+)$/.exec(s))) {
@@ -70,7 +104,6 @@ function formatted(s) {
     if ((m = /^healthy, charge (.+)$/.exec(s))) return 'В норме · Заряд ' + m[1];
     if ((m = /^fuel ([\d.]+) l$/.exec(s))) return 'Топливо · ' + m[1] + ' л';
     if ((m = /^(-?\d+) to (-?\d+ °[CF])$/.exec(s))) return m[1] + '…' + m[2];
-    if ((m = /^Lap (\d+)$/.exec(s))) return 'Круг ' + m[1];
     if ((m = /^Clear (\d+) (faults?|notes?|entries|entry) in (\d+) units?\?$/i.exec(s)))
         return 'Стереть ' + (/^fault/.test(m[2]) ? 'ошибки' : 'записи') + ' (' + m[1] + ')? Блоков выбрано — ' + m[3];
     if ((m = /^Record (\d+), id ([0-9A-F]+)$/.exec(s))) return 'Запись ' + m[1] + ', ID ' + m[2];

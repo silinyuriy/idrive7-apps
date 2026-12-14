@@ -1,0 +1,142 @@
+--- garage_app.js
++++ garage_app.js
+@@ -40,0 +41 @@
++const G30 = require('./g30');
+@@ -235 +236 @@
+-            if (V.sceneSent && !V.scene.own) lights.show(V.scene);
++            if (V.sceneSent && !V.scene.own && (!V.scene.g30 || g30Ready())) lights.show(V.scene);
+@@ -243 +244 @@
+-        const sendScene = (from) => { if (bmw) return; V.sceneSent = V.ours = !V.scene.own; keepAmbient(); if (armed()) link().then(() => { if (lights && !allowed('ambient')) { if (V.scene.own) lights.carColour(); else lights.show(from ? Object.assign({}, V.scene, { kind: 'cross', from: from, then: V.scene }) : V.scene); } }); };
++        const sendScene = (from) => { if (bmw || (V.scene.g30 && !g30Ready())) return; V.sceneSent = V.ours = !V.scene.own; keepAmbient(); if (armed()) link().then(() => { if (lights && !allowed('ambient')) { if (V.scene.own) lights.carColour(); else lights.show(from ? Object.assign({}, V.scene, { kind: 'cross', from: from, then: V.scene }) : V.scene); } }); };
+@@ -287 +288 @@
+-            if (!regions.length && !runs && V.sceneSent && !V.scene.own && up.rgb.join() === rgb.join()) { said(m, 'the cabin already has its colour'); return; }
++            if (!regions.length && !runs && !V.scene.g30 && V.sceneSent && !V.scene.own && up.rgb.join() === rgb.join()) { said(m, 'the cabin already has its colour'); return; }
+@@ -291 +292 @@
+-            V.scene = Object.assign({}, V.scene, { own: false, kind: runs ? 'solid' : V.scene.kind, upper: { rgb: rgb, bright: up.bright }, lower: { rgb: rgb, bright: up.bright } });
++            V.scene = Object.assign({}, V.scene, { own: false, g30: false, kind: runs ? 'solid' : V.scene.kind, upper: { rgb: rgb, bright: up.bright }, lower: { rgb: rgb, bright: up.bright } });
+@@ -304,2 +305,3 @@
+-        const lookOn = (i) => {
+-            const lk = V.looks[i];
++        const g30Ready = () => !!(lights && !lights.blind && !bmw && !comfort && !allowed('ambient') && G30.matches(lights.lights));
++        const lookOn = (i, builtin) => {
++            const lk = builtin || V.looks[i];
+@@ -307,0 +310 @@
++            if (lk.scene.g30 && !g30Ready()) { V.looksNote = 'Схема недоступна. Проверьте подключение 19 модулей G30.'; return; }
+@@ -309 +312 @@
+-            log.info('lights: saved look ' + (i + 1) + ' put on');
++            log.info(builtin ? 'lights: G30 scheme ' + (i + 1) : 'lights: saved look ' + (i + 1) + ' put on');
+@@ -311 +314,4 @@
+-            V.modes = Object.assign({}, P.MODE_COLOURS, JSON.parse(JSON.stringify(lk.modes)), { cross: V.modes.cross !== false }); keepModes();
++            if (!builtin) {
++                V.modes = Object.assign({}, P.MODE_COLOURS, JSON.parse(JSON.stringify(lk.modes)), { cross: V.modes.cross !== false });
++                keepModes();
++            }
+@@ -349 +355 @@
+-            V.scene =Object.assign({}, V.scene, { own: false, upper: { rgb: rgb, bright: V.scene.upper.bright }, lower: { rgb: rgb, bright: V.scene.upper.bright } }); sendScene();
++            V.scene = Object.assign({}, V.scene, { own: false, g30: false, upper: { rgb: rgb, bright: V.scene.upper.bright }, lower: { rgb: rgb, bright: V.scene.upper.bright } }); sendScene();
+@@ -370 +376 @@
+-            V.regionColours = {}; V.scene = Object.assign({}, V.scene, { own: true }); V.ours = false; V.sceneSent = false; keepAmbient();
++            V.regionColours = {}; V.scene = Object.assign({}, V.scene, { own: true, g30: false }); V.ours = false; V.sceneSent = false; keepAmbient();
+@@ -540,0 +547,8 @@
++            schemesOpen: (on) => { V.schemesOpen = !!on; },
++            schemePick: (i) => {
++                if (!V.schemesOpen || !g30Ready()) return;
++                const scene = G30.make(i, V.scene.upper.bright);
++                if (!scene) return;
++                V.region = 'all'; V.looksSel = null;
++                lookOn(i, { scene, regions: {} });
++            },
+@@ -551,3 +565,3 @@
+-                V.looksNote = was ? 'Saved over ' + was.name : 'Saved as ' + lk.name;
+-            },
+-            looksRename: () => { const lk = V.looks[V.looksSel]; if (lk) V.looksName = { text: lk.name }; },
++                V.looksNote = (was ? 'Схема обновлена — ' : 'Сохранено — ') + LK.displayName(lk, i);
++            },
++            looksRename: () => { const lk = V.looks[V.looksSel]; if (lk) V.looksName = { text: LK.displayName(lk, V.looksSel) }; },
+@@ -593 +607 @@
+-                V.scene = Object.assign({}, V.scene, more, { kind: kind, own: false }); sendScene();
++                V.scene = Object.assign({}, V.scene, more, { kind: kind, own: false, g30: !!V.scene.g30 && kind === 'solid' }); sendScene();
+@@ -767,0 +782 @@
++                schemesOpen: !!V.schemesOpen, schemesReady: !!V.schemesOpen && g30Ready(),
+--- looks.js
++++ looks.js
+@@ -28,0 +29 @@
++    if (s.g30 === true && out.kind === 'solid') out.g30 = true;
+@@ -77 +78 @@
+-const key = (l) => JSON.stringify([l.scene.own, l.scene.own ? null : [l.scene.kind, l.scene.upper, l.scene.lower, l.scene.speed, l.scene.kind === 'fade' ? l.scene.colours || null : null],
++const key = (l) => JSON.stringify([l.scene.own, l.scene.own ? null : [l.scene.kind, !!l.scene.g30, l.scene.upper, l.scene.lower, l.scene.speed, l.scene.kind === 'fade' ? l.scene.colours || null : null],
+@@ -103 +104,3 @@
+-module.exports = { MAX, NAME_MAX, FADE_MAX, KEYS, clean, of, same, colours, press, nameOf, fadeStart, fadeNext };
++const displayName = (look, index) => look.name === 'Look ' + (index + 1) ? 'Схема ' + (index + 1) : look.name;
++
++module.exports = { displayName, MAX, NAME_MAX, FADE_MAX, KEYS, clean, of, same, colours, press, nameOf, fadeStart, fadeNext };
+--- pages.js
++++ pages.js
+@@ -31,0 +32 @@
++const G30 = require('./g30');
+@@ -178 +179 @@
+-    if (cv.target) cv.target(x - w, y, w, 48, act.stopAll, 'lstopall', 24);
++    if (cv.target) cv.target(x - w, y, w, 48, act.stopAll, 'lstopall', 8);
+@@ -230,0 +232 @@
++        if (s.g30 && s.kind === 'solid') return SC.lightAt(s, light, 0);
+@@ -284,0 +287 @@
++    if (v.schemesOpen) { pageG30(cv, v, x, w, act); return; }
+@@ -299 +302 @@
+-        if (cv.target) cv.target(cx0, cy0 - 6, ww, 42, () => act.region(r[0]), 'lreg|' + r[0], 15);
++        if (cv.target) cv.target(cx0, cy0, ww, 30, () => act.region(r[0]), 'lreg|' + r[0], 8);
+@@ -339,0 +343 @@
++    if (act.schemesOpen) row.push(['Схемы', () => act.schemesOpen(true), 'lg30', !!s.g30 && !s.own]);
+@@ -375,0 +380,26 @@
++// Factory schemes are read-only and never consume a saved look slot.
++function pageG30(cv, v, x, w, act) {
++    const am = v.ambient || {}, s = am.scene || {}, hh = UI.hh();
++    const ready = v.schemesReady && !am.blind && G30.matches(am.lights);
++    UI.card(cv, x, T, w, hh, 'Схемы G30');
++    const gap = 12, cw = Math.floor((w - 40 - 2 * gap) / 3), ch = Math.floor((hh - 152) / 2);
++    G30.pairs.forEach((p, i) => {
++        const cx = x + 20 + i % 3 * (cw + gap), cy = T + 52 + Math.floor(i / 3) * (ch + gap);
++        const on = !s.own && s.g30 && s.kind === 'solid' && !Object.keys(v.regionColours || {}).length &&
++            s.upper.rgb.join() === p[1].join() && s.lower.rgb.join() === p[2].join();
++        ctlFace(cv, cx, cy, cw, ch, on ? 'primary' : 'ctl');
++        const mid = cx + cw / 2, col = on ? C.onAccent : C.text;
++        const labels = p[0].split(' / ');
++        labels.forEach((label, k) => UI.fitText(cv, label, mid, cy + (ch - 25) / 2 + 6 + (k - (labels.length - 1) / 2) * 24,
++            17, col, { font: 'label', verbatim: true, align: 'center' }, cw - 16));
++        cv.roundRect(cx + 12, cy + ch - 24, cw / 2 - 14, 14, 4, p[1].concat(255));
++        cv.roundRect(mid + 2, cy + ch - 24, cw / 2 - 14, 14, 4, p[2].concat(255));
++        if (ready && cv.target) cv.target(cx, cy, cw, ch, () => act.schemePick(i), 'lg30|' + i, 8);
++    });
++    const note = ready ? 'Первый цвет — контуры ' + G30.accents.join(', ') + '. Второй — остальные.'
++        : !v.armed ? 'В деморежиме доступен только просмотр.' : !G30.matches(am.lights) || am.blind ?
++            'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
++    const bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
++    UI.fitText(cv, note, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
++}
++
+@@ -391 +421 @@
+-            UI.fitText(cv, lk.name, cx + 14, cy + 30, 18, fg, { font: 'bold', literal: true, verbatim: true }, cw - 28);
++            UI.fitText(cv, LK.displayName(lk, i), cx + 14, cy + 30, 18, fg, { font: 'bold', literal: true, verbatim: true }, cw - 28);
+@@ -396 +426 @@
+-        if (cv.target) cv.target(cx, cy, cw, gh, () => act.looksPick(i), 'llook|' + i, 12);
++        if (cv.target) cv.target(cx, cy, cw, gh, () => act.looksPick(i), 'llook|' + i, 8);
+@@ -399 +429 @@
+-    const line = L8.note ? [L8.note, C.amber] : onNow >= 0 ? ['Сейчас — ' + list[onNow].name + '. Можно заменить, переименовать или удалить выбранную схему.', C.green]
++    const line = L8.note ? [L8.note, C.amber] : onNow >= 0 ? ['Сейчас — ' + LK.displayName(list[onNow], onNow) + '.', C.green]
+@@ -448 +478 @@
+-    if (L8.ask && lk) return { label: 'Saved looks', labelColor: 'bad', title: 'Delete ' + lk.name + '?', text: 'The place becomes empty. The cabin keeps the colours it shows now.',
++    if (L8.ask && lk) return { label: 'Saved looks', labelColor: 'bad', title: 'Удалить «' + LK.displayName(lk, L8.sel) + '»?', text: 'The place becomes empty. The cabin keeps the colours it shows now.',
+@@ -504 +534 @@
+-        if (cv.target) cv.target(cx + 4, cy, gw - 8, gh, () => act.bmwSlot(n), 'lslot|' + n, 12);
++        if (cv.target) cv.target(cx + 4, cy, gw - 8, gh, () => act.bmwSlot(n), 'lslot|' + n, 8);
+@@ -846 +876 @@
+-    if (cv.target) cv.target(bx, y + h - 48, bw, 52, act.customOpen, 'lpaldone', 22);
++    if (cv.target) cv.target(bx, y + h - 44, bw, 44, act.customOpen, 'lpaldone', 8);
+--- scenes.js
++++ scenes.js
+@@ -2 +2 @@
+-// presets.js came from Paget96's Exterior Lights, PR #254). See NOTICE. Kept as it is so fixes can be compared.
++// presets.js came from Paget96's Exterior Lights, PR #254). See NOTICE. Lights RU also supports G30 cabin schemes.
+@@ -3,0 +4 @@
++const G30 = require('./g30');
+@@ -60,0 +62 @@
++    if (scene.g30 && scene.kind === 'solid') return G30.colour(scene, light);

@@ -26,6 +26,7 @@ function sceneOf(s) {
     const up = lightOf(s.upper), lo = lightOf(s.lower) || up;
     if (!up) return null;
     const out = { kind: KINDS.indexOf(s.kind) >= 0 ? s.kind : 'solid', upper: up, lower: lo, speed: [1, 2, 3].indexOf(s.speed) >= 0 ? s.speed : 2, own: !!s.own };
+    if (s.g30 === true && out.kind === 'solid') out.g30 = true;
     // Fade through 2 to 5 colours (scenes.js)
     const cs = Array.isArray(s.colours) ? s.colours.map(rgbOf).filter(Boolean).slice(0, FADE_MAX) : [];
     if (cs.length >= 2) out.colours = cs;
@@ -74,7 +75,7 @@ function clean(raw) {
     }
     return out;
 }
-const key = (l) => JSON.stringify([l.scene.own, l.scene.own ? null : [l.scene.kind, l.scene.upper, l.scene.lower, l.scene.speed, l.scene.kind === 'fade' ? l.scene.colours || null : null],
+const key = (l) => JSON.stringify([l.scene.own, l.scene.own ? null : [l.scene.kind, !!l.scene.g30, l.scene.upper, l.scene.lower, l.scene.speed, l.scene.kind === 'fade' ? l.scene.colours || null : null],
     Object.keys(l.regions).sort().map((k) => [k, l.regions[k]]), l.modes.on ? MODES.map((k) => l.modes[k] || null) : false]);
 /** Whether the cabin now is this look (the name aside). */
 function same(look, scene, regions, modes) {
@@ -100,4 +101,6 @@ function press(text, k) {
     return text.length < NAME_MAX ? text + String(k).slice(0, 1) : text;
 }
 
-module.exports = { MAX, NAME_MAX, FADE_MAX, KEYS, clean, of, same, colours, press, nameOf, fadeStart, fadeNext };
+const displayName = (look, index) => look.name === 'Look ' + (index + 1) ? 'Схема ' + (index + 1) : look.name;
+
+module.exports = { displayName, MAX, NAME_MAX, FADE_MAX, KEYS, clean, of, same, colours, press, nameOf, fadeStart, fadeNext };

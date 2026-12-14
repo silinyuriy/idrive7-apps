@@ -29,6 +29,7 @@ const CVW = require('./carview');
 const { drawCarView, MAX_PITCH, MAX_ROLL } = require('./carview');
 const LIN = require('./lin');
 const SC = require('./scenes');
+const G30 = require('./g30');
 const LK = require('./looks');
 const C = UI.C, T = UI.CONTENT_TOP, L = UI.MARGIN, R = UI.W - UI.MARGIN;
 // the shared control face of the OS X pass (lib/ui.js: buttons, pickers, inset fields)
@@ -175,7 +176,7 @@ function stopAll(cv, v, x, y, act) {
     const w = 170;
     ctlFace(cv, x - w, y, w, 48, 'bad');
     cv.text('Stop all', x - w / 2, y + 31, 19, C.onAccent, { font: 'bold', align: 'center', literal: true });
-    if (cv.target) cv.target(x - w, y, w, 48, act.stopAll, 'lstopall', 24);
+    if (cv.target) cv.target(x - w, y, w, 48, act.stopAll, 'lstopall', 8);
     return w;
 }
 
@@ -228,6 +229,7 @@ function pageAmbient(cv, v, st, t, act) {
         const own = ownOf(light, rc);
         if (own) return { rgb: own.rgb, bright: own.bright };
         if (s.own) return null;
+        if (s.g30 && s.kind === 'solid') return SC.lightAt(s, light, 0);
         // the effect exactly as the car runs it (scenes.js lightAt, the same code that writes the lights), each region
         // at its place front to back, so Wave rolls through the cabin and Breathe and Rainbow move as on the car
         // (owner 2026-12-02 02:16 and 02:50: the preview showed no effect as it really is)
@@ -282,6 +284,7 @@ function pageAmbient(cv, v, st, t, act) {
     const x = L + lw + 14, w = R - x;
     if (v.bmw && v.bmw.open) { pageBmw(cv, v, x, w, act); return; }
     if (v.modesOpen) { pageModes(cv, v, x, w, act); return; }
+    if (v.schemesOpen) { pageG30(cv, v, x, w, act); return; }
     if (v.looks && v.looks.open) { pageLooks(cv, v, x, w, act); return; }
     UI.card(cv, x, T, w, UI.hh(), 'Colour', { info: INFO.ambient });
     // the regions, as chips: a colour goes to the one picked, every region on its own (owner, 2026-12-01 18:58);
@@ -296,7 +299,7 @@ function pageAmbient(cv, v, st, t, act) {
         ctlFace(cv, cx0, cy0, ww, 30, on ? 'primary' : 'ctl');
         if (own) cv.circle(cx0 + 15, cy0 + 15, 5, own.rgb.concat([255]));
         cv.text(r[1], cx0 + ww / 2 + (own ? 8 : 0), cy0 + 20, 14, on ? C.onAccent : C.soft, { font: 'bold', align: 'center', literal: true });
-        if (cv.target) cv.target(cx0, cy0 - 6, ww, 42, () => act.region(r[0]), 'lreg|' + r[0], 15);
+        if (cv.target) cv.target(cx0, cy0, ww, 30, () => act.region(r[0]), 'lreg|' + r[0], 8);
         cx0 += ww + 8;
     });
     const gy = cy0 + 46;
@@ -337,6 +340,7 @@ function pageAmbient(cv, v, st, t, act) {
     // the bottom row: as many buttons as there are, the gaps narrower when they would pass the card's edge
     const row = [['The car\'s own colour', act.carOwn, 'lown', !!s.own], ['By drive mode', () => act.modesOpen(true), 'lmodes', !!(v.modes && v.modes.on)]];
     if (act.bmwOpen) row.push(['BMW colours', () => act.bmwOpen(true), 'lbmw', false]);
+    if (act.schemesOpen) row.push(['Схемы', () => act.schemesOpen(true), 'lg30', !!s.g30 && !s.own]);
     if (act.looksOpen) row.push(['Saved looks', () => act.looksOpen(true), 'llooks', false]);
     const need = row.reduce((a, b) => a + Math.ceil(cv.textWidth(b[0], 17, { font: 'label' })) + 48, 0);
     const gap = Math.max(4, Math.min(12, Math.floor((w - 40 - need) / Math.max(1, row.length - 1))));
@@ -373,6 +377,32 @@ function fadeRows(cv, x, w, y, cs, sel, speed, act) {
  * effect; a tap puts a look on and picks its place. Save the cabin (over the place picked, else into the first empty
  * one), Rename and Delete act on the place picked.
  */
+// Factory schemes are read-only and never consume a saved look slot.
+function pageG30(cv, v, x, w, act) {
+    const am = v.ambient || {}, s = am.scene || {}, hh = UI.hh();
+    const ready = v.schemesReady && !am.blind && G30.matches(am.lights);
+    UI.card(cv, x, T, w, hh, 'Схемы G30');
+    const gap = 12, cw = Math.floor((w - 40 - 2 * gap) / 3), ch = Math.floor((hh - 152) / 2);
+    G30.pairs.forEach((p, i) => {
+        const cx = x + 20 + i % 3 * (cw + gap), cy = T + 52 + Math.floor(i / 3) * (ch + gap);
+        const on = !s.own && s.g30 && s.kind === 'solid' && !Object.keys(v.regionColours || {}).length &&
+            s.upper.rgb.join() === p[1].join() && s.lower.rgb.join() === p[2].join();
+        ctlFace(cv, cx, cy, cw, ch, on ? 'primary' : 'ctl');
+        const mid = cx + cw / 2, col = on ? C.onAccent : C.text;
+        const labels = p[0].split(' / ');
+        labels.forEach((label, k) => UI.fitText(cv, label, mid, cy + (ch - 25) / 2 + 6 + (k - (labels.length - 1) / 2) * 24,
+            17, col, { font: 'label', verbatim: true, align: 'center' }, cw - 16));
+        cv.roundRect(cx + 12, cy + ch - 24, cw / 2 - 14, 14, 4, p[1].concat(255));
+        cv.roundRect(mid + 2, cy + ch - 24, cw / 2 - 14, 14, 4, p[2].concat(255));
+        if (ready && cv.target) cv.target(cx, cy, cw, ch, () => act.schemePick(i), 'lg30|' + i, 8);
+    });
+    const note = ready ? 'Первый цвет — контуры ' + G30.accents.join(', ') + '. Второй — остальные.'
+        : !v.armed ? 'В деморежиме доступен только просмотр.' : !G30.matches(am.lights) || am.blind ?
+            'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
+    const bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
+    UI.fitText(cv, note, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
+}
+
 function pageLooks(cv, v, x, w, act) {
     const L8 = v.looks || {}, list = L8.list || [], sel = L8.sel, hh = UI.hh(), y0 = T + 46;
     UI.card(cv, x, T, w, hh, 'Saved looks', { info: INFO.looks });
@@ -388,15 +418,15 @@ function pageLooks(cv, v, x, w, act) {
         const fg = on ? C.onAccent : C.text;
         if (!lk) cv.text('Empty', cx + cw / 2, cy + gh / 2 + 7, 18, on ? C.onAccent : C.dim, { align: 'center', literal: true });
         else {
-            UI.fitText(cv, lk.name, cx + 14, cy + 30, 18, fg, { font: 'bold', literal: true, verbatim: true }, cw - 28);
+            UI.fitText(cv, LK.displayName(lk, i), cx + 14, cy + 30, 18, fg, { font: 'bold', literal: true, verbatim: true }, cw - 28);
             LK.colours(lk).forEach((c, k) => cv.circle(cx + 22 + k * 26, cy + gh - 26, 9, c.concat([255])));
             const eff = lk.scene.own ? 'Car\'s own' : (EFFECTS.filter((e) => e[0] === lk.scene.kind)[0] || [null, lk.scene.kind === 'fade' ? 'Fade' : ''])[1];
             if (eff && (lk.scene.own || lk.scene.kind !== 'solid')) cv.text(eff, cx + cw - 12, cy + gh - 20, 15, on ? C.onAccent : C.soft, { align: 'right', literal: true });
         }
-        if (cv.target) cv.target(cx, cy, cw, gh, () => act.looksPick(i), 'llook|' + i, 12);
+        if (cv.target) cv.target(cx, cy, cw, gh, () => act.looksPick(i), 'llook|' + i, 8);
     }
     const ly = gy + 2 * (gh + 12) + 14, onNow = (L8.on || []).indexOf(true);
-    const line = L8.note ? [L8.note, C.amber] : onNow >= 0 ? ['Сейчас — ' + list[onNow].name + '. Можно заменить, переименовать или удалить выбранную схему.', C.green]
+    const line = L8.note ? [L8.note, C.amber] : onNow >= 0 ? ['Сейчас — ' + LK.displayName(list[onNow], onNow) + '.', C.green]
         : ['Up to 8 looks. Save the cabin puts what it shows now into the place picked, else the first empty one.', C.dim];
     UI.fitText(cv, line[0], x + 20, ly, 15, line[1], lit, w - 40);
     const by = T + hh - 64, filled = sel != null && !!list[sel];
@@ -445,7 +475,7 @@ function nameDialog(e, act) {
 function looksDialog(v, act) {
     const L8 = v.looks || {}, lk = (L8.list || [])[L8.sel];
     if (L8.name) return nameDialog(L8.name, act);
-    if (L8.ask && lk) return { label: 'Saved looks', labelColor: 'bad', title: 'Delete ' + lk.name + '?', text: 'The place becomes empty. The cabin keeps the colours it shows now.',
+    if (L8.ask && lk) return { label: 'Saved looks', labelColor: 'bad', title: 'Удалить «' + LK.displayName(lk, L8.sel) + '»?', text: 'The place becomes empty. The cabin keeps the colours it shows now.',
         w: 640, h: 300, buttons: [{ label: 'Cancel', run: act.looksDeleteNo }, { label: 'Delete', kind: 'bad', run: act.looksDeleteYes }] };
     return null;
 }
@@ -501,7 +531,7 @@ function pageBmw(cv, v, x, w, act) {
         const i = n - 1, cx = x + 20 + gw * (i % cols), cy = gy + Math.floor(i / cols) * (gh + 12), on = b.slot === n;
         ctlFace(cv, cx + 4, cy, gw - 8, gh, on ? 'primary' : 'ctl');
         cv.text(String(n), cx + gw / 2, cy + gh / 2 + 8, 22, on ? C.onAccent : C.text, { font: 'bold', align: 'center', literal: true });
-        if (cv.target) cv.target(cx + 4, cy, gw - 8, gh, () => act.bmwSlot(n), 'lslot|' + n, 12);
+        if (cv.target) cv.target(cx + 4, cy, gw - 8, gh, () => act.bmwSlot(n), 'lslot|' + n, 8);
     }
     const ly = gy + 2 * (gh + 12) + 18;
     const line = b.note ? ['Not sent: ' + b.note, C.amber] : b.error ? ['The car did not take it: ' + b.error, C.amber] : b.busy ? ['Sending to the car...', C.dim]
@@ -843,7 +873,7 @@ function palette(cv, x, y, w, h, cur, act) {
     if (cur) { cv.circle(bx + bw / 2, y + h / 2 - 30, 18, cur.concat([255])); cv.circle(bx + bw / 2 - 6, y + h / 2 - 36, 6, [255, 255, 255, 90]); }
     ctlFace(cv, bx, y + h - 44, bw, 44, 'primary');
     cv.text('Done', bx + bw / 2, y + h - 16, 16, C.onAccent, { font: 'bold', align: 'center', literal: true });
-    if (cv.target) cv.target(bx, y + h - 48, bw, 52, act.customOpen, 'lpaldone', 22);
+    if (cv.target) cv.target(bx, y + h - 44, bw, 44, act.customOpen, 'lpaldone', 8);
 }
 function same(a, b) { return !!a && !!b && a.every((x, i) => Math.abs(x - b[i]) < 4); }
 function hsv(h) {

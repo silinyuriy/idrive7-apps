@@ -37,4 +37,36 @@ path.join = (...parts) => {
         js = once(js, '/' + en + '/', '/' + ru + '/')
     script = Path(root) / 'smoke.js'
     script.write_text(js)
+    # Run a second cabin-only session on the G30 layout recorded in our fixture.
+    import json
+    locs = json.loads((Path(__file__).resolve().parents[2] /
+                       'kit/tools/fixtures/ambient_sync_trace_20261208.json').read_text())['requests'][0][7]
+    g30 = js[:js.index('    // Ambient\n')]
+    g30 = once(g30, 'locs: LAMPS', 'locs: ' + json.dumps(locs))
+    g30 = once(g30, 'locs: [0x15, 0x17, 0x13, 0x01]', 'locs: []')
+    g30 = once(g30, 'store.lightsKnown.length === 10', 'store.lightsKnown.length === 19')
+    g30 += """
+    const G = require(path.join(dir, 'g30'));
+    const matches = (i) => Object.keys(cabin).every(k =>
+        is(cabin[k], G.pairs[i][[3,6,9,12,15,16,18].includes(+k.split('/')[1]) ? 1 : 2]));
+    await tap('p96button|llooks'); await tap('p96button|llookssave');
+    await tap('p96button|llooksdone');
+    assert(store.looks && store.looks[0]);
+    const old = JSON.stringify([store.looks, store.modeColours]);
+    await tap('p96button|lg30');
+    for (let i = 0; i < 6; i++) {
+        await tap('lg30|' + i);
+        await until('scheme ' + i + ': all 19 modules', () => matches(i), 8000);
+        assert.strictEqual(JSON.stringify([store.looks, store.modeColours]),old);
+    }
+    await tap('p96button|lg30done');
+    await tap('lcol|0');
+    await until('ordinary colour after scheme', () => vals().every(c => is(c, P.COLOURS[0][1])));
+    assert.deepStrictEqual(refused, []);
+    ok('six G30 schemes by touch; saved looks and drive modes kept');
+    process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    (Path(root) / 'smoke-g30.js').write_text(g30)
+    subprocess.run([node, Path(root) / 'smoke-g30.js'], check=True, timeout=125)
     subprocess.run([node, script], check=True, timeout=220)

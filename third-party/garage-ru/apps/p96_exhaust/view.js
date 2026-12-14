@@ -80,7 +80,7 @@ function chev(cv, x, y, s, dir, c) {
     const k = dir === 'up' ? -1 : 1;
     cv.stroke([[x - s * 0.5, y - k * s * 0.3], [x, y + k * s * 0.3], [x + s * 0.5, y - k * s * 0.3]], 3, c);
 }
-/** A pill button: filled in `fill` when on (dark text), glass when off. Returns its rect and adds a target. */
+/** A choice button: filled in `fill` when on (dark text), glass when off. Returns its rect and adds a target. */
 function choice(cv, x, y, w, h, label, on, fill, run, key, size) {
     size = size || 17;
     // the shared control face (OS X pass): the chosen one the main action's face, or its flap colour (D14) when the
@@ -88,7 +88,7 @@ function choice(cv, x, y, w, h, label, on, fill, run, key, size) {
     if (on && fill && fill !== C.accent) cv.roundRect(x, y, w, h, Math.min(8, h / 2), fill);
     else ctlFace(cv, x, y, w, h, on ? 'primary' : 'ctl');
     cv.text(label, x + w / 2, y + h / 2 + size * 0.36, size, on ? C.onAccent : (run ? C.text : C.dim), { font: 'bold', align: 'center', literal: true });
-    if (run && cv.target) cv.target(x, y, w, h, run, key, h / 2);
+    if (run && cv.target) cv.target(x, y, w, h, run, key, Math.min(8, h / 2));
 }
 /** Cards side by side over the width: fns are (x, w) => draw; their count decides the width. */
 function row(cv, y, fns, x0, x1) {
@@ -442,7 +442,7 @@ function rulesCard(cv, S, V, A, x, w, top, hgt) {
     sc.end();
     // the page's (i): what the rules are (on All rules; Home has no room under the tiles)
     const aw = UI.dialogButton(cv, x + w, TOP + H - 52, '+  Add a rule', null);
-    if (cv.target) cv.target(x + w - aw, TOP + H - 52, aw, 48, () => A.ruleOpen(null), 'addrule', 12);
+    if (cv.target) cv.target(x + w - aw, TOP + H - 52, aw, 48, () => A.ruleOpen(null), 'addrule', 8);
     UI.infoTarget(cv, x, TOP + H - 44, Math.min(320, w / 3), 44, info('rules'));
     cv.text('How rules work', x + 30, TOP + H - 16, 15, C.dim, { literal: true });
     UI.drawIcon(cv, 'help', x + 8, TOP + H - 21, 22, C.dim);
