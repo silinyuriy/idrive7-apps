@@ -1,0 +1,388 @@
+{
+  "id": "p96_roadconditions",
+  "title": "Road Conditions RU",
+  "description": "Дорожные условия, риск гололёда и температура за бортом.",
+  "version": "1.0.52",
+  "vendor": "custom",
+  "loggingId": "PGR1",
+  "iconGlyph": "temp",
+  "autostart": true,
+  "mguHmi": [
+    "ID7",
+    "ID8"
+  ],
+  "requires": {
+    "idrive7-renderd": "2.1.18",
+    "mgu-inputgate": "1.1.0"
+  },
+  "signals": {
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "the drive mode: it can change the ambient light's colour",
+      "statusFESVehicleDynamicSwitchHMI": "rs"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_optional": "the ambient light's colour, for the accent colour",
+      "statusAmbientLightInteriorColour": "rs"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "the outside temperature, for the ice risk",
+      "ExteriorTemperature": "s"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "speed: the side wind estimate counts from 80 km/h",
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.chassis.SteeringAngle": {
+      "_optional": "the steering corrections, for the side wind estimate",
+      "ActualSteeringAngleDriver": "s",
+      "actualSteeringAngleDriverNoCRC": "s"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "_optional": "sideways acceleration: curves are left out, and the estimate on a car without the steering angle",
+      "statusLateralAccelerationMassCenter": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "the car's day or night",
+      "statusDayNightChangeOver": "rs"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "the time the cluster shows (Time zone, Auto)",
+      "statusShowTimeDate": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "embed": "full",
+      "settings": true,
+      "title": "Road Conditions RU",
+      "buttons": [
+        [
+          "BTN_PAGE",
+          "Next page"
+        ],
+        [
+          "BTN_PREV",
+          "Previous page"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "renderer",
+      "label": "Renderer",
+      "type": "choice",
+      "default": "auto",
+      "aliases": {
+        "garage": "auto"
+      },
+      "options": [
+        [
+          "auto",
+          "Garage GPU"
+        ],
+        [
+          "store",
+          "Store GPU"
+        ],
+        [
+          "software",
+          "Software"
+        ]
+      ]
+    },
+    {
+      "key": "fps",
+      "label": "Frame rate",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          15,
+          "15"
+        ],
+        [
+          30,
+          "30"
+        ],
+        [
+          60,
+          "60 fps"
+        ]
+      ]
+    },
+    {
+      "key": "followAmbient",
+      "label": "Follow ambient lighting",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "demo",
+      "label": "Demo data",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "on",
+          "On"
+        ]
+      ],
+      "aliases": {
+        "auto": "off"
+      }
+    },
+    {
+      "key": "timeZone",
+      "label": "Time zone",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "cet",
+          "Central Europe"
+        ],
+        [
+          "wet",
+          "UK, Ireland, Portugal"
+        ],
+        [
+          "eet",
+          "Eastern Europe"
+        ],
+        [
+          "msk",
+          "Moscow, Turkey"
+        ],
+        [
+          "gulf",
+          "Gulf, UTC+4"
+        ],
+        [
+          "india",
+          "India, UTC+5:30"
+        ],
+        [
+          "china",
+          "China, UTC+8"
+        ],
+        [
+          "japan",
+          "Japan, Korea"
+        ],
+        [
+          "useast",
+          "US Eastern"
+        ],
+        [
+          "uscentral",
+          "US Central"
+        ],
+        [
+          "usmountain",
+          "US Mountain"
+        ],
+        [
+          "arizona",
+          "Arizona"
+        ],
+        [
+          "uspacific",
+          "US Pacific"
+        ],
+        [
+          "system",
+          "Head unit"
+        ],
+        [
+          "utc-12",
+          "UTC-12"
+        ],
+        [
+          "utc-11",
+          "UTC-11"
+        ],
+        [
+          "utc-10",
+          "UTC-10"
+        ],
+        [
+          "utc-9",
+          "UTC-9"
+        ],
+        [
+          "utc-8",
+          "UTC-8"
+        ],
+        [
+          "utc-7",
+          "UTC-7"
+        ],
+        [
+          "utc-6",
+          "UTC-6"
+        ],
+        [
+          "utc-5",
+          "UTC-5"
+        ],
+        [
+          "utc-4",
+          "UTC-4"
+        ],
+        [
+          "utc-3",
+          "UTC-3"
+        ],
+        [
+          "utc-2",
+          "UTC-2"
+        ],
+        [
+          "utc-1",
+          "UTC-1"
+        ],
+        [
+          "utc",
+          "UTC"
+        ],
+        [
+          "utc+1",
+          "UTC+1"
+        ],
+        [
+          "utc+2",
+          "UTC+2"
+        ],
+        [
+          "utc+3",
+          "UTC+3"
+        ],
+        [
+          "utc+4",
+          "UTC+4"
+        ],
+        [
+          "utc+5",
+          "UTC+5"
+        ],
+        [
+          "utc+6",
+          "UTC+6"
+        ],
+        [
+          "utc+7",
+          "UTC+7"
+        ],
+        [
+          "utc+8",
+          "UTC+8"
+        ],
+        [
+          "utc+9",
+          "UTC+9"
+        ],
+        [
+          "utc+10",
+          "UTC+10"
+        ],
+        [
+          "utc+11",
+          "UTC+11"
+        ],
+        [
+          "utc+12",
+          "UTC+12"
+        ],
+        [
+          "utc+13",
+          "UTC+13"
+        ],
+        [
+          "utc+14",
+          "UTC+14"
+        ]
+      ]
+    },
+    {
+      "key": "iceAt",
+      "label": "Ice risk at and below",
+      "type": "choice",
+      "default": 3,
+      "options": [
+        [
+          0,
+          "0 °C"
+        ],
+        [
+          1,
+          "1 °C"
+        ],
+        [
+          2,
+          "2 °C"
+        ],
+        [
+          3,
+          "3 °C"
+        ],
+        [
+          4,
+          "4 °C"
+        ],
+        [
+          5,
+          "5 °C"
+        ],
+        [
+          6,
+          "6 °C"
+        ]
+      ]
+    },
+    {
+      "key": "units",
+      "label": "Units",
+      "type": "choice",
+      "default": "metric",
+      "options": [
+        [
+          "metric",
+          "Metric"
+        ],
+        [
+          "metric_psi",
+          "Metric, psi"
+        ],
+        [
+          "uk",
+          "Mph, °C"
+        ],
+        [
+          "imperial",
+          "Imperial"
+        ]
+      ]
+    }
+  ],
+  "author": "silinyuriy · RU",
+  "license": "GPL-3.0-only"
+}

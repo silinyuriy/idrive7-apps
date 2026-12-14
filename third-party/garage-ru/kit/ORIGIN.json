@@ -1,0 +1,21 @@
+{
+  "repo": "https://github.com/cauliflowermossgrape/idrive7-apps",
+  "commit": "fa3889af1030acb8815f093da8415757c0aafe51",
+  "date": "2026-12-04T18:31:16+01:00",
+  "paths": [
+    "LICENSE",
+    "kit/runtime",
+    "kit/platform",
+    "kit/localization",
+    "kit/tools/build.py",
+    "kit/tools/pack_data.py",
+    "kit/tools/localize.py",
+    "kit/tools/locale-revisions.json",
+    "kit/tools/oapgen",
+    "kit/tools/make_icon.js",
+    "kit/tools/emu.js",
+    "kit/emu/web/emu-app.js",
+    "kit/emu/web/emu.css",
+    "kit/emu/web/index.html"
+  ]
+}

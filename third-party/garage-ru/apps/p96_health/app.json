@@ -1,0 +1,854 @@
+{
+  "id": "p96_health",
+  "title": "Health RU",
+  "name": "Health RU",
+  "description": "Состояние автомобиля, диагностика, история и обслуживание.",
+  "version": "1.4.69",
+  "vendor": "custom",
+  "author": "silinyuriy · RU",
+  "loggingId": "OB48",
+  "iconGlyph": "wrench",
+  "internet": true,
+  "_internet": "only when the user taps Describe faults: the words for fault codes from the Garage pages, through the MGU Store uplink",
+  "autostart": true,
+  "mguHmi": [
+    "ID7",
+    "ID8"
+  ],
+  "requires": {
+    "idrive7-renderd": "2.1.18"
+  },
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "the car's day or night, for the Sunrise / sunset theme",
+      "statusDayNightChangeOver": "rs",
+      "statusNewCurrentUnitsStatusExt": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "boost as the car's sport display shows it, for the Drive check when the engine unit's reads have none; the drive mode on the Charging page",
+      "statusSwitchDriveDynamicSport2": "rs",
+      "statusFESVehicleDynamicSwitchHMI": "rs"
+    },
+    "de.bmw.infotainment.misc.MDrive": {
+      "_optional": "M Drive's engine setting (M cars): the mode on the Charging page",
+      "controlDisplayMSystems": "rs"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_optional": "the ambient light's colour, for the accent colour",
+      "statusAmbientLightInteriorColour": "rs"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "the time the cluster shows, so times follow the car's own time zone (Time zone, Auto), and the cluster's own list of messages",
+      "statusShowTimeDate": "rs",
+      "statusMenuCCMessage": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "_optional": "the engine speed, the temperatures and the 12 V charge the car sends",
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs",
+      "statusBattery2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "_optional": "the forward g the car sends, for the Drive check (against the change of speed)",
+      "statusLongitudinalAccelerationMassCenter": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "the car's speed",
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.TPMS": {
+      "_optional": "tyre pressures and temperatures (cars with tyre pressure sensors)",
+      "statusTyrePressure": "rs",
+      "statusTyreTemperature": "rs"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "the outside temperature, for the Drive check and the cold tyre readings",
+      "ExteriorTemperature": "s"
+    },
+    "de.bmw.infrastructure.analytics.BasicDataSet": {
+      "_optional": "gearbox oil temperature, for the Drive check",
+      "basicDataSet": "s"
+    },
+    "de.bmw.infotainment.KombiInterface_2": {
+      "_optional": "Check Control messages and the service list as the head unit has them",
+      "ccList": "rs",
+      "newCCMessage": "rs",
+      "cbsDataServiceList": "rs"
+    },
+    "de.bmw.infotainment.checkcontrol.CheckControlMaster": {
+      "_optional": "the Check Control messages on now (else from the cluster's own list)",
+      "basicList": "rs"
+    },
+    "de.bmw.powertrain.Powertrain": {
+      "_optional": "the gear the cluster shows (a manual has no other), for the misfire log",
+      "dataDisplayGearboxSecure": "s"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "the gear, for the misfire log",
+      "statusGearboxDrive": "s"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car parked and left: nothing is sent to it, so it can sleep",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "the car's control units: faults, service and live values",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    }
+  },
+  "startWidget": {
+    "comment": "Home-screen widget for the reminders (I11), as Warm-Up's: BMW's Drive Recorder widget layout; the picture goes into BackgroundImage1 (384 x 256), the small widget gets text lines and the progress bar.",
+    "name": "Health RU",
+    "layout": "LT_Table_OnlineApps_DriveRecorderWidget",
+    "image": "BackgroundImage1",
+    "scale": 2,
+    "size": [
+      384,
+      256
+    ],
+    "safe": [
+      0.09,
+      0.17
+    ],
+    "cells": {
+      "ErrorInfo": [
+        false,
+        "Bool"
+      ],
+      "background": [
+        true,
+        "Bool"
+      ],
+      "ProgressbarVisible": [
+        false,
+        "Bool"
+      ],
+      "TextRecordings": [
+        "",
+        "Text"
+      ]
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "embed": "full",
+      "settings": true,
+      "title": "Health RU",
+      "buttons": [
+        [
+          "BTN_PAGE",
+          "Next page"
+        ],
+        [
+          "BTN_SCAN",
+          "Scan again"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "renderer",
+      "label": "Renderer",
+      "type": "choice",
+      "default": "auto",
+      "aliases": {
+        "garage": "auto"
+      },
+      "options": [
+        [
+          "auto",
+          "Garage GPU"
+        ],
+        [
+          "store",
+          "Store GPU"
+        ],
+        [
+          "software",
+          "Software"
+        ]
+      ]
+    },
+    {
+      "key": "fps",
+      "label": "Frame rate",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          15,
+          "15"
+        ],
+        [
+          30,
+          "30"
+        ],
+        [
+          60,
+          "60 fps"
+        ]
+      ]
+    },
+    {
+      "key": "followAmbient",
+      "label": "Follow ambient lighting",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "demo",
+      "label": "Demo data",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "on",
+          "On"
+        ]
+      ],
+      "aliases": {
+        "auto": "off"
+      }
+    },
+    {
+      "key": "timeZone",
+      "label": "Time zone",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "cet",
+          "Central Europe"
+        ],
+        [
+          "wet",
+          "UK, Ireland, Portugal"
+        ],
+        [
+          "eet",
+          "Eastern Europe"
+        ],
+        [
+          "msk",
+          "Moscow, Turkey"
+        ],
+        [
+          "gulf",
+          "Gulf, UTC+4"
+        ],
+        [
+          "india",
+          "India, UTC+5:30"
+        ],
+        [
+          "china",
+          "China, UTC+8"
+        ],
+        [
+          "japan",
+          "Japan, Korea"
+        ],
+        [
+          "useast",
+          "US Eastern"
+        ],
+        [
+          "uscentral",
+          "US Central"
+        ],
+        [
+          "usmountain",
+          "US Mountain"
+        ],
+        [
+          "arizona",
+          "Arizona"
+        ],
+        [
+          "uspacific",
+          "US Pacific"
+        ],
+        [
+          "system",
+          "Head unit"
+        ],
+        [
+          "utc-12",
+          "UTC-12"
+        ],
+        [
+          "utc-11",
+          "UTC-11"
+        ],
+        [
+          "utc-10",
+          "UTC-10"
+        ],
+        [
+          "utc-9",
+          "UTC-9"
+        ],
+        [
+          "utc-8",
+          "UTC-8"
+        ],
+        [
+          "utc-7",
+          "UTC-7"
+        ],
+        [
+          "utc-6",
+          "UTC-6"
+        ],
+        [
+          "utc-5",
+          "UTC-5"
+        ],
+        [
+          "utc-4",
+          "UTC-4"
+        ],
+        [
+          "utc-3",
+          "UTC-3"
+        ],
+        [
+          "utc-2",
+          "UTC-2"
+        ],
+        [
+          "utc-1",
+          "UTC-1"
+        ],
+        [
+          "utc",
+          "UTC"
+        ],
+        [
+          "utc+1",
+          "UTC+1"
+        ],
+        [
+          "utc+2",
+          "UTC+2"
+        ],
+        [
+          "utc+3",
+          "UTC+3"
+        ],
+        [
+          "utc+4",
+          "UTC+4"
+        ],
+        [
+          "utc+5",
+          "UTC+5"
+        ],
+        [
+          "utc+6",
+          "UTC+6"
+        ],
+        [
+          "utc+7",
+          "UTC+7"
+        ],
+        [
+          "utc+8",
+          "UTC+8"
+        ],
+        [
+          "utc+9",
+          "UTC+9"
+        ],
+        [
+          "utc+10",
+          "UTC+10"
+        ],
+        [
+          "utc+11",
+          "UTC+11"
+        ],
+        [
+          "utc+12",
+          "UTC+12"
+        ],
+        [
+          "utc+13",
+          "UTC+13"
+        ],
+        [
+          "utc+14",
+          "UTC+14"
+        ]
+      ]
+    },
+    {
+      "key": "demoCar",
+      "label": "Demo car",
+      "type": "choice",
+      "default": "b48",
+      "options": [
+        [
+          "b48",
+          "B48"
+        ],
+        [
+          "b58",
+          "B58"
+        ],
+        [
+          "s58",
+          "S58"
+        ],
+        [
+          "s63",
+          "S63 V8"
+        ],
+        [
+          "b57",
+          "B57 diesel"
+        ],
+        [
+          "phev",
+          "PHEV"
+        ],
+        [
+          "ev",
+          "EV"
+        ]
+      ]
+    },
+    {
+      "key": "nightly",
+      "label": "Nightly battery check",
+      "type": "choice",
+      "default": "on",
+      "options": [
+        [
+          "on",
+          "On"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "batteryWarn",
+      "label": "Battery warning at",
+      "type": "number",
+      "unit": "V",
+      "default": 12.4,
+      "steps": [
+        11.8,
+        11.9,
+        12.0,
+        12.1,
+        12.2,
+        12.3,
+        12.4,
+        12.5,
+        12.6
+      ]
+    },
+    {
+      "key": "tyreWarn",
+      "label": "Tyre warning at",
+      "type": "number",
+      "unit": "bar",
+      "default": 0.1,
+      "steps": [
+        0.05,
+        0.1,
+        0.15,
+        0.2,
+        0.25,
+        0.3
+      ]
+    },
+    {
+      "key": "railMax",
+      "label": "Fuel rail scale",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          200,
+          "200 bar"
+        ],
+        [
+          350,
+          "350 bar"
+        ],
+        [
+          500,
+          "500 bar"
+        ],
+        [
+          2000,
+          "2 000 bar"
+        ],
+        [
+          2500,
+          "2 500 bar"
+        ],
+        [
+          3000,
+          "3 000 bar"
+        ]
+      ]
+    },
+    {
+      "key": "units",
+      "label": "Units",
+      "type": "choice",
+      "default": "metric",
+      "options": [
+        [
+          "metric",
+          "Metric"
+        ],
+        [
+          "metric_psi",
+          "Metric, psi"
+        ],
+        [
+          "uk",
+          "Mph, °C"
+        ],
+        [
+          "imperial",
+          "Imperial"
+        ]
+      ]
+    },
+    {
+      "key": "intervals",
+      "label": "Our intervals",
+      "type": "choice",
+      "default": "strict",
+      "options": [
+        [
+          "strict",
+          "Strict"
+        ],
+        [
+          "car",
+          "As the car"
+        ]
+      ]
+    },
+    {
+      "key": "ivOil",
+      "label": "Your interval: engine oil",
+      "type": "number",
+      "unit": "km",
+      "default": 10000,
+      "steps": [
+        3000,
+        4000,
+        5000,
+        6000,
+        7000,
+        8000,
+        9000,
+        10000,
+        11000,
+        12000,
+        13000,
+        14000,
+        15000,
+        16000,
+        17000,
+        18000,
+        19000,
+        20000,
+        21000,
+        22000,
+        23000,
+        24000,
+        25000,
+        26000,
+        27000,
+        28000,
+        29000,
+        30000
+      ]
+    },
+    {
+      "key": "fvOil",
+      "label": "Factory interval: engine oil",
+      "type": "number",
+      "unit": "km",
+      "default": 15000,
+      "zero": "None",
+      "steps": [
+        0,
+        5000,
+        6000,
+        7000,
+        8000,
+        9000,
+        10000,
+        11000,
+        12000,
+        13000,
+        14000,
+        15000,
+        16000,
+        17000,
+        18000,
+        19000,
+        20000,
+        21000,
+        22000,
+        23000,
+        24000,
+        25000,
+        26000,
+        27000,
+        28000,
+        29000,
+        30000
+      ]
+    },
+    {
+      "key": "ivPlugs",
+      "label": "Your interval: spark plugs",
+      "type": "number",
+      "unit": "km",
+      "default": 40000,
+      "steps": [
+        10000,
+        15000,
+        20000,
+        25000,
+        30000,
+        35000,
+        40000,
+        45000,
+        50000,
+        55000,
+        60000,
+        65000,
+        70000,
+        75000,
+        80000,
+        85000,
+        90000,
+        95000,
+        100000
+      ]
+    },
+    {
+      "key": "fvPlugs",
+      "label": "Factory interval: spark plugs",
+      "type": "number",
+      "unit": "km",
+      "default": 60000,
+      "zero": "None",
+      "steps": [
+        0,
+        20000,
+        25000,
+        30000,
+        35000,
+        40000,
+        45000,
+        50000,
+        55000,
+        60000,
+        65000,
+        70000,
+        75000,
+        80000,
+        85000,
+        90000,
+        95000,
+        100000,
+        105000,
+        110000,
+        115000,
+        120000
+      ]
+    },
+    {
+      "key": "ivAir",
+      "label": "Your interval: air filter",
+      "type": "number",
+      "unit": "km",
+      "default": 30000,
+      "steps": [
+        10000,
+        15000,
+        20000,
+        25000,
+        30000,
+        35000,
+        40000,
+        45000,
+        50000,
+        55000,
+        60000,
+        65000,
+        70000,
+        75000,
+        80000,
+        85000,
+        90000
+      ]
+    },
+    {
+      "key": "fvAir",
+      "label": "Factory interval: air filter",
+      "type": "number",
+      "unit": "km",
+      "default": 60000,
+      "zero": "None",
+      "steps": [
+        0,
+        20000,
+        25000,
+        30000,
+        35000,
+        40000,
+        45000,
+        50000,
+        55000,
+        60000,
+        65000,
+        70000,
+        75000,
+        80000,
+        85000,
+        90000,
+        95000,
+        100000,
+        105000,
+        110000,
+        115000,
+        120000
+      ]
+    },
+    {
+      "key": "ivGearbox",
+      "label": "Your interval: gearbox oil",
+      "type": "number",
+      "unit": "km",
+      "default": 60000,
+      "steps": [
+        20000,
+        30000,
+        40000,
+        50000,
+        60000,
+        70000,
+        80000,
+        90000,
+        100000,
+        110000,
+        120000,
+        130000,
+        140000,
+        150000
+      ]
+    },
+    {
+      "key": "fvGearbox",
+      "label": "Factory interval: gearbox oil",
+      "type": "number",
+      "unit": "km",
+      "default": 0,
+      "zero": "None",
+      "steps": [
+        0,
+        40000,
+        50000,
+        60000,
+        70000,
+        80000,
+        90000,
+        100000,
+        110000,
+        120000,
+        130000,
+        140000,
+        150000,
+        160000,
+        170000,
+        180000,
+        190000,
+        200000
+      ]
+    },
+    {
+      "key": "ivCoolant",
+      "label": "Your interval: coolant",
+      "type": "number",
+      "unit": "years",
+      "default": 4,
+      "steps": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    },
+    {
+      "key": "fvCoolant",
+      "label": "Factory interval: coolant",
+      "type": "number",
+      "unit": "years",
+      "default": 0,
+      "zero": "None",
+      "steps": [
+        0,
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        10
+      ]
+    }
+  ],
+  "license": "GPL-3.0-only"
+}

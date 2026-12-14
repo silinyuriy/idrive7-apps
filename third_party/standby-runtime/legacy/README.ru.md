@@ -1,6 +1,8 @@
-# Часы и поездки — русская модификация Standby
-
 Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage
+
+# Архив Standby 1.1.74
+
+В MGU Store поставляется [текущая версия Standby RU](../../../third-party/garage-ru/apps/silin_standby). Этот снимок сохранён для тестов совместимости.
 
 Исходник: Standby 1.1.71, [коммит 0a62127](https://github.com/Paget96/Paget96-Garage/tree/0a6212766e8898d9a857ee1aa1eec287dac755f6). Русская модификация 1.1.74, отдельный ID `silin_standby` и собственный значок. Не создана и не поддерживается автором оригинала. GPL-3.0-only; исходные NOTICE и LICENSE включены.
 

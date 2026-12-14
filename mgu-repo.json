@@ -30,10 +30,7 @@
         "kit/tools/build_diagnostic_zh.py",
         "kit/tools/bmw_diag_plan.py"
       ]
-    },
-    "exclude": [
-      "silin_standby"
-    ]
+    }
   },
   "tools": [
     {
@@ -500,20 +497,22 @@
       "build": "unit"
     },
     {
-      "id": "silin_standby",
+      "id": "p96_datalog",
       "kind": "app",
-      "path": "apps/silin_standby",
+      "path": "third-party/garage-ru/apps/p96_datalog",
       "manifest": "app.json",
       "icon": "icon.png",
       "mguHmi": [
-        "ID7"
+        "ID7",
+        "ID8"
       ],
+      "title": "Datalog RU",
+      "description": "Разгон, телеметрия, графики и журнал заездов. Для закрытой трассы.",
       "requires": {
-        "idrive7-renderd": "2.1.18",
-        "mgu-inputgate": "1.1.0"
+        "idrive7-renderd": "2.1.18"
       },
       "build": {
-        "python": "third_party/standby-runtime/build_ru.py",
+        "python": "third-party/garage-ru/tools/build.py",
         "args": [
           "{id}",
           "--language",
@@ -522,19 +521,227 @@
         "sdk": "oap-sdk",
         "output": "dist/{id}@{version}.tgz",
         "shared": [
-          "kit/runtime",
-          "kit/platform",
-          "kit/localization",
-          "kit/tools/build.py",
-          "kit/tools/pack_data.py",
-          "kit/tools/localize.py",
-          "kit/tools/locale-revisions.json",
-          "kit/tools/oapgen",
-          "oap-sdk",
-          "kit/tools/build_diagnostic_ru.py",
-          "kit/tools/build_diagnostic_zh.py",
-          "third_party/standby-runtime",
-          "kit/tools/make_icon.js"
+          "third-party/garage-ru/kit",
+          "third-party/garage-ru/lib",
+          "third-party/garage-ru/LICENSE",
+          "third-party/garage-ru/NOTICE",
+          "third-party/garage-ru/TRADEMARKS.md",
+          "third-party/garage-ru/MODIFICATIONS.txt",
+          "oap-sdk"
+        ]
+      }
+    },
+    {
+      "id": "silin_standby",
+      "kind": "app",
+      "path": "third-party/garage-ru/apps/silin_standby",
+      "manifest": "app.json",
+      "icon": "icon.png",
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "title": "Standby RU",
+      "description": "Крупные часы, ночной режим, журнал поездок и заправок, место парковки и состояние автомобиля.",
+      "requires": {
+        "idrive7-renderd": "2.1.18",
+        "mgu-inputgate": "1.1.0"
+      },
+      "build": {
+        "python": "third-party/garage-ru/tools/build.py",
+        "args": [
+          "{id}",
+          "--language",
+          "ru"
+        ],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz",
+        "shared": [
+          "third-party/garage-ru/kit",
+          "third-party/garage-ru/lib",
+          "third-party/garage-ru/LICENSE",
+          "third-party/garage-ru/NOTICE",
+          "third-party/garage-ru/TRADEMARKS.md",
+          "third-party/garage-ru/MODIFICATIONS.txt",
+          "oap-sdk"
+        ]
+      }
+    },
+    {
+      "id": "p96_electric",
+      "kind": "app",
+      "path": "third-party/garage-ru/apps/p96_electric",
+      "manifest": "app.json",
+      "icon": "icon.png",
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "title": "Electric RU",
+      "description": "Заряд, запас хода и расходы гибридов и электромобилей. Для бензиновой 530i не подходит.",
+      "requires": {
+        "idrive7-renderd": "2.1.18"
+      },
+      "build": {
+        "python": "third-party/garage-ru/tools/build.py",
+        "args": [
+          "{id}",
+          "--language",
+          "ru"
+        ],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz",
+        "shared": [
+          "third-party/garage-ru/kit",
+          "third-party/garage-ru/lib",
+          "third-party/garage-ru/LICENSE",
+          "third-party/garage-ru/NOTICE",
+          "third-party/garage-ru/TRADEMARKS.md",
+          "third-party/garage-ru/MODIFICATIONS.txt",
+          "oap-sdk"
+        ]
+      }
+    },
+    {
+      "id": "p96_exhaust",
+      "kind": "app",
+      "path": "third-party/garage-ru/apps/p96_exhaust",
+      "manifest": "app.json",
+      "icon": "icon.png",
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "title": "Exhaust RU",
+      "description": "Выпускные заслонки и их состояние. Требуется совместимое оборудование.",
+      "requires": {
+        "idrive7-renderd": "2.1.18"
+      },
+      "build": {
+        "python": "third-party/garage-ru/tools/build.py",
+        "args": [
+          "{id}",
+          "--language",
+          "ru"
+        ],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz",
+        "shared": [
+          "third-party/garage-ru/kit",
+          "third-party/garage-ru/lib",
+          "third-party/garage-ru/LICENSE",
+          "third-party/garage-ru/NOTICE",
+          "third-party/garage-ru/TRADEMARKS.md",
+          "third-party/garage-ru/MODIFICATIONS.txt",
+          "oap-sdk"
+        ]
+      }
+    },
+    {
+      "id": "p96_hud",
+      "kind": "app",
+      "path": "third-party/garage-ru/apps/p96_hud",
+      "manifest": "app.json",
+      "icon": "icon.png",
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "title": "HUD RU",
+      "description": "Проекция и приборная панель. Не включайте одновременно с другими приложениями для проекции.",
+      "requires": {
+        "idrive7-renderd": "2.1.18",
+        "mgu-inputgate": "1.1.0",
+        "cluster-render": "0.8.18"
+      },
+      "build": {
+        "python": "third-party/garage-ru/tools/build.py",
+        "args": [
+          "{id}",
+          "--language",
+          "ru"
+        ],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz",
+        "shared": [
+          "third-party/garage-ru/kit",
+          "third-party/garage-ru/lib",
+          "third-party/garage-ru/LICENSE",
+          "third-party/garage-ru/NOTICE",
+          "third-party/garage-ru/TRADEMARKS.md",
+          "third-party/garage-ru/MODIFICATIONS.txt",
+          "oap-sdk"
+        ]
+      }
+    },
+    {
+      "id": "p96_roadconditions",
+      "kind": "app",
+      "path": "third-party/garage-ru/apps/p96_roadconditions",
+      "manifest": "app.json",
+      "icon": "icon.png",
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "title": "Road Conditions RU",
+      "description": "Дорожные условия, риск гололёда и температура за бортом.",
+      "requires": {
+        "idrive7-renderd": "2.1.18",
+        "mgu-inputgate": "1.1.0"
+      },
+      "build": {
+        "python": "third-party/garage-ru/tools/build.py",
+        "args": [
+          "{id}",
+          "--language",
+          "ru"
+        ],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz",
+        "shared": [
+          "third-party/garage-ru/kit",
+          "third-party/garage-ru/lib",
+          "third-party/garage-ru/LICENSE",
+          "third-party/garage-ru/NOTICE",
+          "third-party/garage-ru/TRADEMARKS.md",
+          "third-party/garage-ru/MODIFICATIONS.txt",
+          "oap-sdk"
+        ]
+      }
+    },
+    {
+      "id": "p96_health",
+      "kind": "app",
+      "path": "third-party/garage-ru/apps/p96_health",
+      "manifest": "app.json",
+      "icon": "icon.png",
+      "mguHmi": [
+        "ID7",
+        "ID8"
+      ],
+      "title": "Health RU",
+      "description": "Состояние автомобиля, диагностика, история и обслуживание.",
+      "requires": {
+        "idrive7-renderd": "2.1.18"
+      },
+      "build": {
+        "python": "third-party/garage-ru/tools/build.py",
+        "args": [
+          "{id}",
+          "--language",
+          "ru"
+        ],
+        "sdk": "oap-sdk",
+        "output": "dist/{id}@{version}.tgz",
+        "shared": [
+          "third-party/garage-ru/kit",
+          "third-party/garage-ru/lib",
+          "third-party/garage-ru/LICENSE",
+          "third-party/garage-ru/NOTICE",
+          "third-party/garage-ru/TRADEMARKS.md",
+          "third-party/garage-ru/MODIFICATIONS.txt",
+          "oap-sdk"
         ]
       }
     },

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Russian Standby variant in an isolated staging directory.
+"""Reproduce the archived Standby version for regression tests only.
 
 Uses the project's Russian resources and the pinned Garage runtime overlay.
 Never replaces the shared runtime used by other apps.
@@ -40,14 +40,14 @@ def main():
     if not re.fullmatch(r"silin_standby(?:[2-9]|[1-9][0-9]+)?", app_id):
         parser.error("Expected silin_standby or the Store-assigned numeric suffix")
     info = verify_overlay()
-    app = ROOT / "apps" / app_id
+    app = OVERLAY / "legacy"
     spec = json.loads((app / "app.json").read_text(encoding="utf-8"))
     if spec["id"] != app_id:
         raise SystemExit("Unexpected app ID")
     if not args.preview_only and not all((ROOT / "oap-sdk" / n).is_file() for n in ("index.js", "package.json")):
         raise SystemExit("Missing BMW oap-sdk; use the SDK from your own head unit or --preview-only")
-    dist = ROOT / "dist"
-    dist.mkdir(exist_ok=True)
+    dist = ROOT / "dist" / "standby-legacy"
+    dist.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="standby-ru-", dir=str(ROOT)) as temporary:
         stage = pathlib.Path(temporary)
         for folder in ("kit/runtime", "kit/platform", "kit/localization", "kit/tools/oapgen"):

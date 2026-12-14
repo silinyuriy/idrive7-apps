@@ -1,0 +1,3 @@
+# Upstream log dictionary entries include significant spaces. Keep these and the font licence byte for byte.
+kit/runtime/qrlog-dict-1.txt -text whitespace=-blank-at-eol
+kit/runtime/fonts/OFL-Barlow.txt -text whitespace=-blank-at-eol

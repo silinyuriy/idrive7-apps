@@ -1,0 +1,620 @@
+{
+  "id": "silin_standby",
+  "title": "Standby RU",
+  "description": "Крупные часы, ночной режим, журнал поездок и заправок, место парковки и состояние автомобиля.",
+  "version": "1.1.140",
+  "vendor": "custom",
+  "autostart": false,
+  "loggingId": "SBS1",
+  "iconGlyph": "clock",
+  "mguHmi": [
+    "ID7",
+    "ID8"
+  ],
+  "requires": {
+    "idrive7-renderd": "2.1.18",
+    "mgu-inputgate": "1.1.0"
+  },
+  "signals": {
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "the drive mode: it can change the ambient light's colour",
+      "statusFESVehicleDynamicSwitchHMI": "rs"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_optional": "the ambient light's colour, for the accent colour",
+      "statusAmbientLightInteriorColour": "rs"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "the outside temperature and the ice warning",
+      "ExteriorTemperature": "s"
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "_optional": "the 12 V battery's charge in % as the car sends it",
+      "statusBattery2": "rs"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "range, fuel in the tank and the odometer (Trips), the trip computer's average consumption, and the time the cluster shows (Time zone, Auto)",
+      "statusRangeTankStatus": "rs",
+      "statusBordcomputerAverage": "rs",
+      "statusShowTimeDate": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "speed, for this drive, today and the night clock",
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "the car's day or night, for the night colour",
+      "statusDayNightChangeOver": "rs"
+    },
+    "de.bmw.body.DoorsWindowsRoofMirrors": {
+      "_optional": "doors, and windows and the lock where the car sends them",
+      "CentralLockingSystemAndPanelStatus": "s"
+    },
+    "de.bmw.infotainment.climate.Climate": {
+      "_optional": "seat heating levels",
+      "statusSeatHeatingDR": "rs",
+      "statusSeatHeatingPS": "rs"
+    },
+    "de.bmw.body.steeringwheelcomfort.SteeringWheelClimate": {
+      "_optional": "steering wheel heating on or off; requestHeating only on a press of a favourite button with When Standby opens set (off by default)",
+      "heatingState": "rs",
+      "_methods": [
+        "requestHeating"
+      ]
+    },
+    "de.bmw.infotainment.climate.climatemaster.ClimateMaster": {
+      "_optional": "climate control and A/C on or off, and the wheel heating level; requestSteeringWheelHeating only on a press of a favourite button with When Standby opens set (off by default)",
+      "statusClimateSystemOn": "rs",
+      "statusAirCondAC": "rs",
+      "statusSteeringWheelHeating": "rs",
+      "statusAvailableSteeringWheelHeating": "rs",
+      "_methods": [
+        "requestSteeringWheelHeating"
+      ]
+    },
+    "de.bmw.infotainment.climate.Climate2": {
+      "_optional": "the blower level",
+      "statusAirConditionDRStatus": "rs"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car locked and left: no request to any unit, so it can sleep; the ignition off after a drive: the parking note card",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "one read-only request to the engine unit: the 12 V voltage, only while Clock or Glance is shown",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "embed": "full",
+      "settings": true,
+      "title": "Standby RU",
+      "buttons": [
+        [
+          "BTN_PAGE",
+          "Next page"
+        ],
+        [
+          "BTN_PREV",
+          "Previous page"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "renderer",
+      "label": "Renderer",
+      "type": "choice",
+      "default": "auto",
+      "aliases": {
+        "garage": "auto"
+      },
+      "options": [
+        [
+          "auto",
+          "Garage GPU"
+        ],
+        [
+          "store",
+          "Store GPU"
+        ],
+        [
+          "software",
+          "Software"
+        ]
+      ]
+    },
+    {
+      "key": "fps",
+      "label": "Frame rate",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          15,
+          "15"
+        ],
+        [
+          30,
+          "30"
+        ],
+        [
+          60,
+          "60 fps"
+        ]
+      ]
+    },
+    {
+      "key": "followAmbient",
+      "label": "Follow ambient lighting",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "demo",
+      "label": "Demo data",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "on",
+          "On"
+        ]
+      ],
+      "aliases": {
+        "auto": "off"
+      }
+    },
+    {
+      "key": "timeZone",
+      "label": "Time zone",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "cet",
+          "Central Europe"
+        ],
+        [
+          "wet",
+          "UK, Ireland, Portugal"
+        ],
+        [
+          "eet",
+          "Eastern Europe"
+        ],
+        [
+          "msk",
+          "Moscow, Turkey"
+        ],
+        [
+          "gulf",
+          "Gulf, UTC+4"
+        ],
+        [
+          "india",
+          "India, UTC+5:30"
+        ],
+        [
+          "china",
+          "China, UTC+8"
+        ],
+        [
+          "japan",
+          "Japan, Korea"
+        ],
+        [
+          "useast",
+          "US Eastern"
+        ],
+        [
+          "uscentral",
+          "US Central"
+        ],
+        [
+          "usmountain",
+          "US Mountain"
+        ],
+        [
+          "arizona",
+          "Arizona"
+        ],
+        [
+          "uspacific",
+          "US Pacific"
+        ],
+        [
+          "system",
+          "Head unit"
+        ],
+        [
+          "utc-12",
+          "UTC-12"
+        ],
+        [
+          "utc-11",
+          "UTC-11"
+        ],
+        [
+          "utc-10",
+          "UTC-10"
+        ],
+        [
+          "utc-9",
+          "UTC-9"
+        ],
+        [
+          "utc-8",
+          "UTC-8"
+        ],
+        [
+          "utc-7",
+          "UTC-7"
+        ],
+        [
+          "utc-6",
+          "UTC-6"
+        ],
+        [
+          "utc-5",
+          "UTC-5"
+        ],
+        [
+          "utc-4",
+          "UTC-4"
+        ],
+        [
+          "utc-3",
+          "UTC-3"
+        ],
+        [
+          "utc-2",
+          "UTC-2"
+        ],
+        [
+          "utc-1",
+          "UTC-1"
+        ],
+        [
+          "utc",
+          "UTC"
+        ],
+        [
+          "utc+1",
+          "UTC+1"
+        ],
+        [
+          "utc+2",
+          "UTC+2"
+        ],
+        [
+          "utc+3",
+          "UTC+3"
+        ],
+        [
+          "utc+4",
+          "UTC+4"
+        ],
+        [
+          "utc+5",
+          "UTC+5"
+        ],
+        [
+          "utc+6",
+          "UTC+6"
+        ],
+        [
+          "utc+7",
+          "UTC+7"
+        ],
+        [
+          "utc+8",
+          "UTC+8"
+        ],
+        [
+          "utc+9",
+          "UTC+9"
+        ],
+        [
+          "utc+10",
+          "UTC+10"
+        ],
+        [
+          "utc+11",
+          "UTC+11"
+        ],
+        [
+          "utc+12",
+          "UTC+12"
+        ],
+        [
+          "utc+13",
+          "UTC+13"
+        ],
+        [
+          "utc+14",
+          "UTC+14"
+        ]
+      ]
+    },
+    {
+      "key": "demoCar",
+      "label": "Demo car",
+      "type": "choice",
+      "default": "b48",
+      "options": [
+        [
+          "b48",
+          "B48"
+        ],
+        [
+          "b58",
+          "B58"
+        ],
+        [
+          "s58",
+          "S58"
+        ],
+        [
+          "s63",
+          "S63 V8"
+        ],
+        [
+          "b57",
+          "B57 diesel"
+        ],
+        [
+          "phev",
+          "PHEV"
+        ],
+        [
+          "ev",
+          "EV"
+        ]
+      ]
+    },
+    {
+      "key": "clock",
+      "label": "Clock",
+      "type": "choice",
+      "default": "24",
+      "options": [
+        [
+          "24",
+          "24 h"
+        ],
+        [
+          "12",
+          "12 h"
+        ]
+      ]
+    },
+    {
+      "key": "night",
+      "label": "Night dimming",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "on",
+          "On"
+        ],
+        [
+          "off",
+          "Off"
+        ]
+      ]
+    },
+    {
+      "key": "nightLook",
+      "label": "Clock at night",
+      "type": "choice",
+      "default": "quiet",
+      "options": [
+        [
+          "quiet",
+          "Quiet"
+        ],
+        [
+          "full",
+          "As by day"
+        ]
+      ]
+    },
+    {
+      "key": "bright",
+      "label": "Brightness at night",
+      "type": "choice",
+      "default": 40,
+      "options": [
+        [
+          15,
+          "15 %"
+        ],
+        [
+          25,
+          "25 %"
+        ],
+        [
+          40,
+          "40 %"
+        ],
+        [
+          60,
+          "60 %"
+        ],
+        [
+          100,
+          "100 %"
+        ]
+      ]
+    },
+    {
+      "key": "under",
+      "label": "Under the night clock",
+      "type": "choice",
+      "default": "outside",
+      "options": [
+        [
+          "outside",
+          "Outside"
+        ],
+        [
+          "speed",
+          "Speed"
+        ],
+        [
+          "both",
+          "Both"
+        ],
+        [
+          "none",
+          "Nothing"
+        ]
+      ]
+    },
+    {
+      "key": "secs",
+      "label": "Seconds",
+      "type": "choice",
+      "default": "none",
+      "options": [
+        [
+          "none",
+          "None"
+        ],
+        [
+          "colon",
+          "Colon"
+        ],
+        [
+          "secs",
+          "Seconds"
+        ]
+      ]
+    },
+    {
+      "key": "menuDelay",
+      "label": "Hide the menu after",
+      "type": "choice",
+      "default": 10,
+      "options": [
+        [
+          5,
+          "5 s"
+        ],
+        [
+          10,
+          "10 s"
+        ],
+        [
+          30,
+          "30 s"
+        ],
+        [
+          0,
+          "Never"
+        ]
+      ]
+    },
+    {
+      "key": "trips",
+      "label": "Trip book",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "parkNote",
+      "label": "Parking note",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "openWheel",
+      "label": "When Standby opens",
+      "type": "choice",
+      "default": "none",
+      "options": [
+        [
+          "none",
+          "Nothing"
+        ],
+        [
+          "toggle",
+          "Wheel heating on / off"
+        ],
+        [
+          "on",
+          "Wheel heating on"
+        ]
+      ]
+    },
+    {
+      "key": "units",
+      "label": "Units",
+      "type": "choice",
+      "default": "metric",
+      "options": [
+        [
+          "metric",
+          "Metric"
+        ],
+        [
+          "metric_psi",
+          "Metric, psi"
+        ],
+        [
+          "uk",
+          "Mph, °C"
+        ],
+        [
+          "imperial",
+          "Imperial"
+        ]
+      ]
+    }
+  ],
+  "config": {
+    "comment": "raw -> value * factor + offset, BMW's own scalings as in upstream's apps.",
+    "scaling": {
+      "ambient": {
+        "factor": 0.5,
+        "offset": -40,
+        "invalid": 255
+      }
+    }
+  },
+  "author": "silinyuriy · RU",
+  "license": "GPL-3.0-only"
+}

@@ -1,0 +1,474 @@
+{
+  "id": "p96_exhaust",
+  "title": "Exhaust RU",
+  "name": "Exhaust",
+  "description": "Выпускные заслонки и их состояние. Требуется совместимое оборудование.",
+  "version": "1.2.144",
+  "vendor": "custom",
+  "author": "silinyuriy · RU",
+  "loggingId": "PGE1",
+  "iconGlyph": "exhaust",
+  "autostart": true,
+  "mguHmi": [
+    "ID7",
+    "ID8"
+  ],
+  "requires": {
+    "idrive7-renderd": "2.1.18"
+  },
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "the car's day or night, for the Sunrise / sunset theme",
+      "statusDayNightChangeOver": "rs"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_optional": "the ambient light's colour, for the accent colour",
+      "statusAmbientLightInteriorColour": "rs"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "the time the cluster shows, so times follow the car's own time zone (Time zone, Auto)",
+      "statusShowTimeDate": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "_optional": "the engine speed and the temperatures the car sends",
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "the car's speed",
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.powertrain.Powertrain": {
+      "_optional": "the gear the cluster shows (a manual has no other)",
+      "dataDisplayGearboxSecure": "s"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "the gear, for the gear rules",
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "the drive mode, for the drive mode rules and the Sport tip",
+      "statusFESVehicleDynamicSwitchHMI": "rs"
+    },
+    "de.bmw.infotainment.misc.MDrive": {
+      "_optional": "M Drive's engine setting (M cars), for the same rules",
+      "controlDisplayMSystems": "rs"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "the outside temperature at a cold start",
+      "ExteriorTemperature": "s"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car parked and left: nothing is sent to it, so it can sleep",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "the engine unit: the flap's state and switching it",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "embed": "full",
+      "settings": true,
+      "title": "Exhaust RU",
+      "buttons": [
+        [
+          "BTN_PAGE",
+          "Next page"
+        ],
+        [
+          "BTN_PREV",
+          "Previous page"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "renderer",
+      "label": "Renderer",
+      "type": "choice",
+      "default": "auto",
+      "aliases": {
+        "garage": "auto"
+      },
+      "options": [
+        [
+          "auto",
+          "Garage GPU"
+        ],
+        [
+          "store",
+          "Store GPU"
+        ],
+        [
+          "software",
+          "Software"
+        ]
+      ]
+    },
+    {
+      "key": "fps",
+      "label": "Frame rate",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          15,
+          "15"
+        ],
+        [
+          30,
+          "30"
+        ],
+        [
+          60,
+          "60 fps"
+        ]
+      ]
+    },
+    {
+      "key": "followAmbient",
+      "label": "Follow ambient lighting",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "demo",
+      "label": "Demo data",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "on",
+          "On"
+        ]
+      ],
+      "aliases": {
+        "auto": "off"
+      }
+    },
+    {
+      "key": "timeZone",
+      "label": "Time zone",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "cet",
+          "Central Europe"
+        ],
+        [
+          "wet",
+          "UK, Ireland, Portugal"
+        ],
+        [
+          "eet",
+          "Eastern Europe"
+        ],
+        [
+          "msk",
+          "Moscow, Turkey"
+        ],
+        [
+          "gulf",
+          "Gulf, UTC+4"
+        ],
+        [
+          "india",
+          "India, UTC+5:30"
+        ],
+        [
+          "china",
+          "China, UTC+8"
+        ],
+        [
+          "japan",
+          "Japan, Korea"
+        ],
+        [
+          "useast",
+          "US Eastern"
+        ],
+        [
+          "uscentral",
+          "US Central"
+        ],
+        [
+          "usmountain",
+          "US Mountain"
+        ],
+        [
+          "arizona",
+          "Arizona"
+        ],
+        [
+          "uspacific",
+          "US Pacific"
+        ],
+        [
+          "system",
+          "Head unit"
+        ],
+        [
+          "utc-12",
+          "UTC-12"
+        ],
+        [
+          "utc-11",
+          "UTC-11"
+        ],
+        [
+          "utc-10",
+          "UTC-10"
+        ],
+        [
+          "utc-9",
+          "UTC-9"
+        ],
+        [
+          "utc-8",
+          "UTC-8"
+        ],
+        [
+          "utc-7",
+          "UTC-7"
+        ],
+        [
+          "utc-6",
+          "UTC-6"
+        ],
+        [
+          "utc-5",
+          "UTC-5"
+        ],
+        [
+          "utc-4",
+          "UTC-4"
+        ],
+        [
+          "utc-3",
+          "UTC-3"
+        ],
+        [
+          "utc-2",
+          "UTC-2"
+        ],
+        [
+          "utc-1",
+          "UTC-1"
+        ],
+        [
+          "utc",
+          "UTC"
+        ],
+        [
+          "utc+1",
+          "UTC+1"
+        ],
+        [
+          "utc+2",
+          "UTC+2"
+        ],
+        [
+          "utc+3",
+          "UTC+3"
+        ],
+        [
+          "utc+4",
+          "UTC+4"
+        ],
+        [
+          "utc+5",
+          "UTC+5"
+        ],
+        [
+          "utc+6",
+          "UTC+6"
+        ],
+        [
+          "utc+7",
+          "UTC+7"
+        ],
+        [
+          "utc+8",
+          "UTC+8"
+        ],
+        [
+          "utc+9",
+          "UTC+9"
+        ],
+        [
+          "utc+10",
+          "UTC+10"
+        ],
+        [
+          "utc+11",
+          "UTC+11"
+        ],
+        [
+          "utc+12",
+          "UTC+12"
+        ],
+        [
+          "utc+13",
+          "UTC+13"
+        ],
+        [
+          "utc+14",
+          "UTC+14"
+        ]
+      ]
+    },
+    {
+      "key": "demoCar",
+      "label": "Demo car",
+      "type": "choice",
+      "default": "b48",
+      "options": [
+        [
+          "b48",
+          "B48"
+        ],
+        [
+          "b58",
+          "B58"
+        ],
+        [
+          "s58",
+          "S58"
+        ],
+        [
+          "s63",
+          "S63 V8"
+        ],
+        [
+          "b57",
+          "B57 diesel"
+        ],
+        [
+          "phev",
+          "PHEV"
+        ],
+        [
+          "ev",
+          "EV"
+        ]
+      ]
+    },
+    {
+      "key": "hold",
+      "label": "Hold OPEN and CLOSE",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "mhdFlap",
+      "label": "Through an MHD map",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "on",
+          "On"
+        ]
+      ]
+    },
+    {
+      "key": "closeLimit",
+      "label": "Keep CLOSED up to",
+      "type": "choice",
+      "default": "4000",
+      "options": [
+        [
+          "3000",
+          "3 000 rpm"
+        ],
+        [
+          "4000",
+          "4 000 rpm"
+        ],
+        [
+          "5000",
+          "5 000 rpm"
+        ],
+        [
+          "0",
+          "Never"
+        ]
+      ]
+    },
+    {
+      "key": "leftIs",
+      "label": "Left flap is",
+      "type": "choice",
+      "default": "1",
+      "options": [
+        [
+          "1",
+          "Bank 1 (engine unit 0x12)"
+        ],
+        [
+          "2",
+          "Bank 2 (engine unit 0x13)"
+        ]
+      ]
+    },
+    {
+      "key": "units",
+      "label": "Units",
+      "type": "choice",
+      "default": "metric",
+      "options": [
+        [
+          "metric",
+          "Metric"
+        ],
+        [
+          "metric_psi",
+          "Metric, psi"
+        ],
+        [
+          "uk",
+          "Mph, °C"
+        ],
+        [
+          "imperial",
+          "Imperial"
+        ]
+      ]
+    }
+  ],
+  "license": "GPL-3.0-only"
+}

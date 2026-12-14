@@ -73,7 +73,7 @@ function check(src) {
 }
 if(typeof module!=='undefined')module.exports=check;
 if(typeof require!=='undefined'&&typeof module!=='undefined'&&require.main===module){
-    const fs=require('fs'),path=require('path'),base=path.join(__dirname,'../apps/silin_standby'),src={};
+    const fs=require('fs'),path=require('path'),base=path.join(__dirname,'../third_party/standby-runtime/legacy'),src={};
     ['garage_ui','garage_time','garage_paints','garage_engine','garage_units','model','pages','art','garage_qr'].forEach(n=>src[n]=fs.readFileSync(path.join(base,n+'.js'),'utf8'));
     const res=check(src);console.log(JSON.stringify({scenarios:res.length,results:res},null,2));
 }

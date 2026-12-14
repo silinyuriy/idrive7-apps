@@ -2,7 +2,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const source = fs.readFileSync(path.join(__dirname, '../apps/silin_standby/garage_render.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../third_party/standby-runtime/legacy/garage_render.js'), 'utf8');
 function run(sockets, env) {
     const store = '/run/mgu-render/render.sock', garage = '/run/p96-renderd/render.sock', other = '/run/mgu-renderd/renderd.sock';
     const kit = { SOCKETS: [other, store] }, mod = { exports: {} };

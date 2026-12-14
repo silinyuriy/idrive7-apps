@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Build all previews with tools/build.py --preview-only first. No SDK, CAN or head unit needed.
+'use strict';
+const fs = require('fs'), path = require('path'), assert = require('assert');
+const root = path.resolve(__dirname, '..'), repo = path.resolve(root, '../..');
+const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+const all = read(path.join(repo, 'mgu-repo.json')).components;
+const released = ['p96_datalog', 'p96_electric', 'p96_exhaust', 'p96_health', 'p96_hud',
+    'p96_lights', 'p96_roadconditions', 'silin_standby'];
+const prev = read(path.join(repo, 'third_party/standby-runtime/legacy/app.json'));
+const noop = () => {};
+assert.strictEqual(all.filter(e => e.id === 'p96-renderd').length, 1);
+assert.strictEqual(all.find(e => e.id === 'p96-renderd').optional, true);
+assert.strictEqual(all.filter(e => e.id === 'p96_video' || e.id === 'p96_standby').length, 0);
+for (const id of released.concat(['p96_video'])) {
+    const matches = all.filter(e => e.id === id);
+    const draft = id === 'p96_video';
+    assert.strictEqual(matches.length, draft ? 0 : 1, id);
+    const entry = matches[0], lights = id === 'p96_lights';
+    const src = lights ? path.join(repo, entry.path, 'package/javascript') : path.join(repo, 'dist', id, 'source/javascript');
+    const kit = f => require(path.join(src, 'kit', f));
+    const spec = kit('app-spec.json'), tr = kit('i18n');
+    const original = lights ? spec : read(path.join(root,'apps',id,'app.json'));
+    assert.strictEqual(spec.id, id);
+    assert.strictEqual(!!original.draft, draft);
+    if (!draft) {
+        assert.strictEqual(entry.title, spec.title);
+        assert(!Object.prototype.hasOwnProperty.call(entry.requires || {}, 'p96-renderd'));
+        assert(!Object.prototype.hasOwnProperty.call(spec.requires || {}, 'p96-renderd'));
+    }
+    assert(/^[A-Za-z ]+ RU$/.test(spec.title), spec.title);
+    assert.strictEqual(spec.version, original.version);
+    assert.strictEqual(tr.getLanguage(), 'ru');
+    assert.strictEqual(tr.t('Done'), 'Готово');
+    assert.strictEqual(tr.t('Back'), 'Назад');
+    assert.strictEqual(tr.t('Settings'), 'Настройки');
+    const font = kit('fonts'), str = 'Ёжик на стоянке';
+    const face = font.get('label', 24, str);
+    for (const c of str) assert.notStrictEqual(font.code(face, c.codePointAt(0)), 63, id + ' ' + c);
+    const defs = {};
+    for (const s of spec.settings) {
+        defs[s.key] = s.default;
+        assert(/[А-Яа-яЁё]/.test(s.label), id + ' untranslated ' + s.label);
+        const old = original.settings.find(q => q.key === s.key);
+        assert.deepStrictEqual(s.default, old.default, id+' default '+s.key);
+        assert.deepStrictEqual((s.options || []).map(o => o[0]), (old.options || []).map(o => o[0]));
+    }
+    const Recorder = kit('record').Recorder;
+    const frame = () => new Recorder(1600, 520);
+    const sheet = kit('sheet').listSheet({schema:spec.settings, get:k=>defs[k], display:k=>String(defs[k])},
+        spec.title, {version:spec.version});
+    const rec = frame(), raw = rec.text, labels = [];
+    rec.text = function (s,x,y,sz,col,opts) {
+        labels.push(opts && opts.verbatim ? s : tr.t(s));
+        return raw.apply(this, arguments);
+    };
+    const theme = kit('themes').theme('m_tricolour');
+    sheet.draw(rec,theme);
+    assert(labels.indexOf('Готово') >= 0 && labels.indexOf('Done') < 0, id + ' settings sheet');
+    assert(rec.textWidth('Готово',24,{font:'bold',spacing:1}) <= 140);
+    assert(rec.words().length > 100, id);
+    const ui = require(path.join(src,'garage_ui'));
+    const draw = frame();
+    ui.settingsPage(draw, [], defs, noop, {title:spec.title,appLabel:spec.title,onBack:noop,onHelp:noop});
+    assert(draw.words().length > 100, id);
+    if (id === prev.id) {
+        const pkg = read(path.join(src, '../package.json'));
+        assert.strictEqual(pkg.oapAppSettings.loggingId, prev.loggingId);
+        assert.strictEqual(original.autostart, false);
+        assert.notStrictEqual(pkg.mguAppStartType, 'autostart');
+        for (const s of prev.settings) assert.deepStrictEqual(defs[s.key],s.default,s.key);
+        assert.strictEqual(tr.t('3 drives, 45 km, 1 h 17 min'), '3 поездки, 45 км, 1 ч 17 мин');
+        assert.strictEqual(tr.t('Thursday, 26 November'), 'Четверг, 26 ноября');
+        assert.strictEqual(tr.t('00:10 to 00:45'), '00:10–00:45');
+    }
+    if (id === 'p96_health') {
+        assert.strictEqual(tr.t('Clear 2 faults in 2 units?'), 'Стереть ошибки (2)? Блоков выбрано — 2');
+        assert(tr.t('ENGINE UNIT TICKED: READINESS GOES BACK TO NOT READY').includes('СБРОС ГОТОВНОСТИ OBD'));
+    }
+    if (id === 'p96_datalog') assert.strictEqual(tr.t('Manifold pressure'), 'Давление во впуске');
+    if (id === 'p96_hud') {
+        const hud = require(path.join(src,'hud-draw'));
+        assert(hud.drawable('Невский проспект', 24));
+        assert(!hud.drawable('הרצל', 24));
+    }
+    console.log(id, spec.version, spec.title, spec.settings.length, draft ? 'draft' : 'OK');
+}

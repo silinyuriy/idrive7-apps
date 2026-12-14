@@ -1,5 +1,7 @@
 **English** | [中文 (Chinese translation)](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский (Russian translation)](README.ru.md) | [한국어 수정본](README.ko.md) | [Español](README.es.md)
 
+[Russian Garage apps, versions and installation](third-party/garage-ru/README.md) · [Ambient lighting](third-party/ambient-ru/README.md)
+
 <h1 align="center">Idrive Custom Apps</h1>
 
 <p align="center">

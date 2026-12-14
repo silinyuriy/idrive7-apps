@@ -1,0 +1,470 @@
+{
+  "id": "p96_hud",
+  "title": "HUD RU",
+  "description": "Проекция и приборная панель. Не включайте одновременно с другими приложениями для проекции.",
+  "version": "0.1.140",
+  "vendor": "custom",
+  "loggingId": "PGH1",
+  "internet": true,
+  "_internet": "only while Speed limit is on: the speed limit map of the region the car is in, fetched once from the Garage's own releases through the MGU Store uplink; nothing about the car is sent",
+  "iconGlyph": "eye",
+  "autostart": true,
+  "mguHmi": [
+    "ID7",
+    "ID8"
+  ],
+  "requires": {
+    "idrive7-renderd": "2.1.18",
+    "mgu-inputgate": "1.1.0",
+    "cluster-render": "0.8.18"
+  },
+  "_requires": "cluster-render 0.8.18 or newer: 0.8.17 took the HUD down after 10 s (fixed in 0.8.18)",
+  "signals": {
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "the time the cluster shows, so the arrival time on the turn card follows the car's own clock",
+      "statusShowTimeDate": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "the car's day or night, for the Sunrise / sunset theme",
+      "statusDayNightChangeOver": "rs"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "which engine the car has (read once)",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    },
+    "de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator": {
+      "_optional": "a call ringing: the HUD picture gives way to BMW's call card until 2 s after it stops",
+      "aggregatedCallState": "rs"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car parked and left: nothing is sent to it, so it can sleep; the HUD picture comes down at switch-off and waits while the car starts",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "the drive mode (the ambient light's colour, the cluster picture only in Sport) and the engine's torque, for the cluster's six values",
+      "statusFESVehicleDynamicSwitchHMI": "rs",
+      "statusActualValueTorque2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "_optional": "the car's g along and across, for the cluster's six values",
+      "statusLongitudinalAccelerationMassCenter": "rs",
+      "statusLateralAccelerationMassCenter": "rs"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "the outside temperature (mirror sensor), for the cluster picture",
+      "ExteriorTemperature": "s"
+    },
+    "de.bmw.infotainment.vehicle.TPMS": {
+      "_optional": "tyre pressures, temperatures and the car's own target, for the cluster's values; listened to only",
+      "statusTyrePressure": "rs",
+      "statusTyreTemperature": "rs",
+      "statusTargetTyrePressure": "rs"
+    },
+    "de.bmw.infrastructure.analytics.BasicDataSet": {
+      "_optional": "gearbox oil temperature, for the cluster's gearbox value; listened to only",
+      "basicDataSet": "s"
+    },
+    "de.bmw.infotainment.misc.ComfortFunctionIuK": {
+      "_optional": "the ambient light's colour, for the app's colour",
+      "statusAmbientLightInteriorColour": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "_optional": "the engine speed and the temperatures the car sends",
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "the car's speed",
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.navigation.positioning.Positioning": {
+      "_optional": "where the car is, for the speed limit sign only, and only while Speed limit is on: matched to a map pack in the car, kept in memory, never logged and never in a report",
+      "_instances": "Main_Instance",
+      "currentLocation": "rs"
+    },
+    "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+      "_optional": "the speed as the dashboard shows it (setting Speed); the car's own limit and cruise speed in it are only logged",
+      "functionalLibraryData": "rs"
+    },
+    "de.bmw.dass.TrafficSignRecognition": {
+      "_optional": "the limit the car's camera read, only logged until a drive shows what the values mean",
+      "presentClassLimitSpeed": "rs",
+      "nextClassLimitSpeed": "rs",
+      "recognitionNoPassing": "rs"
+    },
+    "de.bmw.powertrain.Powertrain": {
+      "_optional": "the gear the cluster shows (a manual has no other)",
+      "dataDisplayGearboxSecure": "s"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "the gear and the selector: without it the gear is worked out from the engine speed and the speed",
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s"
+    },
+    "de.bmw.infotainment.navigation.guiding.Guidance": {
+      "_optional": "directions on the HUD (route state, BMW navigation's turns, lanes, the arrival time)",
+      "_instances": "Main_Instance",
+      "guidanceState": "rs",
+      "guidingProvider": "rs",
+      "conclusiveDart": "rs",
+      "currentLaneGuiding": "rs",
+      "nextIntersection": "rs",
+      "finalDestinationInfo": "rs"
+    },
+    "de.bmw.infotainment.navigation.guiding.GuidanceEventList": {
+      "_optional": "directions on the HUD: the phone's turns (CarPlay, Android Auto)",
+      "_instances": "Main_Instance",
+      "_methods": [
+        "queryContent"
+      ]
+    },
+    "de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding": {
+      "_optional": "directions on the HUD: the phone's lanes",
+      "_instances": "Main_Instance",
+      "currentLaneGuiding": "rs"
+    },
+    "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
+      "_optional": "directions on the HUD: whether CarPlay is guiding",
+      "_instances": "CarPlayManagerInst1",
+      "projectedGuidanceActive": "rs",
+      "projectedGuidanceMetadataAvailable": "rs"
+    },
+    "de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager": {
+      "_optional": "directions on the HUD: whether Android Auto is guiding",
+      "_instances": "AndroidAutoProjectedManagerInst1",
+      "projectedGuidanceActive": "rs",
+      "projectedGuidanceMetadataAvailable": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "embed": "full",
+      "settings": true,
+      "title": "HUD RU",
+      "buttons": [
+        [
+          "BTN_PAGE",
+          "Next page"
+        ],
+        [
+          "BTN_PREV",
+          "Previous page"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "renderer",
+      "label": "Renderer",
+      "type": "choice",
+      "default": "auto",
+      "aliases": {
+        "garage": "auto"
+      },
+      "options": [
+        [
+          "auto",
+          "Garage GPU"
+        ],
+        [
+          "store",
+          "Store GPU"
+        ],
+        [
+          "software",
+          "Software"
+        ]
+      ]
+    },
+    {
+      "key": "fps",
+      "label": "Frame rate",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          15,
+          "15"
+        ],
+        [
+          30,
+          "30"
+        ],
+        [
+          60,
+          "60 fps"
+        ]
+      ]
+    },
+    {
+      "key": "followAmbient",
+      "label": "Follow ambient lighting",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "demo",
+      "label": "Demo data",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "on",
+          "On"
+        ]
+      ],
+      "aliases": {
+        "auto": "off"
+      }
+    },
+    {
+      "key": "hudOn",
+      "label": "Show on the HUD",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "on",
+          "On"
+        ],
+        [
+          "test",
+          "Test pattern"
+        ]
+      ]
+    },
+    {
+      "key": "hudLayout",
+      "label": "Layout",
+      "type": "choice",
+      "default": "drive",
+      "options": [
+        [
+          "drive",
+          "Drive"
+        ],
+        [
+          "track",
+          "Track"
+        ],
+        [
+          "turn",
+          "Turn"
+        ],
+        [
+          "minimal",
+          "Minimal"
+        ],
+        [
+          "map",
+          "Map"
+        ]
+      ]
+    },
+    {
+      "key": "navTurn",
+      "label": "The next turn while a route runs",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "hudSize",
+      "label": "Size",
+      "type": "number",
+      "default": 100
+    },
+    {
+      "key": "hudX",
+      "label": "Left and right",
+      "type": "number",
+      "default": 0
+    },
+    {
+      "key": "hudY",
+      "label": "Up and down",
+      "type": "number",
+      "default": 0
+    },
+    {
+      "key": "speedAs",
+      "label": "Speed",
+      "type": "choice",
+      "default": "true",
+      "options": [
+        [
+          "true",
+          "True speed"
+        ],
+        [
+          "dash",
+          "As the dashboard"
+        ]
+      ]
+    },
+    {
+      "key": "clusterLook",
+      "label": "Instrument cluster",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "BMW's own"
+        ],
+        [
+          "theme",
+          "Our dials"
+        ],
+        [
+          "tiles",
+          "Six values"
+        ]
+      ]
+    },
+    {
+      "key": "clusterWhen",
+      "label": "Cluster picture in",
+      "type": "choice",
+      "default": "sport",
+      "options": [
+        [
+          "sport",
+          "Sport only"
+        ],
+        [
+          "always",
+          "Every mode"
+        ]
+      ]
+    },
+    {
+      "key": "shiftBand",
+      "label": "Yellow band",
+      "type": "choice",
+      "default": 0,
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          0,
+          "At the shift point"
+        ],
+        [
+          500,
+          "500 rpm before"
+        ],
+        [
+          1000,
+          "1000 rpm before"
+        ],
+        [
+          1500,
+          "1500 rpm before"
+        ]
+      ]
+    },
+    {
+      "key": "mapWhen",
+      "label": "Map layout shows",
+      "type": "choice",
+      "default": "always",
+      "options": [
+        [
+          "always",
+          "Always"
+        ],
+        [
+          "route",
+          "With a route"
+        ]
+      ]
+    },
+    {
+      "key": "speedLimit",
+      "label": "Speed limit",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "key": "limitOver",
+      "label": "Limit in red over",
+      "type": "choice",
+      "default": 10,
+      "options": [
+        [
+          5,
+          "5 km/h"
+        ],
+        [
+          10,
+          "10 km/h"
+        ],
+        [
+          15,
+          "15 km/h"
+        ],
+        [
+          20,
+          "20 km/h"
+        ]
+      ]
+    },
+    {
+      "key": "units",
+      "label": "Units",
+      "type": "choice",
+      "default": "metric",
+      "options": [
+        [
+          "metric",
+          "Metric"
+        ],
+        [
+          "metric_psi",
+          "Metric, psi"
+        ],
+        [
+          "uk",
+          "Mph, °C"
+        ],
+        [
+          "imperial",
+          "Imperial"
+        ]
+      ]
+    }
+  ],
+  "config": {
+    "comment": "The engine is found once with the kit's read-only link (lib/engine.js Detector: fuel, SGBD index, cylinders, and on a V8 whose index does not say the VIN maker code only), only while the app is shown and not in the demo; the rev scale follows from it (lib/engine.js revScale), the B48's until it is known."
+  },
+  "author": "silinyuriy · RU",
+  "license": "GPL-3.0-only"
+}
