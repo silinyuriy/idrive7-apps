@@ -2,6 +2,7 @@
 """Check the actual Store packages. No car, SDK or network needed."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -76,7 +77,10 @@ def verify(out, root, node, source):
     subprocess.run([node, HERE / 'test_zones.js', root / 'szs_ambient'], check=True, timeout=15)
     subprocess.run([node, HERE / 'test_cabin.js', root / 'szs_ambient'], check=True, timeout=15)
     subprocess.run([node, HERE / 'test_lights_g30.js', root / 'p96_lights'], check=True, timeout=15)
-    subprocess.run([node, HERE / 'screens.js', root], check=True, timeout=100)
+    for extra in ('0', '150'):
+        print('Lights RU layout 1600x' + str(520 + int(extra)), flush=True)
+        subprocess.run([node, HERE / 'screens.js', root], check=True, timeout=100,
+                       env=dict(os.environ, GARAGE_EXTRA=extra))
     if source:
         import smoke
         smoke.run(node, root, source)

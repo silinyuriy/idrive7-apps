@@ -291,9 +291,22 @@ function pageAmbient(cv, v, st, t, act) {
     // the car's own list once it gave one, until then BMW's set, so the regions are there from the start
     const listed = !!(v.ambient && v.ambient.lights && v.ambient.lights.length), rc2 = v.regionColours || {};
     const regs = regionsOf(shown), reg = v.region || 'all';
-    // as many rows as the chips need (a car with every region takes two)
+    const fadeCs = s.kind === 'fade' && !s.own && reg === 'all' && Array.isArray(s.colours) && s.colours.length >= 2 ? s.colours : null;
+    // Reserve room for the bottom actions before laying out the region chips.
+    // On a short display put the zone selector in the header instead.
+    const bottom = T + UI.hh();
+    const compact = UI.hh() < (fadeCs ? 460 : regs.length > 10 ? 414 : 380);
+    if (v.customOpen && compact) {
+        palette(cv, x + 20, T + 62, w - 40, UI.hh() - 86, fadeCs ? fadeCs[v.fadeSel || 0] : (chipOwn(reg, rc2, shown) || up).rgb, act);
+        return;
+    }
     let cx0 = x + 20, cy0 = T + 46;
-    regs.forEach((r) => {
+    if (compact) {
+        const i = Math.max(0, regs.findIndex(r => r[0] === reg));
+        const pick = d => act.region(regs[(i + d + regs.length) % regs.length][0]);
+        UI.stepper(cv, x + w - 76, T + 28, i, { key: 'lzone', w: 292, text: regs[i][1],
+            onMinus: () => pick(-1), onPlus: () => pick(1) });
+    } else regs.forEach((r) => {
         const own = chipOwn(r[0], rc2, shown), ww = Math.ceil(cv.textWidth(r[1], 14, { font: 'bold' })) + 26 + (own ? 16 : 0), on = r[0] === reg;
         if (cx0 + ww > x + w - 20) { cx0 = x + 20; cy0 += 38; }
         ctlFace(cv, cx0, cy0, ww, 30, on ? 'primary' : 'ctl');
@@ -302,13 +315,12 @@ function pageAmbient(cv, v, st, t, act) {
         if (cv.target) cv.target(cx0, cy0, ww, 30, () => act.region(r[0]), 'lreg|' + r[0], 8);
         cx0 += ww + 8;
     });
-    const gy = cy0 + 46;
-    if (!listed) cv.text('BMW\'s set of regions until the car lists its own', x + w - 20, gy + 4, 12, C.dim, { align: 'right', literal: true });
+    const gy = compact ? T + 62 : cy0 + 46;
+    if (!listed && !compact) cv.text('BMW\'s set of regions until the car lists its own', x + w - 20, gy + 4, 12, C.dim, { align: 'right', literal: true });
     // the room down to Effect: the colours as round lenses in one row (as the car's own colour choice), or the palette
     // with Fade on the whole cabin two rows more (its colours and the speed): the colours above get smaller, with no names
-    const fadeCs = s.kind === 'fade' && !s.own && reg === 'all' && Array.isArray(s.colours) && s.colours.length >= 2 ? s.colours : null;
     const EXTRA = fadeCs ? 92 : 0;
-    const AH = Math.max(fadeCs ? 52 : 82, T + UI.hh() - 74 - 74 - 48 - gy - EXTRA);
+    const AH = compact ? bottom - 178 - gy : Math.max(fadeCs ? 52 : 82, bottom - 196 - gy - EXTRA);
     const fsel = fadeCs ? Math.max(0, Math.min(fadeCs.length - 1, v.fadeSel || 0)) : 0;
     // what the chip picked shows: its own colour (a group's when its regions share one), All the scene's
     const regOwn = reg === 'all' ? null : chipOwn(reg, rc2, shown);
@@ -317,8 +329,8 @@ function pageAmbient(cv, v, st, t, act) {
     else {
         const tiles = COLOURS.concat([['Custom', v.custom || CUSTOM_START, true]]), n = tiles.length, cw = (w - 40) / n;
         // (with Fade, under the line about BMW's set of regions while the car has not listed its own: a little lower and smaller)
-        const r = fadeCs ? Math.max(16, Math.min(listed ? 24 : 20, cw / 2 - 10, AH / 2 - 4)) : Math.max(18, Math.min(30, cw / 2 - 10, (AH - 34) / 2));
-        const cy = fadeCs ? gy + AH / 2 + (listed ? 0 : 10) : gy + Math.max(r + 6, (AH - 30) / 2);
+        const r = fadeCs ? Math.max(16, Math.min(listed ? 24 : 20, cw / 2 - 10, AH / 2 - (compact ? 8 : 4))) : Math.max(compact ? 14 : 18, Math.min(30, cw / 2 - 10, (AH - 34) / 2));
+        const cy = fadeCs ? gy + AH / 2 + (listed || compact ? 0 : 10) : gy + Math.max(r + 6, (AH - 30) / 2);
         const widths = tiles.map(c => fadeCs ? cw : Math.max(2*r+7, cv.textWidth(c[0],14,{font:'bold',literal:true})));
         const gapX = (w-40-widths.reduce((sum,z)=>sum+z,0))/n;
         let edge=x+20;
@@ -328,15 +340,18 @@ function pageAmbient(cv, v, st, t, act) {
             edge += cell;
             const sel = !s.own && !!cur && (c[2] ? !COLOURS.some((q) => same(q[1], cur)) : same(cur, c[1]));
             colourBall(cv, cx, cy, r, c[0], c[1], sel, !!c[2], !!fadeCs);
-            if (cv.target) cv.target(cx - cell / 2, cy - r - 8, cell, 2 * r + (fadeCs ? 16 : 40), c[2] ? act.customOpen : () => act.colour(c[1]), 'lcol|' + i, 12);
+            if (cv.target) cv.target(cx - cell / 2, compact ? gy : cy - r - 8, cell, compact ? AH : 2 * r + (fadeCs ? 16 : 40), c[2] ? act.customOpen : () => act.colour(c[1]), 'lcol|' + i, 12);
         });
     }
-    const ry = gy + AH + (fadeCs ? 26 : 34);
+    const ry = compact ? bottom - 146 : gy + AH + (fadeCs ? 26 : 34);
     cv.text('Effect', x + 20, ry + 6, 16, C.dim, lit);
-    UI.segmented(cv, x + w - 20, ry, EFFECTS, s.kind || 'solid', act.effect, 'leffect');
-    if (fadeCs) fadeRows(cv, x, w, ry + 46, fadeCs, fsel, s.speed || 2, act);
-    cv.text('Brightness', x + 20, ry + EXTRA + 54, 16, C.dim, lit);
-    UI.stepper(cv, x + w - 20, ry + EXTRA + 48, (regOwn || up).bright, { unit: '%', decimals: 0, key: 'lbright', onMinus: () => act.bright(-10), onPlus: () => act.bright(10) });
+    UI.optionField(cv, x + w - 20 - UI.fieldWidth(cv, EFFECTS), ry, EFFECTS, s.kind || 'solid', act.effect,
+        { h: compact ? 40 : 48, rawKey: 'p96seg|leffect' });
+    if (fadeCs) fadeRows(cv, x, w, ry + (compact ? 53 : 46), fadeCs, fsel, s.speed || 2, act, compact);
+    const topBright = compact && fadeCs;
+    const brightY = topBright ? T + 28 : ry + EXTRA + (compact ? 52 : 48);
+    cv.text('Brightness', x + (topBright ? 98 : 20), brightY + 6, 16, C.dim, lit);
+    UI.stepper(cv, topBright ? x + w - 384 : x + w - 20, brightY, (regOwn || up).bright, { unit: '%', decimals: 0, key: 'lbright', onMinus: () => act.bright(-10), onPlus: () => act.bright(10) });
     // the bottom row: as many buttons as there are, the gaps narrower when they would pass the card's edge
     const row = [['The car\'s own colour', act.carOwn, 'lown', !!s.own], ['By drive mode', () => act.modesOpen(true), 'lmodes', !!(v.modes && v.modes.on)]];
     if (act.bmwOpen) row.push(['BMW colours', () => act.bmwOpen(true), 'lbmw', false]);
@@ -347,16 +362,17 @@ function pageAmbient(cv, v, st, t, act) {
     let rx = x + 20;
     row.forEach((b) => { rx += UI.button(cv, rx, T + UI.hh() - 64, b[0], b[1], { key: b[2], filled: b[3] }) + gap; });
     // a region's own colour back to All's: on the Brightness row, left of its stepper (the bottom row is full)
-    if (reg !== 'all' && membersOf(reg, shown).some((k) => rc2[k])) UI.button(cv, x + w - 20 - 160 - 16 - Math.ceil(cv.textWidth('Same as All', 17, { font: 'label' })) - 48, ry + EXTRA + 48 - 22, 'Same as All', () => act.regionReset(reg), { key: 'lregreset' });
+    if (reg !== 'all' && membersOf(reg, shown).some((k) => rc2[k])) UI.button(cv, x + w - 20 - 160 - 16 - Math.ceil(cv.textWidth('Same as All', 17, { font: 'label' })) - 48, brightY - 22, 'Same as All', () => act.regionReset(reg), { key: 'lregreset' });
 }
 
 /**
  * Fade's two rows (y: the first one's centre): its colours, 2 to 5 places, the one picked ringed (a colour above fills
  * it; a second tap takes it out while more than two are left) and + for one more; then the speed.
  */
-function fadeRows(cv, x, w, y, cs, sel, speed, act) {
-    cv.text('Fade through', x + 20, y + 6, 16, C.dim, lit);
-    const r = 17, step = 2 * r + 20, n = Math.min(LK.FADE_MAX, cs.length + 1), x0 = x + w - 20 - r - (n - 1) * step;
+function fadeRows(cv, x, w, y, cs, sel, speed, act, compact) {
+    if (!compact) cv.text('Fade through', x + 20, y + 6, 16, C.dim, lit);
+    const r = 17, step = 2 * r + 20, n = Math.min(LK.FADE_MAX, cs.length + 1);
+    const x0 = compact ? x + 20 + step / 2 : x + w - 20 - r - (n - 1) * step;
     for (let i = 0; i < n; i++) {
         const cx = x0 + i * step;
         if (i < cs.length) {
@@ -367,6 +383,10 @@ function fadeRows(cv, x, w, y, cs, sel, speed, act) {
             cv.fillRect(cx - 7, y - 1, 14, 2, C.soft); cv.fillRect(cx - 1, y - 7, 2, 14, C.soft);
         }
         if (cv.target) cv.target(cx - step / 2, y - r - 6, step, 2 * r + 12, () => act.fadeSlot(i), 'lfade|' + i, r);
+    }
+    if (compact) {
+        UI.optionField(cv, x + w - 20 - UI.fieldWidth(cv, SPEEDS), y, SPEEDS, speed, act.speed, { h: 34, rawKey: 'p96seg|lspeed' });
+        return;
     }
     cv.text('Speed', x + 20, y + 52, 16, C.dim, lit);
     UI.segmented(cv, x + w - 20, y + 46, SPEEDS, speed, act.speed, 'lspeed');
@@ -382,9 +402,11 @@ function pageG30(cv, v, x, w, act) {
     const am = v.ambient || {}, s = am.scene || {}, hh = UI.hh();
     const ready = v.schemesReady && !am.blind && G30.matches(am.lights);
     UI.card(cv, x, T, w, hh, 'Схемы G30');
-    const gap = 12, cw = Math.floor((w - 40 - 2 * gap) / 3), ch = Math.floor((hh - 152) / 2);
+    const gap = 12, ch = Math.floor((hh - 152) / 2), firstRow = Math.ceil(G30.pairs.length / 2);
     G30.pairs.forEach((p, i) => {
-        const cx = x + 20 + i % 3 * (cw + gap), cy = T + 52 + Math.floor(i / 3) * (ch + gap);
+        const top = i < firstRow, cols = top ? firstRow : G30.pairs.length - firstRow;
+        const cw = Math.floor((w - 40 - (cols - 1) * gap) / cols);
+        const cx = x + 20 + (top ? i : i - firstRow) * (cw + gap), cy = T + 52 + (top ? 0 : ch + gap);
         const on = !s.own && s.g30 && s.kind === 'solid' && !Object.keys(v.regionColours || {}).length &&
             s.upper.rgb.join() === p[1].join() && s.lower.rgb.join() === p[2].join();
         ctlFace(cv, cx, cy, cw, ch, on ? 'primary' : 'ctl');
@@ -704,15 +726,22 @@ function pageOutside(cv, v, st, t, act) {
     const x = L + UI.pw(820) + 14, w = R - x;
     UI.textTabs(cv, x, T, w, ['Settings', 'Lamps now'], v.outTab || 0, act.outTab, 'louttab');
     if (!v.outTab) {
-        const rh = Math.min(72, (UI.hh() - 150) / OUTSIDE.length);
+        const compact = UI.hh() < 400;
+        const rh = Math.min(72, (UI.hh() - (compact ? 120 : 150)) / OUTSIDE.length);
         OUTSIDE.forEach((r, i) => {
             const y = T + 56 + i * rh, cur = o[r.key], mid = y + rh / 2;
             if (i) cv.fillRect(x, Math.round(y), w, 1, C.hair);
-            cv.text(r.label, x + 4, mid - 4, 18, C.text, { font: 'label', literal: true });
-            cv.text(cur == null ? r.hint : 'In the car now: ' + cur, x + 4, mid + 18, 14, C.sub, lit);
-            UI.segmented(cv, x + w, mid, r.options, want[r.key] || null, (val) => act.outside(r.key, val), 'lout|' + r.key);
+            const left = x + w - UI.fieldWidth(cv, r.options);
+            const hint = cur == null ? (compact ? null : r.hint) : 'In the car now: ' + cur;
+            UI.fitText(cv, r.label, x + 4, mid + (hint ? -4 : 6), 18, C.text, { font: 'label', literal: true }, left - x - 12);
+            if (hint) UI.fitText(cv, hint, x + 4, mid + 17, 14, C.sub, lit, left - x - 12);
+            UI.optionField(cv, left, mid, r.options, want[r.key] || null, (val) => act.outside(r.key, val),
+                { h: Math.min(48, rh - 12), rawKey: 'p96seg|lout|' + r.key });
         });
-        UI.wrap(cv, 'Kept, not sent yet: writing needs this car\'s coding read first, then each change gets a backup, a read back and an undo.', 14, w)
+        if (compact) {
+            cv.text('Выбор сохранён в приложении.', x, T + UI.hh() - 56 + 16, 14, C.amber, lit);
+            cv.text('Настройки автомобиля не изменены.', x, T + UI.hh() - 56 + 38, 14, C.amber, lit);
+        } else UI.wrap(cv, 'Kept, not sent yet: writing needs this car\'s coding read first, then each change gets a backup, a read back and an undo.', 14, w)
             .forEach((ln, i) => cv.text(ln, x, T + UI.hh() - 82 + i * 18, 14, C.amber, lit));
     } else {
         const live = v.live || {}, rows = (live.rows || []).slice(0, 8);
@@ -1001,6 +1030,8 @@ const TOPICS = [
     UI.DEMO_TOPIC,
 ];
 const HELP_TOPICS = TOPICS.concat([UI.REPORT_TOPIC, UI.DATA_TOPIC]);
+// Keep all help text and notes on the short surface without squeezing in a decorative preview.
+const SHORT_HELP = HELP_TOPICS.map(topic => Object.assign({}, topic, { draw: null }));
 const PAGES = [pageAmbient, pageParty, pageOutside];
 
 function head(cv, st, act) {
@@ -1015,7 +1046,8 @@ function head(cv, st, act) {
 
 function draw(cv, v, st, t, act) {
     if (st.page === 'help') {
-        UI.howToUse(cv, HELP_TOPICS, st.topic || 0, t, { title: TITLE, onSelect: act.topic, onBack: act.back, onSettings: act.settings });
+        UI.readRoom(cv);
+        UI.howToUse(cv, UI.hh() < 400 ? SHORT_HELP : HELP_TOPICS, st.topic || 0, t, { title: TITLE, onSelect: act.topic, onBack: act.back, onSettings: act.settings });
     } else if (st.page === 'settings' && st.report && st.report.active()) {
         UI.reportPage(cv, st.report, t, { title: TITLE, onHelp: () => { st.report.close(); act.help(); } });
     } else if (st.page === 'coding') {

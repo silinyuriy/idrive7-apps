@@ -36,7 +36,10 @@ path.join = (...parts) => {
     ]:
         js = once(js, '/' + en + '/', '/' + ru + '/')
     script = Path(root) / 'smoke.js'
-    script.write_text(js)
+    # The upstream test taps individual zone chips on the full-height Garage screen.
+    # Exercise the 520 px selector independently on the recorded G30 below.
+    script.write_text(once(js, 'return new Recorder(w, h);',
+                           'const cv = new Recorder(w, h + 150); cv.extra = 150; return cv;'))
     # Run a second cabin-only session on the G30 layout recorded in our fixture.
     import json
     locs = json.loads((Path(__file__).resolve().parents[2] /
@@ -47,14 +50,20 @@ path.join = (...parts) => {
     g30 = once(g30, 'store.lightsKnown.length === 10', 'store.lightsKnown.length === 19')
     g30 += """
     const G = require(path.join(dir, 'g30'));
-    const matches = (i) => Object.keys(cabin).every(k =>
+    await tap('p96step|lzone|+');
+    await frame();
+    assert(drawn.includes('Контуры'), drawn.join(' / '));
+    await tap('p96step|lzone|-');
+    await frame();
+    assert(drawn.includes('Все зоны'), drawn.join(' / '));
+    const matches = (i) => Object.keys(cabin).length === 19 && Object.keys(cabin).every(k =>
         is(cabin[k], G.pairs[i][[3,6,9,12,15,16,18].includes(+k.split('/')[1]) ? 1 : 2]));
     await tap('p96button|llooks'); await tap('p96button|llookssave');
     await tap('p96button|llooksdone');
     assert(store.looks && store.looks[0]);
     const old = JSON.stringify([store.looks, store.modeColours]);
     await tap('p96button|lg30');
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < G.pairs.length; i++) {
         await tap('lg30|' + i);
         await until('scheme ' + i + ': all 19 modules', () => matches(i), 8000);
         assert.strictEqual(JSON.stringify([store.looks, store.modeColours]),old);
@@ -63,7 +72,7 @@ path.join = (...parts) => {
     await tap('lcol|0');
     await until('ordinary colour after scheme', () => vals().every(c => is(c, P.COLOURS[0][1])));
     assert.deepStrictEqual(refused, []);
-    ok('six G30 schemes by touch; saved looks and drive modes kept');
+    ok('seven G30 schemes by touch; saved looks and drive modes kept');
     process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
 """

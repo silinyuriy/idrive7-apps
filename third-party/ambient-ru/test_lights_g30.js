@@ -6,20 +6,21 @@ const G = load('g30'), S = load('scenes'), LK = load('looks'), lin = load('lin')
 const known = require('../../kit/tools/fixtures/ambient_sync_trace_20261208.json').requests[0][7]
     .map((loc,i) => Object.assign(lin.place(loc), {bus:0, nad:i + 1})).sort((a,b) => a.y - b.y);
 const cabin = new Lights({known, diag: {}, log: {info(){},warn(){}}});
-const expected = [['ffb300','0000ff'],['ff0000','005f66'],['ffb300','702963'],
+const expected = [['00ffa0','ff00ff'],['ffb300','0000ff'],['ff0000','005f66'],['ffb300','702963'],
     ['70ffe5','753cff'],['ffa347','ca2855'],['ffd700','007a4d']];
 assert(G.matches(known));
 for (const bad of [[], lin.sample(), known.slice(1), known.slice(1).concat(known[1])]) assert(!G.matches(bad));
 for (const bad of [{bus:1},{nad:27},{loc:0},{blind:true}]) {
     assert(!G.matches([Object.assign({},known[0],bad)].concat(known.slice(1))));
 }
-assert(!G.make(-1,100) && !G.make(6,80));
-assert.strictEqual(G.pairs.length, 6);
+assert(!G.make(-1,100) && !G.make(expected.length,80));
+assert.strictEqual(G.pairs.length, expected.length);
+assert.strictEqual(G.pairs[0][0], 'Мятный / Розовый');
 const accents = [3,6,9,12,15,16,18];
 const hex = rgb => Buffer.from(rgb).toString('hex');
 for (const decor of ['lower','upper']) {
     S.setDecor(decor);
-    for (let i=0;i<6;i++) {
+    for (let i=0;i<expected.length;i++) {
         const scene = G.make(i,80);
         const saved = LK.of('Test', scene, {}, {});
         const restored = LK.clean(JSON.parse(JSON.stringify([saved])))[0];
@@ -42,4 +43,4 @@ for (const decor of ['lower','upper']) {
 const ordinary = G.make(0,70);
 delete ordinary.g30;
 assert.strictEqual(S.lightAt(ordinary,{part:'lower',loc:12},0),ordinary.lower);
-console.log('Lights RU: 6 G30 schemes, 19 addresses, grouped frame, save and restore, layout checks OK');
+console.log('Lights RU: 7 G30 schemes, 19 addresses, grouped frame, save and restore, layout checks OK');

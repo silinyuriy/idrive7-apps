@@ -2,4 +2,4 @@ Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96
 2026-12-13. Independent Russian adaptation. UI text, font, package metadata and layout. Ambient also coalesces static scene transitions. Original terms apply. Source: https://github.com/silinyuriy/idrive7-apps/tree/main/third-party/ambient-ru
 2026-12-14. Localize the settings version label.
 2026-12-14. Require the original Garage renderer in MGU Store.
-2026-12-14. Russian UI, focus outlines, shared settings and G30 cabin presets.
+2026-12-14. Russian UI, focus outlines, shared settings and seven G30 cabin presets with Mint / Pink first.

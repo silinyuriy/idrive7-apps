@@ -78,7 +78,7 @@ function checkControls(rec) {
             if (inside(a,b) || inside(b,a)) continue;
             const dx=Math.max(a.x,b.x)-Math.min(a.x+a.w,b.x+b.w);
             const dy=Math.max(a.y,b.y)-Math.min(a.y+a.h,b.y+b.h);
-            assert(dx>=0 || dy>=0, 'touch overlap: '+a.key+' / '+b.key);
+            assert(dx>=-1e-8 || dy>=-1e-8, 'touch overlap: '+a.key+' / '+b.key);
         }
     }
 }
@@ -214,6 +214,15 @@ async function lights() {
         flash:{pattern:'both',rate:'normal'},ambient:{scene:{kind:'solid',upper:{rgb:P.COLOURS[5][1],bright:80},lower:{rgb:P.COLOURS[5][1],bright:80}}},lamps:{running:null}};
     v.ambient.lights=lin.sample().concat(Object.values(lin.PLACES).filter(([n])=>/Sunroof|seat back|Console|B-pillar|blade/.test(n)).map(([n])=>({name:n})));
     v.carAmbient=4; v.ambient.n=v.ambient.lights.length;
+    function checkSchemes(rec, height) {
+        const tiles = rec.targets.filter(t => /^lg30[|]/.test(t.key)).sort((a,b) => a.y - b.y || a.x - b.x);
+        assert.strictEqual(tiles.length, 7);
+        assert.deepStrictEqual(tiles.map(t => t.key), g.pairs.map((_,i) => 'lg30|' + i));
+        const done = rec.targets.find(t => t.key === 'p96button|lg30done');
+        assert(done && tiles.every(t => t.y + t.h <= done.y));
+        // Touch targets use physical pixels, even on a zoomed canvas.
+        checkControls({targets: tiles.concat(done), w: UI.RW, h: height});
+    }
     async function draw(label) {
         labels = null;
         P.draw(UI.shotRec(Recorder),v,st,0,act);
@@ -221,6 +230,7 @@ async function lights() {
         start(label);
         const rec = UI.shotRec(Recorder);
         P.draw(rec,v,st,0,act);
+        if (label === 'g30') checkSchemes(rec, UI.RH + UI.SHOT_EXTRA);
         return finish(rec,UI.RW,UI.RH+UI.SHOT_EXTRA);
     }
     await draw('cabin');
@@ -232,6 +242,21 @@ async function lights() {
     v.schemesReady = v.armed = true;
     const g30 = await draw('g30');
     for (const pair of g.pairs) for (const label of pair[0].split(' / ')) assert(g30.includes(label),label);
+    // Short surface without Garage's extra 150 px. The effect and brightness
+    // controls must never take a tap intended for the Schemes button.
+    labels = null;
+    const fade = {kind:'fade', colours:g.pairs.slice(0,5).map(p=>p[1]), upper:v.ambient.scene.upper};
+    for (const view of [{schemesOpen:true}, {}, {region:'dash', regionColours:{dash:fade.upper}},
+                        {ambient:Object.assign({},v.ambient,{scene:fade})}, {customOpen:true}]) {
+        const raw = new Recorder(UI.RW, UI.RH);
+        P.draw(UI.zoom(raw), Object.assign({},v,{schemesOpen:false},view), st, 0, act);
+        if (view.schemesOpen) checkSchemes(raw, UI.RH);
+        else {
+            const targets = raw.targets.filter(t => t.x > UI.RW * 0.43);
+            assert(targets.some(t => t.key === (view.customOpen ? 'lpaldone' : 'p96button|lg30')));
+            checkControls({targets, w:raw.w, h:raw.h});
+        }
+    }
     v.schemesReady = v.armed = v.schemesOpen = false;
     v.ambient = before;
     v.bmw={on:true,open:true,slot:4,before:7};
