@@ -309,9 +309,12 @@ class Lights extends EventEmitter {
         const ov = overlays && (overlays.find(o => o.door && o.test(light)) || overlays.find(o => o.test(light)));
         // (an overlay, a turn signal's glow or an open door, still shows while the lights are off by day)
         if (ov) {
-            const level = ov.door ? this._doorPulse(light, now).level : 1;
+            const pulse = ov.door && this._doorPulse(light, now);
+            const level = pulse ? pulse.level : 1;
             const v = ov.at(now - ov.t0, ov.door ? level > 0 : !!this._phase);
-            return { rgb: v.rgb, bright: Math.round(v.bright * level * (this._dim || 1)) };
+            const bright = Math.round(v.bright * level * (this._dim || 1));
+            if (pulse && pulse.red != null) return { rgb: [pulse.red, 0, 0], bright: Math.max(1, bright) };
+            return { rgb: v.rgb, bright };
         }
         const sc = scene || this.scene;
         if (!sc || (sc.g30 && !G30.matches(this.lights))) return null;
@@ -881,6 +884,7 @@ class Lights extends EventEmitter {
                     if (p.phase != null && !(reply && reply[0] === 0x6e && echo(0x2e, w.frame)(reply))) {
                         p.phase = w.previous ? w.previous.phase : null;
                         p.level = w.previous ? w.previous.level : 1;
+                        p.red = w.previous ? w.previous.red : 254;
                         p.plateau = w.previous ? w.previous.plateau : false;
                     }
                     // Three or four serial replies can take longer than a

@@ -1,6 +1,6 @@
 'use strict';
 /* The recorder lives in the autostart background, not the visible RHMI page.
- * UI only posts a start/stop request and displays durable reports. */
+ * If the worker misses a colour request, the requesting instance can take over. */
 const mgu=require('./kit/mgu'),qr=require('./kit/qr');
 const {reportPages,readCatalog}=require('./catalog'),{drawPage,MODES,preferredEvent}=require('./page'),{Recorder,report}=require('./recorder');
 const {collect}=require('./archive'),{publish}=require('./export_client');

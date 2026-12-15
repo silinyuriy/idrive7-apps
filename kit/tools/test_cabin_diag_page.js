@@ -92,7 +92,32 @@ for(const [reading,expected] of [[{identityNrc:'22'},'индекса · NRC 22']
 for (const gotColour of [false,true]) {
     const rows=[],cv={textWidth:(s,z)=>s.length*z*0.68,text(s){rows.push(s);}};
     const data=[[0,'ambient.statusAmbientLightInteriorUserSetting','brightness']];
+    for(const v of ['SIGNAL_UNGUELTIG','{}','FARBAUSWAHL_13','null'])
+        data.push([0,'ambient.statusAmbientLightInteriorColour',v]);
     if(gotColour)data.push([1,'ambient.statusAmbientLightInteriorColour','FARBAUSWAHL_6']);
     drawPage(cv,t,{mode:'palette',phase:'recording',remaining:172,events:data.length,active:{events:data}});
     assert(rows.includes(gotColour?'Показаний BMW — 1':'Показаний цвета BMW пока нет.'));
+}
+
+{
+    const rows=[],cv={textWidth:(s,z)=>s.length*z*0.68,text(s){rows.push(s);}};
+    const events=[8,8,7,3,7].map((n,i)=>[i,'ambient.statusAmbientLightInteriorColour',
+        JSON.stringify({statusMenuAmbientePanoramicRoofInteriorLighting:'FARBAUSWAHL_'+n})]);
+    drawPage(cv,t,{mode:'palette',phase:'recording',remaining:172,events:events.length,active:{events}});
+    assert(rows.includes('Коды BMW по порядку — 8, 7, 3, 7'));
+    assert(rows.includes('Показаний BMW — 5'));
+}
+
+// Both screens use the same compact history. Use the comma supported by
+// the head unit's label font. A long history must still fit beside the QR.
+for(const ready of [false,true]){
+    const rows=[],cv={textWidth:(s,z)=>s.length*z*0.68,text(s,x,y,z){
+        assert(x+this.textWidth(s,z)<=1491,s);rows.push(s);
+    },fillRect(){}};
+    const values=[3,8,7,10,11,12,10,10,11,12,10,11,12,10,11,12];
+    const events=values.map((n,i)=>[i,'ambient.statusAmbientLightInteriorColour','FARBAUSWAHL_'+n]);
+    drawPage(cv,t,{mode:'palette',phase:ready?'ready':'recording',remaining:42,
+        code:ready?{size:77,get:()=>false}:null,page:0,total:1,events:events.length,
+        active:ready?null:{events},report:ready?{events,ok:true}:null});
+    assert(rows.includes('Коды BMW по порядку — ... 10, 11, 12, 10, 11, 12, 10, 11, 12, 10, 11, 12'),rows);
 }

@@ -124,7 +124,7 @@ path.join = (...parts) => {
     await sleep(1100);
     const pulses = cabinSeen.slice(9);
     if (grouped) {
-        assert(pulses.length >= 2 && pulses.every(w=>w.on && w.nad===3 && w.rgb==='254,0,0'));
+        assert(pulses.length >= 2 && pulses.every(w=>w.on && w.nad===3 && /^[0-9]+,0,0$/.test(w.rgb) && w.bright>0));
     } else assert.deepStrictEqual(pulses,[]);
     const closeAt = cabinSeen.length;
     for (const k of Object.keys(cabin)) cabin[k] = {rgb:carRgb,bright:35,secs:0};
@@ -145,6 +145,8 @@ path.join = (...parts) => {
     (Path(root) / 'boot-g30.js').write_text(boot)
     for mode in ('cold', 'warm', 'unverified'):
         subprocess.run([node, Path(root) / 'boot-g30.js', mode], check=True, timeout=25)
+    g30 = once(g30, 'return Promise.resolve({ iface: iface, available: true });',
+               'return Promise.resolve({ iface: iface, available: true, proxy:{iface} });')
     g30 += """
     const G = require(path.join(dir, 'g30'));
     await tap('p96step|lzone|+');
@@ -178,28 +180,13 @@ path.join = (...parts) => {
     await sleep(450);
     assert(matches(6), 'hold prior scheme until all door switches are known');
     speed(0);
-    await tap('p96button|lg30start');
-    await frame();
-    assert(drawn.join(' ').includes('Закройте все двери'), drawn.join(' '));
+    assert(!(await frame()).targets.some(t=>t.key==='p96button|lg30start'));
     assert(store.g30Start);
     door(closed);
     await until('pending mint and pink', () => matches(0) && vals().every(c=>c && c.bright>0) &&
         drawn.join(' ').includes('Цвета и яркость проверены'), 8000);
-    // Test the owner's on-screen path. A single 07 outlasting the old
-    // one-retry window must first block and then recover only if clear.
-    footFlags=12;
-    speed(0);
-    const checkpoint=cabinSeen.length;
-    await tap('p96button|lg30start');
-    await until('persistent passenger footwell warning', () => drawn.join(' ').includes('07/00/07/00'), 8500);
-    assert(drawn.join(' ').includes('Без общего старта'));
-    assert(cabinSeen.slice(checkpoint).every(w=>w.nad && w.bright && w.rgb!=='255,255,255'));
-    footFlags=2;
-    speed(0);
-    await tap('p96button|lg30start');
-    await until('stationary colour match', () => drawn.join(' ').includes('Проверка пройдена'), 8500);
-    assert.strictEqual(footFlags,0);
-    await until('test renewal', () => vals().every(c => c && c.secs === 60), 5000);
+    // No manual check: a confirmed automatic start must renew all modules.
+    await until('automatic renewal', () => vals().every(c => c && c.secs === 60), 5000);
     speed(0);
     const at = cabinSeen.length;
     door(closed);
@@ -220,7 +207,7 @@ path.join = (...parts) => {
     speed(0);
     await tap('lg30|0');
     await until('return to mint', () => matches(0) && vals().every(c=>c && c.bright>0), 8000);
-    ok('G30 automatic grouped scene changes and optional diagnostics');
+    ok('G30 automatic grouped scene changes without a manual button');
     await tap('p96button|lg30done');
     assert.strictEqual(store.g30DoorV4,true);
     assert.strictEqual(store.doorRed, 'on');
@@ -232,9 +219,13 @@ path.join = (...parts) => {
     const saved = JSON.stringify(store.ambientKept);
     const start = cabinSeen.length;
     const footwells = () => [13, 19].every(n => is(cabin['0/' + n], G.pairs[0][2]));
-    const red = n => is(cabin['0/' + n], [255, 0, 0]);
+    const red = n => {const c=cabin['0/'+n];return c && c.rgb[0]>=42 && c.rgb[1]===0 && c.rgb[2]===0 && c.bright>0;};
     door({statusDoorSwitchDRD: 1});
     await until('only the driver door signals', () => red(9), 5000);
+    await until('deepest red level', () => red(9) && cabin['0/9'].bright===1, 6000);
+    await until('returns to full red', () => red(9) && cabin['0/9'].bright===100, 6000);
+    const wave=cabinSeen.slice(start).filter(w=>w.nad===9).slice(0,17);
+    assert.deepStrictEqual(wave.map(w=>w.bright),[100,85,66,47,30,17,9,4,1,4,9,17,30,47,66,85,100]);
     assert(footwells(), 'door open: both footwells must keep the active colour');
     // A partial event must leave the driver warning in effect.
     door({statusDoorSwitchPSDR: 'TUER_OFFEN'});
@@ -284,6 +275,34 @@ path.join = (...parts) => {
     await until('manual handover still works', () => vals().every(c => c === null), 5000);
     assert.deepStrictEqual(refused, []);
     ok('seven G30 schemes by touch; saved looks and drive modes kept');
+    const iface='de.bmw.infotainment.misc.ComfortFunctionIuK', changes=[];
+    const hear=n=>watchers[iface].statusAmbientLightInteriorColour({statusMenuAmbientePanoramicRoofInteriorLighting:'FARBAUSWAHL_'+n});
+    signals.set=async(proxy,name,args)=>{
+        assert.strictEqual(proxy.iface,iface);
+        assert.strictEqual(name,'ambientLightInteriorColour');
+        const n=Number(args.controlMenuAmbientePanoramicRoofInteriorLighting.split('_')[1]);
+        changes.push(n); hear(n);
+    };
+    speed(0); hear(3);
+    await tap('p96button|lbmw');
+    await tap('lslot|8');
+    await until('pure blue',()=>changes.length===1 && store.bmwOnly && store.bmwSlotBefore===3,3000);
+    assert.deepStrictEqual(changes,[8]);
+    await tap('p96button|lbmwbind');
+    await tap('lassign|7');
+    assert.strictEqual(G.stockSlot(6,3,store.g30BmwOrder),8);
+    assert.strictEqual(G.stockSlot(5,3,store.g30BmwOrder),7);
+    const keep=JSON.stringify(store.g30BmwOrder);
+    await tap('p96button|lbmwbind');
+    hear(11); // BMW menu changed while local reassignment was open
+    await tap('lassign|8');
+    assert.strictEqual(JSON.stringify(store.g30BmwOrder),keep);
+    assert.deepStrictEqual(changes,[8]);
+    assert.strictEqual(store.bmwSlotBefore,3);
+    await tap('p96button|lbmwback');
+    await until('restore original slot',()=>changes.length===2 && !store.bmwSlotBefore,5000);
+    assert.deepStrictEqual(changes,[8,3]);
+    ok('G30 local assignment, no writes, stale choice ignored, exact original selector restored');
     process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
 """

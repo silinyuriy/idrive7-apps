@@ -18,3 +18,4 @@ Lights RU 0.6.165. Wait for clear footwells, confirm stale LIN frames and keep r
 Lights RU 0.6.166. Optional lit scene changes, finer G30 door signal, Russian settings and control focus bounds.
 Lights RU 0.6.167. Automatic checked G30 scene start and native door warning cadence.
 Lights RU 0.6.168. One on/off switch for the app door signal. Keep selected colours on active zones. Combine both white slots on G30 and restore the exact original BMW slot.
+Lights RU 0.6.169. Local G30 menu calibration, automatic checks, deep open-door pulse and complete Russian help paragraphs.

@@ -862,7 +862,10 @@ async function run() {
         await busy;await c.wait();
         assert(c.writes.length && c.writes.every(d=>d[2]&&!ff(d)));
         if (reason==='door') {
-            assertEqual(c.live[8].slice(1),[254,0,0]);
+            // Red changes with the intensity, including during a staged start cancellation.
+            assertEqual(c.live[8].slice(2),[0,0]);
+            assert([[100,254],[85,238],[66,217],[47,190],[30,160],[17,128],[9,98],[4,72],[1,42]]
+                .some(([level,red])=>level===c.live[8][0] && red===c.live[8][1]));
             c.out.doors([],true,false);await c.wait();
         }
         assertEqual(c.live,colours(1,80));

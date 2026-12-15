@@ -74,7 +74,7 @@
       "title": "Lights RU",
       "author": "silinyuriy · RU",
       "description": "На стоянке схемы G30 запускаются автоматически. После короткой паузы все 19 зон загораются вместе. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.",
-      "version": "0.6.168",
+      "version": "0.6.169",
       "mguHmi": [
         "ID7",
         "ID8"
@@ -86,10 +86,10 @@
         "mgu-inputgate": "1.1.0"
       },
       "artifact": {
-        "name": "p96_lights@0.6.168.tgz",
-        "size": 1665303,
-        "sha256": "1393da2baa654ed0f96925e2e4ed5f689f08eb005384e7d5320d6ea9349942e8",
-        "url": "p96_lights@0.6.168.tgz"
+        "name": "p96_lights@0.6.169.tgz",
+        "size": 1667369,
+        "sha256": "14f16a9d7daa54c6c4aed7a7dafc5f180131286691c7a9141fe04fbee2c393e9",
+        "url": "p96_lights@0.6.169.tgz"
       },
       "icon": "p96_lights.png",
       "iconSha256": "45bf553b187f5d5271b1f1475163e256d97a142caf557dd76c5aa26e3e454b67",

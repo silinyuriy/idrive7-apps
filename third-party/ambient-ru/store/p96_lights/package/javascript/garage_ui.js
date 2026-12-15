@@ -2139,11 +2139,16 @@ function wrap(cv, str, size, maxW, font) {
     if (lines) return lines;
     lines = [];
     const o = { literal: true, font: font || 'label' };
-    String(Array.isArray(str) ? str.join('\n\n') : str).split(/\n\s*\n/).forEach((para, pi) => {
+    // Help translations are keyed by the complete original message.
+    // Splitting first sends fragments through the word-by-word fallback.
+    const block = Array.isArray(str) ? str.join('\n\n') : String(str);
+    const exact = I18N && I18N.dict && Object.prototype.hasOwnProperty.call(I18N.dict, block);
+    (exact ? I18N.dict[block] : block).split(/\n\s*\n/).forEach((para, pi) => {
         if (pi) lines.push('');
         let cur = '';
         // a number never breaks: "3 000" and a number with its unit ("50 °C", "12.4 V") stay on one line
-        const words = tr(para.replace(/\s+/g, ' ').trim()).split(' ').reduce((a, wd) => {
+        const clean = para.replace(/\s+/g, ' ').trim();
+        const words = (exact ? clean : tr(clean)).split(' ').reduce((a, wd) => {
             const prev = a[a.length - 1];
             if (prev != null && /\d$/.test(prev) && (/^\d{3}\b/.test(wd) || /^(°C|°F|°|%|V|A|km|mi|bar|psi|rpm|g|kg|h|min|s|ms|kW|hp|Nm|км|км\/ч|м|мин|ч|с|мс|об\/мин|кВт|В|бар|л|л\/100)[,.;:)]?$/.test(wd))) a[a.length - 1] = prev + ' ' + wd; else a.push(wd);
             return a;
@@ -4086,15 +4091,15 @@ function closeInfo() { pop.open = false; }
 let PW = 1300, PH = 440, AW = 630;
 /** What the screen shows of the page, in logical px: the rail and the page with the side menu, else the page. */
 function screenRoom(cv) {
-    if (look.rail && menuOn(cv)) return { w: railW() + (cv.w || W), h: H + Math.max(0, Math.floor(cv.extra || 0)) - RAIL_TOP - 12 };
-    return { w: cv.w || W, h: cv.h || H };
+    if (look.rail && menuOn(cv)) return { w: railW() + (cv.w || W), h: H + Math.floor(cv.extra || 0) - RAIL_TOP - 12 };
+    return { w: cv.w || W, h: cv.__zk ? H + Math.floor(cv.extra || 0) : cv.h || H };
 }
 /** How many px an info's text is too long for its popup on this screen (0: it fits). */
 function popupOver(cv, info) { return Math.max(0, popupSize(cv, info) - PH); }
 /** The info popup's size for this screen: at most 1300 x 440, never wider or taller than what shows (a zoomed app). */
 function popupSize(cv, info) {
     const r = screenRoom(cv);
-    PW = Math.min(1300, r.w - 24); PH = Math.min(440, r.h - 8); AW = Math.round(PW * 0.485);
+    PW = Math.min(1300, r.w - 24); PH = Math.min(440, r.h - 8); AW = info && (info.draw || info.art) ? Math.round(PW * 0.485) : 0;
     if (!info) return 0;
     // a long text: the panel taller first, then the picture beside it narrower, so the letters never get smaller
     const need = () => {
@@ -4113,10 +4118,10 @@ let PX = 150, PY = 40;
  */
 function popupAt(cv, w, h) {
     if (look.rail && menuOn(cv)) {
-        const top = RAIL_TOP + 6, bot = H + Math.max(0, Math.floor(cv.extra || 0)) - 6;
+        const top = RAIL_TOP + 6, bot = H + Math.floor(cv.extra || 0) - 6;
         return { x: Math.round((-railW() + (cv.w || W)) / 2 - w / 2), y: Math.round(Math.max(top, (top + bot) / 2 - h / 2)) };
     }
-    return { x: Math.round((cv.w || W) / 2 - w / 2), y: Math.round((cv.h || H) / 2 - h / 2) };
+    return { x: Math.round((cv.w || W) / 2 - w / 2), y: Math.round(screenRoom(cv).h / 2 - h / 2) };
 }
 /** The popup panel, its text, X and Got it, at scale s about the screen centre (s 1: the cached layer). */
 /** The body text of an info: text, or sections [{ head, text }] as paragraphs ("Head: text"). */
@@ -4128,7 +4133,7 @@ function popupPanel(c, info, ox, oy, s) {
     const S = (v) => v * s, cx = PW / 2, cy = PH / 2, X = (v) => ox + cx + (v - cx) * s, Y = (v) => oy + cy + (v - cy) * s;
     // OS X (reference b-07, b-12, b-35): a flat panel lighter than the page, no frame, the text in white and mint
     panelFace(c, X(0), Y(0), S(PW), S(PH), S(RR.panel));
-    ctlFace(c, X(24), Y(24), S(AW), S(PH - 48), 'field');
+    if (AW) ctlFace(c, X(24), Y(24), S(AW), S(PH - 48), 'field');
     const tx = AW + 60, tw = PW - tx - 40;
     // OS X writes a panel's head in regular letters, its small label in sentence case (no capitals, no spacing)
     if (info.label) { const L = String(tr(info.label)); c.text(L.charAt(0).toUpperCase() + L.slice(1), X(tx), Y(58), 16, C.dim, { font: 'label', literal: true }); }

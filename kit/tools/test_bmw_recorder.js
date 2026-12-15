@@ -102,11 +102,54 @@ async function run(){
     assert(client.request('palette'));assert(client.view('palette').pending);
     time+=5000;assert(client.view('palette').missed);worker.tick();
     assert(!client.view('palette').active);assert(client.view('palette').missed);
+    const nextViewer=new Recorder(bg,Object.assign(opts(),{pid:45})).start();
+    assert(!nextViewer.view('palette').missed && !nextViewer.view('palette').active);
+    nextViewer.close();
     assert(client.request('palette'));worker.tick();await wait();
     assert.strictEqual(client.view('palette').active.phase,'recording');
     assert(!client.view('palette').missed);assert(client.request('palette'));worker.tick();
     assert.strictEqual(client.view('palette').report.end,'user-stop');
     worker.close();client.close();
+    // A previous ignition cycle left a PID that belongs to a different
+    // process now, a half-written file, or a suspended owner. No retry tap.
+    for(const contents of ['', '{', JSON.stringify({pid:33}),JSON.stringify({pid:44,token:'old'})]){
+        const d=fs.mkdtempSync(path.join(os.tmpdir(),'bmw-prior-boot-'));
+        const lock=path.join(d,'bmw-live-owner');
+        fs.writeFileSync(lock,contents);
+        const session=new Recorder({dataDir:d,signals},Object.assign(opts(),{pid:44,pidAlive:()=>true})).start();
+        assert(!session.owner);
+        assert(session.request('palette'));
+        time+=1500;session.tick();assert(session.view('palette').pending&&!session.owner);
+        time+=750;session.tick();await wait();
+        assert(session.owner&&session.view('palette').active.phase==='recording');
+        handlers[pal.iface][field]({statusMenuAmbientePanoramicRoofInteriorLighting:'FARBAUSWAHL_8'});
+        assert(session.snapshot().session.events.some(e=>e[1]==='ambient.'+field && e[2].indexOf('FARBAUSWAHL_8')>=0));
+        assert(session.request('palette'));
+        assert(session.view('palette').report.events.some(e=>e[1]==='ambient.'+field));
+        session.close();assert(!fs.existsSync(lock));
+    }
+    const stalled={dataDir:fs.mkdtempSync(path.join(os.tmpdir(),'bmw-stalled-')),signals};
+    const back=new Recorder(stalled,opts()).start();
+    const ui=new Recorder(stalled,Object.assign(opts(),{pid:44})).start();
+    alive.add(44);
+    assert(ui.request('palette'));
+    time+=3000;ui.tick();await wait();
+    const activeId=ui.view('palette').active.id;
+    assert(!back.save());back.tick();back.close();
+    assert(ui.owner&&ui.view('palette').active.id===activeId);
+    assert(ui.request('palette'));assert.strictEqual(ui.view('palette').report.id,activeId);
+    ui.close();
+    // Healthy background, then a stall on stop. No competing recorder may
+    // overwrite the persisted report after the owner has changed.
+    const host=new Recorder(stalled,opts()).start();
+    const app=new Recorder(stalled,Object.assign(opts(),{pid:44})).start();
+    assert(app.request('palette'));time+=750;host.tick();await wait();
+    const started=app.view('palette').active.id;
+    time+=3000;app.tick();assert(!app.owner);
+    assert(app.request('palette'));time+=2250;app.tick();await wait();
+    assert(app.owner&&!app.view('palette').active);
+    host.tick();host.close();assert.strictEqual(app.view('palette').report.id,started);
+    assert.strictEqual(app.view('palette').report.end,'user-stop');app.close();
     // UI wiring: no live service required, mock a durable completed report.
     let impl,clicks={},labels=[],frames=0,encoded=[],published=0;
     const url='http://192.168.10.1:8476/0123456789abcdef0123456789abcdef/bmw-diagnostics.tar.gz';

@@ -17,26 +17,43 @@ const pairs = [
 // G30 iDrive menu order. Swatches include this car's two BimmerCode
 // customisations. Only the original BMW slot is passed to the car.
 const stock = [
-    {slot:3, name:'Бронзовый', rgb:[255, 0, 153]},
-    {slot:4, name:'Бронзовый – Белый', rgb:[232, 153, 55], white:true},
-    {slot:5, name:'Оранжевый', rgb:[255, 100, 0]},
-    {slot:6, name:'Оранжевый – Белый', rgb:[255, 0, 0]},
+    {slot:4, name:'Бронзовый', rgb:[255, 0, 153]},
+    {slot:3, name:'Бронзовый – Белый', rgb:[232, 153, 55], white:true},
+    {slot:6, name:'Оранжевый', rgb:[255, 100, 0]},
+    {slot:5, name:'Оранжевый – Белый', rgb:[255, 0, 0]},
     {slot:1, name:'Белый', rgb:[255, 255, 255]},
-    {slot:7, name:'Синий', rgb:[24, 58, 255]},
-    {slot:8, name:'Синий – Белый', rgb:[24, 58, 255], white:true},
-    {slot:9, name:'Зеленый', rgb:[0, 211, 85]},
-    {slot:10, name:'Зеленый – Белый', rgb:[0, 211, 85], white:true},
-    {slot:11, name:'Сиреневый', rgb:[184, 70, 255]},
-    {slot:12, name:'Сиреневый – Белый', rgb:[184, 70, 255], white:true}
+    {slot:8, name:'Синий', rgb:[24, 58, 255]},
+    {slot:7, name:'Синий – Белый', rgb:[24, 58, 255], white:true},
+    {slot:10, name:'Зеленый', rgb:[0, 211, 85]},
+    {slot:9, name:'Зеленый – Белый', rgb:[0, 211, 85], white:true},
+    {slot:12, name:'Сиреневый', rgb:[184, 70, 255]},
+    {slot:11, name:'Сиреневый – Белый', rgb:[184, 70, 255], white:true}
 ];
-function stockNumber(raw) {
-    return stock.findIndex(c => c.slot === (raw === 2 ? 1 : raw)) + 1 || null;
+// Keep physical selectors separate from menu positions. This default uses
+// paired solid/white corrections reported on the G30. BMW may encode them
+// differently. A local binding always exchanges two positions, never writes
+// to the car and never changes the raw selector saved for Back to colour.
+const defaults = stock.map(c => c.slot);
+function stockOrder(order) {
+    return Array.isArray(order) && order.length === defaults.length &&
+        defaults.every(n => order.includes(n)) && order[4] === 1 ? order : defaults;
 }
-function stockSlot(i, current) {
-    const entry = stock[i];
-    if (!entry) return null;
-    // Do not issue another white command merely to normalise the alias.
-    return entry.slot === 1 && current === 2 ? 2 : entry.slot;
+function stockNumber(raw, order) {
+    return stockOrder(order).indexOf(raw === 2 ? 1 : raw) + 1 || null;
+}
+function stockSlot(i, current, order) {
+    if (!Number.isInteger(i) || i < 0 || i >= stock.length) return null;
+    const slot = stockOrder(order)[i];
+    return slot === 1 && current === 2 ? 2 : slot;
+}
+function bindStock(order, raw, position) {
+    const src = stockNumber(raw, order);
+    if (!src || src === 5 || !Number.isInteger(position) || position < 1 ||
+        position > stock.length || position === 5) return null;
+    const next = stockOrder(order).slice();
+    next[src - 1] = next[position - 1];
+    next[position - 1] = raw;
+    return next;
 }
 function matches(list) {
     return Array.isArray(list) && list.length === locations.length &&
@@ -57,17 +74,23 @@ function colour(scene, light) {
     return accent ? scene.upper : scene.lower;
 }
 
-// Optional app fallback when the car has no native warning. The bus can
-// only deliver a few changes per second. Keep the red strip lit and vary
-// it gently over eight accepted sends. Limit the change to six points,
-// even after a timeout, without increasing the diagnostic request rate.
-const pulseLevels = [100, 96, 90, 84, 80, 84, 90, 96];
+// The G30 accepts one colour per acknowledged write. Use an eased
+// perceived-lightness ramp and vary both the red byte and brightness.
+// Endpoints stay red. Do not jump ahead after a slow / rejected reply.
+const ramp = Array.from({ length: 9 }, (_, i) => {
+    const x = i / 8;
+    const lightness = 0.015 + 0.985 * (0.55 * x + 0.45 * (1 - Math.cos(Math.PI * x)) / 2);
+    const y = lightness <= 0.08 ? lightness / 9.033 : Math.pow((lightness + 0.16) / 1.16, 3);
+    const red = Math.round(254 * Math.pow(y, 0.28));
+    return { red, level: Math.max(1, Math.round(25400 * y / red)) / 100 };
+});
 function pulse(previous, now, doors) {
-    const phase = previous && previous.phase != null ?
-        (previous.phase + 1) % pulseLevels.length : 0;
+    const phase = previous && previous.phase != null ? (previous.phase + 1) % 16 : 0;
+    const point = ramp[Math.abs(8 - phase)];
     return { phase, sent: now, next: now + (doors > 1 ? 260 : 150), pause: 20,
-        level: pulseLevels[phase] / 100, plateau: phase === 0 || phase === 4 };
+        level: point.level, red: point.red, plateau: phase === 0 || phase === 8 };
 }
+
 
 // The front dash strip and both front door trims meet in the driver's
 // field of view. Leave no footwell, tray or rear write between them when
@@ -77,4 +100,4 @@ function orderTrim(items) {
     const rank = it => !it.nad ? -2 : trim.indexOf(it.nad);
     items.sort((a,b) => rank(a) - rank(b));
 }
-module.exports = { stock, stockNumber, stockSlot, matches, pairs, accents, make, colour, pulse, orderTrim };
+module.exports = { stock, stockNumber, stockSlot, bindStock, matches, pairs, accents, make, colour, pulse, orderTrim };

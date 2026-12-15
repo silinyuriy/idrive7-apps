@@ -273,11 +273,14 @@ function pageAmbient(cv, v, st, t, act) {
     const g = gateLine(v, 'ambient');
     const am = v.ambient || {};
     const g30Layout = G30.matches(am.lights) && !am.blind;
+    // In BMW-only mode the app can be running before module discovery.
+    // The remembered layout is for menu numbering only, never LIN control.
+    const g30Menu = g30Layout || !!(v.bmw && v.bmw.g30 && (am.blind || !am.lights || !am.lights.length));
     if (g && !g30Layout) UI.fitText(cv, g[0], L + 20, T + UI.hh() - 16, 14, g[1], lit, lw - 40);
     // what the car's own menu says now, and which lights the body controller has (read from the car)
     const hue = /^hue (\d+)$/.exec(v.carAmbient), slot = /^colour (\d+) of the car menu$/.exec(v.carAmbient);
     const rawSlot = (v.bmw && v.bmw.slot) || (slot ? Number(slot[1]) : Number(v.carAmbient));
-    const menuSlot = g30Layout && G30.stockNumber(rawSlot);
+    const menuSlot = g30Menu && G30.stockNumber(rawSlot, v.bmw && v.bmw.order);
     const carSet = menuSlot ? 'Схема BMW ' + menuSlot : hue ? 'Оттенок BMW ' + hue[1] : slot ? 'Схема BMW ' + slot[1] :
         v.carAmbient != null ? 'Схема BMW ' + v.carAmbient : null;
     const found = v.ambient && v.ambient.n ? 'Найдено модулей — ' + v.ambient.n : null;
@@ -305,7 +308,7 @@ function pageAmbient(cv, v, st, t, act) {
         UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'off'), 'ldoorred');
     }
     const x = L + lw + 14, w = R - x;
-    if (v.bmw && v.bmw.open) { pageBmw(cv, v, x, w, act, g30Layout); return; }
+    if (v.bmw && v.bmw.open) { pageBmw(cv, v, x, w, act, g30Menu); return; }
     if (v.modesOpen) { pageModes(cv, v, x, w, act); return; }
     if (v.schemesOpen) { pageG30(cv, v, x, w, act); return; }
     if (v.looks && v.looks.open) { pageLooks(cv, v, x, w, act); return; }
@@ -447,11 +450,7 @@ function pageG30(cv, v, x, w, act) {
     const note = ready ? 'Первый цвет — контуры ' + G30.accents.join(', ') + '. Второй — остальные.'
         : !v.armed ? 'В деморежиме доступен только просмотр.' : !G30.matches(am.lights) || am.blind ?
             'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
-    let bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
-    if (ready || start.busy || start.verified) {
-        const label = start.busy ? 'Отменить' : 'Проверка зон';
-        bw += 14 + UI.button(cv, x + 34 + bw, T + hh - 64, label, () => act.checkStart(), { key: 'lg30start' });
-    }
+    const bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
     const hint = start.note || (ready ?
         'После короткой паузы все 19 зон загораются вместе.' : note);
     UI.fitText(cv, hint, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
@@ -573,13 +572,15 @@ function pageBmw(cv, v, x, w, act, g30) {
     UI.card(cv, x, T, w, hh, 'BMW colours', { info: INFO.bmw });
     cv.text('BMW colours only', x + 20, y0 + 22, 18, C.text, lit);
     UI.toggle(cv, x + w - 20, y0 + 16, !!b.on, act.bmwOnly, 'lbmwon');
-    if (!compact) UI.wrap(cv, 'В этом режиме светом управляет автомобиль. Чтобы включить схемы и сигнал двери Lights RU, выключите этот режим.', 15, w - 40)
+    const binding = g30 && !!b.binding;
+    if (!compact) UI.wrap(cv, binding ? 'Кнопки обменяются назначениями. Белый цвет остаётся на месте.' :
+        'Светом управляет автомобиль. Выключите этот режим для схем Lights RU и красного сигнала двери.', 15, w - 40)
         .slice(0, 2).forEach((ln, i) => cv.text(ln, x + 20, y0 + 50 + i * 20, 15, C.dim, lit));
-    const total = g30 ? G30.stock.length : 12, selected = g30 ? G30.stockNumber(b.slot) : b.slot;
+    const total = g30 ? G30.stock.length : 12, selected = g30 ? G30.stockNumber(b.slot, b.order) : b.slot;
     const gy = compact ? T + 92 : y0 + 96;
     const gh = compact ? Math.min(50, Math.floor((hh - 228) / 2)) : Math.max(44, Math.min(64, (hh - 314) / 2));
     for (let i = 0; i < total; i++) {
-        const n = g30 ? G30.stockSlot(i, b.slot) : i + 1;
+        const n = g30 ? G30.stockSlot(i, b.slot, b.order) : i + 1;
         const gw = (w - 40) / (i < 6 ? 6 : total - 6);
         const cx = x + 20 + gw * (i % 6), cy = gy + Math.floor(i / 6) * (gh + 12), on = selected === i + 1;
         ctlFace(cv, cx + 4, cy, gw - 8, gh, on ? 'primary' : 'ctl');
@@ -590,15 +591,21 @@ function pageBmw(cv, v, x, w, act, g30) {
             cv.roundRect(cx + 14, sy, gw - 28, compact ? 5 : 9, 2, c.rgb.concat(255));
             if (c.white) cv.roundRect(cx + 14, sy, gw - 28, compact ? 2 : 3, 1, [255, 255, 255, 255]);
         }
-        if (cv.target) cv.target(cx + 4, cy, gw - 8, gh, () => act.bmwSlot(n), 'lslot|' + n, 8);
+        if (binding) {
+            if (cv.target && i !== 4) cv.target(cx + 4, cy, gw - 8, gh, () => act.bmwAssign(i + 1), 'lassign|' + (i + 1), 8);
+        } else if (cv.target) cv.target(cx + 4, cy, gw - 8, gh, () => act.bmwSlot(n), 'lslot|' + n, 8);
     }
     const ly = gy + 2 * gh + (compact ? 34 : 42);
-    const line = b.note ? ['Not sent: ' + b.note, C.amber] : b.error ? ['The car did not take it: ' + b.error, C.amber] : b.busy ? ['Sending to the car...', C.dim]
+    const line = binding ? ['Выберите номер фактического цвета. Свет не изменится.', C.text]
+        : b.note ? [b.note, C.amber] : b.error ? ['Автомобиль не подтвердил смену цвета.', C.amber] : b.busy ? ['Отправка команды…', C.dim]
         : selected ? ['Выбрана схема ' + selected + ' из ' + total + (g30 ? ' · ' + G30.stock[selected - 1].name : ''), C.green] : ['The car has not said its colour yet', C.dim];
     UI.fitText(cv, line[0], x + 20, ly, 16, line[1], lit, w - 40);
     UI.fitText(cv, g30 ? 'BimmerCode · 1 — розовый, 4 — красный.' : 'Цвета зависят от комплектации автомобиля.', x + 20, ly + 22, 14, C.dim, lit, w - 40);
     if (!b.on) UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.bmwOpen(false), { key: 'lbmwdone' });
-    if (b.before && b.before !== b.slot) {
+    if (binding || (g30 && b.on && v.armed && selected && selected !== 5 && !b.busy && !b.error)) {
+        UI.button(cv, x + 20, T + hh - 64, binding ? 'Отмена' : 'Уточнить цвет', act.bmwBind, { key: 'lbmwbind' });
+    }
+    if (!binding && b.before && b.before !== b.slot) {
         const t = 'Back to colour', bw = Math.ceil(cv.textWidth(t, 17, { font: 'label' })) + 48;
         UI.button(cv, x + w - 20 - bw, T + hh - 64, t, act.bmwBack, { key: 'lbmwback' });
     }

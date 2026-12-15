@@ -9,7 +9,7 @@ const cabin = new Lights({known, diag: {}, log: {info(){},warn(){}}});
 const expected = [['00ffa0','ff00ff'],['ffb300','0000ff'],['ff0000','005f66'],['ffb300','702963'],
     ['70ffe5','753cff'],['ffa347','ca2855'],['ffd700','007a4d']];
 assert(G.matches(known));
-const stockOrder = [3,4,5,6,1,7,8,9,10,11,12];
+const stockOrder = [4,3,6,5,1,8,7,10,9,12,11];
 assert.deepStrictEqual(G.stock.map(c=>c.slot), stockOrder);
 assert.deepStrictEqual(G.stock.map(c=>c.name), ['Бронзовый','Бронзовый – Белый','Оранжевый','Оранжевый – Белый',
     'Белый','Синий','Синий – Белый','Зеленый','Зеленый – Белый','Сиреневый','Сиреневый – Белый']);
@@ -22,7 +22,23 @@ assert.strictEqual(G.stockSlot(11,3),null);
 assert.strictEqual(G.stockNumber(0),null);
 assert.deepStrictEqual(G.stock[0].rgb,[255,0,153]);
 assert.deepStrictEqual(G.stock[3].rgb,[255,0,0]);
-assert.deepStrictEqual(G.stock.filter(c=>c.white).map(c=>c.slot),[4,8,10,12]);
+assert.deepStrictEqual(G.stock.filter(c=>c.white).map(c=>c.slot),[3,7,9,11]);
+assert.strictEqual(G.stockNumber(7),7); // observed blue with white
+assert.strictEqual(G.stockSlot(5,7),8);
+for (let raw=1;raw<=12;raw++) for (let dest=1;dest<=11;dest++) {
+    const order=G.bindStock(stockOrder,raw,dest);
+    if(raw<=2||dest===5) { assert.strictEqual(order,null); continue; }
+    assert.strictEqual(G.stockNumber(raw,order),dest);
+    assert.strictEqual(G.stockSlot(dest-1,2,order),raw);
+    assert.strictEqual(G.stockSlot(4,2,order),2);
+    assert.strictEqual(new Set(order).size,11);
+    assert.deepStrictEqual(G.bindStock(order,raw,stockOrder.indexOf(raw)+1),stockOrder);
+}
+for (const bad of [false,null,{},'8',[1],stockOrder.slice().reverse(),stockOrder.map(()=>1)]) {
+    assert.strictEqual(G.stockNumber(7,bad),7);
+}
+assert.deepStrictEqual(G.stock.map(c=>c.slot), stockOrder);
+for (const bad of [0,1.3,12,NaN,null,-1]) assert.strictEqual(G.bindStock(null,7,bad),null);
 for (const bad of [[], lin.sample(), known.slice(1), known.slice(1).concat(known[1])]) assert(!G.matches(bad));
 for (const bad of [{bus:1},{nad:27},{loc:0},{blind:true}]) {
     assert(!G.matches([Object.assign({},known[0],bad)].concat(known.slice(1))));

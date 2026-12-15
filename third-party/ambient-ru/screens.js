@@ -2,7 +2,7 @@
 // Offline acceptance test. Never load the BMW SDK or use a vehicle connection.
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const root = path.resolve(process.argv[2]), shots = process.argv[3];
-const noop = () => {}, act = new Proxy({}, {get: () => noop});
+const noop = () => {}, act = new Proxy({}, {get: (o,k) => o[k] || noop});
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 let count = 0, name, labels, byPage = {};
 function app(id) {
@@ -230,13 +230,13 @@ async function lights() {
         assert(done && tiles.every(t => t.y + t.h <= done.y));
         // Touch targets use physical pixels, even on a zoomed canvas.
         const startBtn = rec.targets.find(t => t.key === 'p96button|lg30start');
-        assert(startBtn && tiles.every(t => t.y + t.h <= startBtn.y));
+        assert(!startBtn && !(labels || []).some(l=>l[0]==='Проверка зон'));
         const indicators = rec.targets.filter(t => t.key === 'p96tog|ldoorred');
         const stop = rec.targets.find(t => t.key === 'lstopall');
         assert(!!stop && indicators.length===1, 'missing G30 door switch or stop');
         const change = rec.targets.filter(t => t.key === 'p96tog|lg30keep');
         assert.strictEqual(change.length, 0);
-        checkControls({targets: tiles.concat(done,startBtn,indicators,stop,change), w: UI.RW, h: height});
+        checkControls({targets: tiles.concat(done,indicators,stop,change), w: UI.RW, h: height});
     }
     let lastControls;
     async function draw(label) {
@@ -332,8 +332,9 @@ async function lights() {
     v.ambient={lights:locations.map((loc,i)=>Object.assign(lin.place(loc),{bus:0,nad:i+1})),n:19,scene:g.make(1,80)};
     v.carAmbient='hue 0';
     const slots = () => lastControls.filter(q=>q.key.startsWith('lslot|'));
-    for (const raw of [12,1,2,3,6]) {
-        const order=[3,4,5,6,raw===2?2:1,7,8,9,10,11,12];
+    v.armed=true;
+    for (const raw of [12,1,2,3,6,7,8,4,5,9,10,11]) {
+        const order=[4,3,6,5,raw===2?2:1,8,7,10,9,12,11];
         v.bmw={on:true,open:true,slot:raw,before:3};
         const screen=await draw('bmw-g30-'+raw);
         assert(screen.includes('Выбрана схема '+(order.indexOf(raw)+1)+' из 11 · '+g.stock[order.indexOf(raw)].name));
@@ -344,7 +345,44 @@ async function lights() {
         assert.strictEqual(slots().length,11);
         assert.deepStrictEqual(slots().map(q=>q.key),order.map(n=>'lslot|'+n));
         assert(!lastControls.some(q=>q.key==='p96tog|ldoorred'));
-        checkControls({targets:slots().concat(lastControls.filter(q=>q.key==='p96button|lbmwback')),w:UI.RW,h:UI.RH+UI.SHOT_EXTRA});
+        const captured=[];
+        act.bmwSlot=n=>captured.push(n);
+        slots().forEach(q=>q.run());
+        assert.deepStrictEqual(captured,order);
+        delete act.bmwSlot;
+        assert.strictEqual(lastControls.some(q=>q.key==='p96button|lbmwbind'),raw>2);
+        checkControls({targets:slots().concat(lastControls.filter(q=>/^p96button[|]lbmw/.test(q.key))),w:UI.RW,h:UI.RH+UI.SHOT_EXTRA});
+    }
+    v.ambient={lights:[]};
+    v.bmw={on:true,open:true,slot:7,before:4,g30:true,order:g.bindStock(null,7,6)};
+    assert((await draw('bmw-cached')).includes('Выбрана схема 6 из 11 · Синий'));
+    assert.strictEqual(slots().length,11);
+    v.bmw.binding=7;
+    act.bmwSlot=()=>assert.fail('assignment sent a colour');
+    const changed=[];
+    act.bmwAssign=i=>changed.push(i);
+    assert((await draw('bmw-assign')).includes('Свет не изменится'));
+    assert(!slots().length && !lastControls.some(q=>q.key==='p96button|lbmwback'));
+    lastControls.filter(q=>q.key.startsWith('lassign|')).forEach(q=>q.run());
+    assert.deepStrictEqual(changed,[1,2,3,4,6,7,8,9,10,11]);
+    delete act.bmwAssign;delete act.bmwSlot;
+    start('bmw-help');
+    const help=UI.shotRec(Recorder);
+    UI.infoPopup(help,P.INFO.bmw,0,{a:0.99});
+    const result=finish(help,UI.RW,UI.RH+UI.SHOT_EXTRA);
+    assert(result.includes('Вернуть исходный цвет') && !/gives|after|writes|or show|СВЕТ И САЛОН/.test(result),result);
+    const dict=load('kit/i18n').dict, norm=x=>x.replace(/\s+/g,' ').trim();
+    const paras=Object.keys(dict).filter(k=>k.includes('\n\n'));
+    assert(paras.includes(P.INFO.bmw.text));
+    for (const key of Object.keys(P.INFO)) {
+        const d=P.INFO[key];
+        assert(dict[d.text],key+' missing full message');
+        assert.strictEqual(UI.popupOver(help,d),0,key+' text clipped');
+        for (const line of [d.title,d.label,d.text,d.note].filter(Boolean))
+            assert(!/\b(?!Lights\b|BMW\b|BDC\b|RU\b)[a-z]{4,}\b/i.test(t(line)), key+' untranslated: '+t(line));
+    }
+    for (const key of paras) for (const width of [400,880]) {
+        assert.strictEqual(norm(UI.wrap(help,key,17,width).join(' ')),norm(dict[key]));
     }
     v.carAmbient=4;
     v.armed=false;
@@ -381,7 +419,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count, 62);
+    assert.strictEqual(count, 72);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

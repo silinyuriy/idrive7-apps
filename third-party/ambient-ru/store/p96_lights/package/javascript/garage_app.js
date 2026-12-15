@@ -620,7 +620,6 @@ mgu.run({
             modesOpen: (on) => { V.modesOpen = !!on; },
             // Saved looks (looks.js), in the Colour card's place: a tap puts a look on and picks its place
             schemesOpen: (on) => { V.schemesOpen = !!on; },
-            checkStart: () => { if (V.schemesOpen && lights) lights.checkStart(); },
             schemePick: (i) => {
                 if (!V.schemesOpen || !g30Ready()) return;
                 const scene = G30.make(i, V.scene.upper.bright);
@@ -660,12 +659,31 @@ mgu.run({
                     chargeClear();
                     stopAll('BMW colours only');
                 }
-                bmw = !!on; V.bmwNote = null;
+                bmw = !!on; V.bmwNote = null; V.bmwBinding = null;
                 log.info('lights: BMW colours only ' + (bmw ? 'on, Lights writes no colour of its own' : 'off'));
                 try { settings.set('bmwOnly', bmw, 'app'); } catch (e) { /* not saved */ }
             },
-            bmwSlot: (n) => { if (!bmw) act.bmwOnly(true); V.bmwNote = slots.pick(n); },
-            bmwBack: () => { V.bmwNote = slots.back(); },
+            bmwBind: () => {
+                V.bmwNote = null;
+                if (V.bmwBinding) { V.bmwBinding = null; return; }
+                if (!bmw || allowed('ambient') || slots.busy || slots.error || !slots.slot || slots.slot <= 2) return;
+                if (moving() !== false) { V.bmwNote = 'Уточнить цвет можно на стоянке.'; return; }
+                V.bmwBinding = slots.slot;
+            },
+            bmwAssign: (position) => {
+                const raw = V.bmwBinding;
+                V.bmwBinding = null;
+                if (!raw || !bmw || allowed('ambient') || slots.busy || slots.error || raw !== slots.slot || moving() !== false) {
+                    V.bmwNote = 'Назначение не изменилось. Проверьте цвет на стоянке.';
+                    return;
+                }
+                const order = G30.bindStock(settings.get('g30BmwOrder'), raw, position);
+                if (!order) return;
+                try { settings.set('g30BmwOrder', order, 'app'); V.bmwNote = null; }
+                catch (e) { V.bmwNote = 'Не удалось сохранить назначение кнопки.'; }
+            },
+            bmwSlot: (n) => { if (!V.bmwBinding) { if (!bmw) act.bmwOnly(true); V.bmwNote = slots.pick(n); } },
+            bmwBack: () => { if (!V.bmwBinding) V.bmwNote = slots.back(); },
             modes: (on) => { V.modes.on = !!on; keepModes(); if (on) modeColour(true); },
             modesCross: (on) => { V.modes.cross = !!on; keepModes(); },
             modeColour: (m, rgb) => { V.modes[m] = rgb; keepModes(); if (m === modeNow()) modeColour(true); },
@@ -826,6 +844,7 @@ mgu.run({
         ui.onVisible((name, on) => {
             if (name !== 'MAIN') return;
             shown = !!on;
+            if (!shown) V.bmwBinding = null;
             if (on && vstate === null) { silent.use(now()); silentLeft(false); }
             if (on) { frontSoon(500); if (armed()) link(); }
             if (!on) stopShow('the app left the screen');
@@ -853,7 +872,9 @@ mgu.run({
             return {
                 armed: armed(), moving: usingDemo() ? false : moving(), presets: presets, preset: V.preset, beatF: beatF, smoothOf: (q) => PF.smoothOf(q, store), msOf: (q) => PF.msOf(q, store), group: V.group, edit: V.edit, mineCount: store.mine.length, playing: V.playAt != null, beat: beat, flash: V.flash,
                 ambient: { state: lights ? lights.state : null, n: lights ? lights.lights.length : 0, blind: !!(lights && lights.blind), lights: lights ? lights.lights : [], scene: V.scene, ours: !!V.ours && armed(), error: V.ours && lights ? lights.error : null, hung: !V.ours && !!settings.get('frontHung'), looking: !!(search && search.busy), comfort: comfort && armed() },
-                carAmbient: carAmbient, bmw: { on: bmw, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
+                carAmbient: carAmbient, bmw: { on: bmw,
+                    g30: settings.get('g30DoorV4') === true || G30.matches(settings.get('lightsKnown')),
+                    order: settings.get('g30BmwOrder'), binding: V.bmwBinding, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
                 fadeSel: V.fadeSel || 0,
                 start: lights && V.schemesOpen ? { verified: lights.startVerified,
                     busy: lights._starting || lights._startTest, note: lights.startNote } : null,

@@ -1,8 +1,8 @@
 'use strict';
 /* Bounded, user-triggered, read-only capture independent of RHMI visibility.
- * Persist request, active session and the last report in each section. The
- * autostart/background process is the only writer of capture state; the UI
- * only posts explicit commands. An interrupted worker resumes with a gap.
+ * Persist request, active session and the last report in each section. A single
+ * background instance owns the recording. Only the requesting instance
+ * can reclaim an unanswered colour capture. An interrupted worker resumes with a gap.
  */
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
 const READ_PLAN=require('./read_plan'),PLANS=Object.assign({},READ_PLAN.plans,{order:[],fsc:[]});
@@ -15,6 +15,10 @@ const {startAmbientProbe}=require('./ambient_probe');
 const DURATIONS={set:90000,cluster:300000,palette:180000,order:15000,fsc:15000};
 const MAX_EVENTS=4096,MAX_BYTES=256*1024,MAX_STATE=2*1024*1024;
 const MODE_NAMES=Object.keys(DURATIONS);
+// Three missed poll intervals leave time for local recovery before the
+// existing five-second button deadline. Only a fresh palette request can
+// trigger this handoff. Never restart a manual diagnostic on a timeout.
+const POLL_MS=750, TAKEOVER_MS=3*POLL_MS;
 // A palette request belongs to this button press. Never replay a timed-out
 // start later when the worker restarts or the head-unit clock changes.
 function fresh(cmd,now){
@@ -65,6 +69,8 @@ class Recorder{
         this.now=o.now||Date.now;this.pid=o.pid||process.pid;this.pidAlive=o.pidAlive||((pid)=>{try{process.kill(pid,0);return true;}catch(e){return e.code!=='ESRCH';}});
         this.probeFactory=o.probeFactory||startSceneProbe;this.ambientProbeFactory=o.ambientProbeFactory||startAmbientProbe;this.setProbeFactory=o.setProbeFactory||startSetProbe;this.bdcEnabled=o.bdcEnabled!==undefined?o.bdcEnabled:READ_PLAN.expansion.bdcProbe===true;this.schedule=o.setInterval||setInterval;this.cancel=o.clearInterval||clearInterval;
         this.stateFile=path.join(this.dir,'bmw-live-state.json');this.commandFile=path.join(this.dir,'bmw-live-command.json');this.lockFile=path.join(this.dir,'bmw-live-owner');
+        this.token=crypto.randomBytes(16).toString('hex');
+        this.posted=null;this.lastPalettePress=null;
         this.owner=false;this.closed=false;this.state=null;this.subs=[];this.probe=null;this.setProbe=null;this.ambientProbe=null;this.generation=0;this.last=new Map();this.dirty=false;this.bytes=0;this.pending=0;this.timer=null;
         if(bg.app&&bg.app.on)bg.app.on('shutdown',()=>this.close());
         if(bg.onPanic)bg.onPanic(on=>{if(on&&this.owner&&this.state&&this.state.session)this.finish('panic');});
@@ -72,10 +78,12 @@ class Recorder{
     snapshot(){const s=read(this.stateFile,null);return s&&s.schema===1&&s.reports&&typeof s.reports==='object'?s:{schema:1,session:null,reports:{},lastCommand:null};}
     view(mode){
         const state=this.snapshot(),cmd=read(this.commandFile,null);
+        if(cmd&&state.lastCommand===cmd.id)this.posted=null;
         const now=this.now(),waiting=cmd&&cmd.id!==state.lastCommand&&MODE_NAMES.includes(cmd.mode);
         const pending=!!(waiting&&fresh(cmd,now));
         const active=state.session,rec=state.reports[mode]||null;
-        const missed=mode==='palette'&&cmd&&cmd.mode===mode&&!pending&&
+        // A command left over from an older ignition cycle is not a new failure.
+        const missed=mode==='palette'&&cmd&&cmd.id===this.lastPalettePress&&cmd.mode===mode&&!pending&&
             (waiting||state.missedPalette===cmd.id);
         return {active,report:rec,pending,commandMode:pending?cmd.mode:null,commandOp:pending?cmd.op:null,
             missed:!!missed,now};
@@ -87,25 +95,57 @@ class Recorder{
         if(s.session&&s.session.mode!==mode)return false;
         const command={id:crypto.randomBytes(12).toString('hex'),mode,op:s.session?'stop':'start',at:this.now()};
         write(this.commandFile,command);
+        this.posted=command.id;
+        if(mode==='palette')this.lastPalettePress=command.id;
         this.tick();
         return true;
     }
+    ownsLock(){
+        if(!this.owner)return false;
+        const lock=read(this.lockFile,null);
+        if(lock&&lock.token===this.token)return true;
+        // A paused worker can wake up after the foreground has taken over.
+        // Fence its pending callbacks and never publish its stale snapshot.
+        this.owner=false;
+        this.stopSources();
+        this.state=null;
+        return false;
+    }
+    recoverPalette(){
+        if(!this.posted)return false;
+        const cmd=read(this.commandFile,null),now=this.now();
+        if(!cmd||cmd.id!==this.posted||cmd.mode!=='palette'||!fresh(cmd,now)||now-cmd.at<TAKEOVER_MS)return false;
+        const s=this.snapshot();
+        if(s.lastCommand===cmd.id)return false;
+        return cmd.op==='start'?!s.session:cmd.op==='stop'&&s.session&&s.session.mode==='palette';
+    }
     acquire(){
-        if(this.owner)return true;
-        try{
-            fs.writeFileSync(this.lockFile,JSON.stringify({pid:this.pid}),{mode:0o600,flag:'wx'});
-        }catch(e){
+        if(this.ownsLock())return true;
+        const create=()=>fs.writeFileSync(this.lockFile,JSON.stringify({pid:this.pid,token:this.token}),{mode:0o600,flag:'wx'});
+        try{create();}catch(e){
             if(e.code!=='EEXIST')return false;
             const old=read(this.lockFile,null);
-            // Never steal from a live process, or from an unknown/partial owner.
-            if(!old||!Number.isInteger(old.pid)||old.pid<=0||this.pidAlive(old.pid))return false;
-            try{const again=read(this.lockFile,null);if(!again||again.pid!==old.pid)return false;fs.unlinkSync(this.lockFile);
-                fs.writeFileSync(this.lockFile,JSON.stringify({pid:this.pid}),{mode:0o600,flag:'wx'});}
-            catch(err){return false;}
+            // After a reboot, the PID in the data directory may have been
+            // reused. A crash can also leave an empty lock. Only the client
+            // that posted this still-unanswered button press may recover it.
+            const gone=old&&Number.isInteger(old.pid)&&old.pid>0&&!this.pidAlive(old.pid);
+            if(!gone&&!this.recoverPalette())return false;
+            try{
+                const again=read(this.lockFile,null);
+                if(JSON.stringify(again)!==JSON.stringify(old))return false;
+                if(!gone&&!this.recoverPalette())return false;
+                fs.unlinkSync(this.lockFile);
+                create();
+            }catch(err){return false;}
         }
+        this.posted=null;
         this.owner=true;this.state=this.snapshot();
         if(this.state.session){
             const s=this.state.session;
+            const cmd=read(this.commandFile,null);
+            // On a recovered stop, finish the saved capture without reconnecting sources.
+            if(s.mode==='palette'&&cmd&&cmd.op==='stop'&&cmd.mode===s.mode&&cmd.id!==this.state.lastCommand&&
+                /^[0-9a-f]{24}$/.test(cmd.id)&&fresh(cmd,this.now()))return true;
             if(manualChecks[s.mode]){this.finish('interrupted');}
             else if(this.now()<s.startedAt||this.now()>=s.deadline){this.finish('interrupted-deadline');}
             else{this.bytes=JSON.stringify(s.events).length;this.append('capture','worker restarted; possible gap since last saved tick',true);this.openSources();}
@@ -114,10 +154,10 @@ class Recorder{
     }
     start(){
         if(this.timer!==null)return this;
-        this.tick();this.timer=this.schedule(()=>this.tick(),750);return this;
+        this.tick();this.timer=this.schedule(()=>this.tick(),POLL_MS);return this;
     }
     save(){
-        if(!this.owner||!this.state)return;
+        if(!this.ownsLock()||!this.state)return;
         try{write(this.stateFile,this.state);this.dirty=false;return true;}catch(e){if(this.log&&this.log.warn)this.log.warn('bmw capture save failed');return false;}
     }
     append(key,value,always){
@@ -190,12 +230,21 @@ class Recorder{
                 entry.installed=fields;
                 if(!fields.length)throw Error('no installed fields');
                 const palette=s.mode==='palette'&&p.tag==='ambient';
+                let lastSelector;
                 const handlers={};fields.forEach(n=>{handlers[n]=v=>{
                     if(!live())return;
                     entry.observed[n]=(entry.observed[n]||0)+1;
                     // Some units expose only getters. Sample them without
                     // filling the journal with identical colour readings.
                     emit(p.tag+'.'+n,scrub(v,0),!palette);
+                    // A worker can be suspended the moment iDrive switches
+                    // screens. Persist each distinct selector before yielding,
+                    // without writing a file on every brightness update.
+                    if(palette&&n==='statusAmbientLightInteriorColour'&&live()){
+                        const selector=v&&typeof v==='object'?v.statusMenuAmbientePanoramicRoofInteriorLighting:v;
+                        if(selector!==lastSelector && /^(?:FARBAUSWAHL_)?([1-9]|1[0-2])$/.test(String(selector))
+                            &&this.save())lastSelector=selector;
+                    }
                 };});
                 return this.signals.watch(p.iface,p.instance,handlers,{info(){},warn:msg=>{if(live()){const n=fields.find(k=>String(msg).indexOf(k)>=0);emit(p.tag+'.source-warning',n?'field '+n+' warning':'source warning',true);}}},
                     palette?{pollMs:2000}:undefined);
@@ -233,7 +282,7 @@ class Recorder{
         this.subs=[];if(this.probe)try{this.probe.stop();}catch(e){}this.probe=null;if(this.setProbe)try{this.setProbe.stop();}catch(e){}this.setProbe=null;if(this.ambientProbe)try{this.ambientProbe.stop();}catch(e){}this.ambientProbe=null;this.pending=0;this.last.clear();
     }
     finish(why){
-        if(!this.state||!this.state.session)return;
+        if(!this.ownsLock()||!this.state||!this.state.session)return;
         const s=this.state.session;s.endedAt=this.now();s.lastTick=s.endedAt;s.end=why;s.phase='finished';
         this.stopSources();this.state.reports[s.mode]=s;this.state.session=null;
         try{retain(this.dir,s,this.state);}catch(e){s.historySaveFailed=true;}
@@ -266,9 +315,9 @@ class Recorder{
     }
     close(){
         if(this.closed)return;this.closed=true;if(this.timer!==null)this.cancel(this.timer);this.timer=null;
-        if(this.owner){
+        if(this.ownsLock()){
             if(this.state.session){this.append('capture','worker shutdown; recording gap possible',true);if(this.state.session)this.state.session.lastTick=this.now();}
-            this.stopSources();this.save();try{const v=read(this.lockFile,null);if(v&&v.pid===this.pid)fs.unlinkSync(this.lockFile);}catch(e){}
+            this.stopSources();this.save();try{const v=read(this.lockFile,null);if(v&&v.token===this.token)fs.unlinkSync(this.lockFile);}catch(e){}
         }
         this.owner=false;
     }

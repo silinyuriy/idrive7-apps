@@ -14,7 +14,14 @@ const ordered = xs => xs.slice().sort((a,b)=>a-b);
 const idle = () => new Promise(resolve => setImmediate(resolve));
 const equal = assert.deepStrictEqual;
 const colour = (rgb, level=80) => [level].concat(rgb.map(c=>Math.min(254,c)));
-const red = d => d[5]===254 && !d[6] && !d[7];
+const red = d => d[5]>=42 && d[5]<=254 && !d[6] && !d[7];
+const lightness = d => {
+    const y = d[4]*d[5]/25400;
+    return y > 0.008856 ? 1.16*Math.cbrt(y)-0.16 : 9.033*y;
+};
+const step = (a,b) => Math.abs(lightness(a)-lightness(b)) < 0.19;
+const ramp = [[100,254],[85,238],[66,217],[47,190],[30,160],[17,128],[9,98],[4,72],[1,42]];
+const wave = ramp.concat(ramp.slice(1,-1).reverse());
 const saved = i => LK.clean(JSON.parse(JSON.stringify([LK.of('Test', G.make(i,80), {}, {})])))[0].scene;
 const log = { info(){}, warn(){} };
 const { turns } = load('turns');
@@ -81,17 +88,16 @@ async function run() {
         if (signal) {
             assert(open.length>30 && open.length<=81);
             const levels = open.map(w=>w.d[4]);
-            assert(levels.includes(80) && new Set(levels).size===5, 'missing intermediate brightness');
+            assert(levels.includes(1) && new Set(levels).size===9, 'missing intermediate brightness');
             open.forEach(({at,d},n)=>{
                 assert(d[2]===ids[0] && red(d) && d[8]===5, 'unrelated short refresh');
-                assert(d[4]>=80 && d[4]<=100);
+                assert(d[4]>=1 && d[4]<=100);
                 if (n) {
                     assert(at-open[n-1].at>=150);
-                    assert(Math.abs(d[4]-levels[n-1])<=6);
+                    assert(step(d,open[n-1].d));
                 }
-                const cycle = [100,96,90,84,80,84,90,96];
-                equal(d[4], cycle[n%8]);
-                if (n>=8) assert(at-open[n-8].at>=1200);
+                equal(d.slice(4,6), wave[n%16]);
+                if (n>=16) assert(at-open[n-16].at>=2400);
             });
         } else {
             equal(open, [], 'disabled signal must keep the active colour without a release');
@@ -128,10 +134,10 @@ async function run() {
         assert(b.writes.length>10);
         b.writes.forEach(({at,d},i)=>{
             equal(d[2],9);
-            assert(d[4]>=80 && d[4]<=100 && red(d));
+            assert(d[4]>=1 && d[4]<=100 && red(d));
             if(i) {
                 assert(at-b.writes[i-1].at>=150,'catch-up pulse');
-                assert(Math.abs(d[4]-b.writes[i-1].d[4])<=6,'skipped brightness');
+                assert(step(d,b.writes[i-1].d),'skipped brightness');
             }
         });
         b.reset();
@@ -181,18 +187,19 @@ async function run() {
             await b.tick(Math.max(10,next-b.now));
             equal(b.writes.length,before+1);
         }
-        let last=100;
+        let last=b.writes[0].d;
         const levels=[];
         b.writes.forEach(({at,d},i)=>{
-            assert(d[2]===9 && red(d) && d[4]>=80 && d[4]<=100);
-            assert(Math.abs(d[4]-last)<=6,'skipped red sample');
+            assert(d[2]===9 && red(d) && d[4]>=1 && d[4]<=100);
+            assert(step(d,last),'skipped red sample');
+            equal(d.slice(4,6),wave[levels.length%16]);
             if (i) assert(at>=b.writes[i-1].at+150);
-            if(i+1!==missed) { last=d[4]; levels.push(last); }
+            if(i+1!==missed) { last=d; levels.push(d[4]); }
         });
-        assert(Math.min(...levels)===80 && new Set(levels).size===5);
+        assert(Math.min(...levels)===1 && new Set(levels).size===9);
         if(delay===16 && !missed) {
-            equal(levels[4],80); equal(levels[8],100);
-            equal(b.writes[8].at-b.writes[0].at,1200);
+            equal(levels[8],1); equal(levels[16],100);
+            equal(b.writes[16].at-b.writes[0].at,2400);
         }
         out.stop();
     }
@@ -207,13 +214,13 @@ async function run() {
             const active=doors.slice(0,n);
             out.doors(active.map(d=>d[0]),true,false);
             await b.wait(); b.reset();
-            await b.advance(15000);
+            await b.advance(Math.max(15000, n*6600));
             for (const [,id] of active) {
                 const sent=b.writes.filter(w=>w.d[2]===id && red(w.d));
-                assert(sent.some(w=>w.d[4]>=97) && sent.some(w=>w.d[4]<=80), 'stalled door '+id);
+                assert(sent.some(w=>w.d[4]>=97) && sent.some(w=>w.d[4]===1), 'stalled door '+id);
                 for (let j=1;j<sent.length;j++) {
                     assert(sent[j].at-sent[j-1].at >= (n===1 ? 150 : 260));
-                    assert(sent[j].d[4]>=80 && Math.abs(sent[j].d[4]-sent[j-1].d[4])<=6);
+                    assert(sent[j].d[4]>=1 && step(sent[j].d,sent[j-1].d));
                 }
             }
         }

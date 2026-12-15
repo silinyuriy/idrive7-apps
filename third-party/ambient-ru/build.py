@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.5', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.13', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.168', 'Lights RU', 'На стоянке схемы G30 запускаются автоматически. После короткой паузы все 19 зон загораются вместе. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
+    'p96_lights': ('0.6.169', 'Lights RU', 'На стоянке схемы G30 запускаются автоматически. После короткой паузы все 19 зон загораются вместе. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -30,6 +30,16 @@ JS = 'package/javascript/'
 KIT = JS + 'kit/'
 SYNC_LABEL = 'Одновременный старт контуров'
 SYNC_ID = 'SID_SZS_AMBIENT_SET_SYNCSTART'
+
+
+def lights_ui():
+    # Keep the shared Garage sources unchanged for other releases.
+    with tempfile.TemporaryDirectory() as d:
+        target = Path(d) / 'garage_ui.js'
+        target.write_bytes((HERE.parent / 'garage-ru/lib/ui.js').read_bytes())
+        subprocess.run(['patch', '-s', '--batch', '--fuzz=0', '-i', str(HERE / 'lights-help.patch'),
+                        target.name], cwd=d, check=True)
+        return target.read_bytes()
 
 
 def encode(obj):
@@ -108,7 +118,7 @@ def translate(app, tree):
         tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Require the original Garage renderer in MGU Store.\n'
         tree[COMMON + 'images/p96_lights_icon.png'] = (HERE / 'icon.png').read_bytes()
         # Share the localized Garage UI, including help layout, focus geometry and settings.
-        tree[JS + 'garage_ui.js'] = (HERE.parent / 'garage-ru/lib/ui.js').read_bytes()
+        tree[JS + 'garage_ui.js'] = lights_ui()
         tree[KIT + 'display.js'] = (HERE.parent / 'garage-ru/kit/runtime/display.js').read_bytes()
         tree['package/licenses/MODIFICATIONS.txt'] += b'2026-12-14. Russian UI, focus outlines, shared settings and seven G30 cabin presets with Mint / Pink first.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.154. Keep footwell colours when doors open and apply door signal changes immediately.\n'
@@ -149,13 +159,14 @@ def translate(app, tree):
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.166. Optional lit scene changes, finer G30 door signal, Russian settings and control focus bounds.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.167. Automatic checked G30 scene start and native door warning cadence.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.168. One on/off switch for the app door signal. Keep selected colours on active zones. Combine both white slots on G30 and restore the exact original BMW slot.\n'
+        tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.169. Local G30 menu calibration, automatic checks, deep open-door pulse and complete Russian help paragraphs.\n'
         tree[JS + 'g30_start.js'] = (HERE / 'g30_start.js').read_bytes()
         tree[JS + 'g30.js'] = (HERE / 'g30.js').read_bytes()
         with tempfile.TemporaryDirectory() as d:
             names = ('pages.js', 'garage_app.js', 'looks.js', 'scenes.js', 'lights.js', 'turns.js')
             for n in names:
                 (Path(d) / n).write_bytes(tree[JS + n])
-            for patch in ('lights-ru.patch', 'lights-start.patch', 'lights-doors.patch', 'lights-preview.patch', 'lights-level.patch', 'lights-smooth.patch', 'lights-switch.patch', 'lights-auto.patch', 'lights-bmw.patch'):
+            for patch in ('lights-ru.patch', 'lights-start.patch', 'lights-doors.patch', 'lights-preview.patch', 'lights-level.patch', 'lights-smooth.patch', 'lights-switch.patch', 'lights-auto.patch', 'lights-bmw.patch', 'lights-g30-fix.patch'):
                 subprocess.run(['patch', '-s', '--batch', '--fuzz=0', '-p0', '-i', str(HERE / patch)], cwd=d, check=True)
             for n in names:
                 tree[JS + n] = (Path(d) / n).read_bytes()
