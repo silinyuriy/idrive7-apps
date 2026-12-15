@@ -6,8 +6,26 @@ const G = load('g30'), S = load('scenes'), LK = load('looks'), lin = load('lin')
 const known = require('../../kit/tools/fixtures/ambient_sync_trace_20261208.json').requests[0][7]
     .map((loc,i) => Object.assign(lin.place(loc), {bus:0, nad:i + 1})).sort((a,b) => a.y - b.y);
 const cabin = new Lights({known, diag: {}, log: {info(){},warn(){}}});
-const expected = [['00ffa0','ff00ff'],['ffb300','0000ff'],['ff0000','005f66'],['ffb300','702963'],
-    ['70ffe5','753cff'],['ffa347','ca2855'],['ffd700','007a4d']];
+const base = [['00ffa0','ff00ff'],['ffb300','0000ff'],['ff0000','005f66'],['ffb300','702963'],
+    ['00cfff','753cff'],['ffb300','ca2855'],['ffb300','005f66']];
+const expected = base.concat(base.map(([a,b]) => [b,a]));
+assert.strictEqual(G.pageSize, 7);
+assert.strictEqual(new Set(G.pairs.map(p=>p.slice(1).join())).size, 14);
+assert.deepStrictEqual(G.pairs.map(p=>p[0]), [
+    'Мятный / Розовый','Янтарный / Синий','Красный / Петроль','Янтарный / Сливовый',
+    'Полярная ночь','Коньяк','Янтарный / Петроль',
+    'Розовый / Мятный','Синий / Янтарный','Петроль / Красный','Сливовый / Янтарный',
+    'Северное сияние','Вишнёвый пунш','Петроль / Янтарный'
+]);
+for (const oldRGB of [['70ffe5','753cff'],['ffa347','ca2855'],['ffd700','007a4d']]) {
+    const old = G.make(0,42);
+    old.upper.rgb = Array.from(Buffer.from(oldRGB[0],'hex'));
+    old.lower.rgb = Array.from(Buffer.from(oldRGB[1],'hex'));
+    const restored = LK.clean(JSON.parse(JSON.stringify([LK.of('Previous',old,{}, {})])))[0];
+    assert.strictEqual(G.pairIndex(restored.scene),-1);
+    assert.deepStrictEqual(restored.scene.upper,old.upper);
+    assert.deepStrictEqual(restored.scene.lower,old.lower);
+}
 assert(G.matches(known));
 const stockOrder = [4,3,6,5,1,8,7,10,9,12,11];
 assert.deepStrictEqual(G.stock.map(c=>c.slot), stockOrder);
@@ -55,6 +73,10 @@ for (const decor of ['lower','upper']) {
         const saved = LK.of('Test', scene, {}, {});
         const restored = LK.clean(JSON.parse(JSON.stringify([saved])))[0];
         assert(LK.same(restored,scene,{},{}));
+        assert.strictEqual(G.pairIndex(restored.scene,{}),i);
+        assert.strictEqual(G.pairIndex(scene,{Dash:scene.upper}),-1);
+        assert.strictEqual(G.pairIndex(Object.assign({},scene,{own:true})),-1);
+        assert.strictEqual(G.pairIndex(Object.assign({},scene,{g30:false})),-1);
         assert(!LK.same(restored,Object.assign({},scene,{g30:false}),{},{}));
         cabin.scene = restored.scene;
         const frame = cabin._plan(0);
@@ -73,4 +95,4 @@ for (const decor of ['lower','upper']) {
 const ordinary = G.make(0,70);
 delete ordinary.g30;
 assert.strictEqual(S.lightAt(ordinary,{part:'lower',loc:12},0),ordinary.lower);
-console.log('Lights RU: 7 G30 schemes, 19 addresses, direct RGB, save and restore, layout checks OK');
+console.log('Lights RU: 14 G30 schemes, 19 addresses, direct RGB, save and restore, layout checks OK');

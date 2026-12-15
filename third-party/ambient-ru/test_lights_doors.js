@@ -71,7 +71,7 @@ function bench() {
 
 async function run() {
     let checked=0;
-    for (let i=0;i<7;i++) for (const [door,...ids] of doors) for (const signal of [false,true]) {
+    for (let i=0;i<G.pairs.length;i++) for (const [door,...ids] of doors) for (const signal of [false,true]) {
         const b=bench(), out=b.out;
         await b.start(saved(i));
         const before = Object.assign({},b.live);
@@ -157,7 +157,7 @@ async function run() {
     }
     // Open during the grace period before the optional second pass.
     // A repeat of the already acknowledged cabin must not break up the wave.
-    for (let i=0;i<7;i++) for(const [key,nad] of doors){
+    for (let i=0;i<G.pairs.length;i++) for(const [key,nad] of doors){
         const b=bench(), out=b.out;
         out.show(saved(i)); await b.wait();
         const before=Object.assign({},b.live);

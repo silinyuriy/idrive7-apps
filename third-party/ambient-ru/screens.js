@@ -222,10 +222,40 @@ async function lights() {
         flash:{pattern:'both',rate:'normal'},ambient:{scene:{kind:'solid',upper:{rgb:P.COLOURS[5][1],bright:80},lower:{rgb:P.COLOURS[5][1],bright:80}}},lamps:{running:null}};
     v.ambient.lights=lin.sample().concat(Object.values(lin.PLACES).filter(([n])=>/Sunroof|seat back|Console|B-pillar|blade/.test(n)).map(([n])=>({name:n})));
     v.carAmbient=4; v.ambient.n=v.ambient.lights.length;
+    // Compare the actual painted swatches against the label baselines and
+    // colour order. Text-only checks miss a strip drawn over a second line.
+    let swatches;
+    const rect = Recorder.prototype.roundRect;
+    Recorder.prototype.roundRect = function(x,y,w,h,r,c) {
+        if (swatches && c && c.length === 4) swatches.push({x,y,w,h,rgb:c.slice(0,3).join()});
+        return rect.apply(this, arguments);
+    };
     function checkSchemes(rec, height) {
         const tiles = rec.targets.filter(t => /^lg30[|]/.test(t.key)).sort((a,b) => a.y - b.y || a.x - b.x);
         assert.strictEqual(tiles.length, 7);
-        assert.deepStrictEqual(tiles.map(t => t.key), g.pairs.map((_,i) => 'lg30|' + i));
+        const offset = v.schemesMirror ? g.pageSize : 0;
+        const visible = g.pairs.slice(offset,offset+g.pageSize);
+        assert.deepStrictEqual(tiles.map(t => t.key), visible.map((_,i) => 'lg30|' + (i+offset)));
+        const tabs = rec.targets.filter(t=>/^lg30tab[|]/.test(t.key));
+        assert.deepStrictEqual(tabs.map(t=>t.key), ['lg30tab|0','lg30tab|1']);
+        assert(tabs.every(t=>t.y+t.h <= tiles[0].y && t.h>=40));
+        if (labels) {
+            const text = labels.map(l=>l[0]);
+            for (const word of ['Основные','Зеркальные']) assert(text.includes(word),word);
+            assert(!text.some(w=>/Petrol|Изумруд|Золото/.test(w)), 'retired colour label');
+            tiles.forEach((tile, i) => {
+                const mid = tile.x + tile.w/2;
+                const bars = swatches.filter(b=>Math.abs(b.x+b.w/2-mid)<1 && b.w>tile.w*0.65 &&
+                    b.y>=tile.y && b.y+b.h<=tile.y+tile.h && b.h<=14);
+                assert.deepStrictEqual(bars.map(b=>b.rgb),visible[i].slice(1).map(c=>c.join()),tile.key+' strip order');
+                assert(bars[0].y+bars[0].h < bars[1].y, 'overlapping swatches');
+                const lines = labels.filter(l=>Math.abs(l[1]-mid)<1 && l[2]>=tile.y && l[2]<=tile.y+tile.h);
+                assert.deepStrictEqual(lines.map(l=>l[0]),visible[i][0].split(' / '));
+                for (const [,x,y,size,width] of lines) {
+                    assert(y-size*0.75>=tile.y && y+size*0.25<bars[0].y-1 && width < tile.w, tile.key+' text crosses strip');
+                }
+            });
+        }
         const done = rec.targets.find(t => t.key === 'p96button|lg30done');
         assert(done && tiles.every(t => t.y + t.h <= done.y));
         // Touch targets use physical pixels, even on a zoomed canvas.
@@ -236,7 +266,7 @@ async function lights() {
         assert(!!stop && indicators.length===1, 'missing G30 door switch or stop');
         const change = rec.targets.filter(t => t.key === 'p96tog|lg30keep');
         assert.strictEqual(change.length, 0);
-        checkControls({targets: tiles.concat(done,indicators,stop,change), w: UI.RW, h: height});
+        checkControls({targets: tiles.concat(tabs,done,indicators,stop,change), w: UI.RW, h: height});
     }
     let lastControls;
     async function draw(label) {
@@ -246,8 +276,9 @@ async function lights() {
         start(label);
         const rec = UI.shotRec(Recorder);
         lastControls = rec.targets;
+        swatches = [];
         P.draw(rec,v,st,0,act);
-        if (['g30','g30-check','g30-error','g30-live','g30-sync'].includes(label)) checkSchemes(rec, UI.RH + UI.SHOT_EXTRA);
+        if (label.startsWith('g30') && v.schemesReady) checkSchemes(rec, UI.RH + UI.SHOT_EXTRA);
         if (label==='tab1' || label==='moving') {
             const targets=rec.targets.filter(q=>/lcoding2|lstopall|ledit|lsmooth|lplay|lspd/.test(q.key));
             const coding=targets.find(q=>q.key==='p96button|lcoding2');
@@ -268,18 +299,21 @@ async function lights() {
     st.settings.doorRed='on';
     const g30 = await draw('g30');
     for (let i=0; i<g.pairs.length; i++) {
+        v.schemesMirror = i >= g.pageSize;
         v.ambient.scene = g.make(i,80);
         const lines = (i ? await draw('g30-pair-'+i) : g30).split(' | ');
+        assert(lines.some(text=>text.startsWith(g.pairs[i][0]+' · ')), 'active label '+i);
         for (const [k,name] of ['Верхние контуры','Нижние контуры'].entries()) {
             const hex = '#' + Buffer.from(g.pairs[i][k+1]).toString('hex').toUpperCase();
             assert(lines.includes(name) && lines[lines.indexOf(name)+1] === hex, name+' '+hex);
         }
     }
+    v.schemesMirror = false;
+    assert((await draw('g30-browse')).includes('Петроль / Янтарный · '));
     v.ambient.scene = g.make(0,80);
     assert(g30.includes('Сигнал открытой двери') && !g30.includes('Мигание Lights RU'));
     assert(g30.includes('Общий старт · Авто') && !g30.includes('Штатный ритм') && !g30.includes('Lights RU'));
     assert(!g30.includes('Проверить старт') && !g30.includes('Смена без гашения'));
-    for (const pair of g.pairs) for (const label of pair[0].split(' / ')) assert(g30.includes(label),label);
     for (const state of [{verified:true,note:'Карта зон. Модуль 1 — код 07. Флаги у 13 из 19. Без общего старта.'},
                          {verified:true,note:'Подготовка зон. Ноги пассажира №19. Флаги 07/00/07/00. Без общего старта.'},
                          {verified:false,note:'Карта зон. Ноги пассажира №19. Флаги 07/00/07/00. Без общего старта.'},
@@ -319,6 +353,7 @@ async function lights() {
     }
     v.start = null;
     v.schemesReady = v.armed = v.schemesOpen = false;
+    Recorder.prototype.roundRect = rect;
     // Some BDCs accept a colour but report no individual modules.
     // The fallback is one strip, even if a BMW colour number is available.
     v.armed=true;
@@ -425,7 +460,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count, 72);
+    assert.strictEqual(count, 80);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

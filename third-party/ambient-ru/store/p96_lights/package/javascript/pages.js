@@ -284,8 +284,7 @@ function pageAmbient(cv, v, st, t, act) {
     const carSet = menuSlot ? 'Схема BMW ' + menuSlot : hue ? 'Оттенок BMW ' + hue[1] : slot ? 'Схема BMW ' + slot[1] :
         v.carAmbient != null ? 'Схема BMW ' + v.carAmbient : null;
     const found = v.ambient && v.ambient.n ? 'Найдено модулей — ' + v.ambient.n : null;
-    const pair = g30Layout && !(v.bmw && v.bmw.on) && s.g30 && !s.own && s.kind === 'solid' && !Object.keys(rc).length &&
-        G30.pairs.find(p => s.upper.rgb.join() === p[1].join() && s.lower.rgb.join() === p[2].join());
+    const pair = g30Layout && !(v.bmw && v.bmw.on) && G30.pairs[G30.pairIndex(s, rc)];
     const status = am.blind ? 'Lights not listed by the car: one colour for the whole cabin' :
         [pair ? pair[0] : carSet, found].filter(Boolean).join(' · ');
     if (g && g30Layout) UI.fitText(cv, g[0], L + 20, T + 58, 15, g[1], lit, lw - 40);
@@ -428,23 +427,35 @@ function pageG30(cv, v, x, w, act) {
     const am = v.ambient || {}, s = am.scene || {}, hh = UI.hh();
     const ready = v.schemesReady && !am.blind && G30.matches(am.lights);
     UI.card(cv, x, T, w, hh, 'Схемы G30');
-    const start = v.start || {};
-    if (ready) UI.fitText(cv, 'Общий старт · Авто', x + w - 20, T + 33, 17, C.text,
-        { align: 'right', font: 'label' }, w - 210);
-    const gap = 12, ch = Math.floor((hh - 164) / 2), firstRow = Math.ceil(G30.pairs.length / 2);
-    G30.pairs.forEach((p, i) => {
-        const top = i < firstRow, cols = top ? firstRow : G30.pairs.length - firstRow;
+    const start = v.start || {}, mirrored = !!v.schemesMirror;
+    const tabWidth = Math.min(148, Math.floor((w - 350) / 2)), tabsX = x + w - 30 - 2 * tabWidth;
+    if (ready) UI.fitText(cv, 'Общий старт · Авто', tabsX - 20, T + 33, 17, C.text,
+        { align: 'right', font: 'label' }, tabsX - x - 170);
+    ['Основные', 'Зеркальные'].forEach((label, k) => {
+        const tx = tabsX + k * (tabWidth + 10), active = mirrored === !!k;
+        ctlFace(cv, tx, T + 4, tabWidth, 46, active ? 'primary' : 'ctl');
+        UI.fitText(cv, label, tx + tabWidth / 2, T + 33, 17, active ? C.onAccent : C.text,
+            { font: 'label', verbatim: true, align: 'center' }, tabWidth - 16);
+        if (cv.target) cv.target(tx, T + 4, tabWidth, 46, () => act.schemesMirror(!!k), 'lg30tab|' + k, 8);
+    });
+    const selected = G30.pairIndex(s, v.regionColours), offset = mirrored ? G30.pageSize : 0;
+    const gap = 12, ch = Math.floor((hh - 164) / 2), firstRow = Math.ceil(G30.pageSize / 2);
+    G30.pairs.slice(offset, offset + G30.pageSize).forEach((p, pos) => {
+        const i = offset + pos, top = pos < firstRow, cols = top ? firstRow : G30.pageSize - firstRow;
         const cw = Math.floor((w - 40 - (cols - 1) * gap) / cols);
-        const cx = x + 20 + (top ? i : i - firstRow) * (cw + gap), cy = T + 62 + (top ? 0 : ch + gap);
-        const on = !s.own && s.g30 && s.kind === 'solid' && !Object.keys(v.regionColours || {}).length &&
-            s.upper.rgb.join() === p[1].join() && s.lower.rgb.join() === p[2].join();
+        const cx = x + 20 + (top ? pos : pos - firstRow) * (cw + gap), cy = T + 62 + (top ? 0 : ch + gap);
+        const on = i === selected;
         ctlFace(cv, cx, cy, cw, ch, on ? 'primary' : 'ctl');
         const mid = cx + cw / 2, col = on ? C.onAccent : C.text;
-        const labels = p[0].split(' / ');
-        labels.forEach((label, k) => UI.fitText(cv, label, mid, cy + (ch - 25) / 2 + 6 + (k - (labels.length - 1) / 2) * 24,
-            17, col, { font: 'label', verbatim: true, align: 'center' }, cw - 16));
-        cv.roundRect(cx + 12, cy + ch - 24, cw / 2 - 14, 14, 4, p[1].concat(255));
-        cv.roundRect(mid + 2, cy + ch - 24, cw / 2 - 14, 14, 4, p[2].concat(255));
+        const labels = p[0].split(' / '), compact = ch < 94;
+        const strip = compact ? 6 : 11, band = strip * 2 + 6;
+        const sy = cy + ch - band - (compact ? 5 : 8), baseline = (cy + sy) / 2 + (compact ? 5 : 6);
+        labels.forEach((label, k) => UI.fitText(cv, label, mid, baseline + (k - (labels.length - 1) / 2) * (compact ? 18 : 24),
+            compact ? 16 : 17, col, { font: 'label', verbatim: true, align: 'center' }, cw - 16));
+        // Swatches follow the physical order of the upper and lower strips.
+        cv.roundRect(cx + 10, sy, cw - 20, band, 5, [12, 16, 24, 255]);
+        cv.roundRect(cx + 12, sy + 2, cw - 24, strip, 3, p[1].concat(255));
+        cv.roundRect(cx + 12, sy + strip + 4, cw - 24, strip, 3, p[2].concat(255));
         if (ready && cv.target) cv.target(cx, cy, cw, ch, () => act.schemePick(i), 'lg30|' + i, 8);
     });
     const note = ready ? 'Первый цвет — контуры ' + G30.accents.join(', ') + '. Второй — остальные.'

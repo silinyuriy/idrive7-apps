@@ -5,15 +5,28 @@
 const locations = [15, 13, 12, 18, 17, 16, 8, 6, 5, 11, 10, 9, 1, 29, 23, 21, 22, 19, 3];
 const accents = [3, 6, 9, 12, 15, 16, 18];
 const line = accents.map(n => locations[n - 1]);
-const pairs = [
+// Keep the first seven positions stable. The second page has the same
+// layout with just the two colours swapped, not a second zone map.
+const amber = [255, 179, 0], petrol = [0, 95, 102];
+const originals = [
     ['Мятный / Розовый', [0, 255, 160], [255, 0, 255]],
-    ['Янтарный / Синий', [255, 179, 0], [0, 0, 255]],
-    ['Красный / Petrol', [255, 0, 0], [0, 95, 102]],
-    ['Янтарный / Сливовый', [255, 179, 0], [112, 41, 99]],
-    ['Полярная ночь', [112, 255, 229], [117, 60, 255]],
-    ['Коньяк', [255, 163, 71], [202, 40, 85]],
-    ['Золото / Изумруд', [255, 215, 0], [0, 122, 77]]
+    ['Янтарный / Синий', amber, [0, 0, 255]],
+    ['Красный / Петроль', [255, 0, 0], petrol],
+    ['Янтарный / Сливовый', amber, [112, 41, 99]],
+    ['Полярная ночь', [0, 207, 255], [117, 60, 255], 'Северное сияние'],
+    ['Коньяк', amber, [202, 40, 85], 'Вишнёвый пунш'],
+    ['Янтарный / Петроль', amber, petrol]
 ];
+const pageSize = originals.length;
+const pairs = originals.map(([name, up, low]) => [name, up.slice(), low.slice()]).concat(
+    originals.map(([name, up, low, mirror]) => [mirror || name.split(' / ').reverse().join(' / '), low.slice(), up.slice()])
+);
+function pairIndex(scene, regions) {
+    if (!scene || !scene.g30 || scene.own || scene.kind !== 'solid' || Object.keys(regions || {}).length ||
+        !scene.upper || !scene.lower || !Array.isArray(scene.upper.rgb) || !Array.isArray(scene.lower.rgb)) return -1;
+    const up = scene.upper.rgb.join(), low = scene.lower.rgb.join();
+    return pairs.findIndex(p => p[1].join() === up && p[2].join() === low);
+}
 // G30 iDrive menu order. Swatches include this car's two BimmerCode
 // customisations. Only the original BMW slot is passed to the car.
 const stock = [
@@ -120,4 +133,4 @@ function orderTrim(items) {
     const rank = it => !it.nad ? -2 : trim.indexOf(it.nad);
     items.sort((a,b) => rank(a) - rank(b));
 }
-module.exports = { stock, stockNumber, stockSlot, bindStock, matches, pairs, accents, make, colour, pulse, ackPulse, orderTrim };
+module.exports = { stock, stockNumber, stockSlot, bindStock, matches, pairs, pageSize, pairIndex, accents, make, colour, pulse, ackPulse, orderTrim };

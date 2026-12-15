@@ -90,7 +90,7 @@ function bench(options) {
 async function run() {
     // On first use restore the previously working seven lines in one
     // normal write. No second broadcast when refreshing the twelve others.
-    for(let i=0;i<7;i++) {
+    for(let i=0;i<G.pairs.length;i++) {
         const b=bench();
         await b.show(i);
         const expected=colours(i,80);
@@ -130,8 +130,8 @@ async function run() {
         assert(c.writes.every(d=>d[2]&&!dark(d)&&!ff(d)));
         c.snapshots.forEach(v=>assertEqual(v,expected));
         c.reset();
-        await c.show((i+1)%7);
-        assertEqual(c.live,colours((i+1)%7,80));
+        await c.show((i+1)%G.pairs.length);
+        assertEqual(c.live,colours((i+1)%G.pairs.length,80));
         assertEqual(c.writes.filter(reveal).length,1);
         assert(c.snapshots.slice(0,-1).every(v=>v.every(l=>l[0]===0)));
         c.out.checkStart();
@@ -140,7 +140,7 @@ async function run() {
     }
     // Launch from an empty store and change between every pair of schemes.
     // No checkStart call, proof injection, console probe or visible sweep.
-    for (let from=0;from<7;from++) for (let to=0;to<7;to++) {
+    for (let from=0;from<G.pairs.length;from++) for (let to=0;to<G.pairs.length;to++) {
         const c = bench({autoStart:true});
         const grouped = i => {
             assertEqual(c.writes.map(d=>d[2]),[0,3,6,9,12,15,16,18,0],c.out.startNote);
@@ -286,7 +286,7 @@ async function run() {
         assertEqual(c.live,colours(1,80));
         c.out.stop();
     }
-    for (let pair=0;pair<7;pair++) {
+    for (let pair=0;pair<G.pairs.length;pair++) {
         const c=bench({proof:Start.PROOF});
         c.read=(n,m)=>{
             if (n<=2) m[foot+6]=m[foot+8]=7;
@@ -874,7 +874,7 @@ async function run() {
         assertEqual(c.live,colours(1,80));
         c.out.stop();
     }
-    console.log('Lights RU G30: '+count+' driver runs, capture timing, 7 palettes, fresh inventory, retries and cancellation OK');
+    console.log('Lights RU G30: '+count+' driver runs, capture timing, '+G.pairs.length+' palettes, fresh inventory, retries and cancellation OK');
 }
 // Optional exhaustive combinations. Leave the regular offline Store check
 // fast on both runtimes, including the Node 8 build used by the head unit.

@@ -49,7 +49,7 @@ path.join = (...parts) => {
     g30 = once(g30, 'const store = {};', "const store = {doorRed: 'off',g30DoorV2:true,g30DoorV3:true}, listeners = [];")
     g30 = once(g30, 'store[k] = v; }, onChange() {}',
                'store[k] = v; listeners.forEach(fn => fn(k, v)); }, onChange(fn) { listeners.push(fn); }')
-    # Open a door before the diagnostic link is ready. All seven schemes must still reach both footwells.
+    # Open a door before the diagnostic link is ready. All fourteen schemes must still reach both footwells.
     g30 = once(g30, '    proxyOk = true;', """
     const door = state => watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus(state);
     door({statusDoorSwitchPSD: 'TUER_OFFEN'});
@@ -175,8 +175,18 @@ path.join = (...parts) => {
     await tap('p96button|lg30');
     store.g30KeepLit=true;
     assert(!store.g30Start);
+    async function switchSchemes(page) {
+        const before = cabinSeen.length;
+        await tap('lg30tab|' + page);
+        const keys = (await frame()).targets.map(t=>t.key);
+        for (let i=0; i<G.pairs.length; i++) {
+            assert.strictEqual(keys.includes('lg30|' + i), Math.floor(i/G.pageSize) === page);
+        }
+        assert.strictEqual(cabinSeen.length, before, 'browsing schemes must not send a colour');
+    }
     for (let i = 0; i < G.pairs.length; i++) {
         speed(0);
+        if (i===G.pageSize) await switchSchemes(1);
         const firstWrite = cabinSeen.length;
         await tap('lg30|' + i);
         await until('scheme ' + i + ': all 19 modules', () => matches(i) &&
@@ -184,10 +194,14 @@ path.join = (...parts) => {
         assert.deepStrictEqual(cabinSeen.slice(firstWrite).map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
         assert.strictEqual(JSON.stringify([store.looks, store.modeColours]),old);
     }
+    await tap('p96button|lg30done');
+    await tap('p96button|lg30');
+    assert((await frame()).targets.some(t=>t.key==='lg30|13'), 'reopen on the active mirror');
+    await switchSchemes(0);
     door({});
     await tap('lg30|0');
     await sleep(450);
-    assert(matches(6), 'hold prior scheme until all door switches are known');
+    assert(matches(G.pairs.length - 1), 'hold prior scheme until all door switches are known');
     speed(0);
     assert(!(await frame()).targets.some(t=>t.key==='p96button|lg30start'));
     assert(store.g30Start);
@@ -286,7 +300,7 @@ path.join = (...parts) => {
     await tap('p96button|lown');
     await until('manual handover still works', () => vals().every(c => c === null), 5000);
     assert.deepStrictEqual(refused, []);
-    ok('seven G30 schemes by touch; saved looks and drive modes kept');
+    ok('fourteen G30 schemes by touch; saved looks and drive modes kept');
     const iface='de.bmw.infotainment.misc.ComfortFunctionIuK', changes=[];
     const hear=n=>watchers[iface].statusAmbientLightInteriorColour({statusMenuAmbientePanoramicRoofInteriorLighting:'FARBAUSWAHL_'+n});
     signals.set=async(proxy,name,args)=>{

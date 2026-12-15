@@ -619,9 +619,13 @@ mgu.run({
             demoOff: () => settings.set('demo', 'off', 'user'),
             modesOpen: (on) => { V.modesOpen = !!on; },
             // Saved looks (looks.js), in the Colour card's place: a tap puts a look on and picks its place
-            schemesOpen: (on) => { V.schemesOpen = !!on; },
+            schemesOpen: (on) => {
+                V.schemesOpen = !!on;
+                if (on) V.schemesMirror = G30.pairIndex(V.scene, V.regionColours) >= G30.pageSize;
+            },
+            schemesMirror: (on) => { if (V.schemesOpen) V.schemesMirror = !!on; },
             schemePick: (i) => {
-                if (!V.schemesOpen || !g30Ready()) return;
+                if (!V.schemesOpen || !g30Ready() || (i >= G30.pageSize) !== V.schemesMirror) return;
                 const scene = G30.make(i, V.scene.upper.bright);
                 if (!scene) return;
                 V.region = 'all'; V.looksSel = null;
@@ -878,7 +882,7 @@ mgu.run({
                 fadeSel: V.fadeSel || 0,
                 start: lights && V.schemesOpen ? { verified: lights.startVerified,
                     busy: lights._starting || lights._startTest, note: lights.startNote } : null,
-                schemesOpen: !!V.schemesOpen, schemesReady: !!V.schemesOpen && g30Ready(),
+                schemesOpen: !!V.schemesOpen, schemesMirror: !!V.schemesMirror, schemesReady: !!V.schemesOpen && g30Ready(),
                 looks: { open: !!V.looksOpen, list: V.looks, sel: V.looksSel, note: V.looksNote || null, name: V.looksName || null, ask: !!V.looksAsk,
                     on: V.looks.map((lk) => !!lk && LK.same(lk, V.scene, V.regionColours, V.modes)) }, modeRaw: driveMode.now(), region: V.region, regionColours: V.regionColours, paused: V.paused, outsideWant: V.outsideWant, outside: {}, live: V.live, outTab: V.outTab || 0,
                 coding: { state: CV.read ? CV.read.state : null, changes: CV.changes || null, note: CV.note, waiting: !!CV.waiting, saved: CV.saved, list: CV.list, codes: CV.codes, page: CV.page, ask: !!CV.ask },
