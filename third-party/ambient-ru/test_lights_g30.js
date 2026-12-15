@@ -28,11 +28,9 @@ for (const decor of ['lower','upper']) {
         assert(!LK.same(restored,Object.assign({},scene,{g30:false}),{},{}));
         cabin.scene = restored.scene;
         const frame = cabin._plan(0);
-        assert.strictEqual(frame.length, 13);
-        assert.strictEqual(frame[0].lights.length,19);
-        assert.deepStrictEqual(frame[0].want.rgb,scene.upper.rgb);
-        assert.strictEqual(frame[0].nad,0);
-        assert.deepStrictEqual(frame.slice(1).map(it=>it.nad).sort((a,b)=>a-b),[1,2,4,5,7,8,10,11,13,14,17,19]);
+        assert.strictEqual(frame.length, 19);
+        assert(frame.every(it => it.nad && it.lights.length === 1));
+        assert.deepStrictEqual(frame.slice(0,7).map(it=>it.nad).sort((a,b)=>a-b),accents);
         const result = {};
         frame.forEach(it => it.lights.forEach(l => {result[l.nad]=it.want;}));
         for (const l of known) {
@@ -45,4 +43,4 @@ for (const decor of ['lower','upper']) {
 const ordinary = G.make(0,70);
 delete ordinary.g30;
 assert.strictEqual(S.lightAt(ordinary,{part:'lower',loc:12},0),ordinary.lower);
-console.log('Lights RU: 7 G30 schemes, 19 addresses, grouped frame, save and restore, layout checks OK');
+console.log('Lights RU: 7 G30 schemes, 19 addresses, direct RGB, save and restore, layout checks OK');

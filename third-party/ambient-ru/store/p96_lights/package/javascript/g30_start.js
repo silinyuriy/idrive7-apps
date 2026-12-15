@@ -63,18 +63,42 @@ function inventory(raw) {
     return ls;
 }
 
-const usable = l => l.rgb.some(c => c > 0) && l.rgb.every(c => c !== 255);
-function lit(ls, level) {
-    if (!ls.every(l => l.bright === level && usable(l))) fail('Проверьте яркость всех 19 зон.');
-    // A vanished accent must not be hidden by a correct brightness.
-    const background = new Set(ls.filter(l => !G.accents.includes(l.nad)).map(l => l.rgb.join()));
-    if (ls.some(l => G.accents.includes(l.nad) && background.has(l.rgb.join())))
-        fail('Два цвета не различаются.');
+// A returned saturated channel is not the FF "keep" instruction of
+// the write protocol. Accept it only where this scheme requests saturation.
+// Compare the two hues, not raw PWM bytes (each LED can correct its RGB).
+const scale = rgb => rgb.map(c => c / Math.max(1, ...rgb));
+function hue(l, p) {
+    const upper = G.accents.includes(l.nad);
+    const target = upper ? p.accent : p.base, other = upper ? p.base : p.accent;
+    const sample = scale(l.rgb);
+    const distance = rgb => scale(rgb).reduce((sum,c,i) => sum + (c - sample[i]) ** 2, 0);
+    return l.rgb.some(c => c > 0) && l.rgb.every((c,i) => c !== 255 || target[i] >= 254) &&
+        distance(target) < distance(other);
+}
+function lit(ls, p, levels) {
+    // Identify *which* observation failed, including a dark/white/collapsed
+    // colour at the correct brightness. Show the raw level, not a percent.
+    for (const l of ls) {
+        const expected = levels ? levels[l.nad - 1] : p.level;
+        const tag = 'Зона ' + l.nad + '. ';
+        if (l.bright !== expected) fail(tag + 'Яркость ' + l.bright + ' вместо ' + expected + '.');
+        if (!hue(l,p)) fail(tag + 'Не совпал цвет (' + l.rgb.join(',') + ').');
+    }
 }
 
-function saved(out, yes) {
+// Some cars report a lower, zone-specific level for a common setting.
+// Never infer a curve. Save the exact observed vector only after two
+// direct readings AND the final 19-zone comparison at the same setting.
+function calibration(x) {
+    return x && x.model === PROOF && Number.isInteger(x.level) && x.level >= 10 && x.level <= 100 &&
+        Array.isArray(x.levels) && x.levels.length === 19 &&
+        x.levels.every(n => Number.isInteger(n) && n > 0 && n <= x.level) ? x : null;
+}
+function saved(out, yes, profile) {
+    const sample = yes ? calibration(profile) : null;
+    if (out.saveStart) out.saveStart(yes ? sample || PROOF : null);
+    out.startCalibration = sample;
     out.startVerified = yes;
-    if (out.saveStart) out.saveStart(yes ? PROOF : null);
 }
 function cancel(out) {
     out._startId++;
@@ -128,10 +152,15 @@ async function attempt(out, hold) {
     const changed = current.some((v, i) => !v || !exact(clamp(v.rgb), clamp(p.wants[i].rgb)));
     out._startTest = out._startPending = false;
     if (!test && (!out.startVerified || !changed)) return false;
+    if (!test && out.startCalibration && out.startCalibration.level !== p.level) {
+        status(out, 'Общий старт проверен при яркости ' + out.startCalibration.level + ' %.');
+        return false;
+    }
     const denied = out.startGate();
     if (denied) { status(out, denied); return false; }
     const token = out._startId, scene = out.scene, start = out.now();
-    let touched = false, trayOnly = false, darkAt = null, revealed = false;
+    let touched = false, trayOnly = true, darkAt = null, revealed = false;
+    let profile = test ? null : out.startCalibration, phase = 'Блок';
     const valid = () => {
         if (out._stopped || out.held || out._startId !== token || out.scene !== scene ||
             out._release.length || out._cmds.length || out._moving(50) || out._own.size ||
@@ -142,28 +171,53 @@ async function attempt(out, hold) {
         if (reason) fail(reason);
         const t = out.now();
         if (t < start || t - start > 45000 || (darkAt !== null && !revealed && t - darkAt > MAX_DARK_MS))
-            fail('Время ожидания BDC истекло.');
+            fail(phase + '. Истекло время проверки.');
     };
     out._starting = true;
     try {
         await exclusive(out.diag, async physical => {
             const exchange = async (sid, data) => {
-                valid(); // inside the transport turn, including after a long queue
-                const write = sid === 0x2e, timeout = write ? 1250 : 5100;
-                const r = await physical(Lin.BDC, sid, data, timeout,
-                    u => ok(u, sid, data) || (u[0] === 0x7f && u[1] === sid),
-                    { urgent: true, maxRetries: 0, pendingTimeoutMs: timeout, callTimeoutMs: timeout, hardTimeoutMs: timeout });
-                valid();
-                if (!ok(r, sid, data)) fail(r && r[0] === 0x7f && r[2] != null ?
-                    'Отказ BDC, код ' + r[2].toString(16).toUpperCase() + '.' : 'Нет подтверждения от BDC.');
-                if (write) { out.writes++; out._times.push(out.now()); }
-                return r;
+                const write = sid === 0x2e;
+                // The gateway can keep a LIN inventory pending for several
+                // seconds. One retry for a missing/busy preflight READ only.
+                // Never replay an ambiguous write or stretch a dark interval.
+                const probe = !write && !touched;
+                for (let pass = 0; ; pass++) {
+                    valid();
+                    const budget = Math.min(start + 45000,
+                        darkAt !== null && !revealed ? darkAt + MAX_DARK_MS : Infinity) - out.now();
+                    if (budget < 100) fail(phase + '. Истекло время проверки.');
+                    const timeout = Math.min(budget, write ? 1500 : probe ? 12000 : 6000);
+                    let r;
+                    try {
+                        r = await physical(Lin.BDC, sid, data, timeout,
+                            u => ok(u, sid, data) || (u[0] === 0x7f && u[1] === sid),
+                            { urgent:true, maxRetries:0, pendingTimeoutMs:timeout, callTimeoutMs:timeout, hardTimeoutMs:timeout });
+                    } catch (e) {
+                        out.log.warn('lights: G30 ' + phase + ' ' + String(e && e.message || e).slice(0,100));
+                        r = null;
+                    }
+                    valid();
+                    if (ok(r, sid, data)) {
+                        if (write) { out.writes++; out._times.push(out.now()); }
+                        return r;
+                    }
+                    const nrc = r && r[0] === 0x7f && r[1] === sid && r[2];
+                    if (probe && !pass && (!r || nrc === 0x21 || nrc === 0x78)) {
+                        status(out, phase + '. Повторное чтение…');
+                        await out.sleep(500);
+                        continue;
+                    }
+                    const label = write ? (data[2] ? 'Запись №' + data[2] : 'Общая запись') : phase;
+                    fail(label + (nrc ? '. Отказ BDC ' + nrc.toString(16).toUpperCase() + '.' :
+                        r ? '. Неверный ответ BDC.' : '. Нет ответа BDC.'));
+                }
             };
             const read = async () => inventory(await exchange(0x22, READ));
             const put = async data => {
                 valid();
                 touched = true;
-                trayOnly = data[2] === TRAY && darkAt === null;
+                trayOnly = trayOnly && data[2] === TRAY && darkAt === null;
                 await exchange(0x2e, data);
             };
             // FF is deliberately confined to the two brightness-only steps.
@@ -173,6 +227,7 @@ async function attempt(out, hold) {
             const id = await exchange(0x22, ID);
             if (id.length < 6 || id[3] !== 15 || id[4] !== 38 || id[5] !== 128) fail('Для этого блока общий старт недоступен.');
             let reference;
+            phase = 'Карта зон';
             try { reference = await read(); }
             catch (e) {
                 if (!e.repeat) throw e;
@@ -181,41 +236,63 @@ async function attempt(out, hold) {
                 reference = await read();
             }
             if (test) {
-                lit(reference, p.level);
-                // Establish reference A, observe a distinct B, then stage A
-                // unlit. Only an exact A at the original brightness passes.
+                // A stale acknowledgment or factory fade can leave one or
+                // more LEDs behind. Directly restore only those LEDs once,
+                // using their final colour, and take a fresh measurement.
+                const lag = reference.filter(l => l.bright !== p.level || !hue(l,p));
+                if (lag.length) {
+                    status(out, 'Проверяем цвет и яркость ещё раз. Зон — ' + lag.length + '.');
+                    phase = 'Повторный замер';
+                    for (const l of lag) await put(Lin.writeFrame(0,l.nad,p.wants[l.nad-1].rgb,p.level,hold));
+                    await out.sleep(500);
+                    const first = reference;
+                    reference = await read();
+                    const lower = reference.filter(l => l.bright !== p.level);
+                    if (lower.length && lower.every(l => l.bright > 0 && l.bright < p.level &&
+                        first[l.nad-1].bright === l.bright && exact(l.rgb,first[l.nad-1].rgb))) {
+                        profile = {model:PROOF,level:p.level,levels:reference.map(l=>l.bright)};
+                    }
+                }
+                lit(reference,p,profile && profile.levels);
+                // Establish reference A, observe a distinct B of the SAME
+                // hue, then stage A unlit. Never put amber on the blue tray.
+                phase = 'Консоль';
                 status(out, 'Проверка сохранения цвета на консоли…');
                 const a = reference[TRAY - 1];
-                await put(Lin.writeFrame(0, TRAY, p.accent, p.level, STAGE_S));
+                const probeRgb = p.base.map(c => Math.floor(c / 2));
+                await put(Lin.writeFrame(0, TRAY, probeRgb, p.level, STAGE_S));
                 const b = (await read())[TRAY - 1];
-                if (b.bright !== p.level || !usable(b) || exact(b.rgb, a.rgb)) fail('Модуль консоли не различил цвета.');
+                if (b.bright !== a.bright || !hue(b,p) || exact(b.rgb, a.rgb)) fail('Модуль консоли не различил цвета.');
                 await put(Lin.writeFrame(0, TRAY, p.base, 0, STAGE_S));
                 if ((await read())[TRAY - 1].bright !== 0) fail('Модуль консоли остался включён.');
                 await put(brightness(TRAY));
                 const after = (await read())[TRAY - 1];
-                if (after.bright !== p.level || !exact(a.rgb, after.rgb)) fail('Модуль консоли не сохранил цвет.');
+                if (after.bright !== a.bright || !exact(a.rgb, after.rgb)) fail('Модуль консоли не сохранил цвет.');
             }
+            phase = 'Подготовка зон';
             status(out, 'Подготовка цветов при нулевой яркости…');
             darkAt = out.now();
             await put(Lin.writeFrame(0, 0, p.base, 0, STAGE_S));
             for (const nad of G.accents) await put(Lin.writeFrame(0, nad, p.accent, 0, STAGE_S));
             const dark = await read();
-            if (dark.some(l => l.bright !== 0)) fail('Не все модули подтвердили нулевую яркость.');
+            const glowing = dark.find(l => l.bright !== 0);
+            if (glowing) fail('Зона ' + glowing.nad + '. Яркость ' + glowing.bright + ' вместо 0.');
             // Some modules report zero output while dark. If colour is
             // available then reject a collapsed palette before turning on.
-            if (!dark.every(l => l.rgb.every(c => c === 0))) lit(dark, 0);
+            if (!dark.every(l => l.rgb.every(c => c === 0))) lit(dark,p,dark.map(() => 0));
             // The one and only visible group command. Only the initial
             // test uses a short hold here. Never shorten a verified scene.
             await put(brightness(0));
             revealed = true;
+            phase = 'После старта';
             const result = await read();
-            lit(result, p.level);
-            if (test && result.some((l, i) => !exact(l.rgb, reference[i].rgb)))
-                fail('После включения изменились цвета. Общий старт выключен.');
+            lit(result,p,profile && profile.levels);
+            const mismatch = test && result.find((l,i) => !exact(l.rgb, reference[i].rgb));
+            if (mismatch) fail('Зона ' + mismatch.nad + '. Изменился цвет после старта.');
             valid();
         });
         valid();
-        if (test) saved(out, true);
+        if (test) saved(out, true, profile);
         // Refresh the short calibration hold individually, once. For a
         // verified start, schedule ordinary renewals from the send time.
         out._last.clear();
@@ -227,12 +304,21 @@ async function attempt(out, hold) {
         const interrupted = token !== out._startId || out.held || out._stopped;
         if (!interrupted && revealed && out.startVerified) saved(out, false);
         const msg = e && e.message;
-        status(out, (msg && /^[А-ЯЁ]/.test(msg) ? msg : 'Ошибка связи с BDC.') +
+        status(out, (msg && /^[А-ЯЁ]/.test(msg) ? msg : phase + '. Ошибка связи с BDC.') +
             (interrupted ? '' : ' Без общего старта.'));
         // Do not resurrect an old selection. The regular loop reconciles
         // only the *current* scene or hands back to BMW. A hold/stop means
         // no writes at all; the short override then expires in the module.
         if (touched) {
+            // A door can open after staging on a cold boot, before
+            // there is any cached colour to hand back. Release only its
+            // strip, and validate ownership again at transport time.
+            if (!out._stopped && !trayOnly && out._own.has('factory-door')) {
+                for (const l of p.all) {
+                    if (out._own.get('factory-door')(l) && !out._release.some(r => !r.light || r.light === l))
+                        out._release.push({light:l,owner:true});
+                }
+            }
             if (trayOnly) out._last.delete(p.all[TRAY - 1]);
             else out._last.clear();
             out._frame = null;
@@ -241,4 +327,4 @@ async function attempt(out, hold) {
     } finally { out._starting = false; }
     return true;
 }
-module.exports = { PROOF, attempt, cancel, request, plan, inventory, same };
+module.exports = { PROOF, calibration, attempt, cancel, request, plan, inventory, same };

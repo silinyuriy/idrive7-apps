@@ -8,7 +8,6 @@ const { Lights } = load('lights'), lin = load('lin'), G = load('g30'), LK = load
 const trace = require('../../kit/tools/fixtures/ambient_sync_trace_20261208.json').requests;
 const known = trace[0][7].map((loc,i) => Object.assign(lin.place(loc), {bus:0,nad:i+1})).reverse();
 const addresses = known.map(l=>l.nad).sort((a,b)=>a-b);
-const background = addresses.filter(n=>!G.accents.includes(n));
 const front = 'statusDoorSwitchDRD', rear = 'statusDoorSwitchPSDR';
 const doors = [[front,9,8,7], ['statusDoorSwitchPSD',3,2,1], ['statusDoorSwitchDRDR',12,11,10], [rear,6,5,4]];
 const ordered = xs => xs.slice().sort((a,b)=>a-b);
@@ -30,7 +29,7 @@ function bench() {
         if (++b.count>450) { b.out.stop(); b.stuck=true; return null; }
         const t = trace[1 + (b.count-1)%19];
         const at = b.now;
-        b.now+=t[1]-t[0];
+        b.now+= b.latency ? b.latency(b.count) : t[1]-t[0];
         b.writes.push({at,d});
         if(address!==64 || sid!==46 || d[0]!==218 || d[1]!==94 || !accept([110,218,94])) b.invalid=true;
         const fail = b.reject && b.reject(d);
@@ -50,6 +49,11 @@ function bench() {
         assert(!out.writing && !b.stuck && !b.invalid && !b.busy, 'overlap or stuck writer');
     };
     b.tick = async ms => { b.now+=ms; out.redraw(); await b.wait(); };
+    b.advance = async ms => {
+        const end = b.now + ms;
+        await b.wait();
+        while (b.now < end) await b.tick(Math.min(100, end-b.now));
+    };
     b.reset = () => { b.writes=[]; };
     b.start = async scene => { out.show(scene); await b.wait(); await b.tick(850); b.reset(); };
     b.displace = (ids=addresses) => ids.forEach(n=>{b.live[n]='BMW';});
@@ -62,25 +66,33 @@ async function run() {
     for (let i=0;i<7;i++) for (const [door,...ids] of doors) for (const signal of [false,true]) {
         const b=bench(), out=b.out;
         await b.start(saved(i));
-        const before = Object.assign({},b.live), start = b.now;
+        const before = Object.assign({},b.live);
         let close;
         const shut = () => {
             close=b.now;
             b.displace();
             out.doors([],signal,false);
         };
-        b.after=()=>{ if (!close && b.now-start>=12000) shut(); };
         out.doors([door],signal,false);
-        if(!signal) { await b.tick(12000); shut(); }
+        await b.advance(12000);
+        shut();
         await b.wait();
         const open = b.writes.filter(w=>w.at<close), returned=b.writes.filter(w=>w.at>=close);
-        assert(signal ? open.length>1 : open.length===0);
-        assert(open.every(w=>w.d[2]===ids[0] && red(w.d) && w.d[8]===5), 'unrelated short refresh');
+        if (signal) {
+            assert(open.length>15 && open.length<=25);
+            open.forEach(({at,d},n)=>{
+                assert(d[2]===ids[0] && red(d) && d[8]===5, 'unrelated short refresh');
+                equal(d[4],n%2 ? 0 : 100);
+                if (n) assert(at-open[n-1].at>=500);
+            });
+        } else {
+            equal(open.map(w=>w.d),[lin.releaseFrame(0,ids[0])],'only BMW owns the open strip');
+        }
         assert.strictEqual(returned[0].at,close);
-        equal(returned[0].d.slice(2,8),[0,1].concat(colour(G.pairs[i][1])), 'one visible write for all seven strips');
-        equal(returned.slice(1,3).map(w=>w.d[2]),ids.slice(1),'closed door background first');
-        equal(ordered(returned.slice(1).map(w=>w.d[2])),background);
-        assert(returned.slice(1).every(w=>w.d.slice(4,8).join()===before[w.d[2]].join()));
+        equal(returned.slice(0,3).map(w=>w.d[2]),ids,'closed strip and trim first');
+        equal(ordered(returned.map(w=>w.d[2])),addresses);
+        // Assert every transmission rather than just the final picture.
+        returned.forEach(w=>equal(w.d.slice(4,8),before[w.d[2]],'wrong intermediate RGB on '+w.d[2]));
         assert(returned.every(w=>w.d[3]===1 && w.d[8]===60));
         equal(b.live,before);
         b.displace(); // the BDC's fade ends after a successful response
@@ -97,20 +109,57 @@ async function run() {
         out.stop();
         checked++;
     }
+    // Slow or fast acknowledgments must not speed up the oscillator or
+    // produce catch-up pulses. Changing mode with a door open takes effect now.
+    {
+        const b=bench(), out=b.out;
+        await b.start(saved(1));
+        b.latency = i => [12,47,190,20,1150,80,40][i%7];
+        out.doors([front],true,false);
+        await b.advance(9500);
+        assert(b.writes.length>10);
+        b.writes.forEach(({at,d},i)=>{
+            equal(d[2],9); equal(d[4],i%2 ? 0 : 100);
+            if(i) assert(at-b.writes[i-1].at>=500,'catch-up pulse');
+        });
+        b.reset();
+        out.doors([front],false,false);
+        await b.advance(2200);
+        equal(b.writes.map(w=>w.d),[lin.releaseFrame(0,9)]);
+        await b.advance(3000);
+        equal(b.order(),[9]);
+        b.reset(); out.doors([front],true,false); await b.wait();
+        equal(b.order(),[9]); equal(b.writes[0].d[4],100);
+        out.doors([],true,false); await b.wait();
+        assert(b.writes.slice(1).every(w=>w.d[2] && w.d[3] && !red(w.d)));
+        out.stop();
+    }
+    // With no scene a warning is still local, even on a closing edge
+    // that races the very first acknowledgment.
+    for(const early of [false,true]) {
+        const b=bench(), out=b.out;
+        b.after=()=>{ if (early && b.writes.length===1) out.doors([],true,false,false); };
+        out.doors([front],true,false,false);
+        await b.wait();
+        if(!early) { out.doors([],true,false,false); await b.wait(); }
+        equal(b.order(),[9,9]);
+        equal(b.writes[1].d,lin.releaseFrame(0,9));
+        out.stop();
+    }
     // A long open door overlaps the ordinary forty-second refresh. It
     // must not put any of the other 18 lights on a five-second timeout.
     {
         const b=bench(), out=b.out;
         await b.start(saved(1));
-        const start=b.now;
         let close;
-        b.after=()=>{ if(!close && b.now-start>49000) { close=b.now; out.doors([],true,false); } };
         out.doors([front],true,false);
+        await b.advance(49000);
+        close=b.now; out.doors([],true,false);
         await b.wait();
         const renew=b.writes.filter(w=>w.at<close&&w.d[2]!==9);
         equal(renew.length,18);
         assert(renew.every(w=>w.d[8]===60&&w.d[2]));
-        equal(b.writes.find(w=>w.at>=close).d[2],0);
+        equal(b.writes.find(w=>w.at>=close).d[2],9);
         out.stop();
     }
     // A saved region takes precedence once the door is shut, never while
@@ -126,7 +175,7 @@ async function run() {
             if(first && b.now-first>2300 && !second) { second=b.now; out.doors([],true,false); }
         };
         out.doors([front,rear],true,false);
-        await b.wait();
+        await b.advance(7000);
         assert(first && second);
         assert(b.writes.filter(w=>w.at<first&&w.d[2]===9).every(w=>red(w.d)));
         const after=b.writes.filter(w=>w.at>=first && w.at<second);
@@ -153,9 +202,9 @@ async function run() {
             b.after=()=>{ if(b.writes.length===3)out.doors([],true,false); };
             out.doors([front],true,false);
         }
-        await other; await b.wait();await b.tick(2200);
+        await other; await b.wait();await b.advance(2200);
         if(mode==='stop'||mode==='hold') equal(b.writes,[]);
-        if(mode==='blink')assert(b.writes.every(w=>!red(w.d)) && b.order()[0]===0);
+        if(mode==='blink')assert(b.writes.every(w=>!red(w.d)) && b.order()[0]===9);
         if(mode==='reopen')assert(b.writes.slice(0,3).every(w=>w.d[2]===9&&red(w.d)));
         if(mode==='new') { equal(b.live[9],colour(G.pairs[5][1])); assert(!b.writes.some(w=>w.d[6]===254)); }
         if(mode==='bmw') assert(b.writes.length && b.writes.every(w=>w.d[3]===0));
@@ -169,8 +218,8 @@ async function run() {
         b.reject=()=>b.writes.length===1 ? failure : null;
         out.doors([],false,false);
         await b.wait();
-        equal(b.order().slice(0,2),[0,9]);
-        equal(ordered(b.order().slice(1)),addresses, 'unconfirmed group never counts as applied');
+        equal(b.order().slice(0,2),[9,9]);
+        equal(ordered(b.order().slice(1)),addresses, 'unconfirmed address never counts as applied');
         for (const n of addresses) equal(b.live[n],colour(G.pairs[6][G.accents.includes(n)?1:2]));
         out.stop();
     }
@@ -197,12 +246,12 @@ async function run() {
         if(mode==='held') { equal(b.writes,[]); await out.hold('search',false); await b.wait(); }
         const excluded=second?[4,5,6]:mode==='excluded'?[13]:[];
         if(mode==='plain') equal(b.order(),[0]);
-        else if(mode==='held') equal(b.order()[0],0);
-        else equal(ordered(b.order()),addresses.filter(n=>!excluded.includes(n)));
-        for(const n of addresses) equal(b.live[n],excluded.includes(n)?'BMW':before[n],mode+' module '+n);
+        else if(mode==='held') equal(b.order()[0],9);
+        else equal(ordered(b.writes.filter(w=>w.d[3]).map(w=>w.d[2])),addresses.filter(n=>!excluded.includes(n)));
+        for(const n of addresses) equal(b.live[n],second&&n===6 ? null : excluded.includes(n)?'BMW':before[n],mode+' module '+n);
         if(second) {
             b.reset(); b.displace(); out.doors([],false,false); await b.wait();
-            equal(b.order()[0],0); equal(b.live,before);
+            equal(b.order()[0],6); equal(b.live,before);
         }
         b.reset(); b.displace(); await b.tick(3000);
         if(mode==='plain') equal(b.order(),[0]);
@@ -220,17 +269,17 @@ async function run() {
         b.after=()=>{ if(b.writes.length===offset) b.displace(); };
         out.doors([front,rear],false,false);
         b.displace(); out.doors([],false,false); await b.wait();
-        equal(b.writes.length,13);
+        equal(b.writes.length,19);
         assert(b.writes.every(w=>w.d[3] && w.d[4]===80));
         await b.tick(800);
         equal(b.live,before);
-        equal(b.order().filter(n=>n===0).length,1);
-        equal(b.writes.length,32);
+        equal(b.order().filter(n=>n===0).length,0);
+        equal(b.writes.length,38);
         out.stop();
     }
     // If the user changes between two amber schemes during the handover,
     // a correct-looking cache must not lose the shared amber accents.
-    for(const mode of ['after-group','after-first','after-rejection','hand-over','hold']) {
+    for(const mode of ['after-strip','after-first','after-rejection','hand-over','hold']) {
         const b=bench(), out=b.out;
         await b.start(saved(1));
         b.displace();
@@ -238,7 +287,7 @@ async function run() {
         if(mode==='after-rejection') b.reject=()=>b.writes.length===1 ? [127,46,33] : null;
         b.after=()=>{
             if (b.writes.length!==1) return;
-            if (mode==='after-group'||mode==='after-rejection') out.show(saved(3));
+            if (mode==='after-strip'||mode==='after-rejection') out.show(saved(3));
             if (mode==='hold') out.hold('comfort',true);
             if (mode==='hand-over') out.carColour();
         };

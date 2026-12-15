@@ -9,3 +9,4 @@ Lights RU 0.6.155. Localize time zones and car paint options in Settings.
 Lights RU 0.6.157. Grouped G30 contour start, stationary readback test and guarded colour staging.
 Lights RU 0.6.158. Prioritize the closed door and isolate the open-door warning timer.
 Lights RU 0.6.159. Restore all active cabin zones on a G30 door close, including delayed BMW fades.
+Lights RU 0.6.160. Keep G30 background colours separate, add timed or factory door warning and verify individual module readback.

@@ -88,17 +88,16 @@ function bench(options) {
 }
 
 async function run() {
-    // All seven strips must have the final accent in the very first write,
-    // even on unverified cars with no safe way to stage two colours.
+    // Before the car has demonstrated two-colour retention, not even
+    // the first frame may put the upper colour on a lower light.
     for(let i=0;i<7;i++) {
         const b=bench();
         await b.show(i);
         const expected=colours(i,80);
         assertEqual(b.live,expected);
-        assertEqual(b.writes.length,13);
-        assertEqual(b.writes[0][2],0);
-        assert(!b.writes.some(d=>ff(d)||dark(d)));
-        for(const v of b.snapshots) for(const n of G.accents)assertEqual(v[n-1],expected[n-1]);
+        assertEqual(b.writes.length,19);
+        assert(b.writes.every(d=>d[2] && !ff(d) && !dark(d)));
+        for (const v of b.snapshots) v.forEach((value,n)=>{ if (value[0]) assertEqual(value,expected[n]); });
         await b.settle();
         await b.test();
         assertEqual(b.proof,Start.PROOF,b.out.startNote);
@@ -210,6 +209,18 @@ async function run() {
         else assertEqual(c.live,colours(1,80),what);
         c.out.stop();
     }
+    // A native warning must never be stranded on a dark colour,
+    // even if the first request left before there was a cache entry.
+    for (let n=1;n<=9;n++) {
+        const c=bench({proof:Start.PROOF});
+        c.after=(_,i)=>{if(i===n)c.out.doors(['statusDoorSwitchDRD'],false,false);};
+        await c.show(1);
+        assertEqual(c.writes[n],lin.releaseFrame(0,9),'missed door handover at '+n);
+        assert(!c.writes.slice(n+1).some(d=>!d[2]||d[2]===9||!d[3]));
+        c.out.doors([],false,false);await c.wait();
+        assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
     // A changed colour on just one module after the group command must
     // prevent learning the capability, even if brightness is right.
     for(const mode of ['one','all']){
@@ -238,8 +249,8 @@ async function run() {
     assertEqual(retry.writes.filter(reveal).length,1);
     assertEqual(retry.live,colours(1,80));
     retry.out.stop();
-    // Late acknowledgment, missed reply, or rejection of the first ordinary
-    // broadcast: repair ownership before any background exceptions.
+    // Late acknowledgment, lost reply or rejection of an addressed
+    // initial write: handle an immediate owner change and retry locally.
     for(const mode of ['off','lost','nrc','wrong','own']) {
         const c=bench();
         c.refuse=(_,n)=>{
@@ -251,7 +262,7 @@ async function run() {
         c.after=(_,n)=>{
             if (n!==1) return;
             if (mode==='off') c.out.carColour();
-            if (mode==='own') c.out.carOwn('one', l=>l.nad===3);
+            if (mode==='own') c.out.carOwn('one', l=>l.nad===c.writes[0][2]);
         };
         await c.show(2);
         if(mode==='off'||mode==='lost') {
@@ -259,14 +270,74 @@ async function run() {
             assertEqual(c.writes[1],lin.releaseFrame(0,0));
             assert.strictEqual(c.out._last.size,0);
         } else if (mode==='own') {
-            assertEqual(c.writes[1],lin.releaseFrame(0,3));
-            assertEqual(c.live[2],[0,0,0,0]);
+            assertEqual(c.writes[1],lin.releaseFrame(0,c.writes[0][2]));
+            assertEqual(c.live[c.writes[0][2]-1],[0,0,0,0]);
         } else {
-            assertEqual(c.writes[1],c.writes[0]);
+            assertEqual(c.writes[c.writes.length-1],c.writes[0]);
             assertEqual(c.live,colours(2,80));
         }
         c.out.stop();
     }
+    // Slow gateway, stale reference after a fade, saturated blue
+    // telemetry, and stable (lower) individual levels are separate cases.
+    for(const mode of ['silence','missing-once','busy-once','lag','scaled','saturated','black',
+        'wrong-hue','zero','high','unstable','stale-change','bad-trial','changed-level','denied']) {
+        const c=bench();
+        await c.show(1); await c.settle();
+        c.read=(n,m)=>{
+            const i = 3 + 10 * 7; // lower light #8
+            if (mode==='silence'||(n===1 && mode==='missing-once')) return null;
+            if (n===1 && mode==='busy-once') return [127,34,33];
+            if (mode==='denied') return [127,34,34];
+            if(n===1 && mode==='lag') { m[i+4]=0; m[i+1]=0; }
+            if(mode==='saturated' && m[i+1]>0) m[i+1]=255;
+            if(mode==='black') m[i+1]=0;
+            if(mode==='wrong-hue') m.splice(i+1,3,0,180,254);
+            if(mode==='zero') m[i+4]=0;
+            if(mode==='high') m[i+4]=92;
+            if(mode==='unstable') m[i+4]=n===1 ? 50 : 49;
+            if(mode==='stale-change') { m[i+4]=50; if(n===2) m[i+1]--; }
+            if(mode==='bad-trial' && n===2) return null;
+            if((mode==='scaled'||mode==='changed-level') && m[i+4]>0) m[i+4]=mode==='changed-level' && n===7 ? 51 : 52;
+            return m;
+        };
+        await c.test();
+        const note = c.out.startNote;
+        if(['lag','busy-once','missing-once','saturated','scaled'].includes(mode)) {
+            assert(c.proof && c.writes.filter(reveal).length===1,mode+' '+note);
+            if(mode==='lag') assertEqual(c.writes[0],lin.writeFrame(0,8,[0,0,255],80,60));
+            if(mode==='scaled'){
+                assert(Start.calibration(c.proof));
+                const r=bench({proof:JSON.parse(JSON.stringify(c.proof))});
+                r.read=c.read;
+                await r.show(1);
+                assertEqual(r.writes.filter(reveal).length,1);
+                assert(r.proof);
+                r.reset();
+                r.out.show(G.make(0,70)); await r.wait();
+                assert(!r.writes.some(reveal) && !r.writes.some(dark));
+                assertEqual(r.live,colours(0,70));
+                r.out.stop();
+            }
+        } else {
+            assert(!c.proof,mode);
+            if(mode==='silence') assert(c.reads===2 && /Карта зон.*Нет ответа/.test(note),note);
+            else if(mode==='denied') assert(c.reads===1 && /Отказ BDC 22/.test(note),note);
+            else if(mode==='bad-trial') assert(c.reads===2 && /Консоль.*Нет ответа/.test(note),note);
+            else assert(/Зона 8/.test(note),note);
+            if(mode!=='changed-level') assert(!c.writes.some(reveal),mode);
+        }
+        // Every visible sample, even the tray probe, stays on the correct
+        // side of the amber/blue split.
+        for(const v of c.snapshots) v.forEach(([level,r,g,b],i)=>{
+            if(level>0) assert(G.accents.includes(i+1) ? !b && r && g : !r && !g && b,mode);
+        });
+        assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
+    for (const bad of [null,{}, {model:Start.PROOF,level:80,levels:[]},
+        {model:Start.PROOF,level:80,levels:Array(19).fill(0)},
+        {model:Start.PROOF,level:80,levels:Array(19).fill(81)}]) assert(!Start.calibration(bad));
     const level=bench({proof:Start.PROOF});
     await level.show(0);level.reset();
     level.out.show(G.make(0,70));await level.wait();

@@ -99,8 +99,8 @@ path.join = (...parts) => {
     door({statusDoorSwitchPSD:1});
     for (const k of Object.keys(cabin)) cabin[k] = {rgb:carRgb,bright:35,secs:0};
     door({statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
-    await until('background door recovery',()=>cabinSeen.length>=22,5000);
-    assert.deepStrictEqual(cabinSeen.slice(9,12).map(w=>w.nad),[0,2,1]);
+    await until('background door recovery',()=>cabinSeen.length>=28,5000);
+    assert.deepStrictEqual(cabinSeen.slice(9,12).map(w=>w.nad),[3,2,1]);
     assert(cabinSeen.slice(9).every(w=>w.on && w.bright===70));
     for(let n=1;n<=19;n++) {
         const c = cabin['0/'+n];
@@ -125,6 +125,7 @@ path.join = (...parts) => {
     assert(drawn.includes('Все зоны'), drawn.join(' / '));
     const matches = (i) => Object.keys(cabin).length === 19 && Object.keys(cabin).every(k =>
         is(cabin[k], G.pairs[i][[3,6,9,12,15,16,18].includes(+k.split('/')[1]) ? 1 : 2]));
+    door({statusDoorSwitchPSD: 'TUER_ZU'});
     await tap('p96button|llooks'); await tap('p96button|llookssave');
     await tap('p96button|llooksdone');
     assert(store.looks && store.looks[0]);
@@ -180,7 +181,8 @@ path.join = (...parts) => {
     await until('driver door back to mint', () => is(cabin['0/9'], G.pairs[0][1]) && red(6), 5000);
     await tap('p96tog|ldoorred');
     assert.strictEqual(store.doorRed, 'off');
-    await until('switch off with door still open', () => matches(0), 5000);
+    await until('switch off hands the open strip alone to BMW', () => cabin['0/6'] === null, 5000);
+    assert(footwells() && is(cabin['0/9'],G.pairs[0][1]));
     door(closed);
     await until('last door closed', () => matches(0), 3500);
     // The BDC can replace both colours throughout the cabin, including
@@ -194,15 +196,17 @@ path.join = (...parts) => {
     door(Object.assign({},closed,{statusDoorSwitchDRD:'TUER_ZU'}));
     await until('all 19 zones restored without app blink', () => matches(0), 3000);
     const first = cabinSeen.slice(atClose);
-    assert.deepStrictEqual(first.slice(0,3).map(w=>w.nad),[0,8,7]);
-    assert.strictEqual(first.length,13);
+    assert.deepStrictEqual(first.slice(0,3).map(w=>w.nad),[9,8,7]);
+    assert.strictEqual(first.length,19);
+    for(const w of first) assert.strictEqual(w.rgb,
+        G.pairs[0][G.accents.includes(w.nad) ? 1 : 2].map(n=>Math.min(254,n)).join());
     assert(first.every(w=>w.bright>0));
     displaced();
     door(closed); // repeated notification must not restart the group
     await until('full factory fade after first reply', () => matches(0), 4800);
-    assert.deepStrictEqual(cabinSeen.slice(atClose+13).map(w=>w.nad).sort((a,b)=>a-b),
+    assert.deepStrictEqual(cabinSeen.slice(atClose+19).map(w=>w.nad).sort((a,b)=>a-b),
         Array.from({length:19},(_,i)=>i+1));
-    assert(!cabinSeen.slice(start).some(w => !w.on), 'no handover to BMW, even briefly');
+    assert.deepStrictEqual(cabinSeen.slice(start).filter(w=>!w.on).map(w=>w.nad),[6,9]);
     assert.strictEqual(JSON.stringify(store.ambientKept), saved);
     assert.strictEqual(JSON.stringify([store.looks, store.modeColours]),old);
     ok('G30 doors, saved scheme, all 19 modules after a late factory fade');
@@ -211,7 +215,8 @@ path.join = (...parts) => {
     await until('ordinary colour after scheme', ordinary);
     door({statusDoorSwitchDRDR: 1});
     await sleep(200);
-    assert(ordinary());
+    assert.strictEqual(cabin['0/12'], null);
+    assert(vals().filter(c=>is(c,P.COLOURS[0][1])).length===18);
     door(closed);
     await tap('p96button|lown');
     await until('manual handover still works', () => vals().every(c => c === null), 5000);

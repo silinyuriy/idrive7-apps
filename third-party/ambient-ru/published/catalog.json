@@ -73,8 +73,8 @@
       "kind": "app",
       "title": "Lights RU",
       "author": "silinyuriy · RU",
-      "description": "После закрытия двери Lights RU восстанавливает выбранную схему во всех 19 зонах салона G30. Семь схем G30 и проверка общего старта. Световые шоу только на стоянке.",
-      "version": "0.6.159",
+      "description": "Семь схем G30. Раздельное восстановление цветов после закрытия двери, штатное мигание BMW или таймер Lights RU. Проверка общего старта 19 зон. Световые шоу только на стоянке.",
+      "version": "0.6.160",
       "mguHmi": [
         "ID7",
         "ID8"
@@ -86,10 +86,10 @@
         "mgu-inputgate": "1.1.0"
       },
       "artifact": {
-        "name": "p96_lights@0.6.159.tgz",
-        "size": 1661090,
-        "sha256": "249a8fee4af79e3d71225a0292aafa05517ab3158891cd07e25a5bd723cb3477",
-        "url": "p96_lights@0.6.159.tgz"
+        "name": "p96_lights@0.6.160.tgz",
+        "size": 1662944,
+        "sha256": "40ff0ebad1f6ee556443cacdd88d9131b8218a75caab60c62f2c50fb04348edf",
+        "url": "p96_lights@0.6.160.tgz"
       },
       "icon": "p96_lights.png",
       "iconSha256": "45bf553b187f5d5271b1f1475163e256d97a142caf557dd76c5aa26e3e454b67",

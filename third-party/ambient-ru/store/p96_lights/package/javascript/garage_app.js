@@ -422,7 +422,8 @@ mgu.run({
             // Track the switches even with our red signal off. The BDC can
             // show its own warning and restore the factory colour afterwards.
             const restore = V.ours && !bmw && !comfort && !allowed('ambient');
-            lights.doors(openDoors, doorSignalOn(), val('doorTwo') === 'on', restore, doorsClosed);
+            const native = armed() && !bmw && val('doorRed') === 'off';
+            lights.doors(openDoors, doorSignalOn(), val('doorTwo') === 'on', restore, doorsClosed, native);
         }
         settings.onChange((k) => {
             if (openDoors.length && (k === 'doorRed' || k === 'doorTwo' || k === 'demo')) syncDoorSignal();
