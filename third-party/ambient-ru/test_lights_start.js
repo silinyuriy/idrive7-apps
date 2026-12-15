@@ -332,14 +332,109 @@ async function run() {
         assertEqual(c.live,colours(2,80));
         c.out.stop();
     }
+    // At entry a single reply with white footwell lights used to send
+    // a verified G30 down the 19-write fallback without a second look.
+    // Use the two captured locations and approximate 1 s map turnaround.
+    for (const manual of [true,false]) for (const mode of ['driver','passenger','both','steady',
+        'flicker','again','other','warning','drop','cancel','motion','paired','new-fault',
+        'new-07','white-07','changed-07']) {
+        const c = bench({proof:manual ? null : Start.PROOF});
+        if (manual) { await c.show(1); await c.settle(); }
+        const firstWrite = [];
+        const valid = ['driver','passenger','both','again','paired'].includes(mode);
+        c.after=()=>firstWrite.push(c.reads);
+        c.read=(n,m)=>{
+            c.t+=550;
+            if (mode==='paired'||mode==='new-fault') {
+                if (n<=2) {
+                    // Copy only the flags, in the order of the captures.
+                    const which = mode==='paired' ? n-1 : 2-n;
+                    records[which].records.forEach(([nad,row])=>
+                        m.splice(9+(nad-1)*10,4,...Buffer.from(row,'hex').slice(6,10)));
+                }
+            } else if (mode==='changed-07') {
+                if (n===1) m[foot+6]=7;
+                if (n===2) m[foot+8]=7;
+            } else if (n===1 || mode==='steady' || (mode==='both'&&n<=3) ||
+                (mode==='flicker'&&n%2) || (mode==='again'&&n===3)) {
+                if (mode!=='passenger') m[8+12*10]=25;
+                if (mode!=='driver') m[8+18*10]=30;
+                if (mode==='other') m[8]=25;
+                if (mode==='warning') m[10+18*10]=1;
+                if (mode==='white-07') m[foot+6]=7;
+            }
+            if (n===2) {
+                if (mode==='new-07') m[foot+6]=7;
+                if (mode==='drop') return null;
+                if (mode==='cancel') c.out.cancelStart();
+                if (mode==='motion') c.denied='Нет нулевой скорости.';
+            }
+            return m;
+        };
+        if (manual) await c.test(); else await c.show(1);
+        if (valid) {
+            assertEqual(firstWrite[0],mode==='both'||mode==='again'?5:mode==='paired'?4:3,mode);
+            assertEqual(c.writes.filter(reveal).length,1,mode);
+            assert(c.proof && /19/.test(c.out.startNote));
+            if (!manual) assert(c.snapshots.slice(0,8).every(s=>s.every(l=>!l[0])));
+        } else {
+            assert(c.reads<=5 && !c.writes.some(w=>!w[2]||ff(w)||dark(w)),mode);
+            if (mode.endsWith('-07')) {
+                assertEqual(c.reads,mode==='white-07'?1:2,mode);
+                assert(/№19.*07.*Без общего старта/.test(c.out.startNote),c.out.startNote);
+            }
+            if (manual) assert(!c.proof && !c.writes.length);
+        }
+        assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
+    // An identical old LIN frame can arrive on either side of the
+    // brightness-only write. The command itself must never be repeated.
+    for (const mode of ['old','partial','dark','both','stuck','wrong','missing','hot','slow','post-stuck']) {
+        const c=bench({proof:Start.PROOF,live:colours(0,80)});
+        const post = mode==='dark'||mode==='post-stuck';
+        let before, zero, restored=false;
+        c.read=(n,m)=>{
+            if (n===1) { before=m.slice(); return m; }
+            if (!c.writes.some(reveal)) {
+                for(let i=0;i<19;++i) m.fill(0,4+10*i,7+10*i);
+                zero=m.slice();
+                if (post) return m;
+                if (n===2 || mode==='stuck') {
+                    if (mode==='slow') c.t+=4500;
+                    if (mode==='wrong') before[7]--;
+                    if (mode==='partial') {
+                        m.splice(3,10,...before.slice(3,13));
+                        return m;
+                    }
+                    return before.slice();
+                }
+                if (mode==='missing') return null;
+                if (mode==='hot') m[10]=1;
+            } else if (mode==='post-stuck' || (!restored && (post||mode==='both'))) {
+                restored=true;
+                return zero.slice();
+            }
+            return m;
+        };
+        await c.show(1);
+        const success = ['old','partial','dark','both'].includes(mode);
+        assertEqual(c.writes.filter(reveal).length,success||post?1:0,mode);
+        if (success) {
+            assertEqual(c.writes.length,9,mode);
+            assert(c.proof && /19 из 19/.test(c.out.startNote));
+        } else assert(/Без общего старта/.test(c.out.startNote),mode);
+        assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
     const retry=bench({proof:Start.PROOF});
     retry.read=(n,m)=>{
         if(n===1) m[9]=m[11]=7;
-        if(n===3) for(let j=0;j<19;j++)m.splice(4+10*j,3,0,0,0);
+        if(n===4) for(let j=0;j<19;j++)m.splice(4+10*j,3,0,0,0);
         return m;
     };
     await retry.show(1);
-    assertEqual(retry.reads,4);
+    assertEqual(retry.reads,5); // flag, two clean maps, zero, final
     assertEqual(retry.writes.filter(reveal).length,1);
     assertEqual(retry.live,colours(1,80));
     retry.out.stop();

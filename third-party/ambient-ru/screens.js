@@ -279,6 +279,10 @@ async function lights() {
                          {verified:true,note:'Подготовка зон. Ноги пассажира №19. Флаги 07/00/07/00. Без общего старта.'},
                          {verified:false,note:'Карта зон. Ноги пассажира №19. Флаги 07/00/07/00. Без общего старта.'},
                          {busy:true,note:'№19. Повторно проверяем подсветку ног пассажира…'},
+                         {busy:true,note:'Подтверждаем состояние всех зон…'},
+                         {busy:true,note:'Сверяем готовность всех 19 зон…'},
+                         {busy:true,note:'Ждём выключения белого света у ног…'},
+                         {busy:true,note:'Повторная проверка модулей с кодом 07…'},
                          {verified:false,note:'Консоль №14. RGB не изменился (255,255,255). Без общего старта.'},
                          {busy:true,note:'Подготовка цветов при нулевой яркости…'}]) {
         v.start = state;
@@ -342,7 +346,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count,51);
+    assert.strictEqual(count,55);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

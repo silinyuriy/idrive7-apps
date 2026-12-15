@@ -149,6 +149,23 @@ async function run() {
         assert(b.writes.slice(1).every(w=>w.d[2] && w.d[3] && !red(w.d)));
         out.stop();
     }
+    // Open during the grace period before the optional second pass.
+    // A repeat of the already acknowledged cabin must not break up the wave.
+    for (let i=0;i<7;i++) for(const [key,nad] of doors){
+        const b=bench(), out=b.out;
+        out.show(saved(i)); await b.wait();
+        const before=Object.assign({},b.live);
+        assert(out._checkAt>b.now);
+        b.reset(); out.doors([key],true,false); await b.wait();
+        const strip=out.lights.find(l=>l.nad===nad);
+        for(let j=0;j<28;j++) await b.tick(Math.max(10,out._pulses.get(strip).next-b.now));
+        assert(b.writes.every(w=>w.d[2]===nad && red(w.d)), 'redundant static pass during pulse');
+        assert(!out._checkAt && b.writes.length>=28);
+        b.reset(); b.displace(); out.doors([],true,false); await b.wait();
+        equal(ordered(b.order()),addresses);
+        equal(b.live,before);
+        out.stop();
+    }
     // Sample at the scheduled transport turns. Exercise both limits of
     // the clock, a slow reply and a missed echo at every point of a wave.
     for (const delay of [16, null, 400]) for (const missed of [0,1,2,3,4,5,6,7,8,9,10,11,12]) {

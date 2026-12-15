@@ -45,7 +45,7 @@ function inventory(raw) {
         fail('Неполный ответ блока подсветки.');
     const ls = Lin.parseStatus(0, raw);
     if (!G.matches(ls)) fail('Проверьте подключение 19 модулей G30.');
-    if (ls.some(l => raw[3 + (l.nad - 1) * 10 + 5] !== 0)) fail('Дождитесь выключения белой подсветки.');
+    const white = ls.filter(l => raw[3 + (l.nad - 1) * 10 + 5] !== 0);
     const faults = ls.filter(l => l.fault);
     if (faults.length) {
         const first = faults[0].nad, off = 3 + (first - 1) * 10;
@@ -60,17 +60,34 @@ function inventory(raw) {
         // The dashboard used to show only the first nonzero byte. The
         // photo cannot distinguish a paired 07 from an isolated short/open
         // indication. Only take more *readings* in this narrow case.
-        problem.foot07 = foot && flags[1] === 0 && flags[3] === 0 &&
+        problem.foot07 = !white.length && foot && flags[1] === 0 && flags[3] === 0 &&
             flags.every(x => x === 0 || x === 7);
         // Paired 07 appeared on different subsets in two real captures.
-        // Retry the read once before staging. Never accept a remaining flag.
-        problem.repeat = faults.every(l => {
+        // Never accept a remaining flag, even if the set is shrinking.
+        if (!white.length && faults.every(l => {
             const i = 3 + (l.nad - 1) * 10;
             return raw[i+6] === 7 && raw[i+7] === 0 && raw[i+8] === 7 && raw[i+9] === 0;
-        });
+        })) problem.paired = faults.map(l => l.nad);
         throw problem;
     }
+    if (white.length) {
+        const e = new Error('Дождитесь выключения белой подсветки.');
+        e.entry = white.every(l => l.loc === 1 || l.loc === 3);
+        throw e;
+    }
     return ls;
+}
+
+// Extra reads must not turn a change of fault into a new grace period.
+// While staging, only the lone passenger footwell indication may settle.
+function canSettle(e, pending, entry) {
+    if (e.foot07 && (!pending || pending.foot07)) return !pending || exact(e.flags, pending.flags);
+    if (!entry) return false;
+    if (e.entry) return !pending || pending.entry;
+    if (!e.paired) return false;
+    if (!pending) return true;
+    const old = pending.paired;
+    return old && e.paired.length < old.length && e.paired.every(n => old.includes(n));
 }
 
 // A returned saturated channel is not the FF "keep" instruction of
@@ -263,12 +280,12 @@ async function attempt(out, hold) {
             // write a colour to clear it. Require TWO clean full inventories
             // in a row before proceeding. No reset of the overall deadline.
             let extra = 0;
-            const read = async () => {
-                let foot = null, clean = false;
+            const read = async mode => {
+                let pending = null, clean = false;
                 for (;;) {
                     try {
-                        const ls = inventory(await exchange(0x22, READ, !!foot));
-                        if (!foot || clean) return ls;
+                        const ls = inventory(await exchange(0x22, READ, mode === 'confirm' || !!pending));
+                        if (!pending || clean) return ls;
                         clean = true;
                     } catch (e) {
                         if (e.flags) {
@@ -276,19 +293,22 @@ async function attempt(out, hold) {
                                 e.flags.join('/') + ', ' + e.level + ' %');
                             e.message = phase + '. ' + e.message;
                         }
-                        if (!e.foot07) throw e;
-                        foot = e;
+                        if (mode === 'confirm' || !canSettle(e, pending, mode === 'entry' && !touched)) throw e;
+                        pending = e;
                         clean = false;
                     }
                     // Bound the extra reads across the entire attempt. Once
                     // staging has begun there is room for a single recovery.
                     const limit = touched ? 2 : 4;
-                    if (extra + (clean ? 1 : 2) > limit) throw foot;
+                    if (extra + (clean ? 1 : 2) > limit) throw pending;
                     const wait = clean ? 350 : touched ? 300 : [650,1250,1800][extra];
                     if (darkAt !== null && !revealed &&
-                        out.now() - darkAt + wait + (clean ? 2100 : 4250) > MAX_DARK_MS) throw foot;
+                        out.now() - darkAt + wait + (clean ? 2100 : 4250) > MAX_DARK_MS) throw pending;
                     extra++;
-                    status(out, clean ? '№19. Подтверждаем состояние всех зон…' : '№19. Повторно проверяем подсветку ног пассажира…');
+                    status(out, clean ? 'Подтверждаем состояние всех зон…' :
+                        pending.entry ? 'Ждём выключения белого света у ног…' :
+                        pending.foot07 ? '№19. Повторно проверяем подсветку ног пассажира…' :
+                        'Повторная проверка модулей с кодом 07…');
                     await pause(wait);
                 }
             };
@@ -304,15 +324,8 @@ async function attempt(out, hold) {
             status(out, 'Проверка блока и 19 модулей…');
             const id = await exchange(0x22, ID);
             if (id.length < 6 || id[3] !== 15 || id[4] !== 38 || id[5] !== 128) fail('Для этого блока общий старт недоступен.');
-            let reference;
             phase = 'Карта зон';
-            try { reference = await read(); }
-            catch (e) {
-                if (!e.repeat || e.foot07 || extra) throw e;
-                status(out, 'Повторная проверка модулей с кодом 07…');
-                await pause(650);
-                reference = await read();
-            }
+            let reference = await read('entry');
             if (test) {
                 // A stale acknowledgment or factory fade can leave one or
                 // more LEDs behind. Directly restore only those LEDs once,
@@ -394,7 +407,18 @@ async function attempt(out, hold) {
             darkAt = out.now();
             await put(Lin.writeFrame(0, 0, p.base, 0, STAGE_S));
             for (const nad of G.accents) await put(Lin.writeFrame(0, nad, p.accent, 0, STAGE_S));
-            const dark = await read();
+            let dark = await read();
+            // A delayed LIN snapshot may still contain the *exact* pre-stage
+            // readings on a subset of addresses. Do not retry a write, accept
+            // nonzero brightness or extend the dark deadline. One bounded
+            // read can disambiguate a cached reply from a lamp still on.
+            if (dark.some(l => l.bright) && dark.every((l,i) => !l.bright ||
+                (l.bright === reference[i].bright && exact(l.rgb,reference[i].rgb))) &&
+                out.now() - darkAt + 4000 < MAX_DARK_MS) {
+                status(out, 'Сверяем готовность всех 19 зон…');
+                await pause(350);
+                dark = await read('confirm');
+            }
             const glowing = dark.find(l => l.bright !== 0);
             if (glowing) fail('Зона ' + glowing.nad + '. Яркость ' + glowing.bright + ' вместо 0.');
             // Some modules report zero output while dark. If colour is
@@ -411,8 +435,9 @@ async function attempt(out, hold) {
             const check = ls => discrepancy(ls,p,profile && profile.levels,test && reference);
             const first = await read();
             let mismatch = check(first);
-            if (mismatch && first.every((l,i) => l.bright <= p.level && hue(l,p) &&
-                (!test || sameSample(l,reference[i],p,profile)))) {
+            const previousFrame = first.every((l,i) => !l.bright && exact(l.rgb, dark[i].rgb));
+            if (mismatch && (previousFrame || first.every((l,i) => l.bright <= p.level && hue(l,p) &&
+                (!test || sameSample(l,reference[i],p,profile))))) {
                 // A read just after the single reveal can contain an old
                 // brightness value. Re-read once, without re-sending it.
                 out.log.info('lights: G30 после старта. ' + mismatch);

@@ -638,6 +638,12 @@ class Lights extends EventEmitter {
         // A blinking strip needs a short hold. Applying that timer to all
         // 19 static lights can keep the bus busy longer than the renewal.
         const backgroundMoves = this._moving(50, true);
+        // While one G30 door is pulsing, use the low-slope ends of its
+        // wave for renewing *unchanged* 60 s colours. Start up to 8 s
+        // early. At the usual 40 s deadline every lamp is due as before.
+        const signal = !backgroundMoves && !this._doorReturns.size && this._pulses.size === 1 &&
+            this.scene && this.scene.g30 && G30.matches(this.lights) && this._pulses.values().next().value;
+        const plateau = signal && (signal.level >= 0.94 || signal.level <= 0.36);
         for (let tries = 0; tries < 2; tries++) {
             if (!this._frame || !this._frame.todo.length) {
                 if (this._frame && this._frame.wrote) this._frames.push(now);
@@ -647,7 +653,8 @@ class Lights extends EventEmitter {
             while (this._frame.todo.length) {
                 const it = this._frame.todo.shift();
                 const moving = backgroundMoves || it.blink;
-                const renew = moving ? MOVE_RENEW_MS : RENEW_MS, hold = moving ? MOVE_HOLD_S : HOLD_S;
+                const renew = moving ? MOVE_RENEW_MS : plateau ? RENEW_MS - 8000 : RENEW_MS;
+                const hold = moving ? MOVE_HOLD_S : HOLD_S;
                 // renewed in time for its hold, which may be a shorter one than now's (#197: a blink's writes hold 5 s,
                 // and the still colour after it was renewed only after 40 s: the car's own colour in between)
                 const due = it.need.some((l) => {
@@ -746,9 +753,16 @@ class Lights extends EventEmitter {
 
     /** A still colour's writes once more (a light that missed one takes it now), or the give-back once more. */
     _again() {
+        // A second pass over an already acknowledged still colour used
+        // to double the interval between red samples for several seconds.
+        // The close edge reasserts the entire scene twice. Keep real hold
+        // deadlines and all outstanding colour changes in the normal queue.
+        const signalling = this._pulses.size && this._openDoors.length && this._overs && this.scene && this.scene.g30 &&
+            !this._moving(50, true) && G30.matches(this.lights) && !this._own.size &&
+            Array.from(this._overs.values()).every(o => o.door);
         if (this._checkOff) { this._gave.forEach((bus) => this._release.push({ bus, again: true })); this._gave = []; }
         // (written again as a renewal is, colour unchanged: no NAD 0 over lights of another colour, #264)
-        else this._sentNow.forEach((l) => { const had = this._last.get(l); if (had) this._last.set(l, Object.assign({}, had, { at: -Infinity })); });
+        else if (!signalling) this._sentNow.forEach((l) => { const had = this._last.get(l); if (had) this._last.set(l, Object.assign({}, had, { at: -Infinity })); });
         this._sentNow.clear();
         this._frame = null;
     }
