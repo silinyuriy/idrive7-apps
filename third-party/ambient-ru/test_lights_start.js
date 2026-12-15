@@ -73,7 +73,7 @@ function bench(options) {
         } finally { b.active--; }
     }});
     b.out = new Lights({known:b.known || known,diag:b.diag,now:()=>b.t,log,
-        sleep:async ms=>{b.t+=ms;}, startGate:()=>b.denied, startProof:b.proof, keepLit:b.keepLit, saveStart:x=>{b.proof=x;}});
+        sleep:async ms=>{b.t+=ms;}, startGate:()=>b.denied, startProof:b.proof, autoStart:b.autoStart, saveStart:x=>{b.proof=x;}});
     b.wait = async () => {
         for(let i=0;i<320 && b.out.writing;i++)await idle();
         clearTimeout(b.out._timer);
@@ -138,29 +138,65 @@ async function run() {
         assert(!c.proof);
         c.out.stop(); b.out.stop();
     }
-    // Cold restore still has one reveal. Every intermediate frame of a
-    // live switch must be old or final RGB, at the same nonzero level.
+    // Launch from an empty store and change between every pair of schemes.
+    // No checkStart call, proof injection, console probe or visible sweep.
     for (let from=0;from<7;from++) for (let to=0;to<7;to++) {
-        const c = bench({proof:Start.PROOF,keepLit:true});
+        const c = bench({autoStart:true});
+        const grouped = i => {
+            assertEqual(c.writes.map(d=>d[2]),[0,3,6,9,12,15,16,18,0],c.out.startNote);
+            assert(c.writes.slice(0,8).every(dark) && reveal(c.writes[8]));
+            assert(c.snapshots.slice(0,8).every(f=>f.every(l=>l[0]===0)));
+            assertEqual(c.live,colours(i,80));
+            assertEqual(c.proof,Start.PROOF);
+        };
         await c.show(from);
-        assertEqual(c.writes.filter(reveal).length,1);
-        const was=colours(from,80), next=colours(to,80);
-        const changed=known.filter(l=>was[l.nad-1].join()!==next[l.nad-1].join()).map(l=>l.nad);
+        grouped(from);
         c.reset();
         await c.show(to);
-        assertEqual(c.writes.map(d=>d[2]).sort((a,b)=>a-b),changed.reverse());
-        assertEqual(c.reads,0);
-        c.snapshots.forEach((v,j)=>v.forEach((lamp,i)=>{
-            const updated=c.writes.slice(0,j+1).some(d=>d[2]===i+1);
-            assertEqual(lamp,updated ? next[i] : was[i]);
-        }));
-        assertEqual(c.live,next);
-        assertEqual(c.proof,Start.PROOF);
+        if (from===to) assertEqual(c.writes,[]);
+        else grouped(to);
         await c.settle();
-        assertEqual(c.live,next);
+        assertEqual(c.live,colours(to,80));
         c.t+=61000;
-        await c.show((to+1)%7);
+        await c.show(to);
+        grouped(to);
+        c.out.stop();
+    }
+    for (const stale of [false,true]) {
+        const c=bench({autoStart:true});
+        let darkMap;
+        c.read=(n,m)=>{
+            if (n===2) darkMap=m.slice();
+            if (stale && n===3) return darkMap;
+            if (n>=3) for (let i=0;i<19;i++) m[3+10*i+4]=20+i;
+            return m;
+        };
+        await c.show(1);
+        assert(c.proof && c.proof.level===80,c.out.startNote);
+        assertEqual(c.proof.levels,Array.from({length:19},(_,i)=>20+i));
         assertEqual(c.writes.filter(reveal).length,1);
+        c.reset(); c.read=null;
+        c.out.show(G.make(0,70)); await c.wait();
+        assertEqual(c.writes.filter(reveal).length,1);
+        assertEqual(c.live,colours(0,70));
+        assertEqual(c.proof,Start.PROOF);
+        c.out.stop();
+    }
+    {
+        const c=bench({autoStart:true});
+        c.out.saveStart=()=>{throw new Error('storage unavailable');};
+        await c.show(1);
+        assert(c.out.startVerified && !c.proof);
+        assertEqual(c.writes.length,9);
+        assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
+    for (const opts of [{badId:true},{denied:'Нет данных о скорости.'},{badFF:'all'}]) {
+        const c=bench(Object.assign({autoStart:true},opts));
+        await c.show(2);
+        assert(!c.proof);
+        assertEqual(c.writes.filter(reveal).length,opts.badFF ? 1 : 0);
+        assertEqual(c.live,colours(2,80));
         c.out.stop();
     }
     for (const rec of records) {
@@ -838,17 +874,24 @@ async function stress() {
     const n = G.pairs.length;
     for (let level=10;level<=100;level++) for (let pair=0;pair<n;pair++) {
         const expected = colours(pair,level);
-        for (const mode of ['unscaled','scaled','stale']) {
-            const proof = mode==='unscaled' ? Start.PROOF :
+        for (const mode of ['unscaled','scaled','stale','auto','autoScaled','autoSaved']) {
+            const autoStart = mode.startsWith('auto');
+            const proof = autoStart && mode!=='autoSaved' ? null : mode==='unscaled' ? Start.PROOF :
                 {model:Start.PROOF,level:70,levels:Array(19).fill(21)};
-            const c=bench({proof,denied:mode==='stale'?'Нет свежих данных.':null});
-            if (mode==='scaled') c.read=(_,m)=>{
-                for (let j=7;j<193;j+=10) if (m[j]) m[j]=21;
+            const c=bench({autoStart,proof,denied:mode==='stale'?'Нет свежих данных.':null});
+            const measured = Math.round(level*0.3);
+            if (mode==='scaled' || mode==='autoScaled' || mode==='autoSaved') c.read=(_,m)=>{
+                for (let j=7;j<193;j+=10) if (m[j]) m[j]=autoStart ? measured : 21;
                 return m;
             };
             c.out.show(G.make(pair,level));await c.wait();
             assertEqual(c.live,expected);
             if (mode==='stale') assert(c.writes.every(d=>d[2]&&!dark(d)&&!ff(d)));
+            else if (autoStart) {
+                assertEqual(c.writes.length,9);
+                assert(c.writes.slice(0,8).every(dark) && reveal(c.writes[8]));
+                assertEqual(c.proof,mode==='auto' ? Start.PROOF : {model:Start.PROOF,level,levels:Array(19).fill(measured)});
+            }
             else if (mode==='unscaled' || level===70) assertEqual(c.writes.filter(reveal).length,1);
             else {
                 assertEqual(c.writes.length,13);
@@ -858,14 +901,14 @@ async function stress() {
             c.reset();
             c.out.show(G.make(pair,level));await c.wait();
             assertEqual(c.writes,[]);
-            assertEqual(c.proof,proof);
+            if (!autoStart) assertEqual(c.proof,proof);
             c.out.stop();
         }
     }
     // Inject each interruption at every write, including the reveal itself.
     const failures=['lost','refused','exception','late','door','replace'];
     for(let pair=0;pair<n;pair++) for(let index=1;index<=9;index++) for(const mode of failures) {
-        const c=bench({proof:Start.PROOF});
+        const c=bench({autoStart:true});
         const latest=mode==='replace'?(pair+1)%n:pair;
         c.refuse=(_,i)=>{
             if (i!==index) return;
@@ -890,6 +933,6 @@ async function stress() {
         assertEqual(c.live,colours(latest,80),[pair,index,mode].join('/'));
         c.out.stop();
     }
-    console.log('Lights RU G30 stress: '+(n*91*3)+' starts with repeat, '+(9*n*failures.length)+' interruptions OK');
+    console.log('Lights RU G30 stress: '+(n*91*6)+' starts with repeat, '+(9*n*failures.length)+' interruptions OK');
 }
 (process.argv[3]==='--stress' ? stress : run)().catch(e=>{console.error(e);process.exit(1);});

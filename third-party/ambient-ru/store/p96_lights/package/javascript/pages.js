@@ -271,16 +271,20 @@ function pageAmbient(cv, v, st, t, act) {
         return SC.partOf(light) === 'lower' && s.lower ? s.lower : up;
     };
     const g = gateLine(v, 'ambient');
-    if (g) UI.fitText(cv, g[0], L + 20, T + UI.hh() - 16, 14, g[1], lit, lw - 40);
+    const am = v.ambient || {};
+    const nativeDoor = G30.matches(am.lights) && !am.blind;
+    if (g && !nativeDoor) UI.fitText(cv, g[0], L + 20, T + UI.hh() - 16, 14, g[1], lit, lw - 40);
     // what the car's own menu says now, and which lights the body controller has (read from the car)
     const hue = /^hue (\d+)$/.exec(v.carAmbient), slot = /^colour (\d+) of the car menu$/.exec(v.carAmbient);
     const carSet = hue ? 'Оттенок BMW ' + hue[1] : slot ? 'Схема BMW ' + slot[1] :
         v.carAmbient != null ? 'Схема BMW ' + v.carAmbient : null;
     const found = v.ambient && v.ambient.n ? 'Найдено модулей — ' + v.ambient.n : null;
-    const status = v.ambient && v.ambient.blind ? 'Lights not listed by the car: one colour for the whole cabin' :
-        [carSet, found].filter(Boolean).join(' · ');
-    if (status) UI.fitText(cv, status, L + 20, T + 58, 15, C.dim, lit, lw - 40);
-    const am = v.ambient || {};
+    const pair = nativeDoor && s.g30 && !s.own && s.kind === 'solid' && !Object.keys(rc).length &&
+        G30.pairs.find(p => s.upper.rgb.join() === p[1].join() && s.lower.rgb.join() === p[2].join());
+    const status = am.blind ? 'Lights not listed by the car: one colour for the whole cabin' :
+        [pair ? pair[0] : carSet, found].filter(Boolean).join(' · ');
+    if (g && nativeDoor) UI.fitText(cv, g[0], L + 20, T + 58, 15, g[1], lit, lw - 40);
+    else if (status) UI.fitText(cv, status, L + 20, T + 58, 15, C.dim, lit, lw - 40);
     let bx = L + 20;
     if (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) bx += UI.button(cv, bx, T + UI.hh() - 90, 'Look again', act.lookAgain, { key: 'llook' }) + 12;
     // the colours go blind on this car: BMW colours (the car's own menu, a write the car answers for) one tap away
@@ -294,8 +298,10 @@ function pageAmbient(cv, v, st, t, act) {
         (v.bmw && v.bmw.on) || (s.own && !Object.keys(rc).length), am.blind);
     const dOn = ((st && st.settings && st.settings.doorRed) || 'on') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 62 : 0);
     const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
-    cv.text('Open door red', L + 20, dy + 6, 16, C.text, { font: 'bold', literal: true });
-    UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'off'), 'ldoorred');
+    cv.text('Open door red', L + 20, dy + (nativeDoor ? -4 : 6), 16, C.text, { font: 'bold', literal: true });
+    if (nativeDoor) cv.text(dOn ? 'Lights RU' : 'Штатный ритм', L + 20, dy + 17, 14, C.dim, lit);
+    UI.toggle(cv, L + 20 + dw + 74, dy, nativeDoor ? !dOn : dOn,
+        on => act.set('doorRed', (nativeDoor ? !on : on) ? 'on' : 'off'), 'ldoorred');
     const x = L + lw + 14, w = R - x;
     if (v.bmw && v.bmw.open) { pageBmw(cv, v, x, w, act); return; }
     if (v.modesOpen) { pageModes(cv, v, x, w, act); return; }
@@ -418,11 +424,8 @@ function pageG30(cv, v, x, w, act) {
     const ready = v.schemesReady && !am.blind && G30.matches(am.lights);
     UI.card(cv, x, T, w, hh, 'Схемы G30');
     const start = v.start || {};
-    if (start.verified && !start.busy) {
-        UI.fitText(cv, 'Смена без гашения', x + w - 98, T + 33, 17, C.text,
-            { align: 'right', font: 'label' }, w - 285);
-        UI.toggle(cv, x + w - 20, T + 26, !!start.keepLit, act.keepLit, 'lg30keep');
-    }
+    if (ready) UI.fitText(cv, 'Общий старт · Авто', x + w - 20, T + 33, 17, C.text,
+        { align: 'right', font: 'label' }, w - 210);
     const gap = 12, ch = Math.floor((hh - 164) / 2), firstRow = Math.ceil(G30.pairs.length / 2);
     G30.pairs.forEach((p, i) => {
         const top = i < firstRow, cols = top ? firstRow : G30.pairs.length - firstRow;
@@ -444,12 +447,11 @@ function pageG30(cv, v, x, w, act) {
             'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
     let bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
     if (ready || start.busy || start.verified) {
-        const label = start.busy ? 'Отменить' : start.verified ? 'Выключить общий старт' : 'Проверить старт';
+        const label = start.busy ? 'Отменить' : 'Проверка зон';
         bw += 14 + UI.button(cv, x + 34 + bw, T + hh - 64, label, () => act.checkStart(), { key: 'lg30start' });
     }
-    const hint = start.note || (start.verified && ready ? (start.keepLit ?
-        'При смене схемы зоны меняют цвет по очереди.' : 'При смене схемы все зоны ненадолго гаснут и загораются вместе.') :
-        ready && s.g30 ? 'Чтобы включить все зоны одновременно, проверьте старт на стоянке.' : note);
+    const hint = start.note || (ready ?
+        'После короткой паузы все 19 зон загораются вместе.' : note);
     UI.fitText(cv, hint, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
 }
 
@@ -1029,7 +1031,12 @@ function draw(cv, v, st, t, act) {
         head(cv, st, act);
         pageCoding(cv, v, st, t, act);
     } else if (st.page === 'settings') {
-        UI.settingsPage(cv, APP_ROWS, st.settings, act.set, { car: false, appIcon: 'tune', title: TITLE, appLabel: 'Lights', onBack: act.back, onHelp: act.help,
+        const rows = v.ambient && !v.ambient.blind && G30.matches(v.ambient.lights) ?
+            APP_ROWS.map(row => row.key !== 'doorRed' ? row : Object.assign({}, row, {
+                hint: 'Штатный ритм задаёт автомобиль. Если красный сигнал не появляется, выберите Lights RU.',
+                options: [['off', 'Штатный'], ['on', 'Lights RU']]
+            })) : APP_ROWS;
+        UI.settingsPage(cv, rows, st.settings, act.set, { car: false, appIcon: 'tune', title: TITLE, appLabel: 'Lights', onBack: act.back, onHelp: act.help,
             onReport: st.report ? () => st.report.open() : null, onLog: st.report ? () => st.report.openLog() : null });
     } else {
         head(cv, st, act);

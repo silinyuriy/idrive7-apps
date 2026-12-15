@@ -96,7 +96,7 @@ class Lights extends EventEmitter {
         this.doorsReady = o.doorsReady || (() => !this._openDoors.length);
         this._upperStart = false;
         this.startCalibration = Start.calibration(o.startProof);
-        this.keepLit = o.keepLit === true;
+        this.autoStart = o.autoStart === true;
         this.startVerified = o.startProof === Start.PROOF || !!this.startCalibration;
         this._startId = 0; this._starting = this._startTest = this._startPending = false;
         this.startNote = null;
@@ -340,11 +340,11 @@ class Lights extends EventEmitter {
         // restore at another level use the ordinary upper-line start.
         // Never paint over a live lower colour, a repair or a door warning.
         const profile = this.startCalibration;
-        const cold = start && profile && !this.scene && !this._last.size && scene.upper &&
+        const cold = !this.autoStart && start && profile && !this.scene && !this._last.size && scene.upper &&
             scene.upper.bright !== profile.level;
         this.startNote = cold ? 'Общий старт проверен при яркости ' + profile.level + ' %.' : null;
-        this._startPending = !!(this.startVerified && scene.g30 && !cold);
-        this._upperStart = !!(start && (!this.startVerified || cold) && this.doorsReady());
+        this._startPending = !!((this.autoStart || this.startVerified) && scene.g30 && !cold);
+        this._upperStart = !!(!this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
         const once = S.lasts(scene);
         this.scene = scene; this.t0 = this.now(); this._frame = null;
         clearTimeout(this._onceTimer);

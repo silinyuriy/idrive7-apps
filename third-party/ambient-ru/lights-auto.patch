@@ -1,0 +1,247 @@
+--- pages.js
++++ pages.js
+@@ -271,16 +271,20 @@
+         return SC.partOf(light) === 'lower' && s.lower ? s.lower : up;
+     };
+     const g = gateLine(v, 'ambient');
+-    if (g) UI.fitText(cv, g[0], L + 20, T + UI.hh() - 16, 14, g[1], lit, lw - 40);
++    const am = v.ambient || {};
++    const nativeDoor = G30.matches(am.lights) && !am.blind;
++    if (g && !nativeDoor) UI.fitText(cv, g[0], L + 20, T + UI.hh() - 16, 14, g[1], lit, lw - 40);
+     // what the car's own menu says now, and which lights the body controller has (read from the car)
+     const hue = /^hue (\d+)$/.exec(v.carAmbient), slot = /^colour (\d+) of the car menu$/.exec(v.carAmbient);
+     const carSet = hue ? 'Оттенок BMW ' + hue[1] : slot ? 'Схема BMW ' + slot[1] :
+         v.carAmbient != null ? 'Схема BMW ' + v.carAmbient : null;
+     const found = v.ambient && v.ambient.n ? 'Найдено модулей — ' + v.ambient.n : null;
+-    const status = v.ambient && v.ambient.blind ? 'Lights not listed by the car: one colour for the whole cabin' :
+-        [carSet, found].filter(Boolean).join(' · ');
+-    if (status) UI.fitText(cv, status, L + 20, T + 58, 15, C.dim, lit, lw - 40);
+-    const am = v.ambient || {};
++    const pair = nativeDoor && s.g30 && !s.own && s.kind === 'solid' && !Object.keys(rc).length &&
++        G30.pairs.find(p => s.upper.rgb.join() === p[1].join() && s.lower.rgb.join() === p[2].join());
++    const status = am.blind ? 'Lights not listed by the car: one colour for the whole cabin' :
++        [pair ? pair[0] : carSet, found].filter(Boolean).join(' · ');
++    if (g && nativeDoor) UI.fitText(cv, g[0], L + 20, T + 58, 15, g[1], lit, lw - 40);
++    else if (status) UI.fitText(cv, status, L + 20, T + 58, 15, C.dim, lit, lw - 40);
+     let bx = L + 20;
+     if (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) bx += UI.button(cv, bx, T + UI.hh() - 90, 'Look again', act.lookAgain, { key: 'llook' }) + 12;
+     // the colours go blind on this car: BMW colours (the car's own menu, a write the car answers for) one tap away
+@@ -294,8 +298,10 @@
+         (v.bmw && v.bmw.on) || (s.own && !Object.keys(rc).length), am.blind);
+     const dOn = ((st && st.settings && st.settings.doorRed) || 'on') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 62 : 0);
+     const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
+-    cv.text('Open door red', L + 20, dy + 6, 16, C.text, { font: 'bold', literal: true });
+-    UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'off'), 'ldoorred');
++    cv.text('Open door red', L + 20, dy + (nativeDoor ? -4 : 6), 16, C.text, { font: 'bold', literal: true });
++    if (nativeDoor) cv.text(dOn ? 'Lights RU' : 'Штатный ритм', L + 20, dy + 17, 14, C.dim, lit);
++    UI.toggle(cv, L + 20 + dw + 74, dy, nativeDoor ? !dOn : dOn,
++        on => act.set('doorRed', (nativeDoor ? !on : on) ? 'on' : 'off'), 'ldoorred');
+     const x = L + lw + 14, w = R - x;
+     if (v.bmw && v.bmw.open) { pageBmw(cv, v, x, w, act); return; }
+     if (v.modesOpen) { pageModes(cv, v, x, w, act); return; }
+@@ -418,11 +424,8 @@
+     const ready = v.schemesReady && !am.blind && G30.matches(am.lights);
+     UI.card(cv, x, T, w, hh, 'Схемы G30');
+     const start = v.start || {};
+-    if (start.verified && !start.busy) {
+-        UI.fitText(cv, 'Смена без гашения', x + w - 98, T + 33, 17, C.text,
+-            { align: 'right', font: 'label' }, w - 285);
+-        UI.toggle(cv, x + w - 20, T + 26, !!start.keepLit, act.keepLit, 'lg30keep');
+-    }
++    if (ready) UI.fitText(cv, 'Общий старт · Авто', x + w - 20, T + 33, 17, C.text,
++        { align: 'right', font: 'label' }, w - 210);
+     const gap = 12, ch = Math.floor((hh - 164) / 2), firstRow = Math.ceil(G30.pairs.length / 2);
+     G30.pairs.forEach((p, i) => {
+         const top = i < firstRow, cols = top ? firstRow : G30.pairs.length - firstRow;
+@@ -444,12 +447,11 @@
+             'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
+     let bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
+     if (ready || start.busy || start.verified) {
+-        const label = start.busy ? 'Отменить' : start.verified ? 'Выключить общий старт' : 'Проверить старт';
++        const label = start.busy ? 'Отменить' : 'Проверка зон';
+         bw += 14 + UI.button(cv, x + 34 + bw, T + hh - 64, label, () => act.checkStart(), { key: 'lg30start' });
+     }
+-    const hint = start.note || (start.verified && ready ? (start.keepLit ?
+-        'При смене схемы зоны меняют цвет по очереди.' : 'При смене схемы все зоны ненадолго гаснут и загораются вместе.') :
+-        ready && s.g30 ? 'Чтобы включить все зоны одновременно, проверьте старт на стоянке.' : note);
++    const hint = start.note || (ready ?
++        'После короткой паузы все 19 зон загораются вместе.' : note);
+     UI.fitText(cv, hint, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
+ }
+
+@@ -1029,7 +1031,12 @@
+         head(cv, st, act);
+         pageCoding(cv, v, st, t, act);
+     } else if (st.page === 'settings') {
+-        UI.settingsPage(cv, APP_ROWS, st.settings, act.set, { car: false, appIcon: 'tune', title: TITLE, appLabel: 'Lights', onBack: act.back, onHelp: act.help,
++        const rows = v.ambient && !v.ambient.blind && G30.matches(v.ambient.lights) ?
++            APP_ROWS.map(row => row.key !== 'doorRed' ? row : Object.assign({}, row, {
++                hint: 'Штатный ритм задаёт автомобиль. Если красный сигнал не появляется, выберите Lights RU.',
++                options: [['off', 'Штатный'], ['on', 'Lights RU']]
++            })) : APP_ROWS;
++        UI.settingsPage(cv, rows, st.settings, act.set, { car: false, appIcon: 'tune', title: TITLE, appLabel: 'Lights', onBack: act.back, onHelp: act.help,
+             onReport: st.report ? () => st.report.open() : null, onLog: st.report ? () => st.report.openLog() : null });
+     } else {
+         head(cv, st, act);
+--- lights.js
++++ lights.js
+@@ -96,7 +96,7 @@
+         this.doorsReady = o.doorsReady || (() => !this._openDoors.length);
+         this._upperStart = false;
+         this.startCalibration = Start.calibration(o.startProof);
+-        this.keepLit = o.keepLit === true;
++        this.autoStart = o.autoStart === true;
+         this.startVerified = o.startProof === Start.PROOF || !!this.startCalibration;
+         this._startId = 0; this._starting = this._startTest = this._startPending = false;
+         this.startNote = null;
+@@ -340,11 +340,11 @@
+         // restore at another level use the ordinary upper-line start.
+         // Never paint over a live lower colour, a repair or a door warning.
+         const profile = this.startCalibration;
+-        const cold = start && profile && !this.scene && !this._last.size && scene.upper &&
++        const cold = !this.autoStart && start && profile && !this.scene && !this._last.size && scene.upper &&
+             scene.upper.bright !== profile.level;
+         this.startNote = cold ? 'Общий старт проверен при яркости ' + profile.level + ' %.' : null;
+-        this._startPending = !!(this.startVerified && scene.g30 && !cold);
+-        this._upperStart = !!(start && (!this.startVerified || cold) && this.doorsReady());
++        this._startPending = !!((this.autoStart || this.startVerified) && scene.g30 && !cold);
++        this._upperStart = !!(!this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
+         const once = S.lasts(scene);
+         this.scene = scene; this.t0 = this.now(); this._frame = null;
+         clearTimeout(this._onceTimer);
+--- garage_app.js
++++ garage_app.js
+@@ -139,7 +139,7 @@
+                     if (!d.p) throw new Error(d.error || 'no diagnostic link');
+                     diag = turns(d); linkWhy = null;
+                     lights = new Lights({ diag, log, known: settings.get('lightsKnown'), startGate, doorsReady,
+-                        keepLit: settings.get('g30KeepLit') === true,
++                        autoStart: true,
+                         startProof: settings.get('g30Start'), saveStart: proof => settings.set('g30Start', proof, 'app') });
+                     restoreDoorSignal();
+                     lights.on('found', () => {
+@@ -177,7 +177,7 @@
+             log.info('lights: the Comfort tool ' + (on ? 'colours the cabin, Lights stands aside' : 'is off, Lights writes again'));
+             if (!lights) return;
+             // what our lights show is no longer what we wrote last: every one is written again
+-            if (!on) { lights._last.clear(); if (V.ours && V.scene.g30) applyAmbient(); else lights.redraw(); }
++            if (!on) { lights._last.clear(); if (V.ours && V.scene.g30) { lights.scene = lights._frame = null; applyAmbient(); } else lights.redraw(); }
+             lights.hold('comfort', on);
+         };
+         lookComfort();
+@@ -186,7 +186,7 @@
+         setInterval(safe('left', () => {
+             if (!lights || left === wasLeft) return;
+             wasLeft = left;
+-            if (!left) { lights._last.clear(); if (V.ours && V.scene.g30) applyAmbient(); else lights.redraw(); }
++            if (!left) { lights._last.clear(); if (V.ours && V.scene.g30) { lights.scene = lights._frame = null; applyAmbient(); } else lights.redraw(); }
+             lights.hold('left', left);
+         }), 1000);
+         setInterval(safe('comfort', lookComfort), 10000);
+@@ -255,29 +255,44 @@
+             try { settings.set('ambientKept', on ? { scene: V.scene, sent: !!V.sceneSent, regions: V.regionColours } : null, 'app'); } catch (e) { /* not saved */ }
+         };
+         V.sceneSent = !!(kept && kept.sent);
+-        let restoreUntil = null;
++        // A stored G30 look, or a new selection, can precede both door
++        // notifications and speed. Leave the old look alone until ready.
++        // Never time out into a visible sweep of the cabin. Only V.scene
++        // is used on resumption, so a newer selection or Stop always wins.
++        let restorePending = false;
+         const applyAmbient = () => {
+-            // At boot the saved look can precede both discovery and signals.
+-            // Give the first notifications a short window, without holding the
+-            // transport or blocking door warnings. A later selection wins.
+-            if (!lights.scene && V.scene.g30 && V.sceneSent && g30Ready() &&
+-                !openDoors.length && (!doorsReady() || (lights.startVerified && zeroAt === null))) {
+-                if (restoreUntil === null) restoreUntil = now() + 3000;
+-                if (now() < restoreUntil) return;
++            if (V.scene.g30 && V.sceneSent && !Object.keys(V.regionColours).length && g30Ready()) {
++                const reason = startGate();
++                if (reason) {
++                    restorePending = true;
++                    lights.startNote = reason;
++                    return;
++                }
+             }
+-            restoreUntil = null;
++            restorePending = false;
+             if (V.sceneSent && !V.scene.own && (!V.scene.g30 || g30Ready())) lights.show(V.scene);
+             Object.keys(V.regionColours).forEach(overRegion);
+         };
+         setInterval(safe('restore G30', () => {
+-            if (restoreUntil !== null && lights && V.ours) applyAmbient();
++            if (restorePending && lights && V.ours && !left && !comfort && g30Ready()) applyAmbient();
+         }), 250);
+         const overRegion = (key) => {
+             const c = V.regionColours[key];
+             lights.overlay('reg|' + key, c ? (l) => P.inRegion(l, key) : null, () => ({ rgb: c.rgb, bright: c.bright }), true);
+         };
+         // from ({ rgb, bright }, a change of drive mode with Fade into the new colour on): 1.5 s from it into the scene, then the scene
+-        const sendScene = (from) => { restoreUntil = null; if (bmw || (V.scene.g30 && !g30Ready())) return; V.sceneSent = V.ours = !V.scene.own; keepAmbient(); if (armed()) link().then(() => { if (lights && !allowed('ambient')) { if (V.scene.own) lights.carColour(); else lights.show(from ? Object.assign({}, V.scene, { kind: 'cross', from: from, then: V.scene }) : V.scene); } }); };
++        const sendScene = (from) => {
++            restorePending = false;
++            if (bmw || (V.scene.g30 && !g30Ready())) return;
++            V.sceneSent = V.ours = !V.scene.own;
++            keepAmbient();
++            if (armed()) link().then(() => {
++                if (!lights || allowed('ambient')) return;
++                if (V.scene.own) lights.carColour();
++                else if (V.scene.g30 && !from && !Object.keys(V.regionColours).length) applyAmbient();
++                else lights.show(from ? Object.assign({}, V.scene, { kind: 'cross', from: from, then: V.scene }) : V.scene);
++            });
++        };
+         /*
+          * A colour for each drive mode (owner 2026-12-09 03:16: red in Sport, blue in Comfort), off by default: a change of
+          * mode puts that mode's colour on the whole cabin, through the same scene as a colour tapped. A region's own colour
+@@ -409,7 +424,7 @@
+             stopShow();
+             try { if (lights) { lights.lights.forEach((l, i) => lights.overlay('charge|' + i, null)); Object.keys(V.regionColours).forEach((k) => lights.overlay('reg|' + k, null)); lights.carColour(); } } catch (e) { /* stopping */ }
+             if (V.modes.on && !keep) { V.modes.on = false; keepModes(); }
+-            restoreUntil = null;
++            restorePending = false;
+             V.regionColours = {}; V.scene = Object.assign({}, V.scene, { own: true, g30: false }); V.ours = false; V.sceneSent = false; keepAmbient();
+             if (why) log.info('lights: stopped, ' + why);
+             frontSoon(2500);
+@@ -421,13 +436,14 @@
+         let openDoors = [];
+         // Door events never hand the footwells back to the white entry light.
+         // On connection use the current door state, including changes while the link was opening.
+-        // Restore the app signal once on this layout, including upgrades
+-        // from the two-way selector. Respect subsequent manual changes.
++        // The BDC generates the warning locally. Give it only the open
++        // strip. 'off' is the existing setting for the app oscillator.
++        // Migrate once on the exact G30 layout and allow manual fallback.
+         function restoreDoorSignal() {
+-            if (!armed() || !lights || !G30.matches(lights.lights) || settings.get('g30DoorV2')) return;
++            if (!armed() || !lights || !G30.matches(lights.lights) || settings.get('g30DoorV3')) return;
+             try {
+-                if (val('doorRed') !== 'on') settings.set('doorRed', 'on', 'app');
+-                settings.set('g30DoorV2', true, 'app');
++                if (val('doorRed') !== 'off') settings.set('doorRed', 'off', 'app');
++                settings.set('g30DoorV3', true, 'app');
+             } catch (e) { log.warn('lights: не удалось сохранить режим сигнала двери'); }
+         }
+         const doorSignalOn = () => armed() && !bmw && val('doorRed') === 'on';
+@@ -606,12 +622,6 @@
+             // Saved looks (looks.js), in the Colour card's place: a tap puts a look on and picks its place
+             schemesOpen: (on) => { V.schemesOpen = !!on; },
+             checkStart: () => { if (V.schemesOpen && lights) lights.checkStart(); },
+-            keepLit: on => {
+-                if (!V.schemesOpen || !lights || !lights.startVerified || lights._starting || lights._startTest) return;
+-                settings.set('g30KeepLit', !!on, 'app');
+-                lights.keepLit = !!on;
+-                lights.startNote = null;
+-            },
+             schemePick: (i) => {
+                 if (!V.schemesOpen || !g30Ready()) return;
+                 const scene = G30.make(i, V.scene.upper.bright);
+@@ -846,7 +856,7 @@
+                 ambient: { state: lights ? lights.state : null, n: lights ? lights.lights.length : 0, blind: !!(lights && lights.blind), lights: lights ? lights.lights : [], scene: V.scene, ours: !!V.ours && armed(), error: V.ours && lights ? lights.error : null, hung: !V.ours && !!settings.get('frontHung'), looking: !!(search && search.busy), comfort: comfort && armed() },
+                 carAmbient: carAmbient, bmw: { on: bmw, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
+                 fadeSel: V.fadeSel || 0,
+-                start: lights && V.schemesOpen ? { verified: lights.startVerified, keepLit: lights.keepLit,
++                start: lights && V.schemesOpen ? { verified: lights.startVerified,
+                     busy: lights._starting || lights._startTest, note: lights.startNote } : null,
+                 schemesOpen: !!V.schemesOpen, schemesReady: !!V.schemesOpen && g30Ready(),
+                 looks: { open: !!V.looksOpen, list: V.looks, sel: V.looksSel, note: V.looksNote || null, name: V.looksName || null, ask: !!V.looksAsk,

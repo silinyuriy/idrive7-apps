@@ -33,21 +33,16 @@ function colour(scene, light) {
     return accent ? scene.upper : scene.lower;
 }
 
-// One strip, one accepted sample at a time. Round the ends of a linear
-// ramp so the middle of the wave no longer jumps by 18 points in one
-// write. Keep the red signal visible and reach full red on every cycle.
-// A busy link stretches the cycle instead of skipping levels.
+// Optional app fallback when the car has no native warning. The bus can
+// only deliver a few changes per second. Keep the red strip lit and vary
+// it gently over eight accepted sends. Limit the change to six points,
+// even after a timeout, without increasing the diagnostic request rate.
+const pulseLevels = [100, 96, 90, 84, 80, 84, 90, 96];
 function pulse(previous, now, doors) {
-    const multi = doors > 1;
-    const delta = previous ? Math.max(0, now - previous.sent) : 0;
-    const step = Math.min(multi ? 270 : 150, delta);
-    const phase = previous && previous.phase != null ? (previous.phase + step) % 2700 : 0;
-    const x = Math.abs(phase - 1350) / 1350;
-    const edge = 1 / 8, t = Math.min(x, 1 - x);
-    const ramp = (t < edge ? t * t / (2 * edge) : t - edge / 2) / (1 - edge);
-    const level = 0.42 + 0.58 * (x < 0.5 ? ramp : 1 - ramp);
-    return { phase, sent: now, next: now + (multi ? 260 : 150), pause: 20,
-        level, plateau: level >= 0.96 || level <= 0.46 };
+    const phase = previous && previous.phase != null ?
+        (previous.phase + 1) % pulseLevels.length : 0;
+    return { phase, sent: now, next: now + (doors > 1 ? 260 : 150), pause: 20,
+        level: pulseLevels[phase] / 100, plateau: phase === 0 || phase === 4 };
 }
 
 // The front dash strip and both front door trims meet in the driver's

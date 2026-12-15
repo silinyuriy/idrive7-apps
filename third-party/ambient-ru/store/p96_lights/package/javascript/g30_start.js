@@ -139,8 +139,8 @@ function unstable(ls, previous, p) {
 }
 
 // Some cars report a lower, zone-specific level for a common setting.
-// Never infer a curve. Save the exact observed vector only after two
-// direct readings AND the final 19-zone comparison at the same setting.
+// Never infer a curve. A scaled profile requires two stable samples
+// and a final 19-zone comparison at the same setting.
 function calibration(x) {
     return x && x.model === PROOF && Number.isInteger(x.level) && x.level >= 10 && x.level <= 100 &&
         Array.isArray(x.levels) && x.levels.length === 19 &&
@@ -148,9 +148,14 @@ function calibration(x) {
 }
 function saved(out, yes, profile) {
     const sample = yes ? calibration(profile) : null;
-    if (out.saveStart) out.saveStart(yes ? sample || PROOF : null);
     out.startCalibration = sample;
     out.startVerified = yes;
+    // A storage error after a successful readback must not re-light
+    // the car one zone at a time. Next boot can measure from scratch.
+    if (out.saveStart) {
+        try { out.saveStart(yes ? sample || PROOF : null); }
+        catch (e) { out.log.warn('lights: не удалось сохранить результат проверки G30'); }
+    }
 }
 function cancel(out) {
     out._upperStart = false;
@@ -162,7 +167,7 @@ function request(out) {
     if (out._starting || out._startTest) {
         cancel(out);
         status(out, 'Общий старт отменён.');
-    } else if (out.startVerified) {
+    } else if (out.startVerified && !out.autoStart) {
         saved(out, false);
         cancel(out);
         status(out, 'Общий старт выключен.');
@@ -205,27 +210,22 @@ async function attempt(out, hold) {
     }
     const changed = current.some((v, i) => !v || !exact(clamp(v.rgb), clamp(p.wants[i].rgb)));
     out._startTest = out._startPending = false;
-    if (!test && (!out.startVerified || !changed)) return false;
-    if (!test && out.startCalibration && out.startCalibration.level !== p.level) {
+    // Eligibility is evaluated on every selection, independently of a
+    // stored measurement. A missing measurement is never itself a proof.
+    const now = out.now();
+    const expired = current.every(v => !v || (v.at !== -Infinity && now - v.at >= v.hold * 1000));
+    const differentLevel = out.startCalibration && out.startCalibration.level !== p.level;
+    if (!test && !(out.autoStart ? changed || expired : out.startVerified && changed)) return false;
+    if (!test && !out.autoStart && differentLevel) {
         status(out, 'Общий старт проверен при яркости ' + out.startCalibration.level + ' %.');
         return false;
     }
     const denied = out.startGate();
     if (denied) { status(out, denied); return false; }
-    // A broadcast carries just ONE RGB triplet. Keep a live look visible
-    // by handing the change to the G30 direct writer. It skips unchanged
-    // zones and never sends NAD 0 for a two-colour scene. A cold restore
-    // (empty or expired cache) and an explicit test still stage as before.
-    // -Infinity marks an acknowledged light awaiting its repeat.
-    const now = out.now();
-    if (!test && out.keepLit && current.some(v => v && v.bright > 0 &&
-        (v.at === -Infinity || (now >= v.at && now - v.at < v.hold * 1000)))) {
-        status(out, 'Смена без гашения. Зоны меняют цвет по очереди.');
-        return false;
-    }
+    const learn = !test && out.autoStart && (!out.startVerified || differentLevel);
     const token = out._startId, scene = out.scene, start = out.now();
     let touched = false, trayOnly = true, darkAt = null, revealed = false;
-    let profile = test ? null : out.startCalibration, phase = 'Блок';
+    let profile = test || learn ? null : out.startCalibration, phase = 'Блок';
     const valid = () => {
         if (out._stopped || out.held || out._startId !== token || out.scene !== scene ||
             out._release.length || out._cmds.length || out._moving(50) || out._own.size ||
@@ -453,20 +453,32 @@ async function attempt(out, hold) {
                 // brightness value. Re-read once, without re-sending it.
                 out.log.info('lights: G30 после старта. ' + mismatch);
                 await pause(450);
-                mismatch = check(await read());
+                const second = await read();
+                mismatch = check(second);
+                // First automatic start or a new slider level. Learn only
+                // from two live frames after the reveal. Never use an old
+                // dark frame as a sample or replace a disagreeing profile.
+                if (mismatch && learn && second.every(l => l.bright > 0 && l.bright <= p.level && hue(l,p))) {
+                    if (previousFrame) await pause(450);
+                    const sample = previousFrame ? await read() : second;
+                    const issue = unstable(sample, previousFrame ? second : first, p);
+                    if (issue) fail('После старта. ' + issue);
+                    profile = {model:PROOF,level:p.level,levels:sample.map(l=>l.bright)};
+                    mismatch = check(sample);
+                }
             }
             if (mismatch) fail('После старта. ' + mismatch);
             valid();
         });
         valid();
-        if (test) saved(out, true, profile);
+        if (test || learn) saved(out, true, profile);
         // Refresh the short calibration hold individually, once. For a
         // verified start, schedule ordinary renewals from the send time.
         out._last.clear();
         p.all.forEach((l, i) => out._last.set(l, Object.assign({}, p.wants[i], { at: test ? -Infinity : darkAt, hold })));
         out._checks = 0; out._checkAt = 0; out._sentNow.clear();
         out._fails = 0; out.error = null; out._frame = null;
-        status(out, test ? 'Общий старт включён. Цвета совпали во всех 19 зонах.' : 'Общий старт. Цвета и яркость проверены во всех 19 зонах.');
+        status(out, test ? 'Проверка пройдена. Цвета совпали во всех 19 зонах.' : 'Общий старт. Цвета и яркость проверены во всех 19 зонах.');
     } catch (e) {
         const interrupted = token !== out._startId || out.held || out._stopped;
         if (!interrupted && revealed && out.startVerified) saved(out, false);

@@ -77,31 +77,31 @@ path.join = (...parts) => {
     proxyOk = true;
     const grouped = process.argv[2] !== 'unverified';
     if (grouped) store.g30Start = require(path.join(dir, 'g30_start')).PROOF;
-    else store.g30DoorV2 = true; // manual off after restoring the signal
+    store.g30DoorV2 = true;
+    store.doorRed = 'on'; // upgrading from the software oscillator
     store.ambientKept = {scene:G.make(2,70), regions:{},sent:true};
     if (process.argv[2] === 'warm') {
-        store.g30KeepLit = true; // no lit scene yet: still start all 19 together
+        store.g30KeepLit = true; // obsolete v166 preference must have no effect
         store.lightsKnown = BUS[0].locs.map((loc,n)=>Object.assign(lin.place(loc),{bus:0,nad:n+1}));
     }
     await global.__p96app.start(ctx);
     await sleep(200);
     assert.strictEqual(cabinSeen.length,0,'wait for fresh signals');
     watchers['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({statusConditionVehicle:7});
+    if (!grouped) {
+        watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({statusDoorSwitchPSD:1});
+        await sleep(3400);
+        assert.strictEqual(cabinSeen.length,0,'no boot sweep after 3s with a door open');
+        speed(0);
+        await sleep(350);
+        assert.strictEqual(cabinSeen.length,0,'speed alone is insufficient');
+    }
     speed(0);
     watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({
         statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
     await until('automatic start at boot',()=>cabinSeen.some(w=>w.bright>0),7000);
-    if (!grouped) {
-        await until('first background',()=>cabinSeen.length>=13,3500);
-        assert.strictEqual(store.doorRed,'off');
-        assert.strictEqual(cabinSeen[0].nad,0);
-        assert.strictEqual(cabinSeen[0].rgb,'254,0,0');
-        assert(cabinSeen.slice(1).every(w=>w.nad && !G.accents.includes(w.nad) && w.rgb==='0,95,102'));
-        ok('G30 first group before verification, retained user override');
-        process.exit(0);
-    }
-    assert.strictEqual(store.g30DoorV2,true);
-    assert.strictEqual(store.doorRed,'on');
+    assert.strictEqual(store.g30DoorV3,true);
+    assert.strictEqual(store.doorRed,'off');
     assert.deepStrictEqual(cabinSeen.map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
     assert(cabinSeen.slice(0,8).every(w=>!w.bright));
     assert.strictEqual(cabinSeen[8].rgb,'255,255,255');
@@ -111,16 +111,20 @@ path.join = (...parts) => {
     }
     await sleep(950);
     assert.strictEqual(cabinSeen.length,9, 'no second wave on refresh');
+    assert(store.g30Start,'automatic readback without Check start');
     // Reproduce an entry cycle with the app in the background. Even with
     // verified startup enabled a door close must not stage a dark frame.
     const door = watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus;
     const cabinBefore = JSON.stringify(store.ambientKept);
     door({statusDoorSwitchPSD:1});
+    await until('native door warning handed over',()=>cabinSeen.length>9,3000);
+    await sleep(1100);
+    assert.deepStrictEqual(cabinSeen.slice(9).map(w=>[w.nad,w.on]),[[3,0]]);
     for (const k of Object.keys(cabin)) cabin[k] = {rgb:carRgb,bright:35,secs:0};
     door({statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
-    await until('background door recovery',()=>cabinSeen.length>=28,5000);
-    assert.deepStrictEqual(cabinSeen.slice(9,12).map(w=>w.nad),[3,2,1]);
-    assert(cabinSeen.slice(9).every(w=>w.on && w.bright===70));
+    await until('background door recovery',()=>cabinSeen.length>=29,5000);
+    assert.deepStrictEqual(cabinSeen.slice(10,13).map(w=>w.nad),[3,2,1]);
+    assert(cabinSeen.slice(10).every(w=>w.on && w.bright===70));
     for(let n=1;n<=19;n++) {
         const c = cabin['0/'+n];
         assert(c && c.bright===70 && is(c,G.pairs[2][G.accents.includes(n)?1:2]));
@@ -144,27 +148,36 @@ path.join = (...parts) => {
     assert(drawn.includes('Все зоны'), drawn.join(' / '));
     const matches = (i) => Object.keys(cabin).length === 19 && Object.keys(cabin).every(k =>
         is(cabin[k], G.pairs[i][[3,6,9,12,15,16,18].includes(+k.split('/')[1]) ? 1 : 2]));
-    door({statusDoorSwitchPSD: 'TUER_ZU'});
+    const closed={statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0};
+    door(closed); speed(0);
     await tap('p96button|llooks'); await tap('p96button|llookssave');
     await tap('p96button|llooksdone');
     assert(store.looks && store.looks[0]);
     const old = JSON.stringify([store.looks, store.modeColours]);
     await tap('p96button|lg30');
+    store.g30KeepLit=true;
+    assert(!store.g30Start);
     for (let i = 0; i < G.pairs.length; i++) {
+        speed(0);
+        const firstWrite = cabinSeen.length;
         await tap('lg30|' + i);
-        await until('scheme ' + i + ': all 19 modules', () => matches(i), 8000);
+        await until('scheme ' + i + ': all 19 modules', () => matches(i) &&
+            vals().every(c=>c && c.bright>0) && drawn.join(' ').includes('Цвета и яркость проверены'), 8000);
+        assert.deepStrictEqual(cabinSeen.slice(firstWrite).map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
         assert.strictEqual(JSON.stringify([store.looks, store.modeColours]),old);
     }
     door({});
     await tap('lg30|0');
-    await until('mint and pink before opening doors', () => matches(0), 8000);
+    await sleep(450);
+    assert(matches(6), 'hold prior scheme until all door switches are known');
     speed(0);
     await tap('p96button|lg30start');
     await frame();
     assert(drawn.join(' ').includes('Закройте все двери'), drawn.join(' '));
-    assert(!store.g30Start);
-    const closed={statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0};
+    assert(store.g30Start);
     door(closed);
+    await until('pending mint and pink', () => matches(0) && vals().every(c=>c && c.bright>0) &&
+        drawn.join(' ').includes('Цвета и яркость проверены'), 8000);
     // Test the owner's on-screen path. A single 07 outlasting the old
     // one-retry window must first block and then recover only if clear.
     footFlags=12;
@@ -172,12 +185,12 @@ path.join = (...parts) => {
     const checkpoint=cabinSeen.length;
     await tap('p96button|lg30start');
     await until('persistent passenger footwell warning', () => drawn.join(' ').includes('07/00/07/00'), 8500);
-    assert(!store.g30Start && drawn.join(' ').includes('Без общего старта'));
+    assert(drawn.join(' ').includes('Без общего старта'));
     assert(cabinSeen.slice(checkpoint).every(w=>w.nad && w.bright && w.rgb!=='255,255,255'));
     footFlags=2;
     speed(0);
     await tap('p96button|lg30start');
-    await until('stationary colour match', () => !!store.g30Start, 7000);
+    await until('stationary colour match', () => drawn.join(' ').includes('Проверка пройдена'), 8500);
     assert.strictEqual(footFlags,0);
     await until('test renewal', () => vals().every(c => c && c.secs === 60), 5000);
     speed(0);
@@ -191,30 +204,20 @@ path.join = (...parts) => {
     assert.strictEqual(stages[8].rgb,'255,255,255');
     await until('group readback', () => drawn.join(' ').includes('Цвета и яркость проверены'), 4000);
     const proof = JSON.stringify(store.g30Start);
-    await tap('p96tog|lg30keep');
-    assert.strictEqual(store.g30KeepLit,true);
-    const litAt = cabinSeen.length;
     speed(0);
+    const next = cabinSeen.length;
     await tap('lg30|3');
-    await until('change the lower colour only', () => matches(3), 6500);
-    const switched = cabinSeen.slice(litAt);
-    assert.strictEqual(new Set(switched.map(w=>w.nad)).size,12);
-    assert(switched.every(w=>w.on && w.nad && !G.accents.includes(w.nad) && w.bright===stages[8].bright));
-    await tap('p96tog|lg30keep');
-    assert.strictEqual(store.g30KeepLit,false);
+    await until('second automatic reveal', () => matches(3) && vals().every(c=>c && c.bright>0), 7000);
+    assert.deepStrictEqual(cabinSeen.slice(next).map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
     assert.strictEqual(JSON.stringify(store.g30Start),proof);
-    ok('switch without blackout, same upper colour and retained proof');
-    await tap('p96button|lg30start');
-    assert(!store.g30Start);
+    speed(0);
     await tap('lg30|0');
-    await until('return to mint', () => matches(0), 8000);
-    ok('G30 start control, fresh door/speed gates and one simulated visible frame');
+    await until('return to mint', () => matches(0) && vals().every(c=>c && c.bright>0), 8000);
+    ok('G30 automatic grouped scene changes and optional diagnostics');
     await tap('p96button|lg30done');
-    assert.strictEqual(store.doorRed,'on');
-    assert.strictEqual(store.g30DoorV2,true);
-    assert(drawn.includes('Сигнал открытой двери') && !drawn.includes('Мигание'));
-    await tap('p96tog|ldoorred');
     assert.strictEqual(store.doorRed,'off');
+    assert.strictEqual(store.g30DoorV3,true);
+    assert(drawn.includes('Сигнал открытой двери') && drawn.includes('Штатный ритм'));
     await tap('p96tog|ldoorred');
     assert.strictEqual(store.doorRed, 'on');
     const saved = JSON.stringify(store.ambientKept);

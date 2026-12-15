@@ -16,3 +16,4 @@ Lights RU 0.6.163. Colour bands instead of models. Keep the G30 upper lines toge
 Lights RU 0.6.164. Smooth red door pulses, keep adjacent lower strips together and recheck transient G30 module status.
 Lights RU 0.6.165. Wait for clear footwells, confirm stale LIN frames and keep redundant colour renewals out of door pulses.
 Lights RU 0.6.166. Optional lit scene changes, finer G30 door signal, Russian settings and control focus bounds.
+Lights RU 0.6.167. Automatic checked G30 scene start and native door warning cadence.

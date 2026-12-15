@@ -139,7 +139,7 @@ mgu.run({
                     if (!d.p) throw new Error(d.error || 'no diagnostic link');
                     diag = turns(d); linkWhy = null;
                     lights = new Lights({ diag, log, known: settings.get('lightsKnown'), startGate, doorsReady,
-                        keepLit: settings.get('g30KeepLit') === true,
+                        autoStart: true,
                         startProof: settings.get('g30Start'), saveStart: proof => settings.set('g30Start', proof, 'app') });
                     restoreDoorSignal();
                     lights.on('found', () => {
@@ -177,7 +177,7 @@ mgu.run({
             log.info('lights: the Comfort tool ' + (on ? 'colours the cabin, Lights stands aside' : 'is off, Lights writes again'));
             if (!lights) return;
             // what our lights show is no longer what we wrote last: every one is written again
-            if (!on) { lights._last.clear(); if (V.ours && V.scene.g30) applyAmbient(); else lights.redraw(); }
+            if (!on) { lights._last.clear(); if (V.ours && V.scene.g30) { lights.scene = lights._frame = null; applyAmbient(); } else lights.redraw(); }
             lights.hold('comfort', on);
         };
         lookComfort();
@@ -186,7 +186,7 @@ mgu.run({
         setInterval(safe('left', () => {
             if (!lights || left === wasLeft) return;
             wasLeft = left;
-            if (!left) { lights._last.clear(); if (V.ours && V.scene.g30) applyAmbient(); else lights.redraw(); }
+            if (!left) { lights._last.clear(); if (V.ours && V.scene.g30) { lights.scene = lights._frame = null; applyAmbient(); } else lights.redraw(); }
             lights.hold('left', left);
         }), 1000);
         setInterval(safe('comfort', lookComfort), 10000);
@@ -255,29 +255,44 @@ mgu.run({
             try { settings.set('ambientKept', on ? { scene: V.scene, sent: !!V.sceneSent, regions: V.regionColours } : null, 'app'); } catch (e) { /* not saved */ }
         };
         V.sceneSent = !!(kept && kept.sent);
-        let restoreUntil = null;
+        // A stored G30 look, or a new selection, can precede both door
+        // notifications and speed. Leave the old look alone until ready.
+        // Never time out into a visible sweep of the cabin. Only V.scene
+        // is used on resumption, so a newer selection or Stop always wins.
+        let restorePending = false;
         const applyAmbient = () => {
-            // At boot the saved look can precede both discovery and signals.
-            // Give the first notifications a short window, without holding the
-            // transport or blocking door warnings. A later selection wins.
-            if (!lights.scene && V.scene.g30 && V.sceneSent && g30Ready() &&
-                !openDoors.length && (!doorsReady() || (lights.startVerified && zeroAt === null))) {
-                if (restoreUntil === null) restoreUntil = now() + 3000;
-                if (now() < restoreUntil) return;
+            if (V.scene.g30 && V.sceneSent && !Object.keys(V.regionColours).length && g30Ready()) {
+                const reason = startGate();
+                if (reason) {
+                    restorePending = true;
+                    lights.startNote = reason;
+                    return;
+                }
             }
-            restoreUntil = null;
+            restorePending = false;
             if (V.sceneSent && !V.scene.own && (!V.scene.g30 || g30Ready())) lights.show(V.scene);
             Object.keys(V.regionColours).forEach(overRegion);
         };
         setInterval(safe('restore G30', () => {
-            if (restoreUntil !== null && lights && V.ours) applyAmbient();
+            if (restorePending && lights && V.ours && !left && !comfort && g30Ready()) applyAmbient();
         }), 250);
         const overRegion = (key) => {
             const c = V.regionColours[key];
             lights.overlay('reg|' + key, c ? (l) => P.inRegion(l, key) : null, () => ({ rgb: c.rgb, bright: c.bright }), true);
         };
         // from ({ rgb, bright }, a change of drive mode with Fade into the new colour on): 1.5 s from it into the scene, then the scene
-        const sendScene = (from) => { restoreUntil = null; if (bmw || (V.scene.g30 && !g30Ready())) return; V.sceneSent = V.ours = !V.scene.own; keepAmbient(); if (armed()) link().then(() => { if (lights && !allowed('ambient')) { if (V.scene.own) lights.carColour(); else lights.show(from ? Object.assign({}, V.scene, { kind: 'cross', from: from, then: V.scene }) : V.scene); } }); };
+        const sendScene = (from) => {
+            restorePending = false;
+            if (bmw || (V.scene.g30 && !g30Ready())) return;
+            V.sceneSent = V.ours = !V.scene.own;
+            keepAmbient();
+            if (armed()) link().then(() => {
+                if (!lights || allowed('ambient')) return;
+                if (V.scene.own) lights.carColour();
+                else if (V.scene.g30 && !from && !Object.keys(V.regionColours).length) applyAmbient();
+                else lights.show(from ? Object.assign({}, V.scene, { kind: 'cross', from: from, then: V.scene }) : V.scene);
+            });
+        };
         /*
          * A colour for each drive mode (owner 2026-12-09 03:16: red in Sport, blue in Comfort), off by default: a change of
          * mode puts that mode's colour on the whole cabin, through the same scene as a colour tapped. A region's own colour
@@ -409,7 +424,7 @@ mgu.run({
             stopShow();
             try { if (lights) { lights.lights.forEach((l, i) => lights.overlay('charge|' + i, null)); Object.keys(V.regionColours).forEach((k) => lights.overlay('reg|' + k, null)); lights.carColour(); } } catch (e) { /* stopping */ }
             if (V.modes.on && !keep) { V.modes.on = false; keepModes(); }
-            restoreUntil = null;
+            restorePending = false;
             V.regionColours = {}; V.scene = Object.assign({}, V.scene, { own: true, g30: false }); V.ours = false; V.sceneSent = false; keepAmbient();
             if (why) log.info('lights: stopped, ' + why);
             frontSoon(2500);
@@ -421,13 +436,14 @@ mgu.run({
         let openDoors = [];
         // Door events never hand the footwells back to the white entry light.
         // On connection use the current door state, including changes while the link was opening.
-        // Restore the app signal once on this layout, including upgrades
-        // from the two-way selector. Respect subsequent manual changes.
+        // The BDC generates the warning locally. Give it only the open
+        // strip. 'off' is the existing setting for the app oscillator.
+        // Migrate once on the exact G30 layout and allow manual fallback.
         function restoreDoorSignal() {
-            if (!armed() || !lights || !G30.matches(lights.lights) || settings.get('g30DoorV2')) return;
+            if (!armed() || !lights || !G30.matches(lights.lights) || settings.get('g30DoorV3')) return;
             try {
-                if (val('doorRed') !== 'on') settings.set('doorRed', 'on', 'app');
-                settings.set('g30DoorV2', true, 'app');
+                if (val('doorRed') !== 'off') settings.set('doorRed', 'off', 'app');
+                settings.set('g30DoorV3', true, 'app');
             } catch (e) { log.warn('lights: не удалось сохранить режим сигнала двери'); }
         }
         const doorSignalOn = () => armed() && !bmw && val('doorRed') === 'on';
@@ -606,12 +622,6 @@ mgu.run({
             // Saved looks (looks.js), in the Colour card's place: a tap puts a look on and picks its place
             schemesOpen: (on) => { V.schemesOpen = !!on; },
             checkStart: () => { if (V.schemesOpen && lights) lights.checkStart(); },
-            keepLit: on => {
-                if (!V.schemesOpen || !lights || !lights.startVerified || lights._starting || lights._startTest) return;
-                settings.set('g30KeepLit', !!on, 'app');
-                lights.keepLit = !!on;
-                lights.startNote = null;
-            },
             schemePick: (i) => {
                 if (!V.schemesOpen || !g30Ready()) return;
                 const scene = G30.make(i, V.scene.upper.bright);
@@ -846,7 +856,7 @@ mgu.run({
                 ambient: { state: lights ? lights.state : null, n: lights ? lights.lights.length : 0, blind: !!(lights && lights.blind), lights: lights ? lights.lights : [], scene: V.scene, ours: !!V.ours && armed(), error: V.ours && lights ? lights.error : null, hung: !V.ours && !!settings.get('frontHung'), looking: !!(search && search.busy), comfort: comfort && armed() },
                 carAmbient: carAmbient, bmw: { on: bmw, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
                 fadeSel: V.fadeSel || 0,
-                start: lights && V.schemesOpen ? { verified: lights.startVerified, keepLit: lights.keepLit,
+                start: lights && V.schemesOpen ? { verified: lights.startVerified,
                     busy: lights._starting || lights._startTest, note: lights.startNote } : null,
                 schemesOpen: !!V.schemesOpen, schemesReady: !!V.schemesOpen && g30Ready(),
                 looks: { open: !!V.looksOpen, list: V.looks, sel: V.looksSel, note: V.looksNote || null, name: V.looksName || null, ask: !!V.looksAsk,

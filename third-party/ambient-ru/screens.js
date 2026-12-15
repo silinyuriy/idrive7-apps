@@ -235,7 +235,7 @@ async function lights() {
         const stop = rec.targets.find(t => t.key === 'lstopall');
         assert(!!stop && indicators.length===1, 'missing G30 door switch or stop');
         const change = rec.targets.filter(t => t.key === 'p96tog|lg30keep');
-        assert.strictEqual(change.length, v.start && v.start.verified && !v.start.busy ? 1 : 0);
+        assert.strictEqual(change.length, 0);
         checkControls({targets: tiles.concat(done,startBtn,indicators,stop,change), w: UI.RW, h: height});
     }
     async function draw(label) {
@@ -263,7 +263,7 @@ async function lights() {
     const locations = require('../../kit/tools/fixtures/ambient_sync_trace_20261208.json').requests[0][7];
     v.ambient = {lights:locations.map((loc,i)=>Object.assign(lin.place(loc),{bus:0,nad:i+1})),n:19,scene:g.make(0,80)};
     v.schemesReady = v.armed = v.ambient.ours = true;
-    st.settings.doorRed='on';
+    st.settings.doorRed='off';
     const g30 = await draw('g30');
     for (let i=0; i<g.pairs.length; i++) {
         v.ambient.scene = g.make(i,80);
@@ -275,7 +275,8 @@ async function lights() {
     }
     v.ambient.scene = g.make(0,80);
     assert(g30.includes('Сигнал открытой двери') && !g30.includes('Мигание Lights RU'));
-    st.settings.doorRed='off';
+    assert(g30.includes('Общий старт · Авто') && g30.includes('Штатный ритм'));
+    assert(!g30.includes('Проверить старт') && !g30.includes('Смена без гашения'));
     for (const pair of g.pairs) for (const label of pair[0].split(' / ')) assert(g30.includes(label),label);
     for (const state of [{verified:true,note:'Карта зон. Модуль 1 — код 07. Флаги у 13 из 19. Без общего старта.'},
                          {verified:true,note:'Подготовка зон. Ноги пассажира №19. Флаги 07/00/07/00. Без общего старта.'},
@@ -290,10 +291,13 @@ async function lights() {
         v.start = state;
         assert((await draw(state.busy ? 'g30-check' : 'g30-error')).split(' | ').join(' ').includes(state.note));
     }
-    v.start = {verified:true,keepLit:false};
-    assert((await draw('g30-sync')).includes('Смена без гашения'));
-    v.start.keepLit = true;
-    assert((await draw('g30-live')).split(' | ').join(' ').includes('по очереди'));
+    v.ambient.scene = g.make(1,80);
+    v.start = {verified:true,note:'Общий старт. Цвета и яркость проверены во всех 19 зонах.'};
+    const sync = (await draw('g30-sync')).split(' | ').join(' ');
+    assert(sync.includes('Общий старт · Авто') && sync.includes('проверены во всех 19 зонах'));
+    assert(!sync.includes('Смена без гашения') && !sync.includes('Выключить общий старт'));
+    st.settings.doorRed='on';
+    assert((await draw('g30-live')).includes('Lights RU'));
     // Short surface without Garage's extra 150 px. The effect and brightness
     // controls must never take a tap intended for the Schemes button.
     labels = null;

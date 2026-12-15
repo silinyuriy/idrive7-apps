@@ -81,20 +81,17 @@ async function run() {
         if (signal) {
             assert(open.length>30 && open.length<=81);
             const levels = open.map(w=>w.d[4]);
-            assert(levels.includes(42) && new Set(levels).size>=10, 'missing intermediate brightness');
+            assert(levels.includes(80) && new Set(levels).size===5, 'missing intermediate brightness');
             open.forEach(({at,d},n)=>{
                 assert(d[2]===ids[0] && red(d) && d[8]===5, 'unrelated short refresh');
-                assert(d[4]>=42 && d[4]<=100);
+                assert(d[4]>=80 && d[4]<=100);
                 if (n) {
                     assert(at-open[n-1].at>=150);
-                    assert(Math.abs(d[4]-levels[n-1])<=8);
+                    assert(Math.abs(d[4]-levels[n-1])<=6);
                 }
-                // Each accepted reply advances at most one of 18 samples.
-                const i=n%18;
-                if(i===0) equal(d[4],100);
-                else if (i===9) equal(d[4],42);
-                if(i) assert(i<=9 ? levels[n-1]>d[4] : levels[n-1]<d[4]);
-                if(n>=18) assert(at-open[n-18].at>=2700);
+                const cycle = [100,96,90,84,80,84,90,96];
+                equal(d[4], cycle[n%8]);
+                if (n>=8) assert(at-open[n-8].at>=1200);
             });
         } else {
             equal(open.map(w=>w.d),[lin.releaseFrame(0,ids[0])],'only BMW owns the open strip');
@@ -131,10 +128,10 @@ async function run() {
         assert(b.writes.length>10);
         b.writes.forEach(({at,d},i)=>{
             equal(d[2],9);
-            assert(d[4]>=42 && d[4]<=100 && red(d));
+            assert(d[4]>=80 && d[4]<=100 && red(d));
             if(i) {
                 assert(at-b.writes[i-1].at>=150,'catch-up pulse');
-                assert(Math.abs(d[4]-b.writes[i-1].d[4])<=8,'skipped brightness');
+                assert(Math.abs(d[4]-b.writes[i-1].d[4])<=6,'skipped brightness');
             }
         });
         b.reset();
@@ -185,15 +182,15 @@ async function run() {
         let last=100;
         const levels=[];
         b.writes.forEach(({at,d},i)=>{
-            assert(d[2]===9 && red(d) && d[4]>=42 && d[4]<=100);
-            assert(Math.abs(d[4]-last)<=8,'skipped red sample');
+            assert(d[2]===9 && red(d) && d[4]>=80 && d[4]<=100);
+            assert(Math.abs(d[4]-last)<=6,'skipped red sample');
             if (i) assert(at>=b.writes[i-1].at+150);
             if(i+1!==missed) { last=d[4]; levels.push(last); }
         });
-        assert(Math.min(...levels)===42 && new Set(levels).size>=10);
+        assert(Math.min(...levels)===80 && new Set(levels).size===5);
         if(delay===16 && !missed) {
-            equal(levels[9],42); equal(levels[18],100);
-            equal(b.writes[18].at-b.writes[0].at,2700);
+            equal(levels[4],80); equal(levels[8],100);
+            equal(b.writes[8].at-b.writes[0].at,1200);
         }
         out.stop();
     }
@@ -211,10 +208,10 @@ async function run() {
             await b.advance(15000);
             for (const [,id] of active) {
                 const sent=b.writes.filter(w=>w.d[2]===id && red(w.d));
-                assert(sent.some(w=>w.d[4]>=97) && sent.some(w=>w.d[4]<=45), 'stalled door '+id);
+                assert(sent.some(w=>w.d[4]>=97) && sent.some(w=>w.d[4]<=80), 'stalled door '+id);
                 for (let j=1;j<sent.length;j++) {
                     assert(sent[j].at-sent[j-1].at >= (n===1 ? 150 : 260));
-                    assert(sent[j].d[4]>=42 && Math.abs(sent[j].d[4]-sent[j-1].d[4])<=14);
+                    assert(sent[j].d[4]>=80 && Math.abs(sent[j].d[4]-sent[j-1].d[4])<=6);
                 }
             }
         }
@@ -391,9 +388,33 @@ async function run() {
         if(mode==='hand-over') assert(b.writes.slice(1).every(w=>!w.d[3]));
         out.stop();
     }
-    // All non-empty subsets of doors. Close them one by one while the
-    // gateway takes a different amount of time for each acknowledgment.
     let groups=0;
+    // On the default G30 path the BDC owns just the warning strips.
+    // Duplicate reports and ordinary refreshes must not interrupt its rhythm.
+    for (let pair=0;pair<G.pairs.length;pair++) for (let mask=1;mask<16;mask++) {
+        const b=bench(), out=b.out;
+        await b.start(saved(pair));
+        const expected = Object.assign({},b.live);
+        const open = doors.filter((d,i)=>mask&(1<<i));
+        const strips = open.map(d=>d[1]);
+        const report = () => out.doors(open.map(d=>d[0]),false,false,true,false,true);
+        report(); await b.wait();
+        report(); await b.advance(5000);
+        equal(ordered(b.order()),ordered(strips));
+        for (const {d} of b.writes) equal(d,lin.releaseFrame(0,d[2]));
+        b.reset();
+        await b.tick(41000);
+        assert(b.writes.every(w=>w.d[2] && !strips.includes(w.d[2]) && w.d[3]));
+        for (const n of addresses) equal(b.live[n],strips.includes(n) ? null : expected[n]);
+        b.reset();
+        out.doors([],false,false,true,true,true); await b.wait();
+        assert(b.writes.every(w=>w.d[2] && w.d[3] && w.d[4]>0));
+        equal(b.live,expected);
+        out.stop();
+        groups++;
+    }
+    // Software fallback. Close doors one by one while the gateway
+    // takes a different amount of time for each acknowledgment.
     for (let pair=0;pair<G.pairs.length;pair++) for (let mask=1;mask<16;mask++) {
         const b=bench(), out=b.out;
         b.latency=n=>80+((n*113+mask*37+pair*47)%342);

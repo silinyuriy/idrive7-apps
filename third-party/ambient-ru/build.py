@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.5', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.13', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.166', 'Lights RU', 'Общий старт G30 и смена схем без гашения по зонам. Плавнее сигнал открытой двери. Обновлены перевод и рамки выделения. Световые шоу только на стоянке.'),
+    'p96_lights': ('0.6.167', 'Lights RU', 'На стоянке схемы G30 запускаются автоматически. После короткой паузы все 19 зон загораются вместе. Ритм сигнала открытой двери задаёт автомобиль. Световые шоу только на стоянке.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -147,13 +147,14 @@ def translate(app, tree):
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.164. Smooth red door pulses, keep adjacent lower strips together and recheck transient G30 module status.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.165. Wait for clear footwells, confirm stale LIN frames and keep redundant colour renewals out of door pulses.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.166. Optional lit scene changes, finer G30 door signal, Russian settings and control focus bounds.\n'
+        tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.167. Automatic checked G30 scene start and native door warning cadence.\n'
         tree[JS + 'g30_start.js'] = (HERE / 'g30_start.js').read_bytes()
         tree[JS + 'g30.js'] = (HERE / 'g30.js').read_bytes()
         with tempfile.TemporaryDirectory() as d:
             names = ('pages.js', 'garage_app.js', 'looks.js', 'scenes.js', 'lights.js', 'turns.js')
             for n in names:
                 (Path(d) / n).write_bytes(tree[JS + n])
-            for patch in ('lights-ru.patch', 'lights-start.patch', 'lights-doors.patch', 'lights-preview.patch', 'lights-level.patch', 'lights-smooth.patch', 'lights-switch.patch'):
+            for patch in ('lights-ru.patch', 'lights-start.patch', 'lights-doors.patch', 'lights-preview.patch', 'lights-level.patch', 'lights-smooth.patch', 'lights-switch.patch', 'lights-auto.patch'):
                 subprocess.run(['patch', '-s', '--batch', '--fuzz=0', '-p0', '-i', str(HERE / patch)], cwd=d, check=True)
             for n in names:
                 tree[JS + n] = (Path(d) / n).read_bytes()
