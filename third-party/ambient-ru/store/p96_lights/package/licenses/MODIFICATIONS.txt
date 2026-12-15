@@ -20,3 +20,4 @@ Lights RU 0.6.167. Automatic checked G30 scene start and native door warning cad
 Lights RU 0.6.168. One on/off switch for the app door signal. Keep selected colours on active zones. Combine both white slots on G30 and restore the exact original BMW slot.
 Lights RU 0.6.169. Local G30 menu calibration, automatic checks, deep open-door pulse and complete Russian help paragraphs.
 Lights RU 0.6.170. Removed the G30 colour coding note from the picker and assignment view.
+Lights RU 0.6.171. Increase G30 red door pulse resolution and adjust the ramp to acknowledged write times.

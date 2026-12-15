@@ -886,6 +886,9 @@ class Lights extends EventEmitter {
                         p.level = w.previous ? w.previous.level : 1;
                         p.red = w.previous ? w.previous.red : 254;
                         p.plateau = w.previous ? w.previous.plateau : false;
+                        p.next = Math.max(p.next, p.sent + 150, now + 20);
+                    } else if (p.phase != null) {
+                        G30.ackPulse(p, now, this._openDoors.length);
                     }
                     // Three or four serial replies can take longer than a
                     // half-cycle. Leave a gap after the last strip even

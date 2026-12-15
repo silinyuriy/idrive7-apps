@@ -13,12 +13,16 @@
 +            return { rgb: v.rgb, bright };
          }
          const sc = scene || this.scene;
-@@ -882,4 +885,5 @@
+@@ -882,5 +885,9 @@
                          p.phase = w.previous ? w.previous.phase : null;
                          p.level = w.previous ? w.previous.level : 1;
 +                        p.red = w.previous ? w.previous.red : 254;
                          p.plateau = w.previous ? w.previous.plateau : false;
++                        p.next = Math.max(p.next, p.sent + 150, now + 20);
++                    } else if (p.phase != null) {
++                        G30.ackPulse(p, now, this._openDoors.length);
                      }
+                     // Three or four serial replies can take longer than a
 --- pages.js
 +++ pages.js
 @@ -274,9 +274,12 @@

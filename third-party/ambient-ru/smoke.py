@@ -126,10 +126,19 @@ path.join = (...parts) => {
     if (grouped) {
         assert(pulses.length >= 2 && pulses.every(w=>w.on && w.nad===3 && /^[0-9]+,0,0$/.test(w.rgb) && w.bright>0));
     } else assert.deepStrictEqual(pulses,[]);
-    const closeAt = cabinSeen.length;
+    // sent records dispatch, cabinSeen is filled on reply 20 ms later.
+    // A red write already in flight is allowed to finish, but no new one
+    // may start after the switch reports closed.
+    const closeAt = sent.filter(cmd=>cmd.startsWith('40 2E DA 5E ')).length;
+    const pending = closeAt - cabinSeen.length;
+    assert(pending===0 || (grouped && pending===1));
     for (const k of Object.keys(cabin)) cabin[k] = {rgb:carRgb,bright:35,secs:0};
     door({statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
     await until('background door recovery',()=>cabinSeen.length>=closeAt+19,5000);
+    if (pending) {
+        const last = cabinSeen[closeAt-1];
+        assert(last.nad===3 && last.on && last.bright>0 && /^[0-9]+,0,0$/.test(last.rgb));
+    }
     assert.deepStrictEqual(cabinSeen.slice(closeAt,closeAt+3).map(w=>w.nad),[3,2,1]);
     assert(cabinSeen.slice(closeAt).every(w=>w.on && w.bright===70));
     for(let n=1;n<=19;n++) {
@@ -224,8 +233,11 @@ path.join = (...parts) => {
     await until('only the driver door signals', () => red(9), 5000);
     await until('deepest red level', () => red(9) && cabin['0/9'].bright===1, 6000);
     await until('returns to full red', () => red(9) && cabin['0/9'].bright===100, 6000);
-    const wave=cabinSeen.slice(start).filter(w=>w.nad===9).slice(0,17);
-    assert.deepStrictEqual(wave.map(w=>w.bright),[100,85,66,47,30,17,9,4,1,4,9,17,30,47,66,85,100]);
+    // The smoke link answers in 20 ms, so both half-cycles use 24 steps.
+    const wave=cabinSeen.slice(start).filter(w=>w.nad===9).slice(0,49);
+    const down=[100,93,87,80,74,67,61,55,50,45,39,35,30,26,22,19,16,13,11,8,7,5,4,2,1];
+    assert.deepStrictEqual(wave.map(w=>w.bright),down.concat(down.slice(0,-1).reverse()));
+    assert(wave.every(w=>w.on && /^[0-9]+,0,0$/.test(w.rgb)));
     assert(footwells(), 'door open: both footwells must keep the active colour');
     // A partial event must leave the driver warning in effect.
     door({statusDoorSwitchPSDR: 'TUER_OFFEN'});

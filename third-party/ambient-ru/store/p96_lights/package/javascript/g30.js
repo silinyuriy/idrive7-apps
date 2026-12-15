@@ -74,23 +74,43 @@ function colour(scene, light) {
     return accent ? scene.upper : scene.lower;
 }
 
-// The G30 accepts one colour per acknowledged write. Use an eased
-// perceived-lightness ramp and vary both the red byte and brightness.
-// Endpoints stay red. Do not jump ahead after a slow / rejected reply.
-const ramp = Array.from({ length: 9 }, (_, i) => {
-    const x = i / 8;
-    const lightness = 0.015 + 0.985 * (0.55 * x + 0.45 * (1 - Math.cos(Math.PI * x)) / 2);
-    const y = lightness <= 0.08 ? lightness / 9.033 : Math.pow((lightness + 0.16) / 1.16, 3);
-    const red = Math.round(254 * Math.pow(y, 0.28));
-    return { red, level: Math.max(1, Math.round(25400 * y / red)) / 100 };
-});
+// One write sets one visible colour. Keep both channels increasing,
+// including near 1% where brightness alone has very coarse resolution.
+// Ease lightly at the ends to reduce the biggest mid-fade contrast jump.
+function ramp(half) {
+    return Array.from({ length: half + 1 }, (_, i) => {
+        const x = i / half;
+        const lightness = 0.015 + 0.985 * (0.89 * x + 0.11 * (1 - Math.cos(Math.PI * x)) / 2);
+        const y = lightness <= 0.08 ? lightness / 9.033 : Math.pow((lightness + 0.16) / 1.16, 3);
+        const base = Math.round(254 * Math.pow(y, 0.28));
+        const percent = Math.max(1, Math.round(25400 * y / base));
+        // Correct for the integer percent without reversing the red channel.
+        const red = Math.min(base + 3, Math.max(base - 3, Math.round(25400 * y / percent)));
+        return { red, level: percent / 100 };
+    });
+}
+const ramps = { 10: ramp(10), 12: ramp(12), 16: ramp(16), 24: ramp(24) };
+
 function pulse(previous, now, doors) {
-    const phase = previous && previous.phase != null ? (previous.phase + 1) % 16 : 0;
-    const point = ramp[Math.abs(8 - phase)];
-    return { phase, sent: now, next: now + (doors > 1 ? 260 : 150), pause: 20,
-        level: point.level, red: point.red, plateau: phase === 0 || phase === 8 };
+    const half = previous && previous.half || 12;
+    const phase = previous && previous.phase != null ? (previous.phase + 1) % (half * 2) : 0;
+    const point = ramps[half][Math.abs(half - phase)];
+    return { phase, half, sent: now, next: now + (doors > 1 ? 260 : 80), pause: 10,
+        latency: previous && previous.latency, level: point.level, red: point.red,
+        plateau: phase === 0 || phase === half };
 }
 
+// Called only after a matching reply. Choose a denser ramp on fast links.
+// The ends are identical across ramps, so only change sampling there.
+// With several open doors all strips share one serial transport.
+function ackPulse(p, now, doors) {
+    const ms = Math.max(0, now - p.sent);
+    p.latency = p.latency == null ? ms : (3 * p.latency + ms) / 4;
+    if (!p.plateau) return;
+    const half = doors > 1 ? 10 : p.latency <= 75 ? 24 : p.latency <= 125 ? 16 : 12;
+    if (p.phase) p.phase = half;
+    p.half = half;
+}
 
 // The front dash strip and both front door trims meet in the driver's
 // field of view. Leave no footwell, tray or rear write between them when
@@ -100,4 +120,4 @@ function orderTrim(items) {
     const rank = it => !it.nad ? -2 : trim.indexOf(it.nad);
     items.sort((a,b) => rank(a) - rank(b));
 }
-module.exports = { stock, stockNumber, stockSlot, bindStock, matches, pairs, accents, make, colour, pulse, orderTrim };
+module.exports = { stock, stockNumber, stockSlot, bindStock, matches, pairs, accents, make, colour, pulse, ackPulse, orderTrim };

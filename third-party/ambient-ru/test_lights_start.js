@@ -864,8 +864,11 @@ async function run() {
         if (reason==='door') {
             // Red changes with the intensity, including during a staged start cancellation.
             assertEqual(c.live[8].slice(2),[0,0]);
-            assert([[100,254],[85,238],[66,217],[47,190],[30,160],[17,128],[9,98],[4,72],[1,42]]
-                .some(([level,red])=>level===c.live[8][0] && red===c.live[8][1]));
+            const red = c.writes.filter(d=>d[2]===9).map(d=>d.slice(4,8));
+            // One warning before, between and after the other 18 addresses.
+            assertEqual(red.map(d=>d[0]),[100,87,74,61,50,39,30,22,16,11,7,4,1,4,7,11,16,22,30]);
+            assert(red.every(d=>d[1]>=42 && d[1]<=254 && !d[2] && !d[3]));
+            assertEqual(c.live[8],[30,161,0,0]);
             c.out.doors([],true,false);await c.wait();
         }
         assertEqual(c.live,colours(1,80));

@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.5', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.13', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.170', 'Lights RU', 'На стоянке схемы G30 запускаются автоматически. После короткой паузы все 19 зон загораются вместе. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
+    'p96_lights': ('0.6.171', 'Lights RU', 'На стоянке схемы G30 запускаются автоматически. После короткой паузы все 19 зон загораются вместе. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -161,6 +161,7 @@ def translate(app, tree):
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.168. One on/off switch for the app door signal. Keep selected colours on active zones. Combine both white slots on G30 and restore the exact original BMW slot.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.169. Local G30 menu calibration, automatic checks, deep open-door pulse and complete Russian help paragraphs.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.170. Removed the G30 colour coding note from the picker and assignment view.\n'
+        tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.171. Increase G30 red door pulse resolution and adjust the ramp to acknowledged write times.\n'
         tree[JS + 'g30_start.js'] = (HERE / 'g30_start.js').read_bytes()
         tree[JS + 'g30.js'] = (HERE / 'g30.js').read_bytes()
         with tempfile.TemporaryDirectory() as d:

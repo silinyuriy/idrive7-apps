@@ -19,8 +19,9 @@ const lightness = d => {
     const y = d[4]*d[5]/25400;
     return y > 0.008856 ? 1.16*Math.cbrt(y)-0.16 : 9.033*y;
 };
-const step = (a,b) => Math.abs(lightness(a)-lightness(b)) < 0.19;
-const ramp = [[100,254],[85,238],[66,217],[47,190],[30,160],[17,128],[9,98],[4,72],[1,42]];
+// The former 16-write ramp peaked at 0.1543 in this lightness model.
+const step = (a,b) => Math.abs(lightness(a)-lightness(b)) < 0.106;
+const ramp = [[100,254],[87,239],[74,224],[61,211],[50,193],[39,179],[30,161],[22,145],[16,123],[11,103],[7,85],[4,67],[1,42]];
 const wave = ramp.concat(ramp.slice(1,-1).reverse());
 const saved = i => LK.clean(JSON.parse(JSON.stringify([LK.of('Test', G.make(i,80), {}, {})])))[0].scene;
 const log = { info(){}, warn(){} };
@@ -88,7 +89,7 @@ async function run() {
         if (signal) {
             assert(open.length>30 && open.length<=81);
             const levels = open.map(w=>w.d[4]);
-            assert(levels.includes(1) && new Set(levels).size===9, 'missing intermediate brightness');
+            assert(levels.includes(1) && new Set(levels).size===13, 'missing intermediate brightness');
             open.forEach(({at,d},n)=>{
                 assert(d[2]===ids[0] && red(d) && d[8]===5, 'unrelated short refresh');
                 assert(d[4]>=1 && d[4]<=100);
@@ -96,8 +97,8 @@ async function run() {
                     assert(at-open[n-1].at>=150);
                     assert(step(d,open[n-1].d));
                 }
-                equal(d.slice(4,6), wave[n%16]);
-                if (n>=16) assert(at-open[n-16].at>=2400);
+                equal(d.slice(4,6), wave[n%24]);
+                if (n>=24) assert(at-open[n-24].at>=4800);
             });
         } else {
             equal(open, [], 'disabled signal must keep the active colour without a release');
@@ -136,7 +137,7 @@ async function run() {
             equal(d[2],9);
             assert(d[4]>=1 && d[4]<=100 && red(d));
             if(i) {
-                assert(at-b.writes[i-1].at>=150,'catch-up pulse');
+                assert(at-b.writes[i-1].at>=80,'catch-up pulse');
                 assert(step(d,b.writes[i-1].d),'skipped brightness');
             }
         });
@@ -171,36 +172,72 @@ async function run() {
         equal(b.live,before);
         out.stop();
     }
-    // Sample at the scheduled transport turns. Exercise both limits of
-    // the clock, a slow reply and a missed echo at every point of a wave.
-    for (const delay of [16, null, 400]) for (const missed of Array.from({length:19},(_,i)=>i)) {
+    // Exercise every brightness and both direction changes, with a bad
+    // echo at each position. The next write must repeat that exact pair.
+    for (const [delay, period, maxStep] of [[16,48,0.050],[75,48,0.050],[76,32,0.068],
+             [125,32,0.068],[126,24,0.088],[null,24,0.088],[400,24,0.088]]) {
+        // A complete sweep per ramp, plus clean runs on both sides of each threshold.
+        const failures = delay === 16 || delay === 125 || delay === null ? period + 1 : 0;
+        for (let missed=0;missed<=failures;missed++) {
+            const b=bench(), out=b.out;
+            await b.start(saved(1));
+            if (delay) b.latency=()=>delay;
+            const strip=out.lights.find(l=>l.nad===9);
+            b.reject=()=>b.writes.length===missed ? [110,218,95] : null;
+            out.doors([front],true,false);
+            await b.wait();
+            while (b.writes.length<period+2) {
+                const before=b.writes.length;
+                const next=out._pulses.get(strip).next;
+                await b.tick(Math.max(10,next-b.now));
+                equal(b.writes.length,before+1);
+            }
+            const accepted=b.writes.filter((w,i)=>i+1!==missed);
+            if (missed) {
+                equal(b.writes[missed-1].d,b.writes[missed].d);
+                assert(b.writes[missed].at-b.writes[missed-1].at>=150);
+            }
+            const levels=accepted.map(w=>w.d[4]);
+            equal(levels[0],100); equal(levels[period/2],1); equal(levels[period],100);
+            equal(new Set(levels).size,period/2+1);
+            accepted.forEach(({at,d},i)=>{
+                assert(d[2]===9 && red(d) && d[4]>=1 && d[4]<=100);
+                if (period===24) equal(d.slice(4,6),wave[i%24]);
+                if (!i) return;
+                const prev=accepted[i-1];
+                assert(at-prev.at>=80);
+                assert(Math.abs(lightness(d)-lightness(prev.d))<maxStep);
+                const down=i<=period/2 || i>period;
+                for (const j of [4,5]) assert(down ? prev.d[j]>d[j] : prev.d[j]<d[j]);
+                if(i<=period) equal(d,accepted[period-i].d);
+            });
+            if (!missed && delay) equal(accepted[period].at-accepted[0].at,period*Math.max(80,delay+10));
+            if (!missed && !delay) assert(accepted[period].at-accepted[0].at<=5400);
+            out.stop();
+        }
+    }
+    // A faster or slower link must never change the sample count mid-slope.
+    // Reverse the latency change during each half-cycle.
+    {
         const b=bench(), out=b.out;
         await b.start(saved(1));
-        if (delay) b.latency=()=>delay;
         const strip=out.lights.find(l=>l.nad===9);
-        b.reject=()=>b.writes.length===missed ? [110,218,95] : null;
+        let latency=35;
+        b.latency=()=>latency;
         out.doors([front],true,false);
         await b.wait();
-        while (b.writes.length<32) {
-            const before=b.writes.length;
-            const next=out._pulses.get(strip).next;
-            await b.tick(Math.max(10,next-b.now));
-            equal(b.writes.length,before+1);
+        async function send(count,ms) {
+            latency=ms;
+            for(let j=0;j<count;j++) await b.tick(Math.max(10,out._pulses.get(strip).next-b.now));
         }
-        let last=b.writes[0].d;
-        const levels=[];
-        b.writes.forEach(({at,d},i)=>{
-            assert(d[2]===9 && red(d) && d[4]>=1 && d[4]<=100);
-            assert(step(d,last),'skipped red sample');
-            equal(d.slice(4,6),wave[levels.length%16]);
-            if (i) assert(at>=b.writes[i-1].at+150);
-            if(i+1!==missed) { last=d; levels.push(d[4]); }
-        });
-        assert(Math.min(...levels)===1 && new Set(levels).size===9);
-        if(delay===16 && !missed) {
-            equal(levels[8],1); equal(levels[16],100);
-            equal(b.writes[16].at-b.writes[0].at,2400);
-        }
+        await send(24,240);
+        await send(12,30);
+        await send(24,115);
+        await send(16,190);
+        const levels=b.writes.map(w=>w.d[4]);
+        equal(levels.length,77);
+        equal(levels.map((v,i)=>v===1||v===100?i:-1).filter(i=>i>=0),[0,24,36,60,76]);
+        for(let j=1;j<b.writes.length;j++) assert(step(b.writes[j-1].d,b.writes[j].d));
         out.stop();
     }
     // Even four doors must allow the writer to go idle between rounds.
@@ -214,12 +251,15 @@ async function run() {
             const active=doors.slice(0,n);
             out.doors(active.map(d=>d[0]),true,false);
             await b.wait(); b.reset();
-            await b.advance(Math.max(15000, n*6600));
+            // Allow one full cycle and time for unrelated cabin renewals.
+            // One redraw tick can add up to 100 ms to a serial round.
+            const roundMs=n*(latency || 210)+100;
+            await b.advance(Math.max(15000, 24*roundMs + 3000));
             for (const [,id] of active) {
                 const sent=b.writes.filter(w=>w.d[2]===id && red(w.d));
                 assert(sent.some(w=>w.d[4]>=97) && sent.some(w=>w.d[4]===1), 'stalled door '+id);
                 for (let j=1;j<sent.length;j++) {
-                    assert(sent[j].at-sent[j-1].at >= (n===1 ? 150 : 260));
+                    assert(sent[j].at-sent[j-1].at >= (n===1 ? 80 : 260));
                     assert(sent[j].d[4]>=1 && step(sent[j].d,sent[j-1].d));
                 }
             }
@@ -228,6 +268,27 @@ async function run() {
         out.doors([],true,false); await b.wait();
         equal(ordered(b.order()),addresses);
         for (const w of b.writes) equal(w.d.slice(4,8),before[w.d[2]]);
+        out.stop();
+    }
+    // When multiple strips share the link, each still receives 20
+    // different points in order. A closing strip is immediately restored.
+    for (let n=2;n<=4;n++) {
+        const b=bench(), out=b.out;
+        await b.start(saved(1));
+        const active=doors.slice(0,n), before=Object.assign({},b.live);
+        out.doors(active.map(d=>d[0]),true,false);
+        await b.wait();
+        for (let round=1;round<=20;round++) await b.tick(50);
+        for (const [,id] of active) {
+            const sent=b.writes.filter(w=>w.d[2]===id);
+            equal(sent.length,21);
+            const values=sent.map(w=>w.d[4]);
+            equal([values[0],values[10],values[20]],[100,1,100]);
+            equal(new Set(values).size,11);
+            for (let i=1;i<sent.length;i++) assert(step(sent[i].d,sent[i-1].d));
+        }
+        b.reset(); out.doors([],true,false); await b.wait();
+        equal(b.live,before);
         out.stop();
     }
     // With no scene a warning is still local, even on a closing edge
@@ -454,4 +515,50 @@ async function run() {
     }
     console.log('Lights RU: '+checked+' G30 full cabin resets, '+groups+' door combinations, all 19 zones, late fades, long hold, regions, up to four doors, queued writes and failures OK');
 }
-run().catch(e=>{console.error(e);process.exit(1);});
+
+// Close each door with a pulse in flight at every possible point. Simulate
+// a late factory fade after recovery and a bad echo on the final red write.
+async function stress() {
+    let count=0;
+    for (const [latency,period] of [[null,24],[100,32],[22,48]]) for (const [key,nad] of doors) {
+        for (let edge=1;edge<=period;edge++) for (const fail of [false,true]) {
+            const b=bench(), out=b.out;
+            await b.start(saved(1));
+            const original=Object.assign({},b.live);
+            const line=out.lights.find(l=>l.nad===nad);
+            if (latency) b.latency=()=>latency;
+            b.reject=()=>fail && b.writes.length===edge ? [110,218,95] : null;
+            let closed=-1;
+            b.after=d=>{
+                if (b.writes.length!==edge) return;
+                assert(d[2]===nad && red(d));
+                closed=b.now;
+                b.displace();
+                out.doors([],true,false);
+            };
+            out.doors([key],true,false);
+            await b.wait();
+            for (let i=1;i<edge;i++) await b.tick(Math.max(10,out._pulses.get(line).next-b.now));
+            assert(closed>=0 && !out._pulses.size);
+            const after=b.writes.slice(edge);
+            equal(after.length,19);
+            equal(after[0].at,closed);
+            equal(after[0].d[2],nad);
+            assert(after.every(w=>w.d[2] && !red(w.d) && w.d[4]===80));
+            equal(b.live,original);
+            b.after=b.reject=null;
+            b.reset();
+            b.displace();
+            const wait=Math.max(700,closed+2200-b.now);
+            await b.tick(wait-1);
+            equal(b.order(),[]);
+            await b.tick(1);
+            equal(b.live,original);
+            equal(ordered(b.order()),addresses);
+            out.stop();
+            count++;
+        }
+    }
+    console.log('Lights RU G30: '+count+' door closings with a pulse in flight OK');
+}
+(process.argv[3]==='--stress' ? stress : run)().catch(e=>{console.error(e);process.exit(1);});
