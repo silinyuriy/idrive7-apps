@@ -92,6 +92,21 @@ path.join = (...parts) => {
     }
     await sleep(950);
     assert.strictEqual(cabinSeen.length,9, 'no second wave on refresh');
+    // Reproduce an entry cycle with the app in the background. Even with
+    // verified startup enabled a door close must not stage a dark frame.
+    const door = watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus;
+    const cabinBefore = JSON.stringify(store.ambientKept);
+    door({statusDoorSwitchPSD:1});
+    for (const k of Object.keys(cabin)) cabin[k] = {rgb:carRgb,bright:35,secs:0};
+    door({statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
+    await until('background door recovery',()=>cabinSeen.length>=22,5000);
+    assert.deepStrictEqual(cabinSeen.slice(9,12).map(w=>w.nad),[0,2,1]);
+    assert(cabinSeen.slice(9).every(w=>w.on && w.bright===70));
+    for(let n=1;n<=19;n++) {
+        const c = cabin['0/'+n];
+        assert(c && c.bright===70 && is(c,G.pairs[2][G.accents.includes(n)?1:2]));
+    }
+    assert.strictEqual(JSON.stringify(store.ambientKept),cabinBefore);
     assert.deepStrictEqual(refused,[]);
     ok('G30 start without opening Lights RU, ' + process.argv[2]);
     process.exit(0);
@@ -166,28 +181,31 @@ path.join = (...parts) => {
     await tap('p96tog|ldoorred');
     assert.strictEqual(store.doorRed, 'off');
     await until('switch off with door still open', () => matches(0), 5000);
-    for (const state of [closed, {statusDoorSwitchPSD: 1}, {statusDoorSwitchDRDR: 1, statusDoorSwitchPSD: 1}, closed]) {
-        door(state);
-        await sleep(200);
-        assert(matches(0), 'door signal disabled: all 19 modules keep their colours');
-    }
-    // The car can mask and then replace the colour without changing
-    // Lights' last acknowledged cache, even with its own red signal off.
-    await sleep(1300);
+    door(closed);
+    await until('last door closed', () => matches(0), 3500);
+    // The BDC can replace both colours throughout the cabin, including
+    // switches where the app's own red warning is turned off.
+    const displaced = () => { for (const k of Object.keys(cabin)) cabin[k] = {rgb:carRgb, bright:35, secs:0}; };
+    await sleep(3200);
     door({statusDoorSwitchDRD: 1});
     await sleep(100);
-    const displaced = () => { for (const n of [7,8,9]) cabin['0/'+n] = {rgb:carRgb, bright:35, secs:0}; };
     displaced();
     const atClose = cabinSeen.length;
-    door({statusDoorSwitchDRD: 'TUER_ZU'});
-    await until('driver door restored without app blink', () => matches(0), 1800);
-    assert.deepStrictEqual(cabinSeen.slice(atClose,atClose+3).map(w=>w.nad),[9,8,7]);
+    door(Object.assign({},closed,{statusDoorSwitchDRD:'TUER_ZU'}));
+    await until('all 19 zones restored without app blink', () => matches(0), 3000);
+    const first = cabinSeen.slice(atClose);
+    assert.deepStrictEqual(first.slice(0,3).map(w=>w.nad),[0,8,7]);
+    assert.strictEqual(first.length,13);
+    assert(first.every(w=>w.bright>0));
     displaced();
-    await until('factory fade after first reply', () => matches(0), 2200);
-    assert(cabinSeen.slice(atClose).every(w=>[7,8,9].includes(w.nad)), 'no change on another door');
+    door(closed); // repeated notification must not restart the group
+    await until('full factory fade after first reply', () => matches(0), 4800);
+    assert.deepStrictEqual(cabinSeen.slice(atClose+13).map(w=>w.nad).sort((a,b)=>a-b),
+        Array.from({length:19},(_,i)=>i+1));
     assert(!cabinSeen.slice(start).some(w => !w.on), 'no handover to BMW, even briefly');
     assert.strictEqual(JSON.stringify(store.ambientKept), saved);
-    ok('G30 door open, multiple doors, signal toggle and close preserve the active cabin scheme');
+    assert.strictEqual(JSON.stringify([store.looks, store.modeColours]),old);
+    ok('G30 doors, saved scheme, all 19 modules after a late factory fade');
     await tap('lcol|0');
     const ordinary = () => vals().every(c => is(c, P.COLOURS[0][1]));
     await until('ordinary colour after scheme', ordinary);
