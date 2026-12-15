@@ -421,8 +421,14 @@ function pageG30(cv, v, x, w, act) {
     const note = ready ? 'Первый цвет — контуры ' + G30.accents.join(', ') + '. Второй — остальные.'
         : !v.armed ? 'В деморежиме доступен только просмотр.' : !G30.matches(am.lights) || am.blind ?
             'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
-    const bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
-    UI.fitText(cv, note, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
+    let bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
+    const start = v.start || {};
+    if (ready || start.busy || start.verified) {
+        const label = start.busy ? 'Отменить' : start.verified ? 'Выключить общий старт' : 'Проверить старт';
+        bw += 14 + UI.button(cv, x + 34 + bw, T + hh - 64, label, () => act.checkStart(), { key: 'lg30start' });
+    }
+    const hint = start.note || (start.verified && ready ? 'Общий старт включён.' : note);
+    UI.fitText(cv, hint, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
 }
 
 function pageLooks(cv, v, x, w, act) {

@@ -73,8 +73,8 @@
       "kind": "app",
       "title": "Lights RU",
       "author": "silinyuriy · RU",
-      "description": "Семь схем для G30. При открытии дверей сохраняется цвет подсветки ног. Световые шоу только на стоянке.",
-      "version": "0.6.156",
+      "description": "Семь схем для G30 и проверка общего старта 19 зон на стоянке. Световые шоу только на стоянке.",
+      "version": "0.6.157",
       "mguHmi": [
         "ID7",
         "ID8"
@@ -86,10 +86,10 @@
         "mgu-inputgate": "1.1.0"
       },
       "artifact": {
-        "name": "p96_lights@0.6.156.tgz",
-        "size": 1651355,
-        "sha256": "1ba673db623f90994744e0b271924506e066337388b545dbc8cd5c011d30c694",
-        "url": "p96_lights@0.6.156.tgz"
+        "name": "p96_lights@0.6.157.tgz",
+        "size": 1657707,
+        "sha256": "8f09dce94ee04b11390ed8e4a4b23740e51bdb5addd8e97537556059b8f202a1",
+        "url": "p96_lights@0.6.157.tgz"
       },
       "icon": "p96_lights.png",
       "iconSha256": "45bf553b187f5d5271b1f1475163e256d97a142caf557dd76c5aa26e3e454b67",

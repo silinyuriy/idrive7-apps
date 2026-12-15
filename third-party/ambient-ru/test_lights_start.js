@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: GPL-3.0-only
+'use strict';
+// Run the packaged driver, not just its planner. Bus latency & locations are
+// from the captured requests. All LED behaviour below is explicitly simulated.
+const assert = require('assert'), path = require('path');
+const load = name => require(path.resolve(process.argv[2], name));
+const G = load('g30'), lin = load('lin'), Start = load('g30_start'), { Lights } = load('lights');
+const turns = load('turns');
+const trace = require('../../kit/tools/fixtures/ambient_sync_trace_20261208.json').requests;
+const records = [
+    require('../../kit/tools/fixtures/ambient_sync_map_20261209.json'),
+    require('../../kit/tools/fixtures/ambient_sync_map_20261209_2027.json')
+];
+const known = trace[0][7].map((loc,i) => Object.assign(lin.place(loc), {bus:0, nad:i+1, fault:false})).reverse();
+const assertEqual = assert.deepStrictEqual;
+const rgb = v => v.map(c => Math.min(254, c));
+const colours = (i, bright) => trace[0][7].map((_, n) =>
+    [bright].concat(rgb(G.pairs[i][[3,6,9,12,15,16,18].includes(n+1) ? 1 : 2])));
+const idle = () => new Promise(resolve => setImmediate(resolve));
+const ff = d => d[5] === 255 && d[6] === 255 && d[7] === 255;
+const reveal = d => d[2] === 0 && ff(d);
+const dark = d => d[3] === 1 && d[4] === 0;
+const log = { info(){}, warn(){} };
+let count=0;
+function bench(options) {
+    const b = Object.assign({ t:1000, writes:[], snapshots:[], calls:0, reads:0, proof:null,
+        live:known.map(() => [0,0,0,0]), active:0, peak:0, pending:null, denied:null }, options);
+    b.map = () => {
+        const ret = [0x62,0xda,0x5f];
+        b.live.forEach((v,i) => {
+            // Different LED transfer function, even on the same RGB request.
+            const c = v.slice(1).map(x => Math.floor(x * (0.72 + i/100)));
+            ret.push(trace[0][7][i],c[2],c[1],c[0],v[0],0,0,0,0,0);
+        });
+        while (ret.length < 263) ret.push(255,0,0,0,0,0,0,0,0,0);
+        return ret;
+    };
+    b.diag = turns.turns({async physical(target,sid,d,timeout,accept,opts) {
+        b.peak = Math.max(b.peak, ++b.active);
+        try {
+            const n = ++b.calls;
+            await idle();
+            if (n>130) { b.overflow=true; b.out.stop(); return null; }
+            if (b.before) await b.before(n,sid,d);
+            if (target !== 0x40) { b.extra=n; return null; }
+            if (sid === 0x22) {
+                b.t+=500;
+                if (d.join() === '241,80') return [0x62,0xf1,0x50,15,38,b.badId ? 127 : 128];
+                if (d.join() !== '218,95') b.bad = true;
+                const m = b.map();
+                b.reads++;
+                return b.read ? b.read(b.reads,m) : m;
+            }
+            if (sid !== 0x2e || d[0] !== 218 || d[1] !== 94 || d.length !== 9 ||
+                d.some(v => !Number.isInteger(v) || v<0 || v>255) || d[2] > 19 ||
+                (d[3] && (d[4]>100 || !d[8])) || !accept([110,218,94]) || accept([110,218,95])) b.bad = true;
+            const dt=trace[(b.writes.length%19)+1];
+            b.t+=dt[1]-dt[0];
+            b.writes.push(d.slice());
+            if (b.refuse) {
+                const r = b.refuse(d,b.writes.length);
+                if (r !== undefined) return r;
+            }
+            b.live = b.live.map((v,i) => {
+                if (d[2] && d[2] !== i+1) return v;
+                if (!d[3]) return [0,0,0,0];
+                const keep = ff(d) && !(b.badFF && (d[2] === b.badFF || b.badFF === 'all'));
+                return [d[4]].concat(keep ? v.slice(1) : d.slice(5,8));
+            });
+            b.snapshots.push(b.live);
+            if (b.after) b.after(d,b.writes.length);
+            return [110,218,94];
+        } finally { b.active--; }
+    }});
+    b.out = new Lights({known:b.known || known,diag:b.diag,now:()=>b.t,log,
+        sleep:async ms=>{b.t+=ms;}, startGate:()=>b.denied, startProof:b.proof, saveStart:x=>{b.proof=x;}});
+    b.wait = async () => {
+        for(let i=0;i<320 && b.out.writing;i++)await idle();
+        clearTimeout(b.out._timer);
+        assert(!b.out.writing && !b.overflow && !b.bad && b.peak<=1, 'hung, concurrent or invalid request');
+        count++;
+    };
+    b.show = async i => {b.out.show(G.make(i,80));await b.wait();};
+    b.settle = async () => { b.t+=1000; b.out.redraw(); await b.wait(); b.reset(); };
+    b.test = async () => {b.out.checkStart();await b.wait();};
+    b.reset = () => { b.snapshots=[]; b.writes=[]; b.reads=b.calls=0; };
+    return b;
+}
+
+async function run() {
+    // All seven strips must have the final accent in the very first write,
+    // even on unverified cars with no safe way to stage two colours.
+    for(let i=0;i<7;i++) {
+        const b=bench();
+        await b.show(i);
+        const expected=colours(i,80);
+        assertEqual(b.live,expected);
+        assertEqual(b.writes.length,13);
+        assertEqual(b.writes[0][2],0);
+        assert(!b.writes.some(d=>ff(d)||dark(d)));
+        for(const v of b.snapshots) for(const n of G.accents)assertEqual(v[n-1],expected[n-1]);
+        await b.settle();
+        await b.test();
+        assertEqual(b.proof,Start.PROOF,b.out.startNote);
+        assertEqual(b.writes.filter(reveal).length,1);
+        assertEqual(b.live,expected);
+        assert(!b.writes.some(d=>d[5]===255&&!ff(d)));
+        // A restart uses only the saved proof, not a stale readback.
+        const c=bench({proof:b.proof});
+        await c.show(i);
+        assertEqual(c.live,expected);
+        assertEqual(c.writes.length,9,c.out.startNote);
+        assertEqual(c.writes.map(d=>d[2]),[0,3,6,9,12,15,16,18,0]);
+        assert(c.writes.slice(0,8).every(dark));
+        assert(c.snapshots.slice(0,8).every(v=>v.every(l=>l[0]===0)));
+        assertEqual(c.snapshots[8],expected);
+        assert(reveal(c.writes[8]));
+        assertEqual(c.writes[8][4],80);
+        c.reset();
+        await c.show(i);
+        assertEqual(c.writes,[]);
+        c.t+=41000;c.out.redraw();await c.wait();
+        assertEqual(c.writes.length,19);
+        assert(c.writes.every(d=>d[2]&&!dark(d)&&!ff(d)));
+        c.snapshots.forEach(v=>assertEqual(v,expected));
+        c.reset();
+        await c.show((i+1)%7);
+        assertEqual(c.live,colours((i+1)%7,80));
+        assertEqual(c.writes.filter(reveal).length,1);
+        assert(c.snapshots.slice(0,-1).every(v=>v.every(l=>l[0]===0)));
+        c.out.checkStart();
+        assert(!c.proof);
+        c.out.stop(); b.out.stop();
+    }
+    for (const rec of records) {
+        const b=bench();
+        await b.show(1);await b.settle();
+        b.read=(_,m)=>{
+            rec.records.forEach(([nad,row])=>m.splice(3+10*(nad-1),10,...Buffer.from(row,'hex')));
+            return m;
+        };
+        await b.test();
+        assert(!b.proof && /код 07/.test(b.out.startNote),b.out.startNote);
+        assert.strictEqual(b.reads,2);
+        assertEqual(b.writes,[]);
+        b.out.stop();
+    }
+    const b=bench();
+    await b.show(1);await b.settle();
+    b.badFF=14;await b.test();
+    assert(!b.proof && b.writes.every(d=>d[2]===14) && /не сохранил/.test(b.out.startNote));
+    assertEqual(b.live,colours(1,80));
+    b.reset();b.badFF='all';
+    b.read=(n,m)=>{if(n===1)m[3+5]=1;return m;};
+    await b.test();assert(!b.proof && b.writes.length===0);
+    b.out.stop();
+    // Interrupt every possible dark stage, including the last ACK.
+    for(let n=1;n<=8;n++){
+        const c=bench({proof:Start.PROOF});
+        c.refuse=(d,index)=>index===n ? [0x7f,0x2e,0x22] : undefined;
+        await c.show(4);
+        assert(!c.writes.some(reveal));
+        assertEqual(c.live,colours(4,80));
+        c.out.stop();
+        const d=bench({proof:Start.PROOF});
+        d.after=(_,i)=>{if(i===n)d.out.show(G.make(5,80));};
+        await d.show(0);
+        assertEqual(d.writes.filter(reveal).length,1);
+        assertEqual(d.live,colours(5,80));
+        assert(d.snapshots.slice(0,-1).every(v=>v.every(l=>l[0]===0)));
+        d.out.stop();
+    }
+    for (const what of ['none','wrong','white','bad-id','flag','flag-dark','incomplete','still-on',
+        'slow','negative','bad-echo','busy','stop','hold','off','change','own','door','interrupt','cancel']) {
+        const c=bench({proof:Start.PROOF, badId:what==='bad-id'});
+        c.read=(n,m)=>{
+            if (what==='none') return null;
+            if (what==='wrong') m[3]=16;
+            if (what==='white') m[8]=21;
+            if (what==='flag'||(n===2 && what==='flag-dark'))m[10]=1;
+            if (what==='incomplete') return m.slice(0,193);
+            if (what==='still-on'&&n===2)m[7]=30;
+            if (what==='slow'&&n===2)c.t+=11000;
+            return m;
+        };
+        c.refuse=(d,n)=>{
+            if (n===3 && what==='negative')return null;
+            if (n===3 && what==='bad-echo')return [110,218,95];
+            if (n===3 && what==='busy') throw Error('BUSY');
+        };
+        c.after=(d,n)=>{
+            if (n!==3) return;
+            if (what==='stop') c.out.stop();
+            if (what==='hold') c.out.hold('comfort',true);
+            if (what==='off') c.out.carColour();
+            if (what==='change') c.out.dim(0.7);
+            if (what==='own') c.out.carOwn('car',l=>l.nad===3);
+            if (what==='door') c.out.overlay('door',l=>l.nad===6,()=>({rgb:[254,0,0],bright:90}),true);
+            if (what==='interrupt')c.denied='Дверь открыта.';
+            if (what==='cancel')c.out.checkStart();
+        };
+        await c.show(1);
+        assert(!c.writes.some(reveal), what);
+        if(['none','wrong','white','bad-id','flag','incomplete'].includes(what))assert(!c.writes.some(dark),what);
+        if(['stop','hold'].includes(what))assertEqual(c.writes.length,3,what);
+        else if(what==='off') assert(c.writes.slice(3).length && c.writes.slice(3).every(d=>!d[3]));
+        else if(what==='change') assertEqual(c.live,colours(1,56));
+        else if(what==='own') assert(!c.writes.slice(3).some(d=>!d[2]||d[2]===3));
+        else if(what==='door') assertEqual(c.live[5],[90,254,0,0]);
+        else assertEqual(c.live,colours(1,80),what);
+        c.out.stop();
+    }
+    // A changed colour on just one module after the group command must
+    // prevent learning the capability, even if brightness is right.
+    for(const mode of ['one','all']){
+        const c=bench();
+        await c.show(2); await c.settle();
+        c.read=(n,m)=>{
+            if(n===6) {
+                if(mode==='one')m[3+11*10+2]++;
+                else for(let j=0;j<19;j++)m.splice(4+10*j,3,30,30,30);
+            }
+            return m;
+        };
+        await c.test();
+        assert(!c.proof && c.writes.some(reveal));
+        assertEqual(c.live,colours(2,80));
+        c.out.stop();
+    }
+    const retry=bench({proof:Start.PROOF});
+    retry.read=(n,m)=>{
+        if(n===1) m[9]=m[11]=7;
+        if(n===3) for(let j=0;j<19;j++)m.splice(4+10*j,3,0,0,0);
+        return m;
+    };
+    await retry.show(1);
+    assertEqual(retry.reads,4);
+    assertEqual(retry.writes.filter(reveal).length,1);
+    assertEqual(retry.live,colours(1,80));
+    retry.out.stop();
+    // Late acknowledgment, missed reply, or rejection of the first ordinary
+    // broadcast: repair ownership before any background exceptions.
+    for(const mode of ['off','lost','nrc','wrong','own']) {
+        const c=bench();
+        c.refuse=(_,n)=>{
+            if (n!==1) return;
+            if (mode==='lost') { c.out.carColour(); return null; }
+            if (mode==='nrc') return [127,46,33];
+            if (mode==='wrong') return [110,218,95];
+        };
+        c.after=(_,n)=>{
+            if (n!==1) return;
+            if (mode==='off') c.out.carColour();
+            if (mode==='own') c.out.carOwn('one', l=>l.nad===3);
+        };
+        await c.show(2);
+        if(mode==='off'||mode==='lost') {
+            assert.strictEqual(c.writes.length,2);
+            assertEqual(c.writes[1],lin.releaseFrame(0,0));
+            assert.strictEqual(c.out._last.size,0);
+        } else if (mode==='own') {
+            assertEqual(c.writes[1],lin.releaseFrame(0,3));
+            assertEqual(c.live[2],[0,0,0,0]);
+        } else {
+            assertEqual(c.writes[1],c.writes[0]);
+            assertEqual(c.live,colours(2,80));
+        }
+        c.out.stop();
+    }
+    const level=bench({proof:Start.PROOF});
+    await level.show(0);level.reset();
+    level.out.show(G.make(0,70));await level.wait();
+    assertEqual(level.live,colours(0,70));
+    assert(level.writes.every(d=>d[2]&&!dark(d)&&!ff(d)));
+    level.snapshots.forEach(v=>v.forEach((l,i)=>assertEqual(l.slice(1),colours(0,70)[i].slice(1))));
+    level.out.stop();
+    const precise=bench();
+    await precise.show(1); await precise.settle();
+    precise.out.show(G.make(1,79));await precise.wait();
+    await precise.test();
+    assert(precise.proof && precise.writes.some(reveal),precise.out.startNote);
+    assertEqual(precise.live,colours(1,79));
+    precise.out.stop();
+    const late=bench();
+    late.after=(_,n)=>{ if(n===1)late.t+=20000; };
+    late.out.show(G.make(1,80));await late.test();
+    assert(!late.proof && !late.out._startTest && /15 секунд/.test(late.out.startNote));
+    assert(!late.writes.some(d=>dark(d)||ff(d)));
+    late.out.stop();
+    const partial=bench({proof:Start.PROOF});
+    partial.read=(n,m)=>{ if(n===2)m.splice(4,3,0,0,0); return m; };
+    await partial.show(1);
+    assert(!partial.writes.some(reveal));
+    assertEqual(partial.live,colours(1,80));
+    partial.out.stop();
+    const delayed=bench();
+    delayed.out.show(G.make(4,80));
+    await delayed.test(); // tapped while the very first write was in flight
+    assert(delayed.proof && delayed.writes.filter(reveal).length===1,delayed.out.startNote);
+    delayed.out.stop();
+    const blocked=bench({proof:Start.PROOF,denied:'Нет данных о скорости.'});
+    await blocked.show(3);
+    assert(!blocked.writes.some(d=>dark(d)||ff(d)));
+    blocked.out.stop();
+    for(const inv of [known.slice(1), lin.sample(), known.concat(Object.assign({},known[0],{bus:1})),
+        [Object.assign({},known[0],{blind:true})].concat(known.slice(1))]){
+        const c=bench({proof:Start.PROOF,known:inv});
+        await c.show(1);
+        assertEqual(c.writes,[]);
+        c.out.stop();
+    }
+    // Another diagnostic client of this app cannot get between preparation
+    // and reveal, and cancelling before the transport turn emits no start.
+    const queued=bench({proof:Start.PROOF});
+    queued.after=(_,n)=>{if(n===1)queued.pending=queued.diag.physical(0x43,0x22,[1,2]);};
+    await queued.show(1); await queued.pending;
+    assertEqual(queued.extra,14);
+    queued.out.stop();
+    const stop=bench({proof:Start.PROOF});
+    const p=stop.diag.physical(0x43,0x22,[1,2]);
+    stop.out.show(G.make(0,80));
+    stop.out.stop();await p;await stop.wait();
+    assertEqual(stop.writes,[]);
+    const one=bench({proof:Start.PROOF});
+    one.out.show({upper:{rgb:[0,0,255],bright:55},lower:{rgb:[0,0,255],bright:55},kind:'solid'});
+    await one.wait();assertEqual(one.writes,[[218,94,0,1,55,0,0,254,60]]);
+    one.out.stop();
+    console.log('Lights RU G30: '+count+' driver runs, capture timing, 7 palettes, fresh inventory, retries and cancellation OK');
+}
+run().catch(e=>{console.error(e);process.exit(1);});

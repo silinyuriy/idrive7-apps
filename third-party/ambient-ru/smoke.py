@@ -57,6 +57,49 @@ path.join = (...parts) => {
     g30 = once(g30, 'locs: LAMPS', 'locs: ' + json.dumps(locs))
     g30 = once(g30, 'locs: [0x15, 0x17, 0x13, 0x01]', 'locs: []')
     g30 = once(g30, 'store.lightsKnown.length === 10', 'store.lightsKnown.length === 19')
+    # Respond from the in-memory LED state. FF is a simulation of
+    # supported hardware, not evidence from the owner's BDC.
+    g30 = once(g30, "for (let i = 0; i < 26; i++) out.push.apply(out, i < b.locs.length ? [b.locs[i], carRgb[2], carRgb[1], carRgb[0], 50, 0, 0, 0, 0, 0] : [0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0]);", """
+            for (let i = 0; i < 26; i++) {
+                const c = cabin[BUS.indexOf(b) + '/' + (i+1)] || {rgb:carRgb,bright:50};
+                out.push(i < b.locs.length ? b.locs[i] : 255, c.rgb[2], c.rgb[1], c.rgb[0], c.bright, 0,0,0,0,0);
+            }""")
+    g30 = once(g30, "rgb: d.slice(5, 8), bright: d[4]", "rgb: d[5] === 255 ? cabin[k].rgb : d.slice(5, 8), bright: d[4]")
+    # Launch from saved settings without opening the Lights GUI. This
+    # covers a new search and a warm boot with a cached layout separately.
+    boot = g30[:g30.index('    await global.__p96app.start(ctx);')] + """
+    const G = require(path.join(dir, 'g30')), lin = require(path.join(dir, 'lin'));
+    proxyOk = true;
+    store.g30Start = require(path.join(dir, 'g30_start')).PROOF;
+    store.ambientKept = {scene:G.make(2,70), regions:{},sent:true};
+    if (process.argv[2] === 'warm') {
+        store.lightsKnown = BUS[0].locs.map((loc,n)=>Object.assign(lin.place(loc),{bus:0,nad:n+1}));
+    }
+    await global.__p96app.start(ctx);
+    await sleep(200);
+    assert.strictEqual(cabinSeen.length,0,'wait for fresh signals');
+    watchers['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({statusConditionVehicle:7});
+    speed(0);
+    watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({
+        statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
+    await until('automatic start at boot',()=>cabinSeen.some(w=>w.bright>0),7000);
+    assert.deepStrictEqual(cabinSeen.map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
+    assert(cabinSeen.slice(0,8).every(w=>!w.bright));
+    assert.strictEqual(cabinSeen[8].rgb,'255,255,255');
+    for(let n=1;n<=19;n++) {
+        const c = cabin['0/'+n];
+        assert(c && c.bright===70 && is(c,G.pairs[2][[3,6,9,12,15,16,18].includes(n)?1:2]));
+    }
+    await sleep(950);
+    assert.strictEqual(cabinSeen.length,9, 'no second wave on refresh');
+    assert.deepStrictEqual(refused,[]);
+    ok('G30 start without opening Lights RU, ' + process.argv[2]);
+    process.exit(0);
+})().catch(e=>{console.error(e);process.exit(1);});
+"""
+    (Path(root) / 'boot-g30.js').write_text(boot)
+    for mode in ('cold', 'warm'):
+        subprocess.run([node, Path(root) / 'boot-g30.js', mode], check=True, timeout=25)
     g30 += """
     const G = require(path.join(dir, 'g30'));
     await tap('p96step|lzone|+');
@@ -80,6 +123,30 @@ path.join = (...parts) => {
     door({});
     await tap('lg30|0');
     await until('mint and pink before opening doors', () => matches(0), 8000);
+    speed(0);
+    await tap('p96button|lg30start');
+    await frame();
+    assert(drawn.join(' ').includes('Закройте все двери'), drawn.join(' '));
+    assert(!store.g30Start);
+    const closed={statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0};
+    door(closed);
+    await tap('p96button|lg30start');
+    await until('stationary colour match', () => !!store.g30Start, 7000);
+    await until('test renewal', () => vals().every(c => c && c.secs === 60), 5000);
+    const at = cabinSeen.length;
+    door(closed);
+    await tap('lg30|1');
+    await until('single reveal', () => matches(1) && vals().every(c => c.bright > 0), 7000);
+    const stages = cabinSeen.slice(at);
+    assert.deepStrictEqual(stages.map(w => w.nad),[0,3,6,9,12,15,16,18,0]);
+    assert(stages.slice(0,8).every(w=>!w.bright));
+    assert.strictEqual(stages[8].rgb,'255,255,255');
+    await until('group readback', () => drawn.join(' ').includes('Яркость подтвердили'), 4000);
+    await tap('p96button|lg30start');
+    assert(!store.g30Start);
+    await tap('lg30|0');
+    await until('return to mint', () => matches(0), 8000);
+    ok('G30 start control, fresh door/speed gates and one simulated visible frame');
     await tap('p96button|lg30done');
     await tap('p96tog|ldoorred');
     assert.strictEqual(store.doorRed, 'on');

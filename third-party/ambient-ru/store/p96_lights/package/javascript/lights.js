@@ -1,5 +1,5 @@
 // From idrive7-apps, apps/ambient_config/lights.js (MIT: Copyright (c) 2026 cauliflowermossgrape and contributors; lamps.js and
-// presets.js came from Paget96's Exterior Lights, PR #254). See NOTICE. Kept as it is so fixes can be compared.
+// presets.js came from Paget96's Exterior Lights, PR #254). See NOTICE. Lights RU adds a guarded single-bus G30 start.
 'use strict';
 /**
  * lights.js - the ambient light modules driven with any colour, through the head unit's diagnostic link to the body
@@ -36,6 +36,8 @@
 const EventEmitter = require('events');
 const { BDC, BUSES, BDC_G11, parseStatus, writeFrame, releaseFrame } = require('./lin');
 const S = require('./scenes');
+const Start = require('./g30_start');
+const G30 = require('./g30');
 
 const HOLD_S = 60, RENEW_MS = 40000, MOVE_HOLD_S = 5, MOVE_RENEW_MS = 3000;
 const PAUSE_MS = 10000, FAILS = 4, RELEASE_TRIES = 3;
@@ -84,6 +86,10 @@ class Lights extends EventEmitter {
         this._cmds = [];               // one-off writes (command()), sent between the lights' writes
         this._own = new Map();         // carOwn(): key -> test(light), the lights the car drives itself meanwhile
         this.bdc = BDC;                // where the body module's light functions answer (0x40; another address: _findBdc)
+        this.startGate = o.startGate; this.saveStart = o.saveStart;
+        this.startVerified = o.startProof === Start.PROOF;
+        this._startId = 0; this._starting = this._startTest = this._startPending = false;
+        this.startNote = null;
         this.writeFirst = !!o.writeFirst;
         this.blind = this.lights.length > 0 && this.lights.every((l) => l.blind);
         this.readFail = false;         // the last find(): reads busy or silent (the kind blind mode is for)
@@ -230,6 +236,7 @@ class Lights extends EventEmitter {
         // a light known already stays the same object (what it shows is kept by it)
         this.lights = found.map((f) => { const k = had.find((l) => l.bus === f.bus && l.nad === f.nad); return k ? Object.assign(k, f) : f; });
         if (found.length) this.blind = false;
+        if (this.scene && this.scene.g30) this._frame = null;
         this.state = found.length ? (this.scene ? 'ours' : 'car') : 'none';
         if (found.length) {
             this.error = null;
@@ -281,12 +288,18 @@ class Lights extends EventEmitter {
         // (an overlay, a turn signal's glow or an open door, still shows while the lights are off by day)
         if (ov) { const v = ov.at(now - ov.t0, !!this._phase); return { rgb: v.rgb, bright: Math.round(v.bright * (this._dim || 1)) }; }
         const sc = scene || this.scene;
-        if (!sc) return null;
+        if (!sc || (sc.g30 && !G30.matches(this.lights))) return null;
         const v = S.lightAt(sc, light, t == null ? now - this.t0 : t);
         return { rgb: v.rgb, bright: Math.round(v.bright * this._dim) };
     }
 
+    checkStart() { Start.request(this); }
+    cancelStart() { Start.cancel(this); }
+
     show(scene) {
+        Start.cancel(this);
+        this.startNote = null;
+        this._startPending = !!(this.startVerified && scene.g30);
         const once = S.lasts(scene);
         this.scene = scene; this.t0 = this.now(); this._frame = null;
         clearTimeout(this._onceTimer);
@@ -307,6 +320,8 @@ class Lights extends EventEmitter {
     }
 
     carColour() {
+        Start.cancel(this);
+        this.startNote = null;
         clearTimeout(this._onceTimer);
         this.scene = null;
         this._frame = null;
@@ -317,6 +332,7 @@ class Lights extends EventEmitter {
     }
 
     flash(rgb, ms) {
+        Start.cancel(this);
         this._flash = { rgb, until: this.now() + (ms || 600) };
         this._frame = null;
         this._kick();
@@ -337,10 +353,12 @@ class Lights extends EventEmitter {
         if (!test) {
             const gone = this._overs.get(key);
             if (!this._overs.delete(key)) return;
+            Start.cancel(this);
             // with no colour of ours on, those lights go back to the car's
             if (!this.scene && !this._overs.size) this._giveBack();
             else if (!this.scene) this._letGo((l) => gone.test(l));
         } else {
+            Start.cancel(this);
             this._overs.delete(key);
             this._overs.set(key, { test, at, t0: this.now(), still: !!still });
             if (still) { this._checks = 1; this._checkAt = 0; this._checkOff = false; }
@@ -401,6 +419,7 @@ class Lights extends EventEmitter {
      * runs on them): no colour of ours, and given back now, so the car's shows at once. test null: ours again.
      */
     carOwn(key, test) {
+        Start.cancel(this);
         if (!test) { if (!this._own.delete(key)) return; }
         else this._own.set(key, test);
         this._release = this._release.filter((r) => !r.light).concat(this._ownRelease());
@@ -411,7 +430,7 @@ class Lights extends EventEmitter {
     // a give-back for each car-owned light that still has a colour of ours
     _ownRelease() { return this._own.size ? this.lights.filter((l) => this._last.has(l) && this.carOwns(l)).map((l) => ({ light: l })) : []; }
 
-    dim(f) { if (f !== this._dim) { this._dim = f; this._frame = null; this._kick(); } }
+    dim(f) { if (f !== this._dim) { Start.cancel(this); this._dim = f; this._frame = null; this._kick(); } }
     /** The lights' colours worked out again (a light changed zone: setting decorWith). */
     redraw() { this._frame = null; this._kick(); }
     /**
@@ -423,7 +442,7 @@ class Lights extends EventEmitter {
         return new Promise((res) => { this._cmds.push({ data, res }); this._kick(); });
     }
 
-    stop() { this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
+    stop() { Start.cancel(this); this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
 
     /** Every bus with a light of ours on it given back (one write each), then once more. */
     _giveBack() {
@@ -447,6 +466,10 @@ class Lights extends EventEmitter {
         }
         const now = this.now(), flashing = !!(this._flash && now < this._flash.until + 50), over = !!(this._overs && this._overs.size);
         if (!this.scene && !flashing && !over) return null;
+        if (this.scene && this.scene.g30 && !over && !flashing && !G30.matches(this.lights)) {
+            this._frame = null;
+            return null;
+        }
         const moving = this._moving(50), renew = moving ? MOVE_RENEW_MS : RENEW_MS, hold = moving ? MOVE_HOLD_S : HOLD_S;
         for (let tries = 0; tries < 2; tries++) {
             if (!this._frame || !this._frame.todo.length) {
@@ -458,10 +481,15 @@ class Lights extends EventEmitter {
                 const it = this._frame.todo.shift();
                 // renewed in time for its hold, which may be a shorter one than now's (#197: a blink's writes hold 5 s,
                 // and the still colour after it was renewed only after 40 s: the car's own colour in between)
-                const due = it.need.some((l) => { const had = this._last.get(l); return !same(it.want, had) || now - had.at > Math.min(renew, had.hold * 1000 - 2000); });
+                const due = it.need.some((l) => {
+                    const had = this._last.get(l);
+                    // The stationary reference compares exact transmitted RGB
+                    // and brightness. An animation's tolerance could stall it.
+                    return !(this._startTest ? Start.same(it.want, had) : same(it.want, had)) || now - had.at > Math.min(renew, had.hold * 1000 - 2000);
+                });
                 if (!due) continue;
                 this._frame.wrote = true;
-                return { lights: it.lights, want: it.want, hold, frame: writeFrame(it.lights[0].bus, it.nad, it.want.rgb, it.want.bright, hold) };
+                return { first: it.first, lights: it.lights, want: it.want, hold, frame: writeFrame(it.lights[0].bus, it.nad, it.want.rgb, it.want.bright, hold) };
             }
         }
         return null;
@@ -480,7 +508,19 @@ class Lights extends EventEmitter {
             if (!on.length) continue;
             const key = (w) => w.rgb.join() + '/' + w.bright, count = {};
             wants.forEach((w) => { count[key(w)] = (count[key(w)] || 0) + 1; });
-            const top = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+            let top = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+            // With no proven brightness-only support, put the actual seven
+            // contour strips on their FINAL colour with the first normal
+            // write, never by seven successive corrections. Do not recolour
+            // a live group just to change its neighbours or renew a timer.
+            const g30 = this.scene && this.scene.g30 && G30.matches(this.lights);
+            const plain = g30 && !moving && !this._own.size && !(this._overs && this._overs.size);
+            const first = plain && on.length === 19 && on.every((l, i) => {
+                const had = this._last.get(l);
+                // Changing the level alone must never re-paint the background.
+                return !had || !same(wants[i], { rgb: had.rgb, bright: wants[i].bright });
+            });
+            if (first) top = key(wants[on.findIndex(l => l.nad === G30.accents[0])]);
             // (NAD 0 reaches every light of the bus: only when all of them take a colour of ours)
             let most = on.length === all.length && count[top] > 1 ? wants.find((w) => key(w) === top) : null;
             // a still colour with lights of the bus in another one (upper and lower): NAD 0 only when the colour changes.
@@ -488,7 +528,8 @@ class Lights extends EventEmitter {
             // wanted colour until their own writes came (#264: the upper lights flashed the lower colour), so then only
             // the lights due are written, each its own colour.
             if (most && !moving && count[top] < on.length && on.every((l, i) => key(wants[i]) !== top || same(wants[i], this._last.get(l)))) most = null;
-            if (most) items.push({ lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL });
+            if (g30 && !first) most = null;  // overlays, partial changes, renewals
+            if (most) items.push({ first, lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL });
             on.forEach((l, i) => { if (!most || key(wants[i]) !== top) items.push({ lights: [l], need: [l], want: wants[i], nad: l.nad }); });
         }
         return items;
@@ -514,6 +555,7 @@ class Lights extends EventEmitter {
             return Promise.resolve();
         }
         if (!this._holds.size) this.log.info('lights: holding the writes (' + key + ')');
+        Start.cancel(this);
         this._holds.add(key);
         clearTimeout(this._timer); this._timer = null;
         if (!this._running) return Promise.resolve();
@@ -549,6 +591,10 @@ class Lights extends EventEmitter {
                     continue;
                 }
                 if (this._checkAt && this.now() >= this._checkAt && !this._release.length) { this._checkAt = 0; this._again(); continue; }
+                if (this._startPending || this._startTest) {
+                    if (await Start.attempt(this, HOLD_S)) continue;
+                    if (this._stopped || this.held) return;
+                }
                 const w = this._next();
                 if (!w) {
                     // all written: a still colour (or giving back) sent once more a little later
@@ -564,7 +610,14 @@ class Lights extends EventEmitter {
                 let reply = null;
                 // one write at a time (the gateway takes no second); a busy gateway is asked again soon, not after 1 s
                 try { reply = await this.diag.physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame), { retryBaseMs: 20, maxRetries: 10, urgent: true }); } catch (e) { this.error = String(e && e.message || e); }
-                if (reply && reply[0] === 0x6e) {
+                // On an empty cache a handback while the first group
+                // request was in flight had no remembered bus to release.
+                // Even a lost acknowledgment may have lit the whole bus.
+                if (w.first && !this.scene && !this._stopped && !this._release.length) {
+                    this._release.push({ bus: 0 });
+                    this._checks = 1; this._checkAt = 0; this._checkOff = true;
+                }
+                if (reply && reply[0] === 0x6e && (!w.first || echo(0x2e, w.frame)(reply))) {
                     this._fails = 0; this.writes++; this._times.push(this.now());
                     // (a bus given back: once more later; one not taken is not)
                     if (w.off && w.r.bus !== undefined && !w.r.again && this._gave.indexOf(w.r.bus) < 0) this._gave.push(w.r.bus);
@@ -573,8 +626,14 @@ class Lights extends EventEmitter {
                         this._last.set(l, { rgb: w.want.rgb, bright: w.want.bright, at: this.now(), hold: w.hold });
                         this._sentNow.add(l);
                     });
+                    if (w.first && this.scene && this._own.size)
+                        this._release = this._release.filter(r => !r.light).concat(this._ownRelease());
                     if (this.error) { this.error = null; this.emit('change'); }
                 } else {
+                    // An unconfirmed group colour is not a base for its
+                    // exceptions. In particular, do not light the background
+                    // first after a busy gateway rejected the strip colour.
+                    if (w.first) this._frame = null;
                     // a give-back not taken: tried RELEASE_TRIES times, then left (the light's colour runs out by itself
                     // within its hold), so a body module that has gone to sleep is not asked again and again
                     if (w.off && (w.r.tries || 0) + 1 < RELEASE_TRIES) this._release.push(Object.assign({}, w.r, { tries: (w.r.tries || 0) + 1 }));

@@ -221,7 +221,9 @@ async function lights() {
         const done = rec.targets.find(t => t.key === 'p96button|lg30done');
         assert(done && tiles.every(t => t.y + t.h <= done.y));
         // Touch targets use physical pixels, even on a zoomed canvas.
-        checkControls({targets: tiles.concat(done), w: UI.RW, h: height});
+        const startBtn = rec.targets.find(t => t.key === 'p96button|lg30start');
+        assert(startBtn && tiles.every(t => t.y + t.h <= startBtn.y));
+        checkControls({targets: tiles.concat(done,startBtn), w: UI.RW, h: height});
     }
     async function draw(label) {
         labels = null;
@@ -230,7 +232,7 @@ async function lights() {
         start(label);
         const rec = UI.shotRec(Recorder);
         P.draw(rec,v,st,0,act);
-        if (label === 'g30') checkSchemes(rec, UI.RH + UI.SHOT_EXTRA);
+        if (['g30','g30-check','g30-error'].includes(label)) checkSchemes(rec, UI.RH + UI.SHOT_EXTRA);
         return finish(rec,UI.RW,UI.RH+UI.SHOT_EXTRA);
     }
     await draw('cabin');
@@ -242,6 +244,12 @@ async function lights() {
     v.schemesReady = v.armed = true;
     const g30 = await draw('g30');
     for (const pair of g.pairs) for (const label of pair[0].split(' / ')) assert(g30.includes(label),label);
+    for (const state of [{verified:true,note:'Модуль 1 — код 07. Флаги у 13 из 19. Без общего старта.'},
+                         {busy:true,note:'Подготовка цветов при нулевой яркости…'}]) {
+        v.start = state;
+        assert((await draw(state.busy ? 'g30-check' : 'g30-error')).split(' | ').join(' ').includes(state.note));
+    }
+    v.start = null;
     // Short surface without Garage's extra 150 px. The effect and brightness
     // controls must never take a tap intended for the Schemes button.
     labels = null;
@@ -289,7 +297,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count,38);
+    assert.strictEqual(count,40);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

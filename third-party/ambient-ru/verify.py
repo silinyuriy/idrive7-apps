@@ -77,6 +77,7 @@ def verify(out, root, node, source):
     subprocess.run([node, HERE / 'test_zones.js', root / 'szs_ambient'], check=True, timeout=15)
     subprocess.run([node, HERE / 'test_cabin.js', root / 'szs_ambient'], check=True, timeout=15)
     subprocess.run([node, HERE / 'test_lights_g30.js', root / 'p96_lights'], check=True, timeout=15)
+    subprocess.run([node, HERE / 'test_lights_start.js', root / 'p96_lights'], check=True, timeout=15)
     for extra in ('0', '150'):
         print('Lights RU layout 1600x' + str(520 + int(extra)), flush=True)
         subprocess.run([node, HERE / 'screens.js', root], check=True, timeout=100,
@@ -99,11 +100,11 @@ def compare(cache, out, scratch):
         files += [file for file in old if file.startswith(JS) and file.endswith('.js')
                   and file not in {KIT + x for x in ('canvas.js', 'record.js', 'i18n.js')}
                   and file not in {'ambient_rgb': {JS + 'app.js'}, 'szs_ambient': {JS + 'pages.js', JS + 'lights.js', JS + 'app.js'},
-                                   'p96_lights': {JS + n for n in ('pages.js', 'garage_ui.js', 'scenes.js', 'looks.js', 'garage_app.js')}}[app]]
+                                   'p96_lights': {JS + n for n in ('pages.js', 'garage_ui.js', 'scenes.js', 'looks.js', 'garage_app.js', 'lights.js', 'turns.js')}}[app]]
         require(all(old[file] == new[file] for file in files), 'unexpected code or permission change')
         require(not set(new).difference(old).difference(k for k in new if k.startswith('package/licenses/')
                     or (app == 'szs_ambient' and k == JS + 'cabin.js')
-                    or (app == 'p96_lights' and k == JS + 'g30.js')
+                    or (app == 'p96_lights' and k in {JS + 'g30.js', JS + 'g30_start.js'})
                     or k in {KIT + 'fonts/cyrillic.json', KIT + 'locale.json'}), 'unexpected file')
         print(app, 'rebuild and protected files OK', flush=True)
 

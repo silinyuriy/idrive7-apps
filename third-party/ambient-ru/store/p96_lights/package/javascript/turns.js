@@ -28,7 +28,7 @@ function wrap(target, name) {
         last = p.catch(() => {});
         return p;
     };
-    inTurn[MARK] = true;
+    inTurn[MARK] = own;
     target[name] = inTurn;
 }
 
@@ -42,4 +42,14 @@ function allInTurn(Diag) {
     if (Diag && Diag.prototype) turns(Diag.prototype);
 }
 
-module.exports = { turns, allInTurn };
+// Keep a bounded, cancellable series in one turn. In particular a queued
+// discovery read cannot intervene between a dark write and its release.
+// The callback checks current ownership *inside* the turn before sending.
+function exclusive(diag, task) {
+    const physical = diag.physical[MARK] || diag.physical;
+    const run = last.then(() => task(physical.bind(diag)));
+    last = run.catch(() => {});
+    return run;
+}
+
+module.exports = { turns, allInTurn, exclusive };

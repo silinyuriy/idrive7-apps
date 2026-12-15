@@ -28,9 +28,11 @@ for (const decor of ['lower','upper']) {
         assert(!LK.same(restored,Object.assign({},scene,{g30:false}),{},{}));
         cabin.scene = restored.scene;
         const frame = cabin._plan(0);
-        assert.strictEqual(frame.length, 8);
+        assert.strictEqual(frame.length, 13);
+        assert.strictEqual(frame[0].lights.length,19);
+        assert.deepStrictEqual(frame[0].want.rgb,scene.upper.rgb);
         assert.strictEqual(frame[0].nad,0);
-        assert.deepStrictEqual(frame.slice(1).map(it=>it.nad).sort((a,b)=>a-b),accents);
+        assert.deepStrictEqual(frame.slice(1).map(it=>it.nad).sort((a,b)=>a-b),[1,2,4,5,7,8,10,11,13,14,17,19]);
         const result = {};
         frame.forEach(it => it.lights.forEach(l => {result[l.nad]=it.want;}));
         for (const l of known) {

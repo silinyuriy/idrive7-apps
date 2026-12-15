@@ -1,0 +1,434 @@
+--- lights.js
++++ lights.js
+@@ -1,5 +1,5 @@
+ // From idrive7-apps, apps/ambient_config/lights.js (MIT: Copyright (c) 2026 cauliflowermossgrape and contributors; lamps.js and
+-// presets.js came from Paget96's Exterior Lights, PR #254). See NOTICE. Kept as it is so fixes can be compared.
++// presets.js came from Paget96's Exterior Lights, PR #254). See NOTICE. Lights RU adds a guarded single-bus G30 start.
+ 'use strict';
+ /**
+  * lights.js - the ambient light modules driven with any colour, through the head unit's diagnostic link to the body
+@@ -36,6 +36,8 @@
+ const EventEmitter = require('events');
+ const { BDC, BUSES, BDC_G11, parseStatus, writeFrame, releaseFrame } = require('./lin');
+ const S = require('./scenes');
++const Start = require('./g30_start');
++const G30 = require('./g30');
+
+ const HOLD_S = 60, RENEW_MS = 40000, MOVE_HOLD_S = 5, MOVE_RENEW_MS = 3000;
+ const PAUSE_MS = 10000, FAILS = 4, RELEASE_TRIES = 3;
+@@ -84,6 +86,10 @@
+         this._cmds = [];               // one-off writes (command()), sent between the lights' writes
+         this._own = new Map();         // carOwn(): key -> test(light), the lights the car drives itself meanwhile
+         this.bdc = BDC;                // where the body module's light functions answer (0x40; another address: _findBdc)
++        this.startGate = o.startGate; this.saveStart = o.saveStart;
++        this.startVerified = o.startProof === Start.PROOF;
++        this._startId = 0; this._starting = this._startTest = this._startPending = false;
++        this.startNote = null;
+         this.writeFirst = !!o.writeFirst;
+         this.blind = this.lights.length > 0 && this.lights.every((l) => l.blind);
+         this.readFail = false;         // the last find(): reads busy or silent (the kind blind mode is for)
+@@ -230,6 +236,7 @@
+         // a light known already stays the same object (what it shows is kept by it)
+         this.lights = found.map((f) => { const k = had.find((l) => l.bus === f.bus && l.nad === f.nad); return k ? Object.assign(k, f) : f; });
+         if (found.length) this.blind = false;
++        if (this.scene && this.scene.g30) this._frame = null;
+         this.state = found.length ? (this.scene ? 'ours' : 'car') : 'none';
+         if (found.length) {
+             this.error = null;
+@@ -281,12 +288,18 @@
+         // (an overlay, a turn signal's glow or an open door, still shows while the lights are off by day)
+         if (ov) { const v = ov.at(now - ov.t0, !!this._phase); return { rgb: v.rgb, bright: Math.round(v.bright * (this._dim || 1)) }; }
+         const sc = scene || this.scene;
+-        if (!sc) return null;
++        if (!sc || (sc.g30 && !G30.matches(this.lights))) return null;
+         const v = S.lightAt(sc, light, t == null ? now - this.t0 : t);
+         return { rgb: v.rgb, bright: Math.round(v.bright * this._dim) };
+     }
+
++    checkStart() { Start.request(this); }
++    cancelStart() { Start.cancel(this); }
++
+     show(scene) {
++        Start.cancel(this);
++        this.startNote = null;
++        this._startPending = !!(this.startVerified && scene.g30);
+         const once = S.lasts(scene);
+         this.scene = scene; this.t0 = this.now(); this._frame = null;
+         clearTimeout(this._onceTimer);
+@@ -307,6 +320,8 @@
+     }
+
+     carColour() {
++        Start.cancel(this);
++        this.startNote = null;
+         clearTimeout(this._onceTimer);
+         this.scene = null;
+         this._frame = null;
+@@ -317,6 +332,7 @@
+     }
+
+     flash(rgb, ms) {
++        Start.cancel(this);
+         this._flash = { rgb, until: this.now() + (ms || 600) };
+         this._frame = null;
+         this._kick();
+@@ -337,10 +353,12 @@
+         if (!test) {
+             const gone = this._overs.get(key);
+             if (!this._overs.delete(key)) return;
++            Start.cancel(this);
+             // with no colour of ours on, those lights go back to the car's
+             if (!this.scene && !this._overs.size) this._giveBack();
+             else if (!this.scene) this._letGo((l) => gone.test(l));
+         } else {
++            Start.cancel(this);
+             this._overs.delete(key);
+             this._overs.set(key, { test, at, t0: this.now(), still: !!still });
+             if (still) { this._checks = 1; this._checkAt = 0; this._checkOff = false; }
+@@ -401,6 +419,7 @@
+      * runs on them): no colour of ours, and given back now, so the car's shows at once. test null: ours again.
+      */
+     carOwn(key, test) {
++        Start.cancel(this);
+         if (!test) { if (!this._own.delete(key)) return; }
+         else this._own.set(key, test);
+         this._release = this._release.filter((r) => !r.light).concat(this._ownRelease());
+@@ -411,7 +430,7 @@
+     // a give-back for each car-owned light that still has a colour of ours
+     _ownRelease() { return this._own.size ? this.lights.filter((l) => this._last.has(l) && this.carOwns(l)).map((l) => ({ light: l })) : []; }
+
+-    dim(f) { if (f !== this._dim) { this._dim = f; this._frame = null; this._kick(); } }
++    dim(f) { if (f !== this._dim) { Start.cancel(this); this._dim = f; this._frame = null; this._kick(); } }
+     /** The lights' colours worked out again (a light changed zone: setting decorWith). */
+     redraw() { this._frame = null; this._kick(); }
+     /**
+@@ -423,7 +442,7 @@
+         return new Promise((res) => { this._cmds.push({ data, res }); this._kick(); });
+     }
+
+-    stop() { this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
++    stop() { Start.cancel(this); this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
+
+     /** Every bus with a light of ours on it given back (one write each), then once more. */
+     _giveBack() {
+@@ -447,6 +466,10 @@
+         }
+         const now = this.now(), flashing = !!(this._flash && now < this._flash.until + 50), over = !!(this._overs && this._overs.size);
+         if (!this.scene && !flashing && !over) return null;
++        if (this.scene && this.scene.g30 && !over && !flashing && !G30.matches(this.lights)) {
++            this._frame = null;
++            return null;
++        }
+         const moving = this._moving(50), renew = moving ? MOVE_RENEW_MS : RENEW_MS, hold = moving ? MOVE_HOLD_S : HOLD_S;
+         for (let tries = 0; tries < 2; tries++) {
+             if (!this._frame || !this._frame.todo.length) {
+@@ -458,10 +481,15 @@
+                 const it = this._frame.todo.shift();
+                 // renewed in time for its hold, which may be a shorter one than now's (#197: a blink's writes hold 5 s,
+                 // and the still colour after it was renewed only after 40 s: the car's own colour in between)
+-                const due = it.need.some((l) => { const had = this._last.get(l); return !same(it.want, had) || now - had.at > Math.min(renew, had.hold * 1000 - 2000); });
++                const due = it.need.some((l) => {
++                    const had = this._last.get(l);
++                    // The stationary reference compares exact transmitted RGB
++                    // and brightness. An animation's tolerance could stall it.
++                    return !(this._startTest ? Start.same(it.want, had) : same(it.want, had)) || now - had.at > Math.min(renew, had.hold * 1000 - 2000);
++                });
+                 if (!due) continue;
+                 this._frame.wrote = true;
+-                return { lights: it.lights, want: it.want, hold, frame: writeFrame(it.lights[0].bus, it.nad, it.want.rgb, it.want.bright, hold) };
++                return { first: it.first, lights: it.lights, want: it.want, hold, frame: writeFrame(it.lights[0].bus, it.nad, it.want.rgb, it.want.bright, hold) };
+             }
+         }
+         return null;
+@@ -480,7 +508,19 @@
+             if (!on.length) continue;
+             const key = (w) => w.rgb.join() + '/' + w.bright, count = {};
+             wants.forEach((w) => { count[key(w)] = (count[key(w)] || 0) + 1; });
+-            const top = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
++            let top = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
++            // With no proven brightness-only support, put the actual seven
++            // contour strips on their FINAL colour with the first normal
++            // write, never by seven successive corrections. Do not recolour
++            // a live group just to change its neighbours or renew a timer.
++            const g30 = this.scene && this.scene.g30 && G30.matches(this.lights);
++            const plain = g30 && !moving && !this._own.size && !(this._overs && this._overs.size);
++            const first = plain && on.length === 19 && on.every((l, i) => {
++                const had = this._last.get(l);
++                // Changing the level alone must never re-paint the background.
++                return !had || !same(wants[i], { rgb: had.rgb, bright: wants[i].bright });
++            });
++            if (first) top = key(wants[on.findIndex(l => l.nad === G30.accents[0])]);
+             // (NAD 0 reaches every light of the bus: only when all of them take a colour of ours)
+             let most = on.length === all.length && count[top] > 1 ? wants.find((w) => key(w) === top) : null;
+             // a still colour with lights of the bus in another one (upper and lower): NAD 0 only when the colour changes.
+@@ -488,7 +528,8 @@
+             // wanted colour until their own writes came (#264: the upper lights flashed the lower colour), so then only
+             // the lights due are written, each its own colour.
+             if (most && !moving && count[top] < on.length && on.every((l, i) => key(wants[i]) !== top || same(wants[i], this._last.get(l)))) most = null;
+-            if (most) items.push({ lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL });
++            if (g30 && !first) most = null;  // overlays, partial changes, renewals
++            if (most) items.push({ first, lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL });
+             on.forEach((l, i) => { if (!most || key(wants[i]) !== top) items.push({ lights: [l], need: [l], want: wants[i], nad: l.nad }); });
+         }
+         return items;
+@@ -514,6 +555,7 @@
+             return Promise.resolve();
+         }
+         if (!this._holds.size) this.log.info('lights: holding the writes (' + key + ')');
++        Start.cancel(this);
+         this._holds.add(key);
+         clearTimeout(this._timer); this._timer = null;
+         if (!this._running) return Promise.resolve();
+@@ -549,6 +591,10 @@
+                     continue;
+                 }
+                 if (this._checkAt && this.now() >= this._checkAt && !this._release.length) { this._checkAt = 0; this._again(); continue; }
++                if (this._startPending || this._startTest) {
++                    if (await Start.attempt(this, HOLD_S)) continue;
++                    if (this._stopped || this.held) return;
++                }
+                 const w = this._next();
+                 if (!w) {
+                     // all written: a still colour (or giving back) sent once more a little later
+@@ -564,7 +610,14 @@
+                 let reply = null;
+                 // one write at a time (the gateway takes no second); a busy gateway is asked again soon, not after 1 s
+                 try { reply = await this.diag.physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame), { retryBaseMs: 20, maxRetries: 10, urgent: true }); } catch (e) { this.error = String(e && e.message || e); }
+-                if (reply && reply[0] === 0x6e) {
++                // On an empty cache a handback while the first group
++                // request was in flight had no remembered bus to release.
++                // Even a lost acknowledgment may have lit the whole bus.
++                if (w.first && !this.scene && !this._stopped && !this._release.length) {
++                    this._release.push({ bus: 0 });
++                    this._checks = 1; this._checkAt = 0; this._checkOff = true;
++                }
++                if (reply && reply[0] === 0x6e && (!w.first || echo(0x2e, w.frame)(reply))) {
+                     this._fails = 0; this.writes++; this._times.push(this.now());
+                     // (a bus given back: once more later; one not taken is not)
+                     if (w.off && w.r.bus !== undefined && !w.r.again && this._gave.indexOf(w.r.bus) < 0) this._gave.push(w.r.bus);
+@@ -573,8 +626,14 @@
+                         this._last.set(l, { rgb: w.want.rgb, bright: w.want.bright, at: this.now(), hold: w.hold });
+                         this._sentNow.add(l);
+                     });
++                    if (w.first && this.scene && this._own.size)
++                        this._release = this._release.filter(r => !r.light).concat(this._ownRelease());
+                     if (this.error) { this.error = null; this.emit('change'); }
+                 } else {
++                    // An unconfirmed group colour is not a base for its
++                    // exceptions. In particular, do not light the background
++                    // first after a busy gateway rejected the strip colour.
++                    if (w.first) this._frame = null;
+                     // a give-back not taken: tried RELEASE_TRIES times, then left (the light's colour runs out by itself
+                     // within its hold), so a body module that has gone to sleep is not asked again and again
+                     if (w.off && (w.r.tries || 0) + 1 < RELEASE_TRIES) this._release.push(Object.assign({}, w.r, { tries: (w.r.tries || 0) + 1 }));
+--- turns.js
++++ turns.js
+@@ -28,7 +28,7 @@
+         last = p.catch(() => {});
+         return p;
+     };
+-    inTurn[MARK] = true;
++    inTurn[MARK] = own;
+     target[name] = inTurn;
+ }
+
+@@ -42,4 +42,14 @@
+     if (Diag && Diag.prototype) turns(Diag.prototype);
+ }
+
+-module.exports = { turns, allInTurn };
++// Keep a bounded, cancellable series in one turn. In particular a queued
++// discovery read cannot intervene between a dark write and its release.
++// The callback checks current ownership *inside* the turn before sending.
++function exclusive(diag, task) {
++    const physical = diag.physical[MARK] || diag.physical;
++    const run = last.then(() => task(physical.bind(diag)));
++    last = run.catch(() => {});
++    return run;
++}
++
++module.exports = { turns, allInTurn, exclusive };
+--- garage_app.js
++++ garage_app.js
+@@ -60,9 +60,14 @@
+
+         /* ---------- the car: speed, locked and left ---------- */
+         let left = false, ignition = null, shown = false, vstate = null;      // ignition: null until the car says it
++        let zeroAt = null, doorsClosed = false, doorWatch = null, lights = null;
+         const still = STILL.gate(now);       // the speed, with its age: an old 0 is no standing still (F342)
+         ctx.signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
+-            statusCarSpeed2: (v) => still.take(v),
++            statusCarSpeed2: (v) => {
++                still.take(v);
++                zeroAt = v && v.speedVehicleCentreOfGravity === 0 ? now() : null;
++                if (zeroAt === null && lights && lights._starting) lights.cancelStart();
++            },
+         }, log, { pollMs: 2000 }).catch(() => {});
+         ctx.signals.watch('de.bmw.infrastructure.VehicleCondition', '1', {
+             VehicleCondition: (v) => { const n = Sleep.stateOf(v); if (n !== null) { left = n <= 3; ignition = n >= 7; vstate = n; } },
+@@ -92,7 +97,7 @@
+         }, log).then((r) => { iuk = r; }, () => {});
+
+         /* ---------- the body controller, only once armed ---------- */
+-        let tellColour = () => {}, asked = false, diag = null, lights = null, lamps = null, linking = null, search = null, comfort = false, linkWhy = null, finding = null;
++        let tellColour = () => {}, asked = false, diag = null, lamps = null, linking = null, search = null, comfort = false, linkWhy = null, finding = null;
+         // which way to the lamps this car has; asked again at a Play when the first search (the head unit just on) found none
+         const findLamps = () => {
+             if (!finding) {
+@@ -112,6 +117,16 @@
+             if (what === 'fogs' && vstate !== 7) return vstate >= 8 ? 'the engine is running (it works only with the engine off)' : 'the ignition is off (switch it on without starting the engine)';
+             return null;
+         };
++        // Require an explicit, fresh zero and a live four-door subscription.
++        // Never use the light show's 3 km/h threshold to darken the cabin.
++        const startGate = () => {
++            if (!armed() || bmw || left || comfort || (lamps && lamps.running) || V.run ||
++                !V.ours || !V.sceneSent || Object.keys(V.regionColours).length) return 'Управление подсветкой недоступно.';
++            const fresh = at => at !== null && now() >= at && now() - at <= 6500;
++            if (!fresh(zeroAt)) return 'Остановите автомобиль и дождитесь данных о скорости.';
++            if (!doorsClosed || !doorWatch || !doorWatch.available) return 'Закройте все двери и дождитесь данных от автомобиля.';
++            return null;
++        };
+         async function link() {
+             if (lamps || linking || !armed()) return linking;
+             linking = (async () => {
+@@ -123,7 +138,9 @@
+                     // init() never throws: without its link everything after it failed for good, and said nothing
+                     if (!d.p) throw new Error(d.error || 'no diagnostic link');
+                     diag = turns(d); linkWhy = null;
+-                    lights = new Lights({ diag, log, known: settings.get('lightsKnown') });
++                    lights = new Lights({ diag, log, known: settings.get('lightsKnown'), startGate,
++                        startProof: settings.get('g30Start'), saveStart: proof => settings.set('g30Start', proof, 'app') });
++                    lights.on('found', () => { if (!lights.scene && V.ours && V.scene.g30) applyAmbient(); });
+                     lights.on('found', () => { if (!lights.blind && settings.get('frontHung') && asked) settings.set('frontHung', false, 'app'); asked = false; if (UI.look.ambient && !V.ours && !comfort) UI.look.ambient.read(lights.lights, now() - 30000); try { settings.set('lightsKnown', lights.lights, 'app'); } catch (e) { /* not saved */ } });
+                     lamps = new Lamps({ diag, log, allowed: (w) => (V.run ? allowed(w === 'fogs' ? 'fogs' : 'lamps') : 'you stopped it'), hold: (on) => lights.hold('strobe', on), units: () => val('units') });
+                     if (comfort) lights.hold('comfort', true);
+@@ -132,6 +149,7 @@
+                     search = new Search({ lights, log, hangs: settings.get('lightsHangs'), may: () => armed() && !left && !comfort && !(lamps && lamps.running) && !(CV.read && CV.read.state.running) && (shown || guard.state !== null),
+                         keep: (n) => { try { settings.set('lightsHangs', n, 'app'); } catch (e) { /* not saved */ } } });
+                     // the colour chosen last is put on again (kept until The car's own colour or Stop all)
++                    wasLeft = left;
+                     lights.hold('left', left);
+                     if (V.ours) applyAmbient();
+                     if (openDoors.length) syncDoorSignal();
+@@ -154,7 +172,7 @@
+             log.info('lights: the Comfort tool ' + (on ? 'colours the cabin, Lights stands aside' : 'is off, Lights writes again'));
+             if (!lights) return;
+             // what our lights show is no longer what we wrote last: every one is written again
+-            if (!on) { lights._last.clear(); lights.redraw(); }
++            if (!on) { lights._last.clear(); if (V.ours && V.scene.g30) applyAmbient(); else lights.redraw(); }
+             lights.hold('comfort', on);
+         };
+         lookComfort();
+@@ -163,7 +181,7 @@
+         setInterval(safe('left', () => {
+             if (!lights || left === wasLeft) return;
+             wasLeft = left;
+-            if (!left) { lights._last.clear(); lights.redraw(); }
++            if (!left) { lights._last.clear(); if (V.ours && V.scene.g30) applyAmbient(); else lights.redraw(); }
+             lights.hold('left', left);
+         }), 1000);
+         setInterval(safe('comfort', lookComfort), 10000);
+@@ -232,16 +250,29 @@
+             try { settings.set('ambientKept', on ? { scene: V.scene, sent: !!V.sceneSent, regions: V.regionColours } : null, 'app'); } catch (e) { /* not saved */ }
+         };
+         V.sceneSent = !!(kept && kept.sent);
++        let restoreUntil = null;
+         const applyAmbient = () => {
++            // At boot the saved look can precede both discovery and signals.
++            // Give the first notifications a short window, without holding the
++            // transport or blocking door warnings. A later selection wins.
++            if (!lights.scene && V.scene.g30 && V.sceneSent && lights.startVerified && g30Ready() &&
++                !openDoors.length && (zeroAt === null || !doorsClosed || !doorWatch || !doorWatch.available)) {
++                if (restoreUntil === null) restoreUntil = now() + 3000;
++                if (now() < restoreUntil) return;
++            }
++            restoreUntil = null;
+             if (V.sceneSent && !V.scene.own && (!V.scene.g30 || g30Ready())) lights.show(V.scene);
+             Object.keys(V.regionColours).forEach(overRegion);
+         };
++        setInterval(safe('restore G30', () => {
++            if (restoreUntil !== null && lights && V.ours) applyAmbient();
++        }), 250);
+         const overRegion = (key) => {
+             const c = V.regionColours[key];
+             lights.overlay('reg|' + key, c ? (l) => P.inRegion(l, key) : null, () => ({ rgb: c.rgb, bright: c.bright }), true);
+         };
+         // from ({ rgb, bright }, a change of drive mode with Fade into the new colour on): 1.5 s from it into the scene, then the scene
+-        const sendScene = (from) => { if (bmw || (V.scene.g30 && !g30Ready())) return; V.sceneSent = V.ours = !V.scene.own; keepAmbient(); if (armed()) link().then(() => { if (lights && !allowed('ambient')) { if (V.scene.own) lights.carColour(); else lights.show(from ? Object.assign({}, V.scene, { kind: 'cross', from: from, then: V.scene }) : V.scene); } }); };
++        const sendScene = (from) => { restoreUntil = null; if (bmw || (V.scene.g30 && !g30Ready())) return; V.sceneSent = V.ours = !V.scene.own; keepAmbient(); if (armed()) link().then(() => { if (lights && !allowed('ambient')) { if (V.scene.own) lights.carColour(); else lights.show(from ? Object.assign({}, V.scene, { kind: 'cross', from: from, then: V.scene }) : V.scene); } }); };
+         /*
+          * A colour for each drive mode (owner 2026-12-09 03:16: red in Sport, blue in Comfort), off by default: a change of
+          * mode puts that mode's colour on the whole cabin, through the same scene as a colour tapped. A region's own colour
+@@ -373,6 +404,7 @@
+             stopShow();
+             try { if (lights) { lights.lights.forEach((l, i) => lights.overlay('charge|' + i, null)); Object.keys(V.regionColours).forEach((k) => lights.overlay('reg|' + k, null)); lights.carColour(); } } catch (e) { /* stopping */ }
+             if (V.modes.on && !keep) { V.modes.on = false; keepModes(); }
++            restoreUntil = null;
+             V.regionColours = {}; V.scene = Object.assign({}, V.scene, { own: true, g30: false }); V.ours = false; V.sceneSent = false; keepAmbient();
+             if (why) log.info('lights: stopped, ' + why);
+             frontSoon(2500);
+@@ -399,13 +431,26 @@
+         });
+         ctx.signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', {
+             CentralLockingSystemAndPanelStatus: (v) => {
++                const shut = Object.keys(DR.DOORS).every(k => v && (v[k] === 0 ||
++                    /^(?:GESCHLOSSEN|ZU|[A-Z0-9_]+_(?:GESCHLOSSEN|ZU))$/.test(String(v[k]))));
++                doorsClosed = shut;
++                if (!shut && lights && lights._starting) lights.cancelStart();
+                 const now2 = Object.keys(DR.DOORS).filter((k) => v && (v[k] === 1 || /_OFFEN$/.test(String(v[k]))));
+                 if (now2.join() === openDoors.join()) return;
+                 openDoors = now2;
+                 if (lights) syncDoorSignal();
+                 else if (openDoors.length && doorSignalOn()) link();
+             },
+-        }, log).catch(() => {});
++        }, log).then(w => { doorWatch = w; }, () => {});
++        // This attribute is subscription-only ("s" in the installed
++        // manifest). A closed door need not change every few seconds.
++        // Discard the previous state when the provider goes away.
++        setInterval(safe('G30 door state', () => {
++            if (doorWatch && !doorWatch.available) {
++                doorsClosed = false;
++                if (lights && lights._starting) lights.cancelStart();
++            }
++        }), 500);
+
+         /*
+          * The charge light (charge.js, D43): while a hybrid or electric car charges (the Electric app's shared values),
+@@ -553,6 +598,7 @@
+             modesOpen: (on) => { V.modesOpen = !!on; },
+             // Saved looks (looks.js), in the Colour card's place: a tap puts a look on and picks its place
+             schemesOpen: (on) => { V.schemesOpen = !!on; },
++            checkStart: () => { if (V.schemesOpen && lights) lights.checkStart(); },
+             schemePick: (i) => {
+                 if (!V.schemesOpen || !g30Ready()) return;
+                 const scene = G30.make(i, V.scene.upper.bright);
+@@ -787,6 +833,8 @@
+                 ambient: { state: lights ? lights.state : null, n: lights ? lights.lights.length : 0, blind: !!(lights && lights.blind), lights: lights ? lights.lights : [], scene: V.scene, ours: !!V.ours && armed(), error: V.ours && lights ? lights.error : null, hung: !V.ours && !!settings.get('frontHung'), looking: !!(search && search.busy), comfort: comfort && armed() },
+                 carAmbient: carAmbient, bmw: { on: bmw, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
+                 fadeSel: V.fadeSel || 0,
++                start: lights && V.schemesOpen ? { verified: lights.startVerified,
++                    busy: lights._starting || lights._startTest, note: lights.startNote } : null,
+                 schemesOpen: !!V.schemesOpen, schemesReady: !!V.schemesOpen && g30Ready(),
+                 looks: { open: !!V.looksOpen, list: V.looks, sel: V.looksSel, note: V.looksNote || null, name: V.looksName || null, ask: !!V.looksAsk,
+                     on: V.looks.map((lk) => !!lk && LK.same(lk, V.scene, V.regionColours, V.modes)) }, modeRaw: driveMode.now(), view: V.view, region: V.region, regionColours: V.regionColours, paused: V.paused, outsideWant: V.outsideWant, outside: {}, live: V.live, outTab: V.outTab || 0, outView: OUT.view(t),
+--- pages.js
++++ pages.js
+@@ -421,8 +421,14 @@
+     const note = ready ? 'Первый цвет — контуры ' + G30.accents.join(', ') + '. Второй — остальные.'
+         : !v.armed ? 'В деморежиме доступен только просмотр.' : !G30.matches(am.lights) || am.blind ?
+             'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
+-    const bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
+-    UI.fitText(cv, note, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
++    let bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
++    const start = v.start || {};
++    if (ready || start.busy || start.verified) {
++        const label = start.busy ? 'Отменить' : start.verified ? 'Выключить общий старт' : 'Проверить старт';
++        bw += 14 + UI.button(cv, x + 34 + bw, T + hh - 64, label, () => act.checkStart(), { key: 'lg30start' });
++    }
++    const hint = start.note || (start.verified && ready ? 'Общий старт включён.' : note);
++    UI.fitText(cv, hint, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
+ }
+
+ function pageLooks(cv, v, x, w, act) {
