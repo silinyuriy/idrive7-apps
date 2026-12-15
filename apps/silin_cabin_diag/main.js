@@ -12,7 +12,7 @@ mgu.run({
         const {ui}=ctx,rec=ctx.background;
         let mode='set',page=0,pages=[],code=null,key='',dirty=true,sending=false;
         let exporting=false,exported=null,exportError=null,outcome=null;
-        let history=null,supported=false;
+        let history=null,supported=false,writeError=false;
         if(rec){const active=rec.view(mode).active;if(active)mode=active.mode;}
         async function render(){
             if(sending)return;
@@ -45,7 +45,8 @@ mgu.run({
             }
             const v=rec?rec.view(mode):{active:null,report:null,pending:false,now:Date.now()};
             const a=v.active, pending=v.pending, finished=v.report;
-            const phase=!rec?'error':pending?'pending':a?a.phase:finished?'ready':'idle';
+            const phase=!rec?'error':writeError?'write-error':v.missed?'missed':
+                pending?(v.commandOp==='stop'?'stopping':'pending'):a?a.phase:finished?'ready':'idle';
             const token=phase+'|'+mode+'|'+(finished?finished.id+'|'+finished.end:'')+'|'+(a?a.events.length+'|'+Math.ceil((a.deadline-v.now)/1000)+'|'+JSON.stringify(a.sources):'');
             if(token!==key){
                 const previous=key;key=token;
@@ -77,7 +78,7 @@ mgu.run({
         ui.onClick('BTN_MODE',()=>{
             if(exporting)return;
             if(rec){const v=rec.view(mode);if(v.active||v.pending)return;}
-            mode=MODES[(MODES.indexOf(mode)+1)%MODES.length];key='';pages=[];page=0;code=null;history=null;dirty=true;
+            mode=MODES[(MODES.indexOf(mode)+1)%MODES.length];writeError=false;key='';pages=[];page=0;code=null;history=null;dirty=true;
             if(mode==='export'){exported=null;exportError=null;}
             const label=mode==='export'?'Создать архив':mode==='strobe'?'Обновить':'Запись / Стоп';
             if(ui.text)try{Promise.resolve(ui.text('BTN_REFRESH',label)).catch(()=>{});}catch(e){}
@@ -94,7 +95,9 @@ mgu.run({
                         outcome:built.exterior,bytes:built.packed.length}));
                 }).then(v=>{exported=v;},e=>{exportError=String(e.message||'export-failed');}).then(()=>{exporting=false;dirty=true;render().catch(()=>{});});});return;
             }
-            try{if(rec)rec.request(mode);}catch(e){if(ctx.log)ctx.log.warn('bmw capture command failed');}dirty=true;return render();});
+            writeError=false;
+            try{if(rec)rec.request(mode);}catch(e){writeError=true;if(ctx.log)ctx.log.warn('bmw capture command failed');}
+            dirty=true;return render();});
         if(ctx.onLayout)ctx.onLayout(()=>{dirty=true;});
         if(ui.onVisible)ui.onVisible((name,on)=>{if(name==='MAIN'&&on){history=null;dirty=true;}});
         ctx.loop('MAIN',2,render);await render();

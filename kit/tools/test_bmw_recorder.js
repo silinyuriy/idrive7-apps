@@ -78,6 +78,35 @@ async function run(){
     assert.deepStrictEqual(unpack(pages.map(b=>b.toString('ascii').split('\n').slice(1).join('\n')).join('')),unpack(packed));
     assert(w.request('palette'));await wait();time+=DURATIONS.palette+1;w.tick();assert(w.view('palette').report.end==='time-limit');assert(w.view('palette').report.events.some(e=>e[1]==='ambient.trace.test'));
     assert(w.request('set'));await wait();for(let i=0;i<MAX_EVENTS+1;i++)w.append('fixture',String(i),true);assert(w.view('set').report.end==='record-limit');w.close();
+    // BMW can send colours before watch resolves, or never finish connecting.
+    // A missing separate Ambient log must not prevent starting and stopping.
+    const pal=plans.palette[0],field=pal.fields[0],testDir=fs.mkdtempSync(path.join(os.tmpdir(),'bmw-palette-'));
+    let settle,receive,down=0;
+    const slow=new Recorder({dataDir:testDir,signals:{loadConfig:signals.loadConfig,watch(iface,inst,h,log,o){
+        assert.strictEqual(iface,pal.iface);assert.strictEqual(o.pollMs,2000);
+        receive=h[field];return new Promise(resolve=>{settle=resolve;});
+    }}},Object.assign(opts(),{ambientProbeFactory(){return{poll(){throw Error('journal missing');},stop(){}};}})).start();
+    assert(slow.request('palette'));assert.strictEqual(slow.view('palette').active.phase,'recording');
+    await wait();
+    receive({slot:2});receive({slot:2});receive({slot:12});time+=750;slow.tick();
+    assert(slow.request('palette'));
+    const saved=slow.view('palette').report;
+    assert.strictEqual(saved.end,'user-stop');
+    assert.strictEqual(saved.sources[0].status,'unavailable');
+    assert.deepStrictEqual(saved.events.filter(e=>e[1]==='ambient.'+field).map(e=>JSON.parse(e[2]).slot),[2,12]);
+    receive({slot:9});settle({proxy:{},available:true,shutdown(){down++;}});await wait();
+    assert.strictEqual(down,1);assert.deepStrictEqual(slow.view('palette').report,saved);
+    slow.close();
+    // A delayed start must not be replayed after the UI offered a retry.
+    const worker=new Recorder(bg,opts()).start(),client=new Recorder(bg,Object.assign(opts(),{pid:44})).start();
+    assert(client.request('palette'));assert(client.view('palette').pending);
+    time+=5000;assert(client.view('palette').missed);worker.tick();
+    assert(!client.view('palette').active);assert(client.view('palette').missed);
+    assert(client.request('palette'));worker.tick();await wait();
+    assert.strictEqual(client.view('palette').active.phase,'recording');
+    assert(!client.view('palette').missed);assert(client.request('palette'));worker.tick();
+    assert.strictEqual(client.view('palette').report.end,'user-stop');
+    worker.close();client.close();
     // UI wiring: no live service required, mock a durable completed report.
     let impl,clicks={},labels=[],frames=0,encoded=[],published=0;
     const url='http://192.168.10.1:8476/0123456789abcdef0123456789abcdef/bmw-diagnostics.tar.gz';

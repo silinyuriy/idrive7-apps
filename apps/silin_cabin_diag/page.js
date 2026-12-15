@@ -187,6 +187,9 @@ function fscPage(line,t,s){
     line(sessionRefusal?'Проверьте FSC 017C0001 в DME 1 через BMW ISTA. Опция 1CR — в разделе 4.':
         'Последняя проверка. Для повтора нажмите «Запись / Стоп».',410,24,t.dim);
 }
+function paletteValues(events){
+    return (events||[]).filter(row=>row[1]==='ambient.statusAmbientLightInteriorColour'&&row[2]!=null&&row[2]!=='').length;
+}
 function drawPage(cv,t,s){
     const ready=!!s.code,x=ready?550:76,max=1490-x;
     const line=(str,y,size,color,font)=>{const opts={literal:true,font:font||'label',spacing:1};const w=cv.textWidth(str,size,opts);if(w>max)size=Math.floor(size*max/w)-1;cv.text(str,x,y,Math.max(12,size),color,opts);};
@@ -207,14 +210,25 @@ function drawPage(cv,t,s){
             line('Подключите телефон к Wi-Fi BMW.',359,25,t.dim);
             line('Откройте QR камерой телефона и скачайте архив.',413,25,t.dim);
         }else{
-        line(s.report.ok?'Запись сохранена':'Запись прервана — журнал сохранён',183,30,s.report.ok?(t.ok||t.text):(t.warn||t.text));
+        const noColour=s.mode==='palette'&&!paletteValues(s.report.events);
+        line(noColour?'Журнал сохранён без показаний цвета BMW':s.report.ok?'Запись сохранена':'Запись прервана — журнал сохранён',
+            183,30,s.report.ok&&!noColour?(t.ok||t.text):(t.warn||t.text));
         line('QR '+(s.page+1)+' из '+s.total,241,36,t.text);
         const observed=s.mode==='cluster'?clusterSummary(s.report.events):
             s.mode==='set'?bdcSummary((s.report.sources||[]).find(z=>z.tag==='bdc-set')):null;
-        line(observed||'Событий: '+s.events,305,observed?23:28,t.text);
+        line(observed||(s.mode==='palette'?'Показаний BMW — '+paletteValues(s.report.events):'Событий: '+s.events),305,observed?23:28,t.text);
         line('Сфотографируйте все страницы QR.',359,25,t.dim);
         line('Новая запись — «Запись / Стоп».',413,25,t.dim);
         }
+    }else if(s.phase==='write-error'||s.phase==='missed'){
+        line(s.phase==='write-error'?'Не удалось сохранить команду.':'Фоновый регистратор не ответил.',200,34,t.warn||t.text);
+        line(s.active?'Остановка не подтверждена.':'Запуск записи не подтверждён.',270,28,t.text);
+        line('Нажмите «Запись / Стоп» ещё раз.',340,27,t.dim);
+    }else if(s.phase==='stopping'){
+        line('Сохраняю запись…',200,34,t.text);
+    }else if(s.phase==='pending'&&s.mode==='palette'){
+        line('Запускаю запись…',200,34,t.text);
+        line('Ожидаю ответ регистратора до 5 секунд.',270,28,t.dim);
     }else if(s.mode==='fsc'&&s.phase!=='error'){
         fscPage(line,t,s);
     }else if(s.mode==='order'&&s.phase!=='error'){
@@ -257,7 +271,18 @@ function drawPage(cv,t,s){
     }else if(s.phase==='recording'){
         line('Запись идёт · '+s.remaining+' с · событий '+s.events,185,34,t.ok||t.text);
         const statuses=s.active&&s.active.sources||[];
-        line('Источники: '+statuses.filter(z=>z.status==='available').length+' из '+statuses.length+' доступны',240,28,t.dim);
+        if(s.mode==='palette'){
+            const bmw=statuses.find(z=>z.tag==='ambient'),count=paletteValues(s.active&&s.active.events);
+            const journal=statuses.find(z=>z.tag==='ambient-trace');
+            const missing=!count&&(s.remaining<=175||(bmw&&bmw.status==='unavailable'));
+            line(count?'Показаний BMW — '+count:missing?'Показаний цвета BMW пока нет.':'Жду данные о цвете от BMW…',
+                240,28,missing?(t.warn||t.text):t.text);
+            line(journal&&journal.status==='available'?'Журнал Ambient config подключён.':
+                'Журнал Ambient config недоступен. Он необязателен.',300,26,t.dim);
+            line(count?'В меню BMW смените цвет подсветки и вернитесь сюда.':
+                missing?'Сбор продолжается. Если данных нет, остановите запись и повторите.':
+                'Дождитесь первого показания перед сменой цвета.',355,26,t.text);
+        }else line('Источники: '+statuses.filter(z=>z.status==='available').length+' из '+statuses.length+' доступны',240,28,t.dim);
         if(s.mode==='cluster'){
             const r=routeProgress(s.active&&s.active.events);
             const late=r.active&&r.starts===0;
@@ -274,9 +299,6 @@ function drawPage(cv,t,s){
                 line('SET 2–3 с, пауза 2–3 с. Три раза.',355,27,t.text);
             }else if(b&&b.status==='connecting'&&!b.end){line('BDC: проверка подключения и индекса…',300,28,t.dim);line('Дождитесь состояния SET «отпущена».',355,27,t.dim);}
             else{line(bdcSummary(b),300,28,t.warn||t.text);line('Остановите запись и выгрузите архив.',355,27,t.dim);}
-        }else{
-            line('В штатном меню BMW смените цвет подсветки.',300,28,t.text);
-            line('Вернитесь в диагностику.',355,28,t.text);
         }
         const observed=s.mode==='cluster'&&clusterSummary(s.active&&s.active.events);
         line(observed||'Для завершения нажмите «Запись / Стоп».',413,25,t.dim);

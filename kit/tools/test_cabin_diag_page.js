@@ -7,7 +7,7 @@ assert.deepStrictEqual(routeProgress(events([true,true,false])),{active:false,st
 assert.deepStrictEqual(routeProgress(events([false,false,true,true,false,false,true,false])),{active:false,starts:2,ended:2});
 const t={text:'white',dim:'grey',ok:'green',warn:'red'};
 let count=0;
-for(const scale of [0.65,1,1.5])for(const mode of ['set','cluster','palette','order','fsc'])for(const phase of ['idle','connecting','recording','ready','error','pending']){
+for(const scale of [0.65,1,1.5])for(const mode of ['set','cluster','palette','order','fsc'])for(const phase of ['idle','connecting','recording','ready','error','pending','missed','stopping','write-error']){
     const rows=[],cv={textScale:scale,textWidth:(s,z)=>s.length*z*0.68,text(s,x,y,z){rows.push({s,x,y,z,w:this.textWidth(s,z)});},fillRect(){}};
     const code=mode!=='order'&&mode!=='fsc'&&['ready','error'].includes(phase)?{size:77,get:()=>false}:null;
     drawPage(cv,t,{mode,phase,code,page:0,total:3,remaining:25,events:12,active:{sources:[{status:'available'}]},report:{ok:phase!=='error'}});
@@ -87,4 +87,12 @@ for(const [reading,expected] of [[{identityNrc:'22'},'индекса · NRC 22']
         const page=rows.join(' ');
         assert(page.includes(expected)&&!page.includes('FSC'),page);
     }
+}
+
+for (const gotColour of [false,true]) {
+    const rows=[],cv={textWidth:(s,z)=>s.length*z*0.68,text(s){rows.push(s);}};
+    const data=[[0,'ambient.statusAmbientLightInteriorUserSetting','brightness']];
+    if(gotColour)data.push([1,'ambient.statusAmbientLightInteriorColour','FARBAUSWAHL_6']);
+    drawPage(cv,t,{mode:'palette',phase:'recording',remaining:172,events:data.length,active:{events:data}});
+    assert(rows.includes(gotColour?'Показаний BMW — 1':'Показаний цвета BMW пока нет.'));
 }

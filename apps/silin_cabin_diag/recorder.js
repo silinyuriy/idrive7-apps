@@ -15,6 +15,12 @@ const {startAmbientProbe}=require('./ambient_probe');
 const DURATIONS={set:90000,cluster:300000,palette:180000,order:15000,fsc:15000};
 const MAX_EVENTS=4096,MAX_BYTES=256*1024,MAX_STATE=2*1024*1024;
 const MODE_NAMES=Object.keys(DURATIONS);
+// A palette request belongs to this button press. Never replay a timed-out
+// start later when the worker restarts or the head-unit clock changes.
+function fresh(cmd,now){
+    const age=now-cmd.at;
+    return age>=0 && age<(cmd.mode==='palette'?5000:30000);
+}
 const ascii=s=>String(s).replace(/[^\x20-\x7e]/g,'?').slice(0,480);
 function scrub(v,depth){
     if(depth>4)return '[depth-limit]';
@@ -66,18 +72,22 @@ class Recorder{
     snapshot(){const s=read(this.stateFile,null);return s&&s.schema===1&&s.reports&&typeof s.reports==='object'?s:{schema:1,session:null,reports:{},lastCommand:null};}
     view(mode){
         const state=this.snapshot(),cmd=read(this.commandFile,null);
-        const pending=!!(cmd&&cmd.id!==state.lastCommand&&MODE_NAMES.indexOf(cmd.mode)>=0&&this.now()-cmd.at<30000);
+        const now=this.now(),waiting=cmd&&cmd.id!==state.lastCommand&&MODE_NAMES.includes(cmd.mode);
+        const pending=!!(waiting&&fresh(cmd,now));
         const active=state.session,rec=state.reports[mode]||null;
-        return {active,report:rec,pending,commandMode:pending?cmd.mode:null,now:this.now()};
+        const missed=mode==='palette'&&cmd&&cmd.mode===mode&&!pending&&
+            (waiting||state.missedPalette===cmd.id);
+        return {active,report:rec,pending,commandMode:pending?cmd.mode:null,commandOp:pending?cmd.op:null,
+            missed:!!missed,now};
     }
     request(mode){
         if(MODE_NAMES.indexOf(mode)<0)return false;
         const s=this.snapshot(),prev=read(this.commandFile,null);
-        if(prev&&prev.id!==s.lastCommand&&this.now()-prev.at<30000)return false;
+        if(prev&&prev.id!==s.lastCommand&&fresh(prev,this.now()))return false;
         if(s.session&&s.session.mode!==mode)return false;
         const command={id:crypto.randomBytes(12).toString('hex'),mode,op:s.session?'stop':'start',at:this.now()};
         write(this.commandFile,command);
-        if(this.owner)this.tick();
+        this.tick();
         return true;
     }
     acquire(){
@@ -144,8 +154,17 @@ class Recorder{
         if(s.mode==='palette'){
             const entry={tag:'ambient-trace',iface:'ambient_config',instance:'passive-journal',requested:['favourite','scene','request','response','drain'],installed:[],observed:{},status:'connecting'};
             s.sources.push(entry);s.ambientTraceCursor=s.ambientTraceCursor||{};
-            this.ambientProbe=this.ambientProbeFactory(emit,entry,{now:this.now,startedAt:s.startedAt,live,cursor:s.ambientTraceCursor});
-            this.ambientProbe.poll();
+            // The local capture and the BMW subscription are independent.
+            // Persist the running session before starting either source. A
+            // watch may deliver values even while its promise is pending.
+            s.phase='recording';
+            this.dirty=true;
+            if(!this.save())return this.finish('save-failed');
+            try{
+                this.ambientProbe=this.ambientProbeFactory(emit,entry,{now:this.now,startedAt:s.startedAt,live,cursor:s.ambientTraceCursor});
+                this.pollAmbient();
+            }catch(e){entry.status='unavailable';emit('ambient.trace.connection','unavailable',true);}
+            if(!live())return;
         }
         if(s.mode==='set'){
             const entry={tag:'bdc-set',iface:'BDC_G05',instance:'40',requested:['STAT_FGR_SET'],installed:[],observed:{},status:'unavailable'};
@@ -170,8 +189,16 @@ class Recorder{
                 const fields=p.fields.filter(n=>cfg&&cfg.fields&&cfg.fields[n]&&(cfg.fields[n].getter||cfg.fields[n].notifier));
                 entry.installed=fields;
                 if(!fields.length)throw Error('no installed fields');
-                const handlers={};fields.forEach(n=>{handlers[n]=v=>{if(live()){entry.observed[n]=(entry.observed[n]||0)+1;emit(p.tag+'.'+n,scrub(v,0),true);}};});
-                return this.signals.watch(p.iface,p.instance,handlers,{info(){},warn:msg=>{if(live()){const n=fields.find(k=>String(msg).indexOf(k)>=0);emit(p.tag+'.source-warning',n?'field '+n+' warning':'source warning',true);}}});
+                const palette=s.mode==='palette'&&p.tag==='ambient';
+                const handlers={};fields.forEach(n=>{handlers[n]=v=>{
+                    if(!live())return;
+                    entry.observed[n]=(entry.observed[n]||0)+1;
+                    // Some units expose only getters. Sample them without
+                    // filling the journal with identical colour readings.
+                    emit(p.tag+'.'+n,scrub(v,0),!palette);
+                };});
+                return this.signals.watch(p.iface,p.instance,handlers,{info(){},warn:msg=>{if(live()){const n=fields.find(k=>String(msg).indexOf(k)>=0);emit(p.tag+'.source-warning',n?'field '+n+' warning':'source warning',true);}}},
+                    palette?{pollMs:2000}:undefined);
             }).then(res=>{
                 if(!live()){if(res&&res.shutdown)Promise.resolve().then(()=>res.shutdown()).catch(()=>{});return;}
                 if(!res||res.error||!res.proxy){entry.status='unavailable';if(res&&res.shutdown)Promise.resolve().then(()=>res.shutdown()).catch(()=>{});}
@@ -182,6 +209,15 @@ class Recorder{
             });
         }
         this.dirty=true;this.save();
+    }
+    pollAmbient(){
+        if(!this.ambientProbe)return;
+        try{this.ambientProbe.poll();}catch(e){
+            const s=this.state.session,entry=s&&s.sources.find(p=>p.tag==='ambient-trace');
+            if(entry&&entry.status!=='unavailable'){
+                entry.status='unavailable';this.append('ambient.trace.connection','unavailable',true);
+            }
+        }
     }
     begin(cmd){
         const t=this.now();
@@ -209,8 +245,9 @@ class Recorder{
             const cmd=read(this.commandFile,null),s=this.state.session;
             if(cmd&&typeof cmd.id==='string'&&/^[0-9a-f]{24}$/.test(cmd.id)&&cmd.id!==this.state.lastCommand&&MODE_NAMES.indexOf(cmd.mode)>=0){
                 this.state.lastCommand=cmd.id;this.dirty=true;
-                if(cmd.op==='start'&&!s&&this.now()>=cmd.at&&this.now()-cmd.at<30000)this.begin(cmd);
-                else if(cmd.op==='stop'&&s&&s.mode===cmd.mode){if(this.ambientProbe)this.ambientProbe.poll();if(this.state.session===s)this.finish('user-stop');}
+                if(cmd.mode==='palette'&&!fresh(cmd,this.now()))this.state.missedPalette=cmd.id;
+                else if(cmd.op==='start'&&!s&&fresh(cmd,this.now()))this.begin(cmd);
+                else if(cmd.op==='stop'&&s&&s.mode===cmd.mode){this.pollAmbient();if(this.state.session===s)this.finish('user-stop');}
             }
             const a=this.state.session;
             if(a){
@@ -221,7 +258,7 @@ class Recorder{
                     a.phase='recording';this.append('capture','some subscriptions still pending; see source status',true);
                 }
                 for(const q of this.subs){const st=q.res.available?'available':'waiting-provider';if(q.entry.status!==st){q.entry.status=st;this.append(q.entry.tag+'.connection',st,true);}}
-                if(this.probe)this.probe.poll();if(this.setProbe)this.setProbe.poll();if(this.ambientProbe)this.ambientProbe.poll();
+                if(this.probe)this.probe.poll();if(this.setProbe)this.setProbe.poll();this.pollAmbient();
                 // Heartbeat once a few seconds; every changed event persists on the next tick.
                 if(this.dirty||this.now()-(this.savedAt||0)>=3000){this.savedAt=this.now();this.save();}
             }else if(this.dirty)this.save();
