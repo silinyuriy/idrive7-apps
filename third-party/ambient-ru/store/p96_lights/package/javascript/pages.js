@@ -600,7 +600,7 @@ function pageBmw(cv, v, x, w, act, g30) {
         : b.note ? [b.note, C.amber] : b.error ? ['Автомобиль не подтвердил смену цвета.', C.amber] : b.busy ? ['Отправка команды…', C.dim]
         : selected ? ['Выбрана схема ' + selected + ' из ' + total + (g30 ? ' · ' + G30.stock[selected - 1].name : ''), C.green] : ['The car has not said its colour yet', C.dim];
     UI.fitText(cv, line[0], x + 20, ly, 16, line[1], lit, w - 40);
-    UI.fitText(cv, g30 ? 'BimmerCode · 1 — розовый, 4 — красный.' : 'Цвета зависят от комплектации автомобиля.', x + 20, ly + 22, 14, C.dim, lit, w - 40);
+    if (!g30) UI.fitText(cv, 'Цвета зависят от комплектации автомобиля.', x + 20, ly + 22, 14, C.dim, lit, w - 40);
     if (!b.on) UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.bmwOpen(false), { key: 'lbmwdone' });
     if (binding || (g30 && b.on && v.armed && selected && selected !== 5 && !b.busy && !b.error)) {
         UI.button(cv, x + 20, T + hh - 64, binding ? 'Отмена' : 'Уточнить цвет', act.bmwBind, { key: 'lbmwbind' });

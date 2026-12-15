@@ -332,13 +332,19 @@ async function lights() {
     v.ambient={lights:locations.map((loc,i)=>Object.assign(lin.place(loc),{bus:0,nad:i+1})),n:19,scene:g.make(1,80)};
     v.carAmbient='hue 0';
     const slots = () => lastControls.filter(q=>q.key.startsWith('lslot|'));
+    const drawG30Menu = async name => {
+        const screen = await draw(name);
+        assert(!/BimmerCode|1 — розовый|4 — красный|Цвета зависят от комплектации/i.test(screen), name);
+        return screen;
+    };
+    assert.deepStrictEqual(g.stock[0].rgb, [255, 0, 153]);
+    assert.deepStrictEqual(g.stock[3].rgb, [255, 0, 0]);
     v.armed=true;
     for (const raw of [12,1,2,3,6,7,8,4,5,9,10,11]) {
         const order=[4,3,6,5,raw===2?2:1,8,7,10,9,12,11];
         v.bmw={on:true,open:true,slot:raw,before:3};
-        const screen=await draw('bmw-g30-'+raw);
+        const screen=await drawG30Menu('bmw-g30-'+raw);
         assert(screen.includes('Выбрана схема '+(order.indexOf(raw)+1)+' из 11 · '+g.stock[order.indexOf(raw)].name));
-        assert(screen.includes('1 — розовый, 4 — красный'));
         assert(!screen.includes('Оттенок BMW 0') && !screen.includes('Вернуть схему'));
         assert.strictEqual(t('Back to colour'),'Вернуть исходный цвет');
         assert.strictEqual(lastControls.some(q=>q.key==='p96button|lbmwback'),raw!==3);
@@ -355,13 +361,13 @@ async function lights() {
     }
     v.ambient={lights:[]};
     v.bmw={on:true,open:true,slot:7,before:4,g30:true,order:g.bindStock(null,7,6)};
-    assert((await draw('bmw-cached')).includes('Выбрана схема 6 из 11 · Синий'));
+    assert((await drawG30Menu('bmw-cached')).includes('Выбрана схема 6 из 11 · Синий'));
     assert.strictEqual(slots().length,11);
     v.bmw.binding=7;
     act.bmwSlot=()=>assert.fail('assignment sent a colour');
     const changed=[];
     act.bmwAssign=i=>changed.push(i);
-    assert((await draw('bmw-assign')).includes('Свет не изменится'));
+    assert((await drawG30Menu('bmw-assign')).includes('Свет не изменится'));
     assert(!slots().length && !lastControls.some(q=>q.key==='p96button|lbmwback'));
     lastControls.filter(q=>q.key.startsWith('lassign|')).forEach(q=>q.run());
     assert.deepStrictEqual(changed,[1,2,3,4,6,7,8,9,10,11]);
