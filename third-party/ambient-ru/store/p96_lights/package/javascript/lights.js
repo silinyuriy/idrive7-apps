@@ -343,10 +343,15 @@ class Lights extends EventEmitter {
         const start = scene.g30 && !this._doorReturns.size && !this._openDoors.length && !this._starting;
         this._cancelReturn();
         Start.cancel(this);
-        this.startNote = null;
-        this._startPending = !!(this.startVerified && scene.g30);
-        // Only a new static look, never a repair, refresh or door event.
-        this._upperStart = !!(start && !this.startVerified && this.doorsReady());
+        // A measured profile is valid at its tested level only. On cold
+        // restore at another level use the ordinary upper-line start.
+        // Never paint over a live lower colour, a repair or a door warning.
+        const profile = this.startCalibration;
+        const cold = start && profile && !this.scene && !this._last.size && scene.upper &&
+            scene.upper.bright !== profile.level;
+        this.startNote = cold ? 'Общий старт проверен при яркости ' + profile.level + ' %.' : null;
+        this._startPending = !!(this.startVerified && scene.g30 && !cold);
+        this._upperStart = !!(start && (!this.startVerified || cold) && this.doorsReady());
         const once = S.lasts(scene);
         this.scene = scene; this.t0 = this.now(); this._frame = null;
         clearTimeout(this._onceTimer);
@@ -673,6 +678,12 @@ class Lights extends EventEmitter {
         return null;
     }
 
+    _canStartUpper() {
+        // Check again when the gateway is available. The calibrated path
+        // still needs fresh stationary data even if it falls back.
+        return this.doorsReady() && (!this.startVerified || (this.startGate && !this.startGate()));
+    }
+
     /**
      * One frame's writes: for each bus the colour most of its lights want, as one write to all of them (NAD 0), then
      * a write for each light that wants another. [{ lights (written), need (the lights it is for), want, nad }]
@@ -688,7 +699,7 @@ class Lights extends EventEmitter {
         // Consume once. A failed or interrupted transmission must not be
         // repeated by the next frame, even when the colour cache is empty.
         const initial = this._upperStart && t >= 0 && t <= 3000 && !individual &&
-            this.doorsReady() && Start.plan(this);
+            this._canStartUpper() && Start.plan(this);
         this._upperStart = false;
         for (let bus = 0; bus < BUSES.length; bus++) {
             // (no scene: only the lights an overlay or a flash colours; the others keep the car's own colour)
@@ -837,7 +848,7 @@ class Lights extends EventEmitter {
                             if (this._stopped || this.held || obsolete) {
                                 stale = true; return;
                             }
-                            if (w.upper && (!this.doorsReady() || this._startTest ||
+                            if (w.upper && (!this._canStartUpper() || this._startTest ||
                                 this.now() - this.t0 > 3000 || !Start.plan(this))) {
                                 this._frame = null;
                                 stale = true; return;

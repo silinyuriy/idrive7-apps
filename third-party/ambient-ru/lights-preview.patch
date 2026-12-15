@@ -1,0 +1,567 @@
+--- garage_app.js
++++ garage_app.js
+@@ -19,7 +19,6 @@
+ const Report = require('./garage_report');
+ const P = require('./pages');
+ const { replyTo } = require('./kit/diag');
+-const C3 = (function () { try { return require('./garage_car3d'); } catch (e) { return require('../../lib/car3d'); } })();
+ const PR = require('./presets');
+ const PF = require('./profiles');
+ // (named CARV: start() has its own CV, the coding read, which hid this one from the flow show)
+@@ -244,7 +243,7 @@
+         const PFILE = path.join(ctx.dataDir, 'profiles.json'), store = PF.load(PFILE);
+         const listOf = (g) => PF.inGroup(g, store).filter((p) => p.pattern !== 'fogSides' || (lamps && lamps.fogSides === true));
+         let presets = listOf('Party');
+-        const V = { view: { yaw: 0, pitch: 30, roll: 0 }, region: 'all', customOpen: false, custom: settings.get('customColour') || null, regionColours: {}, paused: null, outsideWant: settings.get('outsideWant') || {}, live: { on: true, rows: [], note: null }, preset: 0, scene: { kind: 'solid', upper: { rgb: P.COLOURS[4][1], bright: 70 }, lower: { rgb: P.COLOURS[4][1], bright: 70 }, speed: 2 },
++        const V = { region: 'all', customOpen: false, custom: settings.get('customColour') || null, regionColours: {}, paused: null, outsideWant: settings.get('outsideWant') || {}, live: { on: true, rows: [], note: null }, preset: 0, scene: { kind: 'solid', upper: { rgb: P.COLOURS[4][1], bright: 70 }, lower: { rgb: P.COLOURS[4][1], bright: 70 }, speed: 2 },
+             flash: { pattern: 'both', rate: 'normal' }, playAt: null };
+
+         // the colours chosen stay on when the app is left and come back at the next start
+@@ -579,13 +578,6 @@
+             stopAll: () => stopAll('Stop all'),
+             lookAgain: () => { asked = true; if (search) search.again(); else link(); },
+             region: (k) => { V.region = k; },
+-            // the controller's buttons on the Ambient page: a push round (dir -1 or 1), leaning back (dp 1) or straight above (-1)
+-            // each holds the car there for 10 s (owner, 2026-11-27 00:59), then it turns on by itself from that pose
+-            turn: (dir, dp) => {
+-                const g = SPIN.goal || { yaw: V.view.yaw, pitch: V.view.pitch };
+-                SPIN.goal = { yaw: dir ? Math.round((g.yaw + dir * 45) / 45) * 45 : g.yaw, pitch: dp < 0 ? 0 : dp ? Math.min(P.MAX_PITCH, Math.max(g.pitch, 0) + 15) : g.pitch };
+-                SPIN.held = now(); SPIN.vy = 0;
+-            },
+             outTab: (i) => { V.outTab = i; },
+             outside: (k, v) => { V.outsideWant = Object.assign({}, V.outsideWant, { [k]: v }); settings.set('outsideWant', V.outsideWant, 'user'); },
+             coding: () => { st.page = 'coding'; CV.list = CODING.listDumps(ctx.dataDir); },
+@@ -851,7 +843,7 @@
+                     busy: lights._starting || lights._startTest, note: lights.startNote } : null,
+                 schemesOpen: !!V.schemesOpen, schemesReady: !!V.schemesOpen && g30Ready(),
+                 looks: { open: !!V.looksOpen, list: V.looks, sel: V.looksSel, note: V.looksNote || null, name: V.looksName || null, ask: !!V.looksAsk,
+-                    on: V.looks.map((lk) => !!lk && LK.same(lk, V.scene, V.regionColours, V.modes)) }, modeRaw: driveMode.now(), view: V.view, region: V.region, regionColours: V.regionColours, paused: V.paused, outsideWant: V.outsideWant, outside: {}, live: V.live, outTab: V.outTab || 0, outView: OUT.view(t),
++                    on: V.looks.map((lk) => !!lk && LK.same(lk, V.scene, V.regionColours, V.modes)) }, modeRaw: driveMode.now(), region: V.region, regionColours: V.regionColours, paused: V.paused, outsideWant: V.outsideWant, outside: {}, live: V.live, outTab: V.outTab || 0,
+                 coding: { state: CV.read ? CV.read.state : null, changes: CV.changes || null, note: CV.note, waiting: !!CV.waiting, saved: CV.saved, list: CV.list, codes: CV.codes, page: CV.page, ask: !!CV.ask },
+                 lamps: { kind: lamps ? lamps.kind : null, running: (lamps && lamps.running) || (V.run ? 'sequence' : null), note: V.note || (lamps ? lamps.note : null), noteType: V.note ? 'warn' : lamps ? lamps.noteType : null },
+             };
+@@ -859,108 +851,7 @@
+
+         V.group = 'Party'; V.edit = false;
+
+-        /* ---------- the car on the Ambient page turns like a 3D model (owner, 2026-11-27 00:45) ----------
+-         * Left alone it goes round slowly and without end, leaning back and up again in a long slow wave; a finger turns
+-         * it (across: round, up and down: leaning), lets go with the speed it had, and it eases back into its own turn. */
+-        // it opens seen from straight above (owner, 2026-11-27 00:59), held a moment, then starts to turn and lean
+-        const CRUISE = 14, REST_MS = 10000, OPEN_MS = 3000;
+-        const SPIN = { vy: 0, pitch: 0, held: now() - REST_MS + OPEN_MS, goal: { yaw: 0, pitch: 0 }, drag: null, at: now(), free: 0 };
+-        V.view.pitch = 0;
+-        const SHOW_YAW = 100;
+-        function spin(t) {
+-            const dt = Math.min(0.1, (t - SPIN.at) / 1000); SPIN.at = t;
+-            if (SPIN.drag) return;
+-            const free = t - SPIN.held > REST_MS, s = (t - SPIN.free) / 1000;
+-            V.view.free = free;
+-            if (!free) {
+-                // held: a button's pose eased to, or a finger's let-go speed dying out where it was left
+-                if (SPIN.goal) {
+-                    const dy = ((SPIN.goal.yaw - V.view.yaw) % 360 + 540) % 360 - 180;
+-                    V.view.yaw = (V.view.yaw + dy * Math.min(1, dt * 4) + 360) % 360;
+-                    SPIN.pitch += (SPIN.goal.pitch - SPIN.pitch) * Math.min(1, dt * 4);
+-                } else { SPIN.vy *= Math.max(0, 1 - dt * 1.5); V.view.yaw = (V.view.yaw + SPIN.vy * dt + 360) % 360; }
+-                V.view.pitch = Math.max(0, Math.min(P.MAX_PITCH, SPIN.pitch));
+-                SPIN.free = t; SPIN.lean = SPIN.pitch;
+-                return;
+-            }
+-            // Shows: left alone the car comes to rest side on, a little toward its nose, so a show's front and rear
+-            // lamps are both in view and a flow runs along it (owner 2026-12-01 23:46: turning, the show could not be
+-            // seen as it is on the car)
+-            if (st.tab === 1) {
+-                const dy = ((SHOW_YAW - V.view.yaw) % 360 + 540) % 360 - 180;
+-                V.view.yaw = (V.view.yaw + dy * Math.min(1, dt * 1.5) + 360) % 360;
+-                SPIN.vy = 0; SPIN.goal = null;
+-                return;
+-            }
+-            // on its own: slowly round without end, leaning back and up in a long wave from the pose it was left in
+-            const cruise = CRUISE + 5 * Math.sin(s * 0.11);               // its own speed drifts a little, never backwards
+-            SPIN.vy += (cruise - SPIN.vy) * Math.min(1, dt * 0.6);
+-            V.view.yaw = (V.view.yaw + SPIN.vy * dt) % 360;
+-            const want = 30 + 16 * Math.sin(s * 0.23) + 5 * Math.sin(s * 0.07);
+-            SPIN.pitch += (want - SPIN.pitch) * Math.min(1, dt * 0.35);
+-            V.view.pitch = Math.max(0, Math.min(P.MAX_PITCH, SPIN.pitch));
+-            SPIN.goal = null;
+-        }
+-        // the car on Outside turns with a finger too (OS X: every model turns), carries on and settles back
+-        // (only round: from straight above it is another picture, the car jumped there, owner 2026-12-09 00:51)
+-        const OUT = C3.Turner({ yaw: 35, pitch: 72 }, { minPitch: 72, maxPitch: 72, rest: 15000, tour: 18000 });
+-        let outDrag = false;
+-        if (ctx.onTouch) ctx.onTouch((phase, x, y) => {
+-            UI.frameWake();      // a finger on the screen: draw at once (D36)
+-            const t = now();
+-            if (phase === 1 && st.page === 'main' && st.tab === 2) {
+-                const ob = P.outBox();
+-                if (x < ob.x || x >= ob.x + ob.w || y < ob.y || y >= ob.y + ob.h) return false;
+-                OUT.down(x, y, t); outDrag = true; return true;
+-            }
+-            if (outDrag) { if (phase === 2) OUT.move(x, y, t); else { OUT.up(t); outDrag = false; } return true; }
+-            if (phase === 1) {
+-                const b = P.viewBox();
+-                if (st.page !== 'main' || st.tab > 1 || x < b.x || x >= b.x + b.w || y < b.y || y >= b.y + b.h) return false;
+-                // on Ambient the cabin picks up from where it stands (it eased back to straight while left alone)
+-                if (st.tab === 0 && V.view.free) {
+-                    if (P.cabinSlant && P.cabinSlant()) { const c = P.cabinNow(); V.view.yaw = c.yaw; V.view.elev = c.elev; }
+-                    else V.view.yaw = P.cabinAngle ? P.cabinAngle() : 0;
+-                }
+-                SPIN.drag = { x: x, y: y, t: t, x0: x, y0: y, way: null }; SPIN.vy = 0; V.view.free = false;
+-                return true;
+-            }
+-            const d = SPIN.drag;
+-            if (!d) return false;
+-            const dt = Math.max(1, t - d.t), dx = x - d.x, dy = y - d.y;
+-            if (phase === 2 && st.tab === 0 && P.cabinSlant && P.cabinSlant()) {
+-                // the slanted cabin: sideways turns it round, up and down looks from higher or lower (30 to 75 degrees, at rest 45, owner 2026-12-01 23:44)
+-                // one of the two a touch: a finger going sideways never holds its height, and each height is other pictures
+-                if (!d.way && Math.hypot(x - d.x0, y - d.y0) >= 14) d.way = Math.abs(y - d.y0) > Math.abs(x - d.x0) * 1.5 ? 'up' : 'round';
+-                if (d.way !== 'up') V.view.yaw = (V.view.yaw + dx * 0.45) % 360;
+-                const er = P.cabinRange();   // only the heights the car file has (30 to 45 while 60 and 75 still render)
+-                if (d.way === 'up') V.view.elev = Math.max(er[0], Math.min(er[1], (V.view.elev != null ? V.view.elev : 45) + dy * 0.2));
+-                SPIN.vy = d.way === 'up' ? 0 : SPIN.vy * 0.5 + (dx * 0.45 / dt * 1000) * 0.5;
+-                SPIN.drag = Object.assign(d, { x: x, y: y, t: t });
+-            } else if (phase === 2 && st.tab === 0) {
+-                // Ambient: the cabin seen from above turns in its plane, so it follows the finger round its middle (the
+-                // angle the finger moved about the centre; a sideways push turned it back the other way past halfway,
+-                // owner 2026-12-01 23:38)
+-                const b = P.viewBox(), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+-                let da = (Math.atan2(y - cy, x - cx) - Math.atan2(d.y - cy, d.x - cx)) * 180 / Math.PI;
+-                da = ((da + 540) % 360) - 180;
+-                if (Math.hypot(x - cx, y - cy) < 24) da = 0;               // over the middle the angle jumps: hold
+-                V.view.yaw = (V.view.yaw + da) % 360;
+-                SPIN.vy = SPIN.vy * 0.5 + (da / dt * 1000) * 0.5;
+-                SPIN.drag = { x: x, y: y, t: t };
+-            } else if (phase === 2) {
+-                V.view.yaw = (V.view.yaw + dx * 0.45) % 360;
+-                SPIN.pitch = Math.max(0, Math.min(P.MAX_PITCH, SPIN.pitch - dy * 0.3));     // up leans it back
+-                V.view.pitch = SPIN.pitch;
+-                SPIN.vy = SPIN.vy * 0.5 + (dx * 0.45 / dt * 1000) * 0.5;      // what it carries on with when let go
+-                SPIN.drag = { x: x, y: y, t: t };
+-            } else {
+-                if (t - d.t > 120) SPIN.vy = 0;                            // held still before letting go: it stays put
+-                SPIN.vy = Math.max(-720, Math.min(720, SPIN.vy));
+-                SPIN.drag = null; SPIN.held = t; SPIN.goal = null;          // 10 s where the finger left it, then on its own
+-            }
+-            return true;
+-        });
++        if (ctx.onTouch) ctx.onTouch(() => { UI.frameWake(); return false; });
+
+         const keys = Object.keys(P.DEFAULTS);
+         let last = 0;
+@@ -968,12 +859,11 @@
+             const t = now(), fps = UI.frameFps(val('fps'), t);
+             if (t >= last && t - last < 1000 / fps - 4) return;      // (t before last: the clock was set back)
+             last = t;
+-            spin(t);
+             keys.forEach((k) => { st.settings[k] = val(k); });
+             st.demo = usingDemo(); st.now = t;
+             st.status = armed() ? 'LIVE' : 'DEMO'; st.statusColor = armed() ? 'ok' : 'warm';
+-            // draw only what changed (D36): the page's state and the view (V: the car's turn, regions, the show playing)
+-            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, V, comfort, [bmw, slots.slot, slots.busy, slots.error, slots.before, carAmbient], lights && [lights.state, lights.lights.length, lights.error], driveMode.now(), !!(search && search.busy), lamps && [lamps.running, lamps.note]], ['view', 'live']);
++            // draw only what changed (D36): the page's state and the view (regions, the show playing)
++            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, V, comfort, [bmw, slots.slot, slots.busy, slots.error, slots.before, carAmbient], lights && [lights.state, lights.lights.length, lights.error], driveMode.now(), !!(search && search.busy), lamps && [lamps.running, lamps.note]], ['live']);
+             if (!UI.frameDue(sig, t)) return;
+             const cv = UI.zoom(ctx.canvas(UI.RW, UI.RH));
+             if (cv.chrome) cv.chrome.tabs = UI.menu(P.TABS, st.tab, st.page);
+--- pages.js
++++ pages.js
+@@ -26,7 +26,6 @@
+ const PR = require('./presets');
+ const PF = require('./profiles');
+ const CVW = require('./carview');
+-const { drawCarView, MAX_PITCH, MAX_ROLL } = require('./carview');
+ const LIN = require('./lin');
+ const SC = require('./scenes');
+ const G30 = require('./g30');
+@@ -63,7 +62,6 @@
+     ['seats', 'Seat backs', /seat back/], ['roof', 'Roof', /Sunroof|Roof/], ['pillars', 'B-pillars', /B-pillar/], ['blades', 'Light blades', /Light blade/],
+ ];
+ // a name of each region's lights, so colourOf finds the region's own colour for the rendered cabin
+-const REGION_NAME = { dash: 'Dash', frontDoors: 'front door line', rearDoors: 'rear door line', pockets: 'pocket', handles: 'handle', console: 'Console', seats: 'seat back', pillars: 'B-pillar', roof: 'Roof' };
+ // where each region sits, 0 the dash to 1 the rear doors, for the effects that move through the cabin
+ const REGION_Y = { dash: 0.05, console: 0.25, frontDoors: 0.32, handles: 0.38, pockets: 0.42, pillars: 0.5, roof: 0.55, seats: 0.62, rearDoors: 0.78 };
+ function regionOf(light) { const n = (light && light.name) || ''; const r = REGIONS.filter((q) => q[2].test(n))[0]; return r ? r[0] : 'other'; }
+@@ -115,12 +113,12 @@
+ /* ---------- the info popups (the (i) on every card, as in the other apps) ---------- */
+
+ const INFO = {
+-    ambient: { label: 'Ambient light', title: 'Any colour on the ambient light', draw: (cv, x, y, w, h, t) => carLamps(cv, x + w / 2, y + h / 2, Math.min(1, (h - 40) / 320), null, hsv((t * 40) % 360).concat([150])),
++    ambient: { label: 'Ambient light', title: 'Any colour on the ambient light', draw: (cv, x, y, w, h, t) => band(cv, x + 24, y + h / 2, w - 48, hsv((t * 40) % 360)),
+         text: 'The ambient lights hang on two light buses of the body controller. Lights writes a colour to every light of a bus at once, then single lights that differ: about five writes a second.\n\n' +
+             'Lines colours the door lines, the dash and the decor in one tap, Backlight the door pockets and handles; each region can still take its own colour after. A light the car lists without a name we know has a chip of its own, Other with its number.\n\n' +
+             'Fade goes slowly through 2 to 5 colours of your choice: tap a place under Fade through, then a colour above to fill it; + adds one, a second tap on the place picked takes it out. Slow, Normal or Fast; it is still about five writes a second, so it is soft rather than quick.\n\nThe car\'s own colour gives every light back to the car, as do Stop all and leaving the app.',
+         note: 'In the car now: what the car\'s own Ambient light menu is set to, read from the car (the number is the car\'s colour slot).' },
+-    party: { label: 'Party', title: 'Light sequences over the car\'s own lamps', draw: (cv, x, y, w, h, t) => carLamps(cv, x + w / 2, y + h / 2, Math.min(1, (h - 40) / 320), PR.lit(PR.DEFAULTS[0], Math.floor(t * 4) % PR.BEATS), null),
++    party: { label: 'Party', title: 'Light sequences over the car\'s own lamps', draw: (cv, x, y, w, h, t) => lampPreview(cv, x + 20, y, w - 40, h, PR.lit(PR.DEFAULTS[0], Math.floor(t * 4) % PR.BEATS)),
+         text: 'Each beat switches its lamps on for 30 to 150 ms; the body controller switches every one off again by itself. So a lamp is never left on, even if the app stops in the middle.\n\nThe cabin\'s colour row lays a colour over every ambient light on its beats. It goes out beat by beat with the lamps, over the same link to the car, so a show with many lamps or colours runs slower on the car than in the picture. Smooth fades the picture only: the car gets one colour a beat.\n\nA run goes round and stops by itself after 30 s, when the car moves, when you leave the app, or with Stop. After it the lamps rest as long as they ran, at least 10 s.' },
+     modes: { label: 'Drive mode', title: 'A colour for each drive mode', draw: null,
+         text: 'On, a change of drive mode puts that mode\'s colour on the whole cabin: the same writes as a colour you tap. Off by default, and nothing is sent once the car is locked and left.\n\nThe own colour of a region goes with the next change of mode, and Rainbow and Fade become Solid in the mode\'s colour. A colour you tap on the Ambient page, or The car\'s own colour, is for now: it stays until the next change of mode and changes nothing here. Stop all turns this off.\n\nFade into the new colour (on by default): at a change of mode the cabin goes from the colour it had into the new one over 1.5 s instead of at once.' },
+@@ -131,7 +129,7 @@
+         text: 'On, Lights gives every light back to the car and writes no colour of its own: no colour, effect, drive mode colour, open door red, charge light or show colour. A number moves the car\'s own Ambient light menu to that colour, as the menu itself does, and the car does the rest: its white entry light, the reading light, going to sleep.\n\nWhich colour a number is depends on the car and its coding. Before the first change Lights keeps the colour the car was on, and Back to puts it on again. Nothing is sent in the demo or while the car is locked and left.' },
+     edit: { label: 'Edit a show', title: 'Beat by beat', draw: null,
+         text: 'A row per lamp and one for the cabin\'s colour; tap a beat to switch that lamp on in it, tap the colour row to step through the colours. Beat sets how long each beat lasts: 150 ms is the fastest the car allows. Smooth fades each beat into the next in the picture; on the car the lamps only switch on and off and the cabin takes one colour a beat, so there it steps.\n\nThe ready made shows stay as they are; Copy and edit makes one of yours from any of them.' },
+-    flash: { label: 'Flash', title: 'High beam flashes', draw: (cv, x, y, w, h, t) => carLamps(cv, x + w / 2, y + h / 2, Math.min(1, (h - 40) / 320), new Set(Math.floor(t * 3) % 2 ? ['high'] : []), null),
++    flash: { label: 'Flash', title: 'High beam flashes', draw: (cv, x, y, w, h, t) => band(cv, x + 24, y + h / 2, w - 48, LAMP_COL.high, Math.floor(t * 3) % 2),
+         text: 'The car\'s own high beam, each flash under 150 ms and switched off by the car itself. For a show on private ground, never on a public road. Stops after 30 s, when the car moves, or with Stop all.\n\nFogs side to side (a G05 or G06 only): the front fogs, three flashes on the left, then three on the right. Only with the ignition on and the engine off (switch on without the brake).' },
+     live: { label: 'Lamps now', title: 'Which output is lit, and how bright', draw: null,
+         text: 'Always read live from the headlight units and the body controller while this page is open, every second or so, reads only: each LED channel of the headlights with its brightness in % (PWM), and the body controller\'s lamp outputs that are on.\n\nSwitch the lights with the car\'s own switch and watch which one changes.' },
+@@ -139,29 +137,44 @@
+         text: 'These are settings in the body controller\'s coding, not something the app switches for a moment: both rear fog lights (one is the European rule), how often the indicator flashes on a tap, the lights fully off, and the rear lights with the daytime lights.\n\nLights reads them from your car first. Writing them comes after that, each with a full backup of the coding, a read back and a one-tap undo.' },
+ };
+
+-/* ---------- the car with its lamps ---------- */
++/* ---------- previews of the selected colours and lamps ---------- */
+
+-// where each light function sits on UI.carTop's G20 (front up, its units: half width 75, length -152 to 153)
+-const LAMPS = {
+-    high: [[-46, -146], [46, -146]], fog: [[-52, -150], [52, -150]], cornL: [[-62, -138]], cornR: [[62, -138]],
+-    indL: [[-68, -126], [-64, 138]], indR: [[68, -126], [64, 138]], parkL: [[-34, -149], [-50, 146]], parkR: [[34, -149], [50, 146]],
+-    brake: [[-40, 150], [40, 150]], reverse: [[-16, 152]], rearFog: [[16, 152]],
+-};
+ const LAMP_COL = { high: [255, 255, 240], fog: [255, 250, 220], cornL: [255, 250, 220], cornR: [255, 250, 220], indL: [255, 160, 20], indR: [255, 160, 20],
+     parkL: [255, 245, 230], parkR: [255, 245, 230], brake: [255, 30, 20], reverse: [255, 255, 255], rearFog: [255, 40, 30] };
+
+-/** The car from above, the functions in on set lit with a glow; cabin: an ambient colour over the cabin ([r, g, b, a]). */
+-function carLamps(cv, cx, cy, k, on, cabin) {
+-    UI.carTop(cv, cx, cy, k);
+-    if (cabin) cv.roundRect(cx - 46 * 0.84 * k, cy - 60 * k, 92 * 0.84 * k, 140 * k, 20 * k, cabin);
+-    const kx = k * 0.84;
+-    Object.keys(LAMPS).forEach((fn) => LAMPS[fn].forEach((q) => {
+-        const x = cx + q[0] * kx, y = cy + q[1] * k, c = LAMP_COL[fn];
+-        if (on && on.has(fn)) {
+-            cv.circle(x, y, 16 * k, [c[0], c[1], c[2], 60]);
+-            cv.circle(x, y, 7 * k, [c[0], c[1], c[2], 255]);
+-        } else cv.circle(x, y, 4 * k, C.dotOff);
+-    }));
++// A preview only. Reading the scene here never starts the output or sends commands.
++function band(cv, x, y, w, rgb, level) {
++    const k = Math.max(0, Math.min(1, level == null ? 1 : level));
++    cv.roundRect(x, y - 5, w, 10, 5, C.row);
++    if (!rgb || !k) return;
++    const c = (a) => rgb.slice(0, 3).concat([Math.round(a * k)]);
++    cv.roundRect(x - 4, y - 9, w + 8, 18, 9, c(22));
++    cv.roundRect(x - 2, y - 7, w + 4, 14, 7, c(45));
++    cv.roundRect(x, y - 5, w, 10, 5, c(255));
++}
++
++// Paired functions retain their left and right indicators.
++const LAMP_ROWS = [
++    ['Дальний свет', 'high'], ['Стоп-сигналы', 'brake'],
++    ['Передние ПТФ', 'fog'], ['Задние ПТФ', 'rearFog'],
++    ['Свет в повороте', 'cornL', 'cornR'], ['Задний ход', 'reverse'],
++    ['Поворотники', 'indL', 'indR'], ['Габаритные огни', 'parkL', 'parkR']
++];
++function lampPreview(cv, x, y, w, h, on) {
++    const width = (w - 28) / 2, step = h / 4;
++    LAMP_ROWS.forEach((pair, i) => {
++        const row = pair[1] === 'rearFog' && 'rearFogR' in on ? pair.concat('rearFogR') : pair;
++        const left = x + (i % 2) * (width + 28), mid = y + step * (Math.floor(i / 2) + 0.5);
++        const compact = step < 48, offset = compact ? Math.round(width * 0.68) : 0;
++        const count = row.length - 1, span = (width - offset + 12) / count;
++        const label = 'rearFogR' in on && row[1] === 'brake' ? 'Задние огни'
++            : 'rearFogR' in on && row[1] === 'parkL' ? 'Дневные огни' : row[0];
++        UI.fitText(cv, label, left, mid + (compact ? 5 : -5), compact ? 15 : 16, C.soft, lit, compact ? offset - 12 : width);
++        row.slice(1).forEach((fn, j) => {
++            const c = on instanceof Set ? (on.has(fn) && LAMP_COL[fn]) : on[fn];
++            band(cv, left + offset + span * j, mid + (compact ? 0 : 10), span - 12, c, c && c[3]);
++        });
++    });
+ }
+
+ /* ---------- the gate, said in words ---------- */
+@@ -213,17 +226,35 @@
+
+ /* ---------- Ambient ---------- */
+
+-/** Where the turnable car is drawn on the Ambient page (main.js takes a finger there). */
+-// centred in the card as wide as it is drawn (UI.pw), not in a fixed 640: the car stood right of the middle
+-// (owner, 2026-12-01 19:15); the turn buttons are gone, a finger turns it, so it takes their height too
+-function viewBox() { const lw = UI.pw(640); return { x: L + 40, y: T + 70, w: lw - 80, h: UI.hh() - 158 }; }
++// Group by the same rules as the output. G30 accents differ from the generic LIN parts.
++function cabinPreview(cv, x, y, w, h, scene, lights, colourOf, stock, single) {
++    if (stock) {
++        cv.text('Цвета задаёт автомобиль', x + w / 2, y + h / 2, 20, C.soft, { align: 'center', literal: true });
++        return;
++    }
++    const rows = single ? [[]] : [[], []], mapped = scene.g30 && G30.matches(lights);
++    lights.forEach((l) => {
++        const top = mapped ? G30.accents.indexOf(l.nad) >= 0 : SC.partOf(l) === 'upper';
++        rows[single || top ? 0 : 1].push(colourOf(l));
++    });
++    const half = h / rows.length;
++    rows.forEach((row, i) => {
++        if (!row.length) row.push(colourOf({ part: i ? 'lower' : 'upper', name: i ? 'Console' : 'Dash' }));
++        const one = row[0], rgb = one && SC.hex(one.rgb).toUpperCase();
++        const uniform = one && row.every(c => c && c.bright === one.bright && SC.hex(c.rgb).toUpperCase() === rgb);
++        const text = uniform ? rgb : row.some(Boolean) ? 'По зонам' : 'Авто';
++        const mid = Math.round(y + (i + 0.5) * half);
++        cv.text(single ? 'Весь салон' : i ? 'Нижние контуры' : 'Верхние контуры', x, mid - 5, 20, C.text, lit);
++        cv.text(text, x + w, mid - 5, 19, C.soft, { align: 'right', literal: true });
++        const cells = uniform ? [one] : row, step = (w + 10) / cells.length;
++        cells.forEach((c, j) => band(cv, x + j * step, mid + 14, step - 10, c && c.rgb, c && c.bright / 100));
++    });
++}
+
+ function pageAmbient(cv, v, st, t, act) {
+     const lw = UI.pw(640), s = (v.ambient && v.ambient.scene) || {}, up = s.upper || { rgb: COLOURS[4][1], bright: 70 };
+     UI.card(cv, L, T, lw, UI.hh(), 'Ambient light', { info: INFO.ambient });
+-    // the cabin seen through, every ambient light at its place in the colour it shows, turnable (owner, 2026-11-27
+-    // 00:40: rotate the car and see where which colour is): the car's own lights when it listed them, else BMW's set
+-    const shown = v.ambient && v.ambient.lights && v.ambient.lights.length ? v.ambient.lights : LIN.sample();
++    const shown = v.ambient && v.ambient.lights || [];
+     const rc = v.regionColours || {};
+     const colourOf = (light) => {
+         const own = ownOf(light, rc);
+@@ -237,35 +268,12 @@
+             const y = light.y != null ? light.y : REGION_Y[regionOf(light)] != null ? REGION_Y[regionOf(light)] : 0.5;
+             return SC.lightAt(Object.assign({}, s, { upper: up, lower: s.lower || up }), { part: light.part || 'upper', name: light.name, y: y }, t * 1000);
+         }
+-        return { rgb: up.rgb, bright: up.bright };
++        return SC.partOf(light) === 'lower' && s.lower ? s.lower : up;
+     };
+-    const view = v.view || { pitch: 0, roll: 0 };
+-    if (car3d().hasSet && car3d().hasSet('cabin')) {
+-        // the rendered cabin from above (the same G20 as everywhere), each region's light in its colour (OS X b-29)
+-        const lit = {}, groupOf = { dash: 'dash', frontDoors: 'frontDoors', rearDoors: 'rearDoors', pockets: 'pockets', handles: 'handles', console: 'console', seats: 'seatBacks', pillars: 'bPillars', roof: 'roof' };
+-        Object.keys(groupOf).forEach((rg) => {
+-            const c = colourOf({ name: REGION_NAME[rg] });
+-            if (c && c.rgb && c.bright >= 5) lit[groupOf[rg]] = c.rgb.concat([Math.min(1.6, c.bright / 60)]);
+-        });
+-        // with the slanted cabin renders: from above at the rear left, turning round and up and down by finger
+-        // (owner 2026-12-01 23:20); without them the picture from straight above, turned in its plane
+-        // Leave the bottom row free for the door controls and Stop all.
+-        if (car3d().hasSet('cab45')) { const b = viewBox(), z = 1.22; car3d().drawCar(cv, { x: b.x - b.w * (z - 1) / 2, y: b.y - b.h * (z - 1) / 2, w: b.w * z, h: b.h * z }, cabinView(v.view), { cabin: true, lit: lit, floor: false, fit: true }); }
+-        else car3d().drawCar(cv, viewBox(), { yaw: 0, pitch: 0 }, { cabin: true, lit: lit, floor: false, fit: true, spin: cabinSpin(v.view) });
+-    } else {
+-        const box = viewBox(); box.y += 24; box.h -= 24;
+-        drawCarView(cv, t, box, shown, colourOf, view);
+-        // why the rendered cabin is missing, on the screen until it is found (owner 2026-12-03 00:12: no 3D model on the car)
+-        const why = (car3d().packTrouble ? car3d().packTrouble() : 'car3d without packTrouble') || 'pack loaded, no cabin set';
+-        const hint = /ENOENT/.test(why) ? 'Файл 3D-модели не найден. Проверьте p96-renderd.'
+-            : /EACCES/.test(why) ? 'Нет доступа к файлу 3D-модели.' : 'Модель салона недоступна. Проверьте p96-renderd.';
+-        UI.fitText(cv, hint, L + 20, T + 82, 14, C.dim, { literal: true }, lw - 40);
+-    }
+-    // that it turns by finger (owner, 2026-11-27 00:48), right of the buttons
+     const g = gateLine(v, 'ambient');
+     if (g) UI.fitText(cv, g[0], L + 20, T + UI.hh() - 16, 14, g[1], lit, lw - 40);
+     // what the car's own menu says now, and which lights the body controller has (read from the car)
+-    const carSet = v.carAmbient != null ? 'In the car now: ' + v.carAmbient : null, found = v.ambient && v.ambient.blind ? 'Lights not listed by the car: one colour for the whole cabin' : v.ambient && v.ambient.n ? v.ambient.n + (v.ambient.n === 1 ? ' light found' : ' lights found') : null;
++    const carSet = v.carAmbient != null && !(v.ambient && v.ambient.blind) ? 'In the car now: ' + v.carAmbient : null, found = v.ambient && v.ambient.blind ? 'Lights not listed by the car: one colour for the whole cabin' : v.ambient && v.ambient.n ? v.ambient.n + (v.ambient.n === 1 ? ' light found' : ' lights found') : null;
+     if (carSet || found) UI.fitText(cv, [carSet, found].filter(Boolean).join('   .   '), L + 20, T + 58, 15, C.dim, lit, lw - 40);
+     const am = v.ambient || {};
+     let bx = L + 20;
+@@ -277,6 +285,8 @@
+     // the same setting, the line on an open door blinks red until it shuts
+     // (above Look again or Try BMW colours when one shows: Try BMW colours sat under it, 2026-12-12)
+     const btnRow = (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) || (v.armed && am.blind && !am.comfort && !(v.bmw && (v.bmw.on || v.bmw.open)));
++    cabinPreview(cv, L + 26, T + 70, lw - 52, UI.hh() - (btnRow ? 210 : 152), s, shown, colourOf,
++        (v.bmw && v.bmw.on) || (s.own && !Object.keys(rc).length), am.blind);
+     const dOn = ((st && st.settings && st.settings.doorRed) || 'on') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 62 : 0);
+     const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
+     cv.text('Open door red', L + 20, dy + 6, 16, C.text, { font: 'bold', literal: true });
+@@ -581,37 +591,19 @@
+     if (v.edit && p && !p.ready) return partyEditor(cv, v, p, act);
+     const lw = UI.pw(640);
+     UI.card(cv, L, T, lw, UI.hh(), p.name, { info: p.kind === 'flash' ? INFO.flash : INFO.party });
+-    // the whole car turning like the cabin on Ambient, its lamps lit on this beat and the cabin in the beat's colour
+     // this moment of the show: flashing, each beat's lamps full on; smooth, each beat fading into the next
+     const smooth = v.smoothOf ? v.smoothOf(p) : false, now = PF.at(p, v.beatF != null ? v.beatF : v.beat || 0, smooth), on = {};
+     Object.keys(now.lamps).forEach((fn) => { on[fn] = (LAMP_COL[fn] || [255, 255, 240]).concat([now.lamps[fn]]); });
+     const amb = now.amb, ambB = Math.round(100 * now.ambLevel);
+-    const cabinLights = v.ambient && v.ambient.lights && v.ambient.lights.length ? v.ambient.lights : LIN.sample();
+-    // the same rendered G20 as every page (owner 2026-12-01 21:57), turning slowly so its front and its back both
+-    // come by, each lamp of this beat lit from the render (a flow lights the lamps the wave is on)
+-    const vb = viewBox(), C3 = car3d();
+-    if (C3 && C3.hasSet && C3.hasSet('side')) {
+-        // the show's ambient light through the see-through windows (owner 2026-12-01 23:20): every region in the
+-        // show's colour, as bright as the show has it now (a pack without those passes just shows the lamps)
+-        const al = {};
+-        if (p.kind === 'flow') {
+-            // the flow's cabin as the car runs it (main.js: each light by where it sits, CV.flowAt): the band of light
+-            // goes through the cabin from the dash to the rear doors between the nose and the tail
+-            const w = PF.flowW(v.beatF != null ? v.beatF : v.beat || 0), rgb = (v.ambient && v.ambient.scene && v.ambient.scene.upper && v.ambient.scene.upper.rgb) || [120, 200, 255];
+-            const GRP = { dash: 'dash', frontDoors: 'frontDoors', rearDoors: 'rearDoors', pockets: 'pockets', handles: 'handles', console: 'console', seats: 'seatBacks', pillars: 'bPillars', roof: 'roof' };
+-            Object.keys(GRP).forEach((rg) => { const b = CVW.flowAt(0.28 + 0.44 * REGION_Y[rg], w); if (b > 0.04) al[GRP[rg]] = rgb.concat([Math.min(2.4, b * 2.6)]); });
+-        } else if (amb && ambB >= 5) ['dash', 'frontDoors', 'rearDoors', 'pockets', 'handles', 'console', 'seatBacks', 'bPillars', 'roof'].forEach((g) => { al[g] = amb.concat([Math.min(1.6, ambB / 60)]); });
+-        // the see-through cabin from 45 degrees up, as the 2D drawing showed a show from above (owner 2026-12-02 02:56): both
+-        // ends and the cabin in view at once, every lamp of the beat glowing where it is; the side view at rest (yaw 100)
+-        // is the cabin's 60, from the front left with the rear in view
+-        if (C3.hasSet('cab45')) C3.drawCar(cv, vb, { yaw: (((v.view && v.view.yaw) || 0) - 40 + 360) % 360, elev: 45 }, { cabin: true, dots: on, fit: true, lit: al, pools: true, floor: false });
+-        else C3.drawCar(cv, vb, { yaw: (v.view && v.view.yaw) || 0, pitch: 72 }, { lamps: on, fit: true, lit: al, pools: true });
+-    } else if (p.kind === 'flow') {
+-        const w = PF.flowW(v.beatF != null ? v.beatF : v.beat || 0), rgb = (v.ambient && v.ambient.scene && v.ambient.scene.upper && v.ambient.scene.upper.rgb) || [120, 200, 255];
+-        drawCarView(cv, t, vb, cabinLights, (l) => { const b = Math.round(100 * CVW.flowAt(CVW.lightU(l), w)); return b < 5 ? null : { rgb: rgb, bright: b }; },
+-            Object.assign({}, v.view || { pitch: 0, roll: 0 }, { exterior: true, flow: w, lampCol: LAMP_COL }));
+-    } else drawCarView(cv, t, vb, cabinLights, () => (amb && ambB >= 5 ? { rgb: amb, bright: ambB } : null), Object.assign({}, v.view || { pitch: 0, roll: 0 }, { exterior: true, lamps: on }));
+-    // the beats under the car: the one playing now lit
++    // Keep the entire control row (read coding, stop) clear of the lamps.
++    lampPreview(cv, L + 24, T + 118, lw - 48, UI.hh() - 216, on);
++    if (p.kind === 'flow') {
++        const phase = PF.flowW(v.beatF != null ? v.beatF : v.beat || 0);
++        const scene = v.ambient && v.ambient.scene, rgb = scene && scene.upper ? scene.upper.rgb : [120, 200, 255];
++        const step = (lw - 38) / 12;
++        for (let k = 0; k < 12; k++) band(cv, L + 24 + k * step, T + UI.hh() - 76, step - 10, rgb, CVW.flowAt(k / 11, phase));
++    } else band(cv, L + 24, T + UI.hh() - 76, lw - 48, amb, ambB / 100);
++    // Current beat.
+     const bw = (lw - 40) / PF.BEATS;
+     for (let i = 0; i < PF.BEATS; i++) cv.roundRect(L + 20 + i * bw + 2, T + UI.hh() - 46, bw - 4, 8, 4, i === (v.beat || 0) ? C.accent : p.beats[i].length || PF.ambAt(p, i) ? UI.withAlpha(C.accent, 0.38) : C.row);   // in the page's blues, no grey (owner 2026-12-01 23:38)
+     const g = gateLine(v, 'sequence');
+@@ -645,7 +637,12 @@
+     // how fast it goes: every show, a ready made one too (kept apart, the show stays as it came)
+     UI.stepper(cv, x + w - 20, by + 22, v.msOf ? v.msOf(p) : p.beatMs, { unit: 'ms', decimals: 0, key: 'lspd', onMinus: () => act.speed(-1), onPlus: () => act.speed(1) });
+     // from beat to beat: a flash, or a fade in and out (the Flow always fades)
+-    if (p.kind !== 'flow' && p.kind !== 'flash') UI.segmented(cv, x + w - 200, by + 22, [['flash', 'Flash'], ['smooth', 'Smooth']], smooth ? 'smooth' : 'flash', (k) => act.smooth(k === 'smooth'), 'lsmooth');
++    if (p.kind !== 'flow' && p.kind !== 'flash') {
++        const choices = [['flash', 'Flash'], ['smooth', 'Smooth']];
++        const opts = { rawKey: 'p96seg|lsmooth', size: 15, minW: 72, pad: 8, gap: 8 };
++        UI.optionField(cv, x + w - 200 - UI.fieldWidth(cv, choices, opts), by + 22, choices,
++            smooth ? 'smooth' : 'flash', (k) => act.smooth(k === 'smooth'), opts);
++    }
+ }
+
+ /** A show of yours, beat by beat: a row per light and one for the cabin's colour, tap a beat to switch it. */
+@@ -685,48 +682,19 @@
+     { key: 'drlBright', label: 'Daytime light brightness', hint: 'How bright the DRL ring burns, in %', options: [['low', 'Lower'], ['std', 'Standard'], ['high', 'Higher']] },
+ ];
+
+-// the cabin turns while a finger turns it (and its let-go speed dies out); left alone it eases back to straight, so
+-// the head unit is not turning a picture every frame on its own
+-const CAB = { a: 0, t: 0 };
+-function cabinSpin(view) {
+-    const now = Date.now(), dt = Math.min(0.1, (now - (CAB.t || now)) / 1000); CAB.t = now;
+-    if (view && !view.free) CAB.a = view.yaw || 0;
+-    else { const d = ((0 - CAB.a) % 360 + 540) % 360 - 180; CAB.a = Math.abs(d) < 1 ? 0 : CAB.a + d * Math.min(1, dt * 2); }
+-    return CAB.a;
+-}
+-// the slanted cabin: where a finger left it, then easing back to its rest, from above at the rear left
+-const CAB_REST = { yaw: 35, elev: 45 }, CAB3 = { yaw: 35, elev: 45, t: 0 };
+-function cabinView(view) {
+-    const now = Date.now(), dt = Math.min(0.1, (now - (CAB3.t || now)) / 1000); CAB3.t = now;
+-    if (view && !view.free) { CAB3.yaw = view.yaw != null ? view.yaw : CAB3.yaw; CAB3.elev = view.elev != null ? view.elev : CAB3.elev; }
+-    else {
+-        const d = ((CAB_REST.yaw - CAB3.yaw) % 360 + 540) % 360 - 180, k = Math.min(1, dt * 1.5);
+-        CAB3.yaw = Math.abs(d) < 0.5 ? CAB_REST.yaw : CAB3.yaw + d * k;
+-        CAB3.elev = Math.abs(CAB_REST.elev - CAB3.elev) < 0.5 ? CAB_REST.elev : CAB3.elev + (CAB_REST.elev - CAB3.elev) * k;
+-        if (Math.abs(d) >= 0.5 && UI.motion) UI.motion();      // gliding home: smooth at 60 (frameFps)
+-    }
+-    return { yaw: CAB3.yaw, elev: CAB3.elev };
+-}
+-function car3d() { try { return require('./garage_car3d'); } catch (e) { return require('../../lib/car3d'); } }
+-/** Where the car turns on the Outside page (main.js takes a finger there). */
+-function outBox() { return { x: L, y: T + 40, w: UI.pw(820), h: UI.hh() - 100 }; }
+-/**
+- * Outside, as the car's own exterior lighting page (OS X reference b-27, b-31): the car in 3D on its lit floor, turned
+- * by a finger, showing what the chosen settings do (the daytime lights, the tail with them, the rear fogs, the tap
+- * indicator flashing); the settings beside it as rows with their choice; Lamps now and the coding read under it.
+- */
+ function pageOutside(cv, v, st, t, act) {
+-    const box = outBox(), o = v.outside || {}, want = v.outsideWant || {};
++    const o = v.outside || {}, want = v.outsideWant || {};
+     const pick = (k, d) => (want[k] != null ? want[k] : o[k] != null ? o[k] : d);
+     const drl = pick('drlBright', 'std') === 'low' ? 0.6 : pick('drlBright', 'std') === 'high' ? 1 : 0.8;
+     const lamps = { parkL: [235, 242, 255, drl], parkR: [235, 242, 255, drl] };
+     if (pick('drlRear', 'off') === 'on') { lamps.brake = [255, 40, 40, 0.55]; }
+     lamps.rearFog = [255, 40, 30, 0.9];
++    lamps.rearFogR = pick('rearFog', 'one') === 'both' ? lamps.rearFog : null;
+     // the tap indicator: N flashes, then a pause (a tap on the stalk)
+     const n = Number(pick('tipBlink', '3')) || 3, ph = (t * 1.5) % (n + 2);
+     if (ph < n && ph % 1 < 0.5) lamps.indL = [255, 170, 30, 1];
+-    car3d().drawCar(cv, box, v.outView || { yaw: 35, pitch: 72 }, { lamps: lamps, oneRearFog: pick('rearFog', 'one') !== 'both' });
+-    cv.text('Turn it with a finger', L + 20, T + UI.hh() - 46, 14, C.dim, lit);
++    UI.card(cv, L, T, UI.pw(820), UI.hh(), 'Предпросмотр');
++    lampPreview(cv, L + 24, T + 48, UI.pw(820) - 48, UI.hh() - 100, lamps);
+     const g = gateLine(v, 'outside');
+     if (g) cv.text(g[0], L + 20, T + UI.hh() - 20, 14, g[1], lit);
+     // right: the settings as the car's popup rows (title, what the car has now in mint, the choice), then the buttons
+@@ -919,16 +887,10 @@
+
+ /* ---------- How to use ---------- */
+
+-// How to use (owner 2026-12-02 00:07: as OS X, and as the app is now): the same 3D car as the pages
+-const helpBox = (x, y, w, h) => ({ x: x + 10, y: y + 10, w: w - 20, h: h - 60 });
+-/**
+- * A show from the stalk (owner 2026-12-10 23:40: the show stays on the stalk, and the app shows people it can): the car
+- * from the front, the stalk beside it. Five quick pulls (each flashes the high beam, as the car's own flasher does), the
+- * Flash show runs, the stalk held 2 s stops it. One round is 10 s (the README GIF loops at most 10 s).
+- */
++// How to use the stalk.
+ const STALK_PULLS = 5, PULL_S = 1, SHOW_S = 2.6, HOLD_S = 2, ROUND_S = 10;
+ function stalkHowTo(cv, x, y, w, h, t) {
+-    const C3 = car3d(), p = t % ROUND_S, showAt = STALK_PULLS * PULL_S, holdAt = showAt + SHOW_S, endAt = holdAt + HOLD_S;
++    const p = t % ROUND_S, showAt = STALK_PULLS * PULL_S, holdAt = showAt + SHOW_S, endAt = holdAt + HOLD_S;
+     let pulled = 0, count = 0, high = 0, held = 0, say;
+     if (p < showAt) {
+         const q = p % PULL_S, i = Math.floor(p / PULL_S);
+@@ -950,9 +912,8 @@
+     } else {
+         say = 'stopped, the car has its lights back';
+     }
+-    // the car from the front, big, its high beams as the show switches them
+     const carH = Math.round((h - 50) * 0.64);
+-    if (C3.hasSet && C3.hasSet('side')) C3.drawCar(cv, { x: x + 10, y: y + 4, w: w - 20, h: carH }, { yaw: 172, pitch: 72 }, { lamps: high ? { high: LAMP_COL.high.concat([1]) } : {}, fit: true, pools: true });
++    band(cv, x + 24, y + carH / 2, w - 48, LAMP_COL.high, high ? 1 : 0);
+     // under it the stalk: the column's hub, the stalk out to the right, pulled towards the driver (down on the picture)
+     const gap = 26, len = Math.max(80, Math.min(150, w * 0.32)), span = 30 + len + 56 + (STALK_PULLS - 1) * gap + 8, px = x + (w - span) / 2 + 30, py = y + carH + (h - 50 - carH) * 0.42;
+     const a = (12 - 26 * pulled) * Math.PI / 180, ex = px + len * Math.cos(a), ey = py - len * Math.sin(a);
+@@ -981,9 +942,7 @@
+
+ const TOPICS = [
+     { title: 'Ambient light', draw: (cv, x, y, w, h, t) => {
+-        const C3 = car3d(), rgb = hsv((t * 40) % 360), lit = {};
+-        ['dash', 'frontDoors', 'rearDoors', 'pockets', 'handles', 'console', 'seatBacks', 'bPillars', 'roof'].forEach((g) => { lit[g] = rgb.concat([1.2]); });
+-        if (C3.hasSet && C3.hasSet('cabin')) C3.drawCar(cv, helpBox(x, y, w, h), C3.hasSet('cab45') ? { yaw: 35 + t * 12, elev: 45 } : { yaw: 0, pitch: 0 }, { cabin: true, lit, floor: false, fit: true, spin: C3.hasSet('cab45') ? null : t * 12 });
++        band(cv, x + 24, y + (h - 40) / 2, w - 48, hsv((t * 40) % 360));
+         cv.text('every region in one colour, or each its own', x + w / 2, y + h - 18, 17, C.soft, { font: 'label', align: 'center', literal: true });
+     },
+         text: 'Ambient: pick a colour, an effect and how bright, for every light at once (All) or one region (Dash, Front doors, ...). It stays on when you leave the app and comes back at the next start. The car\'s own colour gives the lights back to the car.\n\nTurn the cabin with a finger to see each region. The colour goes out over the body controller, about five writes a second, so a moving effect is gentle rather than fast.' },
+@@ -1005,26 +964,24 @@
+     },
+         text: 'On the Ambient page, Saved looks keeps up to 8 looks: every region\'s colour, the effect, how bright and the drive mode colours. Set the cabin as you like it, then Save the cabin. A tap on a look puts it all on again.\n\nPick a look to save over it, rename it or delete it. Looks stay on this head unit.' },
+     { title: 'Light shows', draw: (cv, x, y, w, h, t) => {
+-        const C3 = car3d(), p = PF.READY[0], now = PF.at(p, (t * 4) % PF.BEATS, false), on = {};
++        const p = PF.READY[0], now = PF.at(p, (t * 4) % PF.BEATS, false), on = {};
+         Object.keys(now.lamps).forEach((fn) => { on[fn] = (LAMP_COL[fn] || [255, 255, 240]).concat([now.lamps[fn]]); });
+-        if (C3.hasSet && C3.hasSet('side')) C3.drawCar(cv, helpBox(x, y, w, h), { yaw: 100, pitch: 72 }, { lamps: on, fit: true });
++        lampPreview(cv, x + 20, y, w - 40, h - 46, on);
+         cv.text(p.name + ', beat ' + (Math.floor(t * 4) % PF.BEATS + 1) + ' of ' + PF.BEATS, x + w / 2, y + h - 18, 17, C.soft, { font: 'label', align: 'center', literal: true });
+     },
+         text: 'Shows: ready made light shows over the car\'s own lamps (Flash, Party, Rear, Strobe) and your own (Yours): copy one, then switch each lamp and the cabin\'s colour on each of 16 beats. - and + set the speed.\n\nThe car on the page plays the show as it runs; turn it with a finger. Only while the car stands still.' },
+     { title: 'A show from the stalk', draw: (cv, x, y, w, h, t) => stalkHowTo(cv, x, y, w, h, t),
+         text: 'No screen needed: parked, pull the high beam stalk towards you a few times quickly and the Flash show you played last starts (the first one if you have not played one). Hold the stalk pulled for 2 s and the show stops.\n\nSettings, Flashes from the stalk: Off, or 2 to 5 pulls. Light control must be Armed. A pull counts only when it is short and the next comes soon after; a long pull is the high beam itself. Only while the car stands still: it stops as soon as the car moves.' },
+     { title: 'Outside lights', draw: (cv, x, y, w, h, t) => {
+-        const C3 = car3d();
+-        if (C3.hasSet && C3.hasSet('side')) C3.drawCar(cv, helpBox(x, y, w, h), { yaw: 35 + t * 20, pitch: 72 }, { lamps: { drl: [255, 250, 235, 1], parkL: [255, 245, 230, 1], parkR: [255, 245, 230, 1] }, fit: true });
++        lampPreview(cv, x + 20, y, w - 40, h - 46, { parkL: LAMP_COL.parkL, parkR: LAMP_COL.parkR });
+         cv.text('the car\'s own light settings', x + w / 2, y + h - 18, 17, C.soft, { font: 'label', align: 'center', literal: true });
+     },
+         text: 'Outside: the car\'s own light settings, as a coding tool sets them: rear fog lights, indicator flashes on a tap, lights fully off, rear lights with the DRL, the DRL\'s brightness.\n\nWriting needs the car\'s coding read first; each change then gets a backup and an undo.\n\nTo find where a setting lives (start-stop in the engine unit, for one): Read coding, change it with a coding app, Read coding again. The places that changed show beside the reads.' },
+     { title: 'It works at once', draw: (cv, x, y, w, h, t) => {
+         // a colour is tapped and the cabin has it; the last one gives the lights back to the car
+-        const C3 = car3d(), cols = [[255, 60, 40], [40, 200, 255], [150, 70, 255], null], p = t % 10, i = Math.min(3, Math.floor(p / 2.5)), own = [255, 190, 120];
+-        const q = p - i * 2.5, on = (cols[q > 0.7 ? i : (i + 3) % 4] || own), lit = {}, n = cols.length, gap = Math.min(76, (w - 60) / n), x0 = x + w / 2 - (n - 1) * gap / 2, cy = y + 34;
+-        ['dash', 'frontDoors', 'rearDoors', 'pockets', 'handles', 'console', 'seatBacks', 'bPillars', 'roof'].forEach((g) => { lit[g] = on.concat([1.2]); });
+-        if (C3.hasSet && C3.hasSet('cabin')) C3.drawCar(cv, { x: x + 10, y: y + 70, w: w - 20, h: h - 124 }, C3.hasSet('cab45') ? { yaw: 35, elev: 45 } : { yaw: 0, pitch: 0 }, { cabin: true, lit, floor: false, fit: true });
++        const cols = [[255, 60, 40], [40, 200, 255], [150, 70, 255], null], p = t % 10, i = Math.min(3, Math.floor(p / 2.5)), own = [255, 190, 120];
++        const q = p - i * 2.5, on = (cols[q > 0.7 ? i : (i + 3) % 4] || own), n = cols.length, gap = Math.min(76, (w - 60) / n), x0 = x + w / 2 - (n - 1) * gap / 2, cy = y + 34;
++        band(cv, x + 24, y + (h + 26) / 2, w - 48, on);
+         cols.forEach((c, k) => {
+             cv.circle(x0 + k * gap, cy, 19, (c || [90, 100, 116]).concat([255]));
+             if (!c) cv.line(x0 + k * gap - 10, cy + 10, x0 + k * gap + 10, cy - 10, 3, C.text);
+@@ -1061,7 +1018,7 @@
+         head(cv, st, act);
+         pageCoding(cv, v, st, t, act);
+     } else if (st.page === 'settings') {
+-        UI.settingsPage(cv, APP_ROWS, st.settings, act.set, { car: true, title: TITLE, appLabel: 'Lights', onBack: act.back, onHelp: act.help,
++        UI.settingsPage(cv, APP_ROWS, st.settings, act.set, { car: false, appIcon: 'tune', title: TITLE, appLabel: 'Lights', onBack: act.back, onHelp: act.help,
+             onReport: st.report ? () => st.report.open() : null, onLog: st.report ? () => st.report.openLog() : null });
+     } else {
+         head(cv, st, act);
+@@ -1075,5 +1032,4 @@
+ const DEFAULTS = {};
+ UI.DISPLAY_SETTINGS.concat(APP_ROWS).forEach((r) => { DEFAULTS[r.key] = r.default; });
+
+-module.exports = { GROUPS, membersOf, inRegion, ownOf, MODE_COLOURS, cabinAngle: () => CAB.a, cabinNow: () => ({ yaw: CAB3.yaw, elev: CAB3.elev }), cabinSlant: () => !!(car3d().hasSet && car3d().hasSet('cab45')),
+-    cabinRange: () => { const e = [30, 45, 60, 75].filter((x) => car3d().hasSet && car3d().hasSet('cab' + x)); return e.length ? [e[0], e[e.length - 1]] : [45, 45]; }, QR_ROOM, viewBox, outBox, MAX_PITCH, MAX_ROLL, regionOf, regionsOf, REGIONS, draw, TABS, TOPICS, APP_ROWS, PAGES, DEFAULTS, COLOURS, TITLE, carLamps, INFO, OUTSIDE };
++module.exports = { GROUPS, membersOf, inRegion, ownOf, MODE_COLOURS, QR_ROOM, regionOf, regionsOf, REGIONS, draw, TABS, TOPICS, APP_ROWS, PAGES, DEFAULTS, COLOURS, TITLE, INFO, OUTSIDE };

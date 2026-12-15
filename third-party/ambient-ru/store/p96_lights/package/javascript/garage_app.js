@@ -19,7 +19,6 @@ const UI = require('./garage_ui');
 const Report = require('./garage_report');
 const P = require('./pages');
 const { replyTo } = require('./kit/diag');
-const C3 = (function () { try { return require('./garage_car3d'); } catch (e) { return require('../../lib/car3d'); } })();
 const PR = require('./presets');
 const PF = require('./profiles');
 // (named CARV: start() has its own CV, the coding read, which hid this one from the flow show)
@@ -244,7 +243,7 @@ mgu.run({
         const PFILE = path.join(ctx.dataDir, 'profiles.json'), store = PF.load(PFILE);
         const listOf = (g) => PF.inGroup(g, store).filter((p) => p.pattern !== 'fogSides' || (lamps && lamps.fogSides === true));
         let presets = listOf('Party');
-        const V = { view: { yaw: 0, pitch: 30, roll: 0 }, region: 'all', customOpen: false, custom: settings.get('customColour') || null, regionColours: {}, paused: null, outsideWant: settings.get('outsideWant') || {}, live: { on: true, rows: [], note: null }, preset: 0, scene: { kind: 'solid', upper: { rgb: P.COLOURS[4][1], bright: 70 }, lower: { rgb: P.COLOURS[4][1], bright: 70 }, speed: 2 },
+        const V = { region: 'all', customOpen: false, custom: settings.get('customColour') || null, regionColours: {}, paused: null, outsideWant: settings.get('outsideWant') || {}, live: { on: true, rows: [], note: null }, preset: 0, scene: { kind: 'solid', upper: { rgb: P.COLOURS[4][1], bright: 70 }, lower: { rgb: P.COLOURS[4][1], bright: 70 }, speed: 2 },
             flash: { pattern: 'both', rate: 'normal' }, playAt: null };
 
         // the colours chosen stay on when the app is left and come back at the next start
@@ -579,13 +578,6 @@ mgu.run({
             stopAll: () => stopAll('Stop all'),
             lookAgain: () => { asked = true; if (search) search.again(); else link(); },
             region: (k) => { V.region = k; },
-            // the controller's buttons on the Ambient page: a push round (dir -1 or 1), leaning back (dp 1) or straight above (-1)
-            // each holds the car there for 10 s (owner, 2026-11-27 00:59), then it turns on by itself from that pose
-            turn: (dir, dp) => {
-                const g = SPIN.goal || { yaw: V.view.yaw, pitch: V.view.pitch };
-                SPIN.goal = { yaw: dir ? Math.round((g.yaw + dir * 45) / 45) * 45 : g.yaw, pitch: dp < 0 ? 0 : dp ? Math.min(P.MAX_PITCH, Math.max(g.pitch, 0) + 15) : g.pitch };
-                SPIN.held = now(); SPIN.vy = 0;
-            },
             outTab: (i) => { V.outTab = i; },
             outside: (k, v) => { V.outsideWant = Object.assign({}, V.outsideWant, { [k]: v }); settings.set('outsideWant', V.outsideWant, 'user'); },
             coding: () => { st.page = 'coding'; CV.list = CODING.listDumps(ctx.dataDir); },
@@ -851,7 +843,7 @@ mgu.run({
                     busy: lights._starting || lights._startTest, note: lights.startNote } : null,
                 schemesOpen: !!V.schemesOpen, schemesReady: !!V.schemesOpen && g30Ready(),
                 looks: { open: !!V.looksOpen, list: V.looks, sel: V.looksSel, note: V.looksNote || null, name: V.looksName || null, ask: !!V.looksAsk,
-                    on: V.looks.map((lk) => !!lk && LK.same(lk, V.scene, V.regionColours, V.modes)) }, modeRaw: driveMode.now(), view: V.view, region: V.region, regionColours: V.regionColours, paused: V.paused, outsideWant: V.outsideWant, outside: {}, live: V.live, outTab: V.outTab || 0, outView: OUT.view(t),
+                    on: V.looks.map((lk) => !!lk && LK.same(lk, V.scene, V.regionColours, V.modes)) }, modeRaw: driveMode.now(), region: V.region, regionColours: V.regionColours, paused: V.paused, outsideWant: V.outsideWant, outside: {}, live: V.live, outTab: V.outTab || 0,
                 coding: { state: CV.read ? CV.read.state : null, changes: CV.changes || null, note: CV.note, waiting: !!CV.waiting, saved: CV.saved, list: CV.list, codes: CV.codes, page: CV.page, ask: !!CV.ask },
                 lamps: { kind: lamps ? lamps.kind : null, running: (lamps && lamps.running) || (V.run ? 'sequence' : null), note: V.note || (lamps ? lamps.note : null), noteType: V.note ? 'warn' : lamps ? lamps.noteType : null },
             };
@@ -859,108 +851,7 @@ mgu.run({
 
         V.group = 'Party'; V.edit = false;
 
-        /* ---------- the car on the Ambient page turns like a 3D model (owner, 2026-11-27 00:45) ----------
-         * Left alone it goes round slowly and without end, leaning back and up again in a long slow wave; a finger turns
-         * it (across: round, up and down: leaning), lets go with the speed it had, and it eases back into its own turn. */
-        // it opens seen from straight above (owner, 2026-11-27 00:59), held a moment, then starts to turn and lean
-        const CRUISE = 14, REST_MS = 10000, OPEN_MS = 3000;
-        const SPIN = { vy: 0, pitch: 0, held: now() - REST_MS + OPEN_MS, goal: { yaw: 0, pitch: 0 }, drag: null, at: now(), free: 0 };
-        V.view.pitch = 0;
-        const SHOW_YAW = 100;
-        function spin(t) {
-            const dt = Math.min(0.1, (t - SPIN.at) / 1000); SPIN.at = t;
-            if (SPIN.drag) return;
-            const free = t - SPIN.held > REST_MS, s = (t - SPIN.free) / 1000;
-            V.view.free = free;
-            if (!free) {
-                // held: a button's pose eased to, or a finger's let-go speed dying out where it was left
-                if (SPIN.goal) {
-                    const dy = ((SPIN.goal.yaw - V.view.yaw) % 360 + 540) % 360 - 180;
-                    V.view.yaw = (V.view.yaw + dy * Math.min(1, dt * 4) + 360) % 360;
-                    SPIN.pitch += (SPIN.goal.pitch - SPIN.pitch) * Math.min(1, dt * 4);
-                } else { SPIN.vy *= Math.max(0, 1 - dt * 1.5); V.view.yaw = (V.view.yaw + SPIN.vy * dt + 360) % 360; }
-                V.view.pitch = Math.max(0, Math.min(P.MAX_PITCH, SPIN.pitch));
-                SPIN.free = t; SPIN.lean = SPIN.pitch;
-                return;
-            }
-            // Shows: left alone the car comes to rest side on, a little toward its nose, so a show's front and rear
-            // lamps are both in view and a flow runs along it (owner 2026-12-01 23:46: turning, the show could not be
-            // seen as it is on the car)
-            if (st.tab === 1) {
-                const dy = ((SHOW_YAW - V.view.yaw) % 360 + 540) % 360 - 180;
-                V.view.yaw = (V.view.yaw + dy * Math.min(1, dt * 1.5) + 360) % 360;
-                SPIN.vy = 0; SPIN.goal = null;
-                return;
-            }
-            // on its own: slowly round without end, leaning back and up in a long wave from the pose it was left in
-            const cruise = CRUISE + 5 * Math.sin(s * 0.11);               // its own speed drifts a little, never backwards
-            SPIN.vy += (cruise - SPIN.vy) * Math.min(1, dt * 0.6);
-            V.view.yaw = (V.view.yaw + SPIN.vy * dt) % 360;
-            const want = 30 + 16 * Math.sin(s * 0.23) + 5 * Math.sin(s * 0.07);
-            SPIN.pitch += (want - SPIN.pitch) * Math.min(1, dt * 0.35);
-            V.view.pitch = Math.max(0, Math.min(P.MAX_PITCH, SPIN.pitch));
-            SPIN.goal = null;
-        }
-        // the car on Outside turns with a finger too (OS X: every model turns), carries on and settles back
-        // (only round: from straight above it is another picture, the car jumped there, owner 2026-12-09 00:51)
-        const OUT = C3.Turner({ yaw: 35, pitch: 72 }, { minPitch: 72, maxPitch: 72, rest: 15000, tour: 18000 });
-        let outDrag = false;
-        if (ctx.onTouch) ctx.onTouch((phase, x, y) => {
-            UI.frameWake();      // a finger on the screen: draw at once (D36)
-            const t = now();
-            if (phase === 1 && st.page === 'main' && st.tab === 2) {
-                const ob = P.outBox();
-                if (x < ob.x || x >= ob.x + ob.w || y < ob.y || y >= ob.y + ob.h) return false;
-                OUT.down(x, y, t); outDrag = true; return true;
-            }
-            if (outDrag) { if (phase === 2) OUT.move(x, y, t); else { OUT.up(t); outDrag = false; } return true; }
-            if (phase === 1) {
-                const b = P.viewBox();
-                if (st.page !== 'main' || st.tab > 1 || x < b.x || x >= b.x + b.w || y < b.y || y >= b.y + b.h) return false;
-                // on Ambient the cabin picks up from where it stands (it eased back to straight while left alone)
-                if (st.tab === 0 && V.view.free) {
-                    if (P.cabinSlant && P.cabinSlant()) { const c = P.cabinNow(); V.view.yaw = c.yaw; V.view.elev = c.elev; }
-                    else V.view.yaw = P.cabinAngle ? P.cabinAngle() : 0;
-                }
-                SPIN.drag = { x: x, y: y, t: t, x0: x, y0: y, way: null }; SPIN.vy = 0; V.view.free = false;
-                return true;
-            }
-            const d = SPIN.drag;
-            if (!d) return false;
-            const dt = Math.max(1, t - d.t), dx = x - d.x, dy = y - d.y;
-            if (phase === 2 && st.tab === 0 && P.cabinSlant && P.cabinSlant()) {
-                // the slanted cabin: sideways turns it round, up and down looks from higher or lower (30 to 75 degrees, at rest 45, owner 2026-12-01 23:44)
-                // one of the two a touch: a finger going sideways never holds its height, and each height is other pictures
-                if (!d.way && Math.hypot(x - d.x0, y - d.y0) >= 14) d.way = Math.abs(y - d.y0) > Math.abs(x - d.x0) * 1.5 ? 'up' : 'round';
-                if (d.way !== 'up') V.view.yaw = (V.view.yaw + dx * 0.45) % 360;
-                const er = P.cabinRange();   // only the heights the car file has (30 to 45 while 60 and 75 still render)
-                if (d.way === 'up') V.view.elev = Math.max(er[0], Math.min(er[1], (V.view.elev != null ? V.view.elev : 45) + dy * 0.2));
-                SPIN.vy = d.way === 'up' ? 0 : SPIN.vy * 0.5 + (dx * 0.45 / dt * 1000) * 0.5;
-                SPIN.drag = Object.assign(d, { x: x, y: y, t: t });
-            } else if (phase === 2 && st.tab === 0) {
-                // Ambient: the cabin seen from above turns in its plane, so it follows the finger round its middle (the
-                // angle the finger moved about the centre; a sideways push turned it back the other way past halfway,
-                // owner 2026-12-01 23:38)
-                const b = P.viewBox(), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-                let da = (Math.atan2(y - cy, x - cx) - Math.atan2(d.y - cy, d.x - cx)) * 180 / Math.PI;
-                da = ((da + 540) % 360) - 180;
-                if (Math.hypot(x - cx, y - cy) < 24) da = 0;               // over the middle the angle jumps: hold
-                V.view.yaw = (V.view.yaw + da) % 360;
-                SPIN.vy = SPIN.vy * 0.5 + (da / dt * 1000) * 0.5;
-                SPIN.drag = { x: x, y: y, t: t };
-            } else if (phase === 2) {
-                V.view.yaw = (V.view.yaw + dx * 0.45) % 360;
-                SPIN.pitch = Math.max(0, Math.min(P.MAX_PITCH, SPIN.pitch - dy * 0.3));     // up leans it back
-                V.view.pitch = SPIN.pitch;
-                SPIN.vy = SPIN.vy * 0.5 + (dx * 0.45 / dt * 1000) * 0.5;      // what it carries on with when let go
-                SPIN.drag = { x: x, y: y, t: t };
-            } else {
-                if (t - d.t > 120) SPIN.vy = 0;                            // held still before letting go: it stays put
-                SPIN.vy = Math.max(-720, Math.min(720, SPIN.vy));
-                SPIN.drag = null; SPIN.held = t; SPIN.goal = null;          // 10 s where the finger left it, then on its own
-            }
-            return true;
-        });
+        if (ctx.onTouch) ctx.onTouch(() => { UI.frameWake(); return false; });
 
         const keys = Object.keys(P.DEFAULTS);
         let last = 0;
@@ -968,12 +859,11 @@ mgu.run({
             const t = now(), fps = UI.frameFps(val('fps'), t);
             if (t >= last && t - last < 1000 / fps - 4) return;      // (t before last: the clock was set back)
             last = t;
-            spin(t);
             keys.forEach((k) => { st.settings[k] = val(k); });
             st.demo = usingDemo(); st.now = t;
             st.status = armed() ? 'LIVE' : 'DEMO'; st.statusColor = armed() ? 'ok' : 'warm';
-            // draw only what changed (D36): the page's state and the view (V: the car's turn, regions, the show playing)
-            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, V, comfort, [bmw, slots.slot, slots.busy, slots.error, slots.before, carAmbient], lights && [lights.state, lights.lights.length, lights.error], driveMode.now(), !!(search && search.busy), lamps && [lamps.running, lamps.note]], ['view', 'live']);
+            // draw only what changed (D36): the page's state and the view (regions, the show playing)
+            const sig = UI.frameSig([st.page, st.tab, st.topic, st.settings, st.status, st.demo, V, comfort, [bmw, slots.slot, slots.busy, slots.error, slots.before, carAmbient], lights && [lights.state, lights.lights.length, lights.error], driveMode.now(), !!(search && search.busy), lamps && [lamps.running, lamps.note]], ['live']);
             if (!UI.frameDue(sig, t)) return;
             const cv = UI.zoom(ctx.canvas(UI.RW, UI.RH));
             if (cv.chrome) cv.chrome.tabs = UI.menu(P.TABS, st.tab, st.page);

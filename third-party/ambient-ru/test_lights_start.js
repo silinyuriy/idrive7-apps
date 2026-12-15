@@ -544,6 +544,143 @@ async function run() {
     one.out.show({upper:{rgb:[0,0,255],bright:55},lower:{rgb:[0,0,255],bright:55},kind:'solid'});
     await one.wait();assertEqual(one.writes,[[218,94,0,1,55,0,0,254,60]]);
     one.out.stop();
+    // Every ordered pair, including unchanged scenes and shared accents.
+    // The control path must never depend on polling order on the bus.
+    for (const proof of [null, Start.PROOF]) for (let from=0;from<G.pairs.length;from++) {
+        for (let to=0;to<G.pairs.length;to++) {
+            const c=bench({proof,known:known.slice(from).concat(known.slice(0,from))});
+            await c.show(from);
+            c.reset();
+            await c.show(to);
+            const expected=colours(to,80);
+            assertEqual(c.live,expected);
+            if (from===to) assertEqual(c.writes,[]);
+            else if (proof) {
+                assertEqual(c.writes.filter(reveal).length,1);
+                assert(c.snapshots.slice(0,-1).every(frame=>frame.every(zone=>zone[0]===0)));
+                assertEqual(c.snapshots[c.snapshots.length-1],expected);
+            } else {
+                assert(c.writes.every(d=>!dark(d)&&!ff(d)));
+                if (G.pairs[from][1].join()===G.pairs[to][1].join())
+                    assert(c.writes.every(d=>d[2]&&!G.accents.includes(d[2])));
+            }
+            c.out.stop();
+        }
+    }
+    // A speed sample can expire at any of the eight preparatory writes.
+    // Do not reveal an incomplete layout. Repair every zone individually.
+    for (let n=1;n<=8;n++) {
+        const c=bench({proof:Start.PROOF});
+        c.after=(_,i)=>{if(i===n)c.denied='Нет свежих данных о скорости.';};
+        await c.show(1);
+        assert(!c.writes.some(reveal));
+        assert(c.writes.slice(n).every(d=>d[2]&&!dark(d)&&!ff(d)));
+        assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
+
+    // A real calibration can be restricted to one brightness. The user's
+    // stored brightness always wins. No extra door/renewal broadcasts.
+    for (const denied of [null,'Нет данных о скорости.']) for(const level of [60,80]) {
+        const proof={model:Start.PROOF,level:70,levels:Array(19).fill(21)};
+        const c=bench({proof,denied});
+        c.out.show(G.make(1,level));await c.wait();
+        assertEqual(c.live,colours(1,level));
+        assertEqual(c.proof,proof);
+        assert(c.writes.every(d=>!dark(d)&&!ff(d)));
+        assertEqual(c.writes.filter(d=>!d[2]).length,denied?0:1);
+        if (!denied) {
+            assertEqual(c.writes[0],lin.writeFrame(0,0,G.pairs[1][1],level,60));
+            assertEqual(c.writes.length,13);
+            assert(c.writes.slice(1).every(d=>d[2] && !G.accents.includes(d[2])));
+        }
+        c.reset();
+        c.out.show(G.make(1,level+10));await c.wait();
+        assertEqual(c.live,colours(1,level+10));
+        assert(c.writes.every(d=>d[2]&&!dark(d)&&!ff(d)));
+        c.reset();
+        c.out.doors(['statusDoorSwitchDRD'],true,false);await c.wait();
+        c.out.doors([],true,false);await c.wait();
+        assertEqual(c.live,colours(1,level+10));
+        assert(c.writes.every(d=>d[2]));
+        c.out.stop();
+    }
+    // Initial permission is not enough if the gateway is occupied.
+    for (const reason of ['speed','door']) {
+        const c=bench({proof:{model:Start.PROOF,level:70,levels:Array(19).fill(21)}});
+        const busy=c.diag.physical(0x43,0x22,[1,2]);
+        c.out.show(G.make(1,80));
+        if (reason==='speed') c.denied='Нет свежих данных о скорости.';
+        else c.out.doors(['statusDoorSwitchDRD'],true,false);
+        await busy;await c.wait();
+        assert(c.writes.length && c.writes.every(d=>d[2]&&!ff(d)));
+        if (reason==='door') {
+            assertEqual(c.live[8].slice(1),[254,0,0]);
+            c.out.doors([],true,false);await c.wait();
+        }
+        assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
     console.log('Lights RU G30: '+count+' driver runs, capture timing, 7 palettes, fresh inventory, retries and cancellation OK');
 }
-run().catch(e=>{console.error(e);process.exit(1);});
+// Optional exhaustive combinations. Leave the regular offline Store check
+// fast on both runtimes, including the Node 8 build used by the head unit.
+async function stress() {
+    const n = G.pairs.length;
+    for (let level=10;level<=100;level++) for (let pair=0;pair<n;pair++) {
+        const expected = colours(pair,level);
+        for (const mode of ['unscaled','scaled','stale']) {
+            const proof = mode==='unscaled' ? Start.PROOF :
+                {model:Start.PROOF,level:70,levels:Array(19).fill(21)};
+            const c=bench({proof,denied:mode==='stale'?'Нет свежих данных.':null});
+            if (mode==='scaled') c.read=(_,m)=>{
+                for (let j=7;j<193;j+=10) if (m[j]) m[j]=21;
+                return m;
+            };
+            c.out.show(G.make(pair,level));await c.wait();
+            assertEqual(c.live,expected);
+            if (mode==='stale') assert(c.writes.every(d=>d[2]&&!dark(d)&&!ff(d)));
+            else if (mode==='unscaled' || level===70) assertEqual(c.writes.filter(reveal).length,1);
+            else {
+                assertEqual(c.writes.length,13);
+                assertEqual(c.writes[0],lin.writeFrame(0,0,G.pairs[pair][1],level,60));
+                assert(c.writes.slice(1).every(d=>d[2]&&!G.accents.includes(d[2])));
+            }
+            c.reset();
+            c.out.show(G.make(pair,level));await c.wait();
+            assertEqual(c.writes,[]);
+            assertEqual(c.proof,proof);
+            c.out.stop();
+        }
+    }
+    // Inject each interruption at every write, including the reveal itself.
+    const failures=['lost','refused','exception','late','door','replace'];
+    for(let pair=0;pair<n;pair++) for(let index=1;index<=9;index++) for(const mode of failures) {
+        const c=bench({proof:Start.PROOF});
+        const latest=mode==='replace'?(pair+1)%n:pair;
+        c.refuse=(_,i)=>{
+            if (i!==index) return;
+            if (mode==='lost') return null;
+            if (mode==='refused') return [0x7f,0x2e,0x22];
+            if (mode==='exception') throw new Error('test session ended');
+        };
+        c.after=(_,i)=>{
+            if (i!==index) return;
+            if (mode==='late') c.t+=11000;
+            if (mode==='door') {
+                c.denied='Дверь открыта.';
+                c.out.doors(['statusDoorSwitchDRD'],true,false);
+            }
+            if (mode==='replace') c.out.show(G.make(latest,80));
+        };
+        await c.show(pair);
+        if (mode==='door') {
+            c.denied=null;
+            c.out.doors([],true,false);await c.wait();
+        }
+        assertEqual(c.live,colours(latest,80),[pair,index,mode].join('/'));
+        c.out.stop();
+    }
+    console.log('Lights RU G30 stress: '+(n*91*3)+' starts with repeat, '+(9*n*failures.length)+' interruptions OK');
+}
+(process.argv[3]==='--stress' ? stress : run)().catch(e=>{console.error(e);process.exit(1);});

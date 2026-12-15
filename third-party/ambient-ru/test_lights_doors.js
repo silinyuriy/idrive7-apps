@@ -326,6 +326,36 @@ async function run() {
         if(mode==='hand-over') assert(b.writes.slice(1).every(w=>!w.d[3]));
         out.stop();
     }
-    console.log('Lights RU: '+checked+' G30 full cabin resets, all 19 zones, late fades, long hold, regions, up to four doors, queued writes and failures OK');
+    // All non-empty subsets of doors. Close them one by one while the
+    // gateway takes a different amount of time for each acknowledgment.
+    let groups=0;
+    for (let pair=0;pair<G.pairs.length;pair++) for (let mask=1;mask<16;mask++) {
+        const b=bench(), out=b.out;
+        b.latency=n=>80+((n*113+mask*37+pair*47)%342);
+        await b.start(saved(pair));
+        const expected = Object.assign({},b.live);
+        const open = doors.filter((d,i)=>mask&(1<<i));
+        out.doors(open.map(d=>d[0]),true,false);
+        await b.advance(3200);
+        while(open.length) {
+            for(const [,n] of open) assert(red([0,0,n,1].concat(b.live[n])), 'missing warning '+n);
+            const closing=(pair+mask)%2 ? open.pop() : open.shift();
+            b.reset();
+            b.displace(closing.slice(1));
+            out.doors(open.map(d=>d[0]),true,false);
+            await b.wait();
+            const remaining=open.map(d=>d[1]);
+            for (const {d} of b.writes) {
+                assert(d[2] && d[3], 'broadcast or release during a warning');
+                if (remaining.includes(d[2])) assert(red(d));
+                else equal(d.slice(4,8),expected[d[2]]);
+            }
+            for(const n of addresses) if(!remaining.includes(n)) equal(b.live[n],expected[n]);
+        }
+        equal(b.live,expected);
+        groups++;
+        out.stop();
+    }
+    console.log('Lights RU: '+checked+' G30 full cabin resets, '+groups+' door combinations, all 19 zones, late fades, long hold, regions, up to four doors, queued writes and failures OK');
 }
 run().catch(e=>{console.error(e);process.exit(1);});

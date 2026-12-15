@@ -202,7 +202,15 @@ function zones() {
 }
 async function lights() {
     const {load,Recorder,start,finish,t,layer} = app('p96_lights');
-    const UI=load('garage_ui'), P=load('pages'), PF=load('profiles'), lin=load('lin');
+    const UI=load('garage_ui');
+    // Count even a drawing attempt swallowed by a renderer's fallback.
+    let cars = 0;
+    const vehicle = () => { cars++; throw new Error('Unexpected vehicle preview in Lights RU'); };
+    UI.carTop = load('carview').drawCarView = load('garage_car3d').drawCar = vehicle;
+    const P=load('pages'), PF=load('profiles'), lin=load('lin');
+    // Freeze the decorative gradient so renders with and without the
+    // optional model pack can be compared pixel for pixel.
+    UI.look.still = true;
     // A modal intentionally covers the dimmed page. Check its labels against
     // other labels on the modal, separately from the already checked page.
     const hold=UI.dialogHold;
@@ -236,6 +244,14 @@ async function lights() {
         const rec = UI.shotRec(Recorder);
         P.draw(rec,v,st,0,act);
         if (['g30','g30-check','g30-error'].includes(label)) checkSchemes(rec, UI.RH + UI.SHOT_EXTRA);
+        if (label==='tab1' || label==='moving') {
+            const targets=rec.targets.filter(q=>/lcoding2|lstopall|ledit|lsmooth|lplay|lspd/.test(q.key));
+            const coding=targets.find(q=>q.key==='p96button|lcoding2');
+            const preview=labels.find(l=>l[0]==='Стоп-сигналы');
+            assert(coding && preview && coding.y+coding.h < preview[2]-preview[3], 'lamp under coding button');
+            assert(targets.some(t=>t.key.includes('lsmooth')));
+            checkControls({targets,w:UI.RW,h:UI.RH+UI.SHOT_EXTRA});
+        }
         return finish(rec,UI.RW,UI.RH+UI.SHOT_EXTRA);
     }
     await draw('cabin');
@@ -247,6 +263,15 @@ async function lights() {
     v.schemesReady = v.armed = v.ambient.ours = true;
     st.settings.doorRed='on';
     const g30 = await draw('g30');
+    for (let i=0; i<g.pairs.length; i++) {
+        v.ambient.scene = g.make(i,80);
+        const lines = (i ? await draw('g30-pair-'+i) : g30).split(' | ');
+        for (const [k,name] of ['Верхние контуры','Нижние контуры'].entries()) {
+            const hex = '#' + Buffer.from(g.pairs[i][k+1]).toString('hex').toUpperCase();
+            assert(lines.includes(name) && lines[lines.indexOf(name)+1] === hex, name+' '+hex);
+        }
+    }
+    v.ambient.scene = g.make(0,80);
     assert(g30.includes('Сигнал открытой двери') && !g30.includes('Мигание Lights RU'));
     st.settings.doorRed='off';
     for (const pair of g.pairs) for (const label of pair[0].split(' / ')) assert(g30.includes(label),label);
@@ -273,9 +298,18 @@ async function lights() {
         }
     }
     v.schemesReady = v.armed = v.schemesOpen = false;
+    // Some BDCs accept a colour but report no individual modules.
+    // The fallback is one strip, even if a BMW colour number is available.
+    v.armed=true;
+    v.ambient={scene:g.make(1,80),n:1,blind:true,ours:true,
+        lights:[{nad:0,loc:0,bus:0,part:'upper',blind:true,name:'All lights, bus 1'}]};
+    const blind=await draw('single-zone');
+    assert(blind.includes('Весь салон') && blind.includes('Нет списка модулей') &&
+        !blind.includes('Нижние контуры') && !blind.includes('Верхние контуры'));
+    v.armed=false;
     v.ambient = before;
     v.bmw={on:true,open:true,slot:4,before:7};
-    await draw('bmw');
+    assert((await draw('bmw')).includes('Цвета задаёт автомобиль'));
     v.bmw=null;
     v.looks={open:true,list:[]};
     await draw('looks');
@@ -298,13 +332,14 @@ async function lights() {
     v.armed=true; v.moving=true; st.tab=1;
     const moving = await draw('moving');
     assert(moving.includes('Только на стоянке'),moving.slice(-250));
+    assert.strictEqual(cars,0);
 }
 (async () => {
     await rgb();
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count,41);
+    assert.strictEqual(count,48);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});
