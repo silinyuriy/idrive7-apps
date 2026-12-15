@@ -7,7 +7,7 @@ const accents = [3, 6, 9, 12, 15, 16, 18];
 const line = accents.map(n => locations[n - 1]);
 // Keep the first seven positions stable. The second page has the same
 // layout with just the two colours swapped, not a second zone map.
-const petrol = [0, 95, 102];
+const petrol = [0, 95, 106];
 const colours = {
     'Мятный': [0, 255, 160], 'Розовый': [255, 0, 255],
     'Янтарный': [255, 179, 0], 'Синий': [0, 0, 255],

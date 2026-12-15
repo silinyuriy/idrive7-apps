@@ -6,8 +6,8 @@ const G = load('g30'), S = load('scenes'), LK = load('looks'), lin = load('lin')
 const known = require('../../kit/tools/fixtures/ambient_sync_trace_20261208.json').requests[0][7]
     .map((loc,i) => Object.assign(lin.place(loc), {bus:0, nad:i + 1})).sort((a,b) => a.y - b.y);
 const cabin = new Lights({known, diag: {}, log: {info(){},warn(){}}});
-const base = [['00ffa0','ff00ff'],['ffb300','0000ff'],['ff0000','005f66'],['ffb300','702963'],
-    ['00cfff','753cff'],['ffb300','ca2855'],['ffb300','005f66']];
+const base = [['00ffa0','ff00ff'],['ffb300','0000ff'],['ff0000','005f6a'],['ffb300','702963'],
+    ['00cfff','753cff'],['ffb300','ca2855'],['ffb300','005f6a']];
 const expected = base.concat(base.map(([a,b]) => [b,a]));
 assert.strictEqual(G.pageSize, 7);
 assert.strictEqual(new Set(G.pairs.map(p=>p.slice(1).join())).size, 14);
@@ -17,7 +17,8 @@ assert.deepStrictEqual(G.pairs.map(p=>p[0]), [
     'Розовый – Мятный','Синий – Янтарный','Петроль – Красный','Сливовый – Янтарный',
     'Фиолетовый – Голубой','Малиновый – Янтарный','Петроль – Янтарный'
 ]);
-for (const oldRGB of [['70ffe5','753cff'],['ffa347','ca2855'],['ffd700','007a4d']]) {
+for (const oldRGB of [['70ffe5','753cff'],['ffa347','ca2855'],['ffd700','007a4d'],
+    ['ff0000','005f66'],['ffb300','005f66'],['005f66','ff0000'],['005f66','ffb300']]) {
     const old = G.make(0,42);
     old.upper.rgb = Array.from(Buffer.from(oldRGB[0],'hex'));
     old.lower.rgb = Array.from(Buffer.from(oldRGB[1],'hex'));

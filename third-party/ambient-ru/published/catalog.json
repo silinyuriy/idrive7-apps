@@ -74,7 +74,7 @@
       "title": "Lights RU",
       "author": "silinyuriy · RU",
       "description": "Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке после короткой паузы все 19 зон загораются вместе. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.",
-      "version": "0.6.173",
+      "version": "0.6.174",
       "mguHmi": [
         "ID7",
         "ID8"
@@ -86,10 +86,10 @@
         "mgu-inputgate": "1.1.0"
       },
       "artifact": {
-        "name": "p96_lights@0.6.173.tgz",
-        "size": 1668661,
-        "sha256": "772b45c20a3bd4b6ea621a3ec8821b9b942dc858cc1126316ea4ababb4cf3e3f",
-        "url": "p96_lights@0.6.173.tgz"
+        "name": "p96_lights@0.6.174.tgz",
+        "size": 1668703,
+        "sha256": "dcc9705b7aaab29cf021cb4c66dce77006e0a62c74a0604e9b4e73689f9e63fd",
+        "url": "p96_lights@0.6.174.tgz"
       },
       "icon": "p96_lights.png",
       "iconSha256": "45bf553b187f5d5271b1f1475163e256d97a142caf557dd76c5aa26e3e454b67",

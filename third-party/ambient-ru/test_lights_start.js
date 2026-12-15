@@ -110,7 +110,7 @@ async function petrolReadback() {
                 };
                 await b.show(pair);
                 const paint = b.writes.find(d=>d[2]===(upper?nad:0));
-                assertEqual(paint.slice(5,8),[0,95,102]);
+                assertEqual(paint.slice(5,8),[0,95,106]);
                 assertEqual(seen,mode==='petrol' ? 1 : 2);
                 if (mode==='petrol' || mode==='stale') {
                     assertEqual(b.writes.map(d=>d[2]),[0,3,6,9,12,15,16,18,0]);
@@ -125,6 +125,24 @@ async function petrolReadback() {
                 checked++;
             }
         }
+    }
+    // A cached 0.6.173 look differs only by four blue counts. Selecting
+    // the built-in pair must still repaint every affected zone.
+    for (const pair of [2,6,9,13]) {
+        const old = G.make(pair,80), upper = pair >= G.pageSize;
+        const previous = upper ? old.upper : old.lower;
+        previous.rgb = [0,95,102];
+        const b = bench({autoStart:true});
+        b.out.show(old);
+        await b.wait();
+        const zones = upper ? G.accents : known.map(l=>l.nad).filter(n=>!G.accents.includes(n));
+        for (const n of zones) assertEqual(b.live[n-1],[80,0,95,102]);
+        await b.settle();
+        await b.show(pair);
+        for (const n of zones) assertEqual(b.live[n-1],[80,0,95,106]);
+        assertEqual(b.live,colours(pair,80));
+        assertEqual(previous.rgb,[0,95,102]);
+        b.out.stop();
     }
     const saved=G.make(6,80);
     saved.upper.rgb=[255,215,0];

@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.5', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.13', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.173', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке после короткой паузы все 19 зон загораются вместе. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
+    'p96_lights': ('0.6.174', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке после короткой паузы все 19 зон загораются вместе. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -164,6 +164,7 @@ def translate(app, tree):
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.171. Increase G30 red door pulse resolution and adjust the ramp to acknowledged write times.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.172. Update G30 colours and provide seven mirrored schemes on a second tab.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.173. Name G30 pairs by strip colour and distinguish Petrol from the previous Emerald on readback.\n'
+        tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.174. Use Petrol #005F6A for both G30 pairs and their mirrors. Preserve saved RGB values.\n'
         tree[JS + 'g30_start.js'] = (HERE / 'g30_start.js').read_bytes()
         tree[JS + 'g30.js'] = (HERE / 'g30.js').read_bytes()
         with tempfile.TemporaryDirectory() as d:
