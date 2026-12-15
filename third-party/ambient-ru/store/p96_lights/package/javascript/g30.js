@@ -32,4 +32,25 @@ function colour(scene, light) {
     const accent = light.loc == null ? /^(Dash|.*door line)$/i.test(light.name) : line.indexOf(light.loc) >= 0;
     return accent ? scene.upper : scene.lower;
 }
-module.exports = { matches, pairs, accents, make, colour };
+
+// Keep the warning visible. Sample a 2.4 s cosine in transport time, not UI
+// frames. At ~200 ms per write, a delayed reply must never skip a half-wave.
+// Several open doors share that same link. Do not accelerate after a stall.
+function pulse(previous, now, doors) {
+    const multi = doors > 1;
+    const delta = previous ? Math.max(0, now - previous.sent) : 0;
+    const step = Math.min(multi ? 300 : 200, delta);
+    const phase = previous && previous.phase != null ? (previous.phase + step) % 2400 : 0;
+    return { phase, sent: now, next: now + (multi ? 260 : 150), pause: 20,
+        level: 0.65 + 0.35 * Math.cos(Math.PI * phase / 1200) };
+}
+
+// The front dash strip and both front door trims meet in the driver's
+// field of view. Leave no footwell, tray or rear write between them when
+// the BDC cannot stage a common start. Never reorder a broadcast or line.
+const trim = [17, 2, 8, 1, 7, 5, 11, 4, 10, 14, 13, 19];
+function orderTrim(items) {
+    const rank = it => !it.nad ? -2 : trim.indexOf(it.nad);
+    items.sort((a,b) => rank(a) - rank(b));
+}
+module.exports = { matches, pairs, accents, make, colour, pulse, orderTrim };

@@ -275,7 +275,10 @@ async function lights() {
     assert(g30.includes('Сигнал открытой двери') && !g30.includes('Мигание Lights RU'));
     st.settings.doorRed='off';
     for (const pair of g.pairs) for (const label of pair[0].split(' / ')) assert(g30.includes(label),label);
-    for (const state of [{verified:true,note:'Модуль 1 — код 07. Флаги у 13 из 19. Без общего старта.'},
+    for (const state of [{verified:true,note:'Карта зон. Модуль 1 — код 07. Флаги у 13 из 19. Без общего старта.'},
+                         {verified:true,note:'Подготовка зон. Ноги пассажира №19. Флаги 07/00/07/00. Без общего старта.'},
+                         {verified:false,note:'Карта зон. Ноги пассажира №19. Флаги 07/00/07/00. Без общего старта.'},
+                         {busy:true,note:'№19. Повторно проверяем подсветку ног пассажира…'},
                          {verified:false,note:'Консоль №14. RGB не изменился (255,255,255). Без общего старта.'},
                          {busy:true,note:'Подготовка цветов при нулевой яркости…'}]) {
         v.start = state;
@@ -339,7 +342,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count,48);
+    assert.strictEqual(count,51);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

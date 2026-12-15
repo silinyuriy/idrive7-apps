@@ -13,3 +13,4 @@ Lights RU 0.6.160. Keep G30 background colours separate, add timed or factory do
 Lights RU 0.6.161. Separate the G30 initial line colour from door recovery, check contrasting tray hues and default to BMW door timing.
 Lights RU 0.6.162. Restore the door switch, soften single-door pulses and verify stable G30 readings per zone.
 Lights RU 0.6.163. Colour bands instead of models. Keep the G30 upper lines together on cold starts at a different brightness.
+Lights RU 0.6.164. Smooth red door pulses, keep adjacent lower strips together and recheck transient G30 module status.

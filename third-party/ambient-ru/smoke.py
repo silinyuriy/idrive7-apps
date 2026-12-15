@@ -59,10 +59,15 @@ path.join = (...parts) => {
     g30 = once(g30, 'store.lightsKnown.length === 10', 'store.lightsKnown.length === 19')
     # Respond from the in-memory LED state. FF is a simulation of
     # supported hardware, not evidence from the owner's BDC.
+    g30 = once(g30, 'const fnSeen = [], cabinSeen = [];', 'const fnSeen = [], cabinSeen = []; let footFlags = 0;')
     g30 = once(g30, "for (let i = 0; i < 26; i++) out.push.apply(out, i < b.locs.length ? [b.locs[i], carRgb[2], carRgb[1], carRgb[0], 50, 0, 0, 0, 0, 0] : [0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0]);", """
             for (let i = 0; i < 26; i++) {
                 const c = cabin[BUS.indexOf(b) + '/' + (i+1)] || {rgb:carRgb,bright:50};
                 out.push(i < b.locs.length ? b.locs[i] : 255, c.rgb[2], c.rgb[1], c.rgb[0], c.bright, 0,0,0,0,0);
+            }
+            if (b === BUS[0] && footFlags > 0) {
+                --footFlags;
+                out[186] = out[188] = 7; // simulated NAD 19 warning in the two LIN fields
             }""")
     g30 = once(g30, "rgb: d.slice(5, 8), bright: d[4]", "rgb: d[5] === 255 ? cabin[k].rgb : d.slice(5, 8), bright: d[4]")
     # Launch from saved settings without opening the Lights GUI. This
@@ -159,9 +164,22 @@ path.join = (...parts) => {
     assert(!store.g30Start);
     const closed={statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0};
     door(closed);
+    // Test the owner's on-screen path. A single 07 outlasting the old
+    // one-retry window must first block and then recover only if clear.
+    footFlags=12;
+    speed(0);
+    const checkpoint=cabinSeen.length;
+    await tap('p96button|lg30start');
+    await until('persistent passenger footwell warning', () => drawn.join(' ').includes('07/00/07/00'), 8500);
+    assert(!store.g30Start && drawn.join(' ').includes('Без общего старта'));
+    assert(cabinSeen.slice(checkpoint).every(w=>w.nad && w.bright && w.rgb!=='255,255,255'));
+    footFlags=2;
+    speed(0);
     await tap('p96button|lg30start');
     await until('stationary colour match', () => !!store.g30Start, 7000);
+    assert.strictEqual(footFlags,0);
     await until('test renewal', () => vals().every(c => c && c.secs === 60), 5000);
+    speed(0);
     const at = cabinSeen.length;
     door(closed);
     await tap('lg30|1');

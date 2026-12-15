@@ -52,11 +52,7 @@ const AGAIN_MS = 700;          // a still colour's (or a give-back's) writes onc
 // Do not finish the only repeat during the entry fade on a fast bus.
 // This is a timing margin, not a measured duration of the BMW fade.
 const DOOR_FADE_MS = 2200;
-// Application fallback, not an estimate of BMW's factory oscillator.
-const DOOR_HALF_MS = 500;
-// On one G30 strip a half-cycle fits two writes at the observed LIN rate.
-// Multiple doors share the same link. Keep only the peaks and troughs then.
-const DOOR_LEVEL = [1, 0.35, 0, 0.35];
+const DOOR_HALF_MS = 500;     // legacy on/off signal on other layouts
 const HOLD_WAIT_MS = 3000;     // hold(): the longest it waits for a write (or read-back) of ours under way
 const TRACE_N = 14;            // lines of the search kept for Send a report (trace)
 const BUSY_TRIES = 6, BUSY_MS = 400;   // a read answered "busy": asked again up to 6 times, 0.4 s, 0.8 s, ... apart
@@ -294,15 +290,11 @@ class Lights extends EventEmitter {
         return null;
     }
 
-    _softDoor() {
-        return this._openDoors.length === 1 && G30.matches(this.lights);
-    }
-
-    _doorPhase(light, now) {
+    _doorPulse(light, now) {
         const p = this._pulses.get(light);
-        if (!p) return 0;
-        if (now < p.next) return p.phase;
-        return this._softDoor() ? (p.phase + 1) % 4 : (p.phase + 2) & 2;
+        if (p && now < p.next) return p;
+        if (G30.matches(this.lights)) return G30.pulse(p, now, this._openDoors.length);
+        return { level: p && p.level ? 0 : 1, next: now + DOOR_HALF_MS, pause: DOOR_HALF_MS / 2 };
     }
 
     /** What a light shows now. */
@@ -316,7 +308,7 @@ class Lights extends EventEmitter {
         const ov = overlays && (overlays.find(o => o.door && o.test(light)) || overlays.find(o => o.test(light)));
         // (an overlay, a turn signal's glow or an open door, still shows while the lights are off by day)
         if (ov) {
-            const level = ov.door ? DOOR_LEVEL[this._doorPhase(light, now)] : 1;
+            const level = ov.door ? this._doorPulse(light, now).level : 1;
             const v = ov.at(now - ov.t0, ov.door ? level > 0 : !!this._phase);
             return { rgb: v.rgb, bright: Math.round(v.bright * level * (this._dim || 1)) };
         }
@@ -725,6 +717,8 @@ class Lights extends EventEmitter {
             if (most) items.push({ upper, first: g30, lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL });
             on.forEach((l, i) => { if (!most || key(wants[i]) !== top) items.push({ direct: g30, lights: [l], need: [l], want: wants[i], nad: l.nad }); });
             if (g30 && !individual && !most) items.sort((a,b) => Number(G30.accents.includes(b.nad)) - Number(G30.accents.includes(a.nad)));
+            if (g30 && !individual && this.scene && this.scene.g30 && !moving && !this._own.size &&
+                !(this._overs && this._overs.size)) G30.orderTrim(items);
         }
         if (!individual) return items;
         const group = this._doorGroup(items);
@@ -857,11 +851,14 @@ class Lights extends EventEmitter {
                             if (w.blink) {
                                 // Anchor to the actual transport turn, never to the render
                                 // loop. A long reply must not cause catch-up flashes.
-                                const now = this.now(), soft = this._softDoor();
-                                w.pulse = { phase: this._doorPhase(w.lights[0], now),
-                                    next: now + (soft ? DOOR_HALF_MS / 2 : DOOR_HALF_MS),
-                                    pause: soft ? 40 : DOOR_HALF_MS / 2 };
-                                this._pulses.set(w.lights[0], w.pulse);
+                                const now = this.now(), light = w.lights[0];
+                                w.previous = this._pulses.get(light);
+                                w.pulse = this._doorPulse(light, now);
+                                // The diagnostic queue may have delayed this write.
+                                // Sample again at the actual turn, before advancing.
+                                w.want = this.at(light);
+                                w.frame = writeFrame(light.bus, w.nad, w.want.rgb, w.want.bright, w.hold);
+                                this._pulses.set(light, w.pulse);
                             }
                             return send(physical);
                         });
@@ -870,7 +867,14 @@ class Lights extends EventEmitter {
                 } catch (e) { this.error = String(e && e.message || e); }
                 if (w.pulse) {
                     const now = this.now();
-                    w.pulse.next = Math.max(w.pulse.next, now + w.pulse.pause);
+                    const p = w.pulse;
+                    p.next = Math.max(p.next, now + p.pause);
+                    // Do not skip a level on a missing or rejected reply.
+                    // Keep the new rate limit, even for a rejected first peak.
+                    if (p.phase != null && !(reply && reply[0] === 0x6e && echo(0x2e, w.frame)(reply))) {
+                        p.phase = w.previous ? w.previous.phase : null;
+                        p.level = w.previous ? w.previous.level : 1;
+                    }
                     // Three or four serial replies can take longer than a
                     // half-cycle. Leave a gap after the last strip even
                     // when the first one would already be due again.

@@ -98,6 +98,7 @@ async function run() {
         assertEqual(b.writes.length,13);
         assertEqual(b.writes[0],lin.writeFrame(0,0,G.pairs[i][1],80,60));
         assert(b.writes.slice(1).every(d=>d[2] && !G.accents.includes(d[2]) && !dark(d) && !ff(d)));
+        assertEqual(b.writes.slice(1,6).map(d=>d[2]),[17,2,8,1,7], 'front strips together before footwells');
         for (const v of b.snapshots) for(const n of G.accents) assertEqual(v[n-1],expected[n-1]);
         b.reset();
         await b.show(i);
@@ -149,6 +150,93 @@ async function run() {
         assert.strictEqual(b.reads,2);
         assertEqual(b.writes,[]);
         b.out.stop();
+    }
+    // The photo shows NAD 19 and only the first nonzero 07 byte.
+    // Exercise both individual indicators as well as the recorded pair.
+    // No staging on an unresolved flag or a single clean sample.
+    const foot = 3 + 18*10;
+    for (const fault of [[7,0,7,0],[7,0,0,0],[0,0,7,0]]) {
+        for (const mode of ['after-three','flicker','persistent','hot','missing','white','moving','cancel','other']) {
+            const c=bench();
+            await c.show(1); await c.settle();
+            c.read=(n,m)=>{
+                if (n===1 || (mode==='after-three' && n<=3) || mode==='persistent' ||
+                    (mode==='flicker' && n%2)) m.splice(foot+6,4,...fault);
+                if (n===2) {
+                    if (mode==='missing') return null;
+                    if (mode==='hot') m[foot+7]=7;
+                    if (mode==='other') m[9]=m[11]=7;
+                    if (mode==='white') m[foot+5]=1;
+                    if (mode==='moving') c.denied='Автомобиль движется.';
+                    if (mode==='cancel') c.out.checkStart();
+                }
+                return m;
+            };
+            const at=[];
+            c.after=()=>at.push(c.reads);
+            await c.test();
+            if (mode==='after-three') {
+                assertEqual(at[0],5);
+                assertEqual(c.proof,Start.PROOF,c.out.startNote);
+                assertEqual(c.writes.filter(reveal).length,1);
+                assertEqual(c.live,colours(1,80));
+            } else {
+                assert(!c.proof && c.reads<=5,mode);
+                assertEqual(c.writes,[],mode);
+                if (mode==='persistent'||mode==='flicker') {
+                    assert(/Карта зон.*№19.*07.*Без общего старта/.test(c.out.startNote),c.out.startNote);
+                    assert(c.out.startNote.includes(fault.map(x=>x?'07':'00').join('/')));
+                }
+            }
+            c.out.stop();
+        }
+    }
+    // Do not block a real warning through the module-19 settling delay.
+    {
+        const c=bench();
+        await c.show(1); await c.settle();
+        c.read=(_,m)=>{m[foot+6]=m[foot+8]=7;return m;};
+        let elapsed=0;
+        c.out.sleep=async ms=>{
+            elapsed+=ms; c.t+=ms;
+            c.out.doors(['statusDoorSwitchPSD'],true,false);
+        };
+        await c.test();
+        assert(elapsed>0 && elapsed<=75 && !c.proof);
+        assertEqual(c.reads,1);
+        assertEqual(c.writes,[lin.writeFrame(0,3,[255,0,0],100,5)]);
+        c.out.doors([],true,false);await c.wait();
+        assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
+    // A flag can first appear at any read barrier, even after the tray
+    // check. Re-read only, never issue a second group brightness command.
+    for (let phase=1;phase<=6;phase++) for (const persistent of [true,false]) {
+        const c=bench();
+        await c.show(1); await c.settle();
+        c.read=(n,m)=>{
+            if(n===phase || (persistent && n>phase)) m[foot+6]=m[foot+8]=7;
+            return m;
+        };
+        await c.test();
+        assertEqual(!!c.proof,!persistent,c.out.startNote);
+        assertEqual(c.writes.filter(reveal).length,!persistent || phase===6 ? 1 : 0);
+        if (persistent) assert(c.out.startNote.includes('№19'));
+        assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
+    for (let pair=0;pair<7;pair++) {
+        const c=bench({proof:Start.PROOF});
+        c.read=(n,m)=>{
+            if (n<=2) m[foot+6]=m[foot+8]=7;
+            return m;
+        };
+        await c.show(pair);
+        assertEqual(c.writes.filter(reveal).length,1);
+        assertEqual(c.snapshots.length,9);
+        assert(c.snapshots.slice(0,8).every(s=>s.every(v=>v[0]===0)));
+        assertEqual(c.snapshots[8],colours(pair,80));
+        c.out.stop();
     }
     const b=bench();
     await b.show(1);await b.settle();
@@ -470,6 +558,7 @@ async function run() {
             assertEqual(c.writes.filter(reveal).length,mode==='post'?1:0);
         } else {
             assertEqual(c.proof,{model:Start.PROOF,level:70,levels},mode+' '+note);
+            if(mode==='steady') assertEqual(c.writes[0][2],14,'do not rewrite correctly scaled zones');
             assertEqual(c.writes.filter(reveal).length,1);
             const boot=bench({proof:JSON.parse(JSON.stringify(c.proof))});
             boot.read=(_,m)=>c.read(10,m);

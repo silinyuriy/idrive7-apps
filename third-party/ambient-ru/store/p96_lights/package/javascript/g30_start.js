@@ -45,12 +45,23 @@ function inventory(raw) {
         fail('Неполный ответ блока подсветки.');
     const ls = Lin.parseStatus(0, raw);
     if (!G.matches(ls)) fail('Проверьте подключение 19 модулей G30.');
+    if (ls.some(l => raw[3 + (l.nad - 1) * 10 + 5] !== 0)) fail('Дождитесь выключения белой подсветки.');
     const faults = ls.filter(l => l.fault);
     if (faults.length) {
         const first = faults[0].nad, off = 3 + (first - 1) * 10;
-        const code = Array.prototype.slice.call(raw, off + 6, off + 10).find(n => n);
-        const problem = new Error('Модуль ' + first + ' — код ' + ('0' + code.toString(16)).slice(-2).toUpperCase() +
-            '. Флаги у ' + faults.length + ' из 19.');
+        const flags = Array.prototype.slice.call(raw, off + 6, off + 10);
+        const hex = n => ('0' + n.toString(16)).slice(-2).toUpperCase();
+        const foot = first === 19 && faults.length === 1;
+        const problem = new Error(foot ? 'Ноги пассажира №19. Флаги ' + flags.map(hex).join('/') + '.' :
+            'Модуль ' + first + ' — код ' + hex(flags.find(n => n)) + '. Флаги у ' + faults.length + ' из 19.');
+        problem.flags = flags;
+        problem.nad = first;
+        problem.level = raw[off+4];
+        // The dashboard used to show only the first nonzero byte. The
+        // photo cannot distinguish a paired 07 from an isolated short/open
+        // indication. Only take more *readings* in this narrow case.
+        problem.foot07 = foot && flags[1] === 0 && flags[3] === 0 &&
+            flags.every(x => x === 0 || x === 7);
         // Paired 07 appeared on different subsets in two real captures.
         // Retry the read once before staging. Never accept a remaining flag.
         problem.repeat = faults.every(l => {
@@ -59,7 +70,6 @@ function inventory(raw) {
         });
         throw problem;
     }
-    if (ls.some(l => raw[3 + (l.nad - 1) * 10 + 5] !== 0)) fail('Дождитесь выключения белой подсветки.');
     return ls;
 }
 
@@ -203,18 +213,26 @@ async function attempt(out, hold) {
     out._starting = true;
     try {
         await exclusive(out.diag, async physical => {
-            const exchange = async (sid, data) => {
+            // Yield to a newly opened door or cancellation during settling,
+            // without sending a poll or allowing an unrelated write through.
+            const pause = async ms => {
+                for (let left = ms; left > 0; left -= 75) {
+                    await out.sleep(Math.min(left,75));
+                    valid();
+                }
+            };
+            const exchange = async (sid, data, settling) => {
                 const write = sid === 0x2e;
                 // The gateway can keep a LIN inventory pending for several
                 // seconds. One retry for a missing/busy preflight READ only.
                 // Never replay an ambiguous write or stretch a dark interval.
-                const probe = !write && !touched;
+                const probe = !write && !touched && !settling;
                 for (let pass = 0; ; pass++) {
                     valid();
                     const budget = Math.min(start + 45000,
                         darkAt !== null && !revealed ? darkAt + MAX_DARK_MS : Infinity) - out.now();
                     if (budget < 100) fail(phase + '. Истекло время проверки.');
-                    const timeout = Math.min(budget, write ? 1500 : probe ? 12000 : 6000);
+                    const timeout = Math.min(budget, write ? 1500 : settling && touched ? 1800 : probe ? 12000 : 6000);
                     let r;
                     try {
                         r = await physical(Lin.BDC, sid, data, timeout,
@@ -232,7 +250,7 @@ async function attempt(out, hold) {
                     const nrc = r && r[0] === 0x7f && r[1] === sid && r[2];
                     if (probe && !pass && (!r || nrc === 0x21 || nrc === 0x78)) {
                         status(out, phase + '. Повторное чтение…');
-                        await out.sleep(500);
+                        await pause(500);
                         continue;
                     }
                     const label = write ? (data[2] ? 'Запись №' + data[2] : 'Общая запись') : phase;
@@ -240,7 +258,40 @@ async function attempt(out, hold) {
                         r ? '. Неверный ответ BDC.' : '. Нет ответа BDC.'));
                 }
             };
-            const read = async () => inventory(await exchange(0x22, READ));
+            // NAD 19 is the front passenger footwell on this exact layout.
+            // A lone 07 can outlast the first 650 ms retry. Never mask it or
+            // write a colour to clear it. Require TWO clean full inventories
+            // in a row before proceeding. No reset of the overall deadline.
+            let extra = 0;
+            const read = async () => {
+                let foot = null, clean = false;
+                for (;;) {
+                    try {
+                        const ls = inventory(await exchange(0x22, READ, !!foot));
+                        if (!foot || clean) return ls;
+                        clean = true;
+                    } catch (e) {
+                        if (e.flags) {
+                            out.log.info('lights: G30 ' + phase + ' NAD ' + e.nad + ', ' +
+                                e.flags.join('/') + ', ' + e.level + ' %');
+                            e.message = phase + '. ' + e.message;
+                        }
+                        if (!e.foot07) throw e;
+                        foot = e;
+                        clean = false;
+                    }
+                    // Bound the extra reads across the entire attempt. Once
+                    // staging has begun there is room for a single recovery.
+                    const limit = touched ? 2 : 4;
+                    if (extra + (clean ? 1 : 2) > limit) throw foot;
+                    const wait = clean ? 350 : touched ? 300 : [650,1250,1800][extra];
+                    if (darkAt !== null && !revealed &&
+                        out.now() - darkAt + wait + (clean ? 2100 : 4250) > MAX_DARK_MS) throw foot;
+                    extra++;
+                    status(out, clean ? '№19. Подтверждаем состояние всех зон…' : '№19. Повторно проверяем подсветку ног пассажира…');
+                    await pause(wait);
+                }
+            };
             const put = async data => {
                 valid();
                 touched = true;
@@ -257,21 +308,25 @@ async function attempt(out, hold) {
             phase = 'Карта зон';
             try { reference = await read(); }
             catch (e) {
-                if (!e.repeat) throw e;
+                if (!e.repeat || e.foot07 || extra) throw e;
                 status(out, 'Повторная проверка модулей с кодом 07…');
-                await out.sleep(650);
+                await pause(650);
                 reference = await read();
             }
             if (test) {
                 // A stale acknowledgment or factory fade can leave one or
                 // more LEDs behind. Directly restore only those LEDs once,
                 // using their final colour, and take a fresh measurement.
-                const lag = reference.filter(l => l.bright !== p.level || !hue(l,p));
-                if (lag.length) {
-                    status(out, 'Проверяем цвет и яркость ещё раз. Зон — ' + lag.length + '.');
+                const lag = reference.filter(l => !l.bright || l.bright > p.level || !hue(l,p));
+                if (lag.length || reference.some(l => l.bright !== p.level)) {
+                    // The G30 scales each light differently (e.g. 21 for
+                    // a request of 70). Do not re-write 14 correct lamps
+                    // before measuring a second time.
+                    status(out, lag.length ? 'Проверяем цвет и яркость ещё раз. Зон — ' + lag.length + '.' :
+                        'Сверяем яркость всех 19 зон…');
                     phase = 'Повторный замер';
                     for (const l of lag) await put(Lin.writeFrame(0,l.nad,p.wants[l.nad-1].rgb,p.level,hold));
-                    await out.sleep(500);
+                    await pause(500);
                     let previous = reference;
                     reference = await read();
                     // A first reading can still reflect entry lighting. If
@@ -284,7 +339,7 @@ async function attempt(out, hold) {
                             out.log.info('lights: G30 до старта. ' + issue);
                             status(out, 'Ждём стабильной яркости всех 19 зон…');
                             previous = reference;
-                            await out.sleep(650);
+                            await pause(650);
                             reference = await read();
                             const retry = unstable(reference, previous, p);
                             if (retry) fail('До старта. ' + retry);
@@ -311,7 +366,7 @@ async function attempt(out, hold) {
                     // A read immediately after 6E can still be the prior
                     // frame. One more fresh read. Never retry the write.
                     status(out, 'Консоль №14. Повторный замер…');
-                    await out.sleep(450);
+                    await pause(450);
                     b = (await read())[TRAY - 1];
                 }
                 out.log.info('lights: G30 №14 ' + [a.bright,...a.rgb].join() + ' -> ' +
@@ -322,14 +377,14 @@ async function attempt(out, hold) {
                 await put(Lin.writeFrame(0, TRAY, p.base, 0, STAGE_S));
                 let off = (await read())[TRAY - 1];
                 if (off.bright === b.bright && exact(off.rgb,b.rgb)) {
-                    await out.sleep(450);
+                    await pause(450);
                     off = (await read())[TRAY - 1];
                 }
                 if (off.bright !== 0) fail('Модуль консоли остался включён.');
                 await put(brightness(TRAY));
                 let after = (await read())[TRAY - 1];
                 if (!after.bright) {
-                    await out.sleep(450);
+                    await pause(450);
                     after = (await read())[TRAY - 1];
                 }
                 if (after.bright !== a.bright || !sameSample(after,a,p,profile)) fail('Модуль консоли не сохранил цвет.');
@@ -361,7 +416,7 @@ async function attempt(out, hold) {
                 // A read just after the single reveal can contain an old
                 // brightness value. Re-read once, without re-sending it.
                 out.log.info('lights: G30 после старта. ' + mismatch);
-                await out.sleep(450);
+                await pause(450);
                 mismatch = check(await read());
             }
             if (mismatch) fail('После старта. ' + mismatch);
