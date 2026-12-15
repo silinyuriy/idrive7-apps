@@ -38,6 +38,8 @@ const { BDC, BUSES, BDC_G11, parseStatus, writeFrame, releaseFrame } = require('
 const S = require('./scenes');
 const Start = require('./g30_start');
 const G30 = require('./g30');
+const DR = require('./door');
+const { exclusive } = require('./turns');
 
 const HOLD_S = 60, RENEW_MS = 40000, MOVE_HOLD_S = 5, MOVE_RENEW_MS = 3000;
 const PAUSE_MS = 10000, FAILS = 4, RELEASE_TRIES = 3;
@@ -90,6 +92,8 @@ class Lights extends EventEmitter {
         this.startVerified = o.startProof === Start.PROOF;
         this._startId = 0; this._starting = this._startTest = this._startPending = false;
         this.startNote = null;
+        this._openDoors = [];
+        this._doorReturns = new Map();  // light -> { key, line, due }, never an old RGB snapshot
         this.writeFirst = !!o.writeFirst;
         this.blind = this.lights.length > 0 && this.lights.every((l) => l.blind);
         this.readFail = false;         // the last find(): reads busy or silent (the kind blind mode is for)
@@ -283,8 +287,10 @@ class Lights extends EventEmitter {
         const now = this.now();
         if (this.carOwns(light)) return null;
         if (this._flash && now < this._flash.until) return { rgb: this._flash.rgb, bright: 100 };
-        // the overlay set last wins
-        const ov = this._overs ? Array.from(this._overs.values()).reverse().find((o) => o.test(light)) : null;
+        // A saved region selected while the door is open must not hide
+        // the warning. Closing restores the latest selection for that zone.
+        const overlays = this._overs && Array.from(this._overs.values()).reverse();
+        const ov = overlays && (overlays.find(o => o.door && o.test(light)) || overlays.find(o => o.test(light)));
         // (an overlay, a turn signal's glow or an open door, still shows while the lights are off by day)
         if (ov) { const v = ov.at(now - ov.t0, !!this._phase); return { rgb: v.rgb, bright: Math.round(v.bright * (this._dim || 1)) }; }
         const sc = scene || this.scene;
@@ -297,6 +303,7 @@ class Lights extends EventEmitter {
     cancelStart() { Start.cancel(this); }
 
     show(scene) {
+        this._doorReturns.clear();
         Start.cancel(this);
         this.startNote = null;
         this._startPending = !!(this.startVerified && scene.g30);
@@ -320,6 +327,7 @@ class Lights extends EventEmitter {
     }
 
     carColour() {
+        this._doorReturns.clear();
         Start.cancel(this);
         this.startNote = null;
         clearTimeout(this._onceTimer);
@@ -332,6 +340,7 @@ class Lights extends EventEmitter {
     }
 
     flash(rgb, ms) {
+        this._doorReturns.clear();
         Start.cancel(this);
         this._flash = { rgb, until: this.now() + (ms || 600) };
         this._frame = null;
@@ -348,7 +357,7 @@ class Lights extends EventEmitter {
      * still (Garage): the colour does not move (a region's own), so it is held and renewed as a still scene is. Taken as
      * moving it was written every 3 s, the most wanted colour to every light first: the regions flashed each other's colour.
      */
-    overlay(key, test, at, still) {
+    overlay(key, test, at, still, defer) {
         if (!this._overs) this._overs = new Map();
         if (!test) {
             const gone = this._overs.get(key);
@@ -360,12 +369,50 @@ class Lights extends EventEmitter {
         } else {
             Start.cancel(this);
             this._overs.delete(key);
-            this._overs.set(key, { test, at, t0: this.now(), still: !!still });
+            this._overs.set(key, { test, at, t0: this.now(), still: !!still, door: String(key).startsWith('door|') });
             if (still) { this._checks = 1; this._checkAt = 0; this._checkOff = false; }
+        }
+        this._frame = null;
+        if (!defer) this._kick();
+    }
+
+    // Apply the whole four-door notification before kicking the writer. A
+    // door can close while another is still flashing or a request is pending.
+    doors(open, signal, two, restore = true) {
+        const closed = this._openDoors.filter(k => !open.includes(k));
+        this._openDoors = open.slice();
+        for (const [light, r] of this._doorReturns) {
+            if (open.includes(r.key) || !restore) this._doorReturns.delete(light);
+        }
+        // Install new warnings before removing old ones so that simultaneous
+        // changes never pass through an empty set of overlays.
+        if (signal) open.forEach(k => this.overlay('door|' + k,
+            l => DR.lightsOf(this.lights, k, two).includes(l), DR.blink, false, true));
+        for (const k of Object.keys(DR.DOORS)) {
+            if (!signal || !open.includes(k)) this.overlay('door|' + k, null, null, false, true);
+        }
+        if (restore && !this.held && !this._stopped && !this.blind) {
+            // The BDC can replace a door's colours without changing _last.
+            // Reassert only lights we currently own, including saved regions.
+            for (const key of closed) {
+                const lines = DR.lightsOf(this.lights, key, true);
+                for (const l of this.lights) {
+                    if (l.nad && l.name.startsWith(DR.DOORS[key] + ' ') && this.at(l))
+                        this._doorReturns.set(l, { key, line: lines.includes(l), closed: this.now(), due: 0 });
+                }
+            }
         }
         this._frame = null;
         this._kick();
     }
+
+    // Discovery reads can take several seconds. Never start one across an
+    // active door transition, but allow discovery with an empty inventory.
+    get doorBusy() {
+        return !!(this.lights.length && !this.blind &&
+            (this._doorReturns.size || (this._openDoors.length && this.scene)));
+    }
+
     /** Garage: the lights of ours that test picks and nothing of ours colours any more, given back one by one. */
     _letGo(test) {
         this.lights.forEach((l) => {
@@ -373,9 +420,9 @@ class Lights extends EventEmitter {
         });
     }
     /** Garage: whether what is on moves (an effect, a flash, a blinking door), a still overlay does not. */
-    _moving(flashPad) {
+    _moving(flashPad, ignoreDoors) {
         if (S.moves(this.scene) || (this._flash && this.now() < this._flash.until + (flashPad || 0))) return true;
-        return !!this._overs && Array.from(this._overs.values()).some((o) => !o.still);
+        return !!this._overs && Array.from(this._overs.values()).some((o) => !o.still && !(ignoreDoors && o.door));
     }
 
     /**
@@ -442,7 +489,7 @@ class Lights extends EventEmitter {
         return new Promise((res) => { this._cmds.push({ data, res }); this._kick(); });
     }
 
-    stop() { Start.cancel(this); this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
+    stop() { this._doorReturns.clear(); Start.cancel(this); this._stopped = true; clearTimeout(this._timer); clearTimeout(this._onceTimer); this._cmds.splice(0).forEach((c) => c.res(null)); }
 
     /** Every bus with a light of ours on it given back (one write each), then once more. */
     _giveBack() {
@@ -465,12 +512,15 @@ class Lights extends EventEmitter {
                 : { r, lights: this.lights.filter((l) => l.bus === r.bus), frame: releaseFrame(r.bus, ALL), off: true };
         }
         const now = this.now(), flashing = !!(this._flash && now < this._flash.until + 50), over = !!(this._overs && this._overs.size);
-        if (!this.scene && !flashing && !over) return null;
+        if (!this.scene && !flashing && !over) { this._doorReturns.clear(); return null; }
         if (this.scene && this.scene.g30 && !over && !flashing && !G30.matches(this.lights)) {
+            this._doorReturns.clear();
             this._frame = null;
             return null;
         }
-        const moving = this._moving(50), renew = moving ? MOVE_RENEW_MS : RENEW_MS, hold = moving ? MOVE_HOLD_S : HOLD_S;
+        // A blinking strip needs a short hold. Applying that timer to all
+        // 19 static lights can keep the bus busy longer than the renewal.
+        const backgroundMoves = this._moving(50, true);
         for (let tries = 0; tries < 2; tries++) {
             if (!this._frame || !this._frame.todo.length) {
                 if (this._frame && this._frame.wrote) this._frames.push(now);
@@ -479,6 +529,8 @@ class Lights extends EventEmitter {
             }
             while (this._frame.todo.length) {
                 const it = this._frame.todo.shift();
+                const moving = backgroundMoves || it.blink;
+                const renew = moving ? MOVE_RENEW_MS : RENEW_MS, hold = moving ? MOVE_HOLD_S : HOLD_S;
                 // renewed in time for its hold, which may be a shorter one than now's (#197: a blink's writes hold 5 s,
                 // and the still colour after it was renewed only after 40 s: the car's own colour in between)
                 const due = it.need.some((l) => {
@@ -487,9 +539,9 @@ class Lights extends EventEmitter {
                     // and brightness. An animation's tolerance could stall it.
                     return !(this._startTest ? Start.same(it.want, had) : same(it.want, had)) || now - had.at > Math.min(renew, had.hold * 1000 - 2000);
                 });
-                if (!due) continue;
+                if (!due && !it.restore) continue;
                 this._frame.wrote = true;
-                return { first: it.first, lights: it.lights, want: it.want, hold, frame: writeFrame(it.lights[0].bus, it.nad, it.want.rgb, it.want.bright, hold) };
+                return Object.assign(it, { hold, frame: writeFrame(it.lights[0].bus, it.nad, it.want.rgb, it.want.bright, hold) });
             }
         }
         return null;
@@ -501,6 +553,12 @@ class Lights extends EventEmitter {
      */
     _plan(t) {
         const items = [], moving = this._moving(50);
+        const warnings = this._overs ? Array.from(this._overs.values()).filter(o => o.door) : [];
+        for (const [l, r] of this._doorReturns) {
+            if (!this.lights.includes(l) || !l.name.startsWith(DR.DOORS[r.key] + ' ') || !this.at(l))
+                this._doorReturns.delete(l);
+        }
+        const individual = warnings.length || this._doorReturns.size;
         for (let bus = 0; bus < BUSES.length; bus++) {
             // (no scene: only the lights an overlay or a flash colours; the others keep the car's own colour)
             const all = this.lights.filter((l) => l.bus === bus).sort((a, b) => a.y - b.y);
@@ -528,11 +586,22 @@ class Lights extends EventEmitter {
             // wanted colour until their own writes came (#264: the upper lights flashed the lower colour), so then only
             // the lights due are written, each its own colour.
             if (most && !moving && count[top] < on.length && on.every((l, i) => key(wants[i]) !== top || same(wants[i], this._last.get(l)))) most = null;
-            if (g30 && !first) most = null;  // overlays, partial changes, renewals
+            if (individual || (g30 && !first)) most = null;  // overlays, partial changes, renewals
             if (most) items.push({ first, lights: on, need: on.filter((l, i) => key(wants[i]) === top), want: most, nad: ALL });
             on.forEach((l, i) => { if (!most || key(wants[i]) !== top) items.push({ lights: [l], need: [l], want: wants[i], nad: l.nad }); });
         }
-        return items;
+        if (!individual) return items;
+        const now = this.now(), lines = [], signals = [], trim = [], rest = [];
+        for (const it of items) {
+            const l = it.lights[0], pending = this._doorReturns.get(l);
+            it.blink = warnings.some(o => o.test(l));
+            if (it.blink) signals.push(it);
+            else if (pending && now >= pending.due) {
+                it.restore = pending;
+                (pending.line ? lines : trim).push(it);
+            } else rest.push(it);
+        }
+        return lines.concat(signals, trim, rest);
     }
 
     /** A still colour's writes once more (a light that missed one takes it now), or the give-back once more. */
@@ -556,6 +625,8 @@ class Lights extends EventEmitter {
         }
         if (!this._holds.size) this.log.info('lights: holding the writes (' + key + ')');
         Start.cancel(this);
+        this._doorReturns.clear();
+        this._frame = null;
         this._holds.add(key);
         clearTimeout(this._timer); this._timer = null;
         if (!this._running) return Promise.resolve();
@@ -591,7 +662,7 @@ class Lights extends EventEmitter {
                     continue;
                 }
                 if (this._checkAt && this.now() >= this._checkAt && !this._release.length) { this._checkAt = 0; this._again(); continue; }
-                if (this._startPending || this._startTest) {
+                if ((this._startPending || this._startTest) && !this._doorReturns.size) {
                     if (await Start.attempt(this, HOLD_S)) continue;
                     if (this._stopped || this.held) return;
                 }
@@ -603,13 +674,29 @@ class Lights extends EventEmitter {
                     // (Garage: an overlay too. With no scene the writing ended after its first frame: an open door glowed once, a
                     // region's own colour ran out after 5 s)
                     const moving = this._moving(0), over = !!(this._overs && this._overs.size);
-                    const next = moving ? 40 : this._checkAt ? Math.max(20, this._checkAt - this.now()) : 1000;
+                    let next = moving ? 40 : this._checkAt ? Math.max(20, this._checkAt - this.now()) : 1000;
+                    for (const r of this._doorReturns.values()) next = Math.min(next, Math.max(20, r.due - this.now()));
                     if (this.scene || moving || over || this._checkAt) this._timer = setTimeout(() => this._kick(), next);
                     return;
                 }
                 let reply = null;
                 // one write at a time (the gateway takes no second); a busy gateway is asked again soon, not after 1 s
-                try { reply = await this.diag.physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame), { retryBaseMs: 20, maxRetries: 10, urgent: true }); } catch (e) { this.error = String(e && e.message || e); }
+                try {
+                    const send = physical => physical(this.bdc, 0x2e, w.frame, 1500, echo(0x2e, w.frame),
+                        { retryBaseMs: 20, maxRetries: w.blink || w.restore ? 1 : 10, urgent: true });
+                    if (w.blink || w.restore) {
+                        // A request waiting behind another client can be stale
+                        // before it reaches the transport (close/reopen, stop).
+                        const frame = this._frame;
+                        let stale = false;
+                        reply = await exclusive(this.diag, physical => {
+                            if (this._stopped || this.held || this._frame !== frame) { stale = true; return; }
+                            if (w.restore) w.restore.sent = this.now();
+                            return send(physical);
+                        });
+                        if (stale) continue;
+                    } else reply = await send(this.diag.physical.bind(this.diag));
+                } catch (e) { this.error = String(e && e.message || e); }
                 // On an empty cache a handback while the first group
                 // request was in flight had no remembered bus to release.
                 // Even a lost acknowledgment may have lit the whole bus.
@@ -617,7 +704,18 @@ class Lights extends EventEmitter {
                     this._release.push({ bus: 0 });
                     this._checks = 1; this._checkAt = 0; this._checkOff = true;
                 }
-                if (reply && reply[0] === 0x6e && (!w.first || echo(0x2e, w.frame)(reply))) {
+                if (reply && reply[0] === 0x6e && (!(w.first || w.restore || w.blink) || echo(0x2e, w.frame)(reply))) {
+                    // The factory fade can finish after the first ACK. One
+                    // bounded refresh re-evaluates the current colour then.
+                    if (w.restore && this._doorReturns.get(w.lights[0]) === w.restore) {
+                        if (w.restore.line && !w.restore.due) {
+                            const delta = w.restore.sent - w.restore.closed, ack = this.now() - w.restore.closed;
+                            this.log.info('lights: возврат цвета двери, модуль ' + w.nad +
+                                ', отправка через ' + delta + ' мс, ответ через ' + ack + ' мс');
+                        }
+                        if (w.restore.due || w.hold !== HOLD_S) this._doorReturns.delete(w.lights[0]);
+                        else w.restore.due = this.now() + AGAIN_MS;
+                    }
                     this._fails = 0; this.writes++; this._times.push(this.now());
                     // (a bus given back: once more later; one not taken is not)
                     if (w.off && w.r.bus !== undefined && !w.r.again && this._gave.indexOf(w.r.bus) < 0) this._gave.push(w.r.bus);
@@ -633,7 +731,15 @@ class Lights extends EventEmitter {
                     // An unconfirmed group colour is not a base for its
                     // exceptions. In particular, do not light the background
                     // first after a busy gateway rejected the strip colour.
-                    if (w.first) this._frame = null;
+                    if (w.first || w.restore) this._frame = null;
+                    if (w.restore && this._doorReturns.get(w.lights[0]) === w.restore) {
+                        // One addressed retry. A persistent refusal must not
+                        // starve other doors or a subsequent discovery.
+                        if (w.restore.retried) {
+                            this._doorReturns.delete(w.lights[0]);
+                            this._last.delete(w.lights[0]);
+                        } else w.restore.retried = true;
+                    }
                     // a give-back not taken: tried RELEASE_TRIES times, then left (the light's colour runs out by itself
                     // within its hold), so a body module that has gone to sleep is not asked again and again
                     if (w.off && (w.r.tries || 0) + 1 < RELEASE_TRIES) this._release.push(Object.assign({}, w.r, { tries: (w.r.tries || 0) + 1 }));

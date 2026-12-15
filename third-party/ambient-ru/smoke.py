@@ -157,19 +157,34 @@ path.join = (...parts) => {
     door({statusDoorSwitchDRD: 1});
     await until('only the driver door signals', () => red(9), 5000);
     assert(footwells(), 'door open: both footwells must keep the active colour');
-    door({statusDoorSwitchDRD: 1, statusDoorSwitchPSDR: 'TUER_OFFEN'});
+    // A partial event must leave the driver warning in effect.
+    door({statusDoorSwitchPSDR: 'TUER_OFFEN'});
     await until('both open doors signal', () => red(9) && red(6), 5000);
     assert(footwells());
-    door({statusDoorSwitchPSDR: 1});
+    door({statusDoorSwitchDRD: 'TUER_GESCHLOSSEN', statusDoorSwitchPSDR: 1});
     await until('driver door back to mint', () => is(cabin['0/9'], G.pairs[0][1]) && red(6), 5000);
     await tap('p96tog|ldoorred');
     assert.strictEqual(store.doorRed, 'off');
     await until('switch off with door still open', () => matches(0), 5000);
-    for (const state of [{}, {statusDoorSwitchPSD: 1}, {statusDoorSwitchDRDR: 1, statusDoorSwitchPSD: 1}, {}]) {
+    for (const state of [closed, {statusDoorSwitchPSD: 1}, {statusDoorSwitchDRDR: 1, statusDoorSwitchPSD: 1}, closed]) {
         door(state);
         await sleep(200);
         assert(matches(0), 'door signal disabled: all 19 modules keep their colours');
     }
+    // The car can mask and then replace the colour without changing
+    // Lights' last acknowledged cache, even with its own red signal off.
+    await sleep(1300);
+    door({statusDoorSwitchDRD: 1});
+    await sleep(100);
+    const displaced = () => { for (const n of [7,8,9]) cabin['0/'+n] = {rgb:carRgb, bright:35, secs:0}; };
+    displaced();
+    const atClose = cabinSeen.length;
+    door({statusDoorSwitchDRD: 'TUER_ZU'});
+    await until('driver door restored without app blink', () => matches(0), 1800);
+    assert.deepStrictEqual(cabinSeen.slice(atClose,atClose+3).map(w=>w.nad),[9,8,7]);
+    displaced();
+    await until('factory fade after first reply', () => matches(0), 2200);
+    assert(cabinSeen.slice(atClose).every(w=>[7,8,9].includes(w.nad)), 'no change on another door');
     assert(!cabinSeen.slice(start).some(w => !w.on), 'no handover to BMW, even briefly');
     assert.strictEqual(JSON.stringify(store.ambientKept), saved);
     ok('G30 door open, multiple doors, signal toggle and close preserve the active cabin scheme');
@@ -179,7 +194,7 @@ path.join = (...parts) => {
     door({statusDoorSwitchDRDR: 1});
     await sleep(200);
     assert(ordinary());
-    door({});
+    door(closed);
     await tap('p96button|lown');
     await until('manual handover still works', () => vals().every(c => c === null), 5000);
     assert.deepStrictEqual(refused, []);

@@ -146,7 +146,7 @@ mgu.run({
                     if (comfort) lights.hold('comfort', true);
                     // looked for only with someone in the car; a car that never says so: only while the app is on screen
                     const guard = Sleep.of(ctx.signals, log);
-                    search = new Search({ lights, log, hangs: settings.get('lightsHangs'), may: () => armed() && !left && !comfort && !(lamps && lamps.running) && !(CV.read && CV.read.state.running) && (shown || guard.state !== null),
+                    search = new Search({ lights, log, hangs: settings.get('lightsHangs'), may: () => armed() && !left && !comfort && !lights.doorBusy && !(lamps && lamps.running) && !(CV.read && CV.read.state.running) && (shown || guard.state !== null),
                         keep: (n) => { try { settings.set('lightsHangs', n, 'app'); } catch (e) { /* not saved */ } } });
                     // the colour chosen last is put on again (kept until The car's own colour or Stop all)
                     wasLeft = left;
@@ -419,23 +419,22 @@ mgu.run({
         const doorSignalOn = () => armed() && !bmw && val('doorRed') === 'on';
         function syncDoorSignal() {
             if (!lights) return;
-            const on = doorSignalOn(), two = val('doorTwo') === 'on';
-            Object.keys(DR.DOORS).forEach((k) => {
-                if (on && openDoors.includes(k)) {
-                    lights.overlay('door|' + k, (l) => DR.lightsOf(lights.lights, k, two).includes(l), DR.blink);
-                } else lights.overlay('door|' + k, null);
-            });
+            // Track the switches even with our red signal off. The BDC can
+            // show its own warning and restore the factory colour afterwards.
+            const restore = V.ours && !bmw && !comfort && !allowed('ambient');
+            lights.doors(openDoors, doorSignalOn(), val('doorTwo') === 'on', restore);
         }
         settings.onChange((k) => {
             if (openDoors.length && (k === 'doorRed' || k === 'doorTwo' || k === 'demo')) syncDoorSignal();
         });
         ctx.signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', {
             CentralLockingSystemAndPanelStatus: (v) => {
-                const shut = Object.keys(DR.DOORS).every(k => v && (v[k] === 0 ||
-                    /^(?:GESCHLOSSEN|ZU|[A-Z0-9_]+_(?:GESCHLOSSEN|ZU))$/.test(String(v[k]))));
-                doorsClosed = shut;
-                if (!shut && lights && lights._starting) lights.cancelStart();
-                const now2 = Object.keys(DR.DOORS).filter((k) => v && (v[k] === 1 || /_OFFEN$/.test(String(v[k]))));
+                // A missing switch in a partial notification is not a close.
+                const shut = k => v && (v[k] === 0 || /^(?:[A-Z0-9_]+_)?(?:GESCHLOSSEN|ZU)$/.test(String(v[k])));
+                doorsClosed = Object.keys(DR.DOORS).every(shut);
+                if (!doorsClosed && lights && lights._starting) lights.cancelStart();
+                const now2 = Object.keys(DR.DOORS).filter(k => !shut(k) && (openDoors.includes(k) ||
+                    (v && (v[k] === 1 || /^(?:[A-Z0-9_]+_)?OFFEN$/.test(String(v[k]))))));
                 if (now2.join() === openDoors.join()) return;
                 openDoors = now2;
                 if (lights) syncDoorSignal();
