@@ -14,6 +14,30 @@ const pairs = [
     ['Коньяк', [255, 163, 71], [202, 40, 85]],
     ['Золото / Изумруд', [255, 215, 0], [0, 122, 77]]
 ];
+// G30 iDrive menu order. Swatches include this car's two BimmerCode
+// customisations. Only the original BMW slot is passed to the car.
+const stock = [
+    {slot:3, name:'Бронзовый', rgb:[255, 0, 153]},
+    {slot:4, name:'Бронзовый – Белый', rgb:[232, 153, 55], white:true},
+    {slot:5, name:'Оранжевый', rgb:[255, 100, 0]},
+    {slot:6, name:'Оранжевый – Белый', rgb:[255, 0, 0]},
+    {slot:1, name:'Белый', rgb:[255, 255, 255]},
+    {slot:7, name:'Синий', rgb:[24, 58, 255]},
+    {slot:8, name:'Синий – Белый', rgb:[24, 58, 255], white:true},
+    {slot:9, name:'Зеленый', rgb:[0, 211, 85]},
+    {slot:10, name:'Зеленый – Белый', rgb:[0, 211, 85], white:true},
+    {slot:11, name:'Сиреневый', rgb:[184, 70, 255]},
+    {slot:12, name:'Сиреневый – Белый', rgb:[184, 70, 255], white:true}
+];
+function stockNumber(raw) {
+    return stock.findIndex(c => c.slot === (raw === 2 ? 1 : raw)) + 1 || null;
+}
+function stockSlot(i, current) {
+    const entry = stock[i];
+    if (!entry) return null;
+    // Do not issue another white command merely to normalise the alias.
+    return entry.slot === 1 && current === 2 ? 2 : entry.slot;
+}
 function matches(list) {
     return Array.isArray(list) && list.length === locations.length &&
         list.every(l => l && !l.blind && l.bus === 0 && Number.isInteger(l.nad) &&
@@ -53,4 +77,4 @@ function orderTrim(items) {
     const rank = it => !it.nad ? -2 : trim.indexOf(it.nad);
     items.sort((a,b) => rank(a) - rank(b));
 }
-module.exports = { matches, pairs, accents, make, colour, pulse, orderTrim };
+module.exports = { stock, stockNumber, stockSlot, matches, pairs, accents, make, colour, pulse, orderTrim };

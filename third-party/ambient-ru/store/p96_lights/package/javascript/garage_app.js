@@ -436,24 +436,23 @@ mgu.run({
         let openDoors = [];
         // Door events never hand the footwells back to the white entry light.
         // On connection use the current door state, including changes while the link was opening.
-        // The BDC generates the warning locally. Give it only the open
-        // strip. 'off' is the existing setting for the app oscillator.
-        // Migrate once on the exact G30 layout and allow manual fallback.
+        // In 0.6.167 both switch positions meant "warn". Migrate the
+        // former car-timed setting only once, on a confirmed G30 layout.
         function restoreDoorSignal() {
-            if (!armed() || !lights || !G30.matches(lights.lights) || settings.get('g30DoorV3')) return;
+            if (!armed() || !lights || !G30.matches(lights.lights) || settings.get('g30DoorV4')) return;
             try {
-                if (val('doorRed') !== 'off') settings.set('doorRed', 'off', 'app');
-                settings.set('g30DoorV3', true, 'app');
-            } catch (e) { log.warn('lights: не удалось сохранить режим сигнала двери'); }
+                if (val('doorRed') !== 'on' && (settings.get('g30DoorV3') || !settings.get('g30DoorV2')))
+                    settings.set('doorRed', 'on', 'app');
+                settings.set('g30DoorV4', true, 'app');
+            } catch (e) { log.warn('lights: не удалось сохранить настройку сигнала двери'); }
         }
         const doorSignalOn = () => armed() && !bmw && val('doorRed') === 'on';
         function syncDoorSignal() {
             if (!lights) return;
-            // Track the switches even with our red signal off. The BDC can
-            // show its own warning and restore the factory colour afterwards.
+            // The BDC can reset cabin colours on closing, even with the
+            // signal off. Track all doors without releasing an active strip.
             const restore = V.ours && !bmw && !comfort && !allowed('ambient');
-            const native = armed() && !bmw && val('doorRed') === 'off';
-            lights.doors(openDoors, doorSignalOn(), val('doorTwo') === 'on', restore, doorsClosed, native);
+            lights.doors(openDoors, doorSignalOn(), val('doorTwo') === 'on', restore, doorsClosed);
         }
         settings.onChange((k) => {
             if (openDoors.length && (k === 'doorRed' || k === 'doorTwo' || k === 'demo')) syncDoorSignal();

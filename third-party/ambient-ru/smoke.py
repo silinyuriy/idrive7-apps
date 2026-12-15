@@ -46,7 +46,7 @@ path.join = (...parts) => {
                        'kit/tools/fixtures/ambient_sync_trace_20261208.json').read_text())['requests'][0][7]
     g30 = js[:js.index('    // Ambient\n')]
     # Mirror the kit's setting notifications so the door switch works even with a door already open.
-    g30 = once(g30, 'const store = {};', "const store = {doorRed: 'off',g30DoorV1:true}, listeners = [];")
+    g30 = once(g30, 'const store = {};', "const store = {doorRed: 'off',g30DoorV2:true,g30DoorV3:true}, listeners = [];")
     g30 = once(g30, 'store[k] = v; }, onChange() {}',
                'store[k] = v; listeners.forEach(fn => fn(k, v)); }, onChange(fn) { listeners.push(fn); }')
     # Open a door before the diagnostic link is ready. All seven schemes must still reach both footwells.
@@ -78,7 +78,10 @@ path.join = (...parts) => {
     const grouped = process.argv[2] !== 'unverified';
     if (grouped) store.g30Start = require(path.join(dir, 'g30_start')).PROOF;
     store.g30DoorV2 = true;
-    store.doorRed = 'on'; // upgrading from the software oscillator
+    // Old car-timed preference, old app preference, and a manual
+    // opt-out after the migration, including an open door at boot.
+    if (!grouped) store.g30DoorV4 = true;
+    if (process.argv[2] === 'cold') store.doorRed = 'on';
     store.ambientKept = {scene:G.make(2,70), regions:{},sent:true};
     if (process.argv[2] === 'warm') {
         store.g30KeepLit = true; // obsolete v166 preference must have no effect
@@ -100,8 +103,8 @@ path.join = (...parts) => {
     watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({
         statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
     await until('automatic start at boot',()=>cabinSeen.some(w=>w.bright>0),7000);
-    assert.strictEqual(store.g30DoorV3,true);
-    assert.strictEqual(store.doorRed,'off');
+    assert.strictEqual(store.g30DoorV4,true);
+    assert.strictEqual(store.doorRed,grouped ? 'on' : 'off');
     assert.deepStrictEqual(cabinSeen.map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
     assert(cabinSeen.slice(0,8).every(w=>!w.bright));
     assert.strictEqual(cabinSeen[8].rgb,'255,255,255');
@@ -117,14 +120,18 @@ path.join = (...parts) => {
     const door = watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus;
     const cabinBefore = JSON.stringify(store.ambientKept);
     door({statusDoorSwitchPSD:1});
-    await until('native door warning handed over',()=>cabinSeen.length>9,3000);
+    if (grouped) await until('app signals the open door',()=>cabinSeen.length>9,3000);
     await sleep(1100);
-    assert.deepStrictEqual(cabinSeen.slice(9).map(w=>[w.nad,w.on]),[[3,0]]);
+    const pulses = cabinSeen.slice(9);
+    if (grouped) {
+        assert(pulses.length >= 2 && pulses.every(w=>w.on && w.nad===3 && w.rgb==='254,0,0'));
+    } else assert.deepStrictEqual(pulses,[]);
+    const closeAt = cabinSeen.length;
     for (const k of Object.keys(cabin)) cabin[k] = {rgb:carRgb,bright:35,secs:0};
     door({statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
-    await until('background door recovery',()=>cabinSeen.length>=29,5000);
-    assert.deepStrictEqual(cabinSeen.slice(10,13).map(w=>w.nad),[3,2,1]);
-    assert(cabinSeen.slice(10).every(w=>w.on && w.bright===70));
+    await until('background door recovery',()=>cabinSeen.length>=closeAt+19,5000);
+    assert.deepStrictEqual(cabinSeen.slice(closeAt,closeAt+3).map(w=>w.nad),[3,2,1]);
+    assert(cabinSeen.slice(closeAt).every(w=>w.on && w.bright===70));
     for(let n=1;n<=19;n++) {
         const c = cabin['0/'+n];
         assert(c && c.bright===70 && is(c,G.pairs[2][G.accents.includes(n)?1:2]));
@@ -215,9 +222,11 @@ path.join = (...parts) => {
     await until('return to mint', () => matches(0) && vals().every(c=>c && c.bright>0), 8000);
     ok('G30 automatic grouped scene changes and optional diagnostics');
     await tap('p96button|lg30done');
-    assert.strictEqual(store.doorRed,'off');
-    assert.strictEqual(store.g30DoorV3,true);
-    assert(drawn.includes('Сигнал открытой двери') && drawn.includes('Штатный ритм'));
+    assert.strictEqual(store.g30DoorV4,true);
+    assert.strictEqual(store.doorRed, 'on');
+    assert(drawn.includes('Сигнал открытой двери') && !drawn.includes('Штатный ритм'));
+    await tap('p96tog|ldoorred');
+    assert.strictEqual(store.doorRed, 'off');
     await tap('p96tog|ldoorred');
     assert.strictEqual(store.doorRed, 'on');
     const saved = JSON.stringify(store.ambientKept);
@@ -235,7 +244,7 @@ path.join = (...parts) => {
     await until('driver door back to mint', () => is(cabin['0/9'], G.pairs[0][1]) && red(6), 5000);
     await tap('p96tog|ldoorred');
     assert.strictEqual(store.doorRed, 'off');
-    await until('switch off hands the open strip alone to BMW', () => cabin['0/6'] === null, 5000);
+    await until('switch off restores mint without releasing the door', () => matches(0), 5000);
     assert(footwells() && is(cabin['0/9'],G.pairs[0][1]));
     door(closed);
     await until('last door closed', () => matches(0), 3500);
@@ -260,7 +269,7 @@ path.join = (...parts) => {
     await until('full factory fade after first reply', () => matches(0), 4800);
     assert.deepStrictEqual(cabinSeen.slice(atClose+19).map(w=>w.nad).sort((a,b)=>a-b),
         Array.from({length:19},(_,i)=>i+1));
-    assert.deepStrictEqual(cabinSeen.slice(start).filter(w=>!w.on).map(w=>w.nad),[6,9]);
+    assert.deepStrictEqual(cabinSeen.slice(start).filter(w=>!w.on).map(w=>w.nad),[]);
     assert.strictEqual(JSON.stringify(store.ambientKept), saved);
     assert.strictEqual(JSON.stringify([store.looks, store.modeColours]),old);
     ok('G30 doors, saved scheme, all 19 modules after a late factory fade');
@@ -269,8 +278,7 @@ path.join = (...parts) => {
     await until('ordinary colour after scheme', ordinary);
     door({statusDoorSwitchDRDR: 1});
     await sleep(200);
-    assert.strictEqual(cabin['0/12'], null);
-    assert(vals().filter(c=>is(c,P.COLOURS[0][1])).length===18);
+    assert(ordinary(), 'signal off must also keep an ordinary colour');
     door(closed);
     await tap('p96button|lown');
     await until('manual handover still works', () => vals().every(c => c === null), 5000);

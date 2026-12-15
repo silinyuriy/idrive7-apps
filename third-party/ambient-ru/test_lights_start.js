@@ -364,15 +364,16 @@ async function run() {
         else assertEqual(c.live,colours(1,80),what);
         c.out.stop();
     }
-    // A native warning must never be stranded on a dark colour,
-    // even if the first request left before there was a cache entry.
-    for (let n=1;n<=9;n++) {
+    // Opening at any step of a staged start cancels it. Only the app
+    // signal may replace the door colour. Never release or darken a zone.
+    for (const signal of [false,true]) for (let n=1;n<=9;n++) {
         const c=bench({proof:Start.PROOF});
-        c.after=(_,i)=>{if(i===n)c.out.doors(['statusDoorSwitchDRD'],false,false);};
+        c.after=(_,i)=>{if(i===n)c.out.doors(['statusDoorSwitchDRD'],signal,false);};
         await c.show(1);
-        assertEqual(c.writes[n],lin.releaseFrame(0,9),'missed door handover at '+n);
-        assert(!c.writes.slice(n+1).some(d=>!d[2]||d[2]===9||!d[3]));
-        c.out.doors([],false,false);await c.wait();
+        assert(c.writes.slice(n).every(d=>d[2] && d[3] && !dark(d) && !ff(d)));
+        if (signal) assert(c.writes.slice(n).some(d=>d[2]===9 && d[5]===254 && !d[6] && !d[7]));
+        else assertEqual(c.live,colours(1,80));
+        c.out.doors([],signal,false);await c.wait();
         assertEqual(c.live,colours(1,80));
         c.out.stop();
     }
@@ -561,7 +562,8 @@ async function run() {
         await c.wait();
         assert(c.writes.length && c.writes.every(d=>d[2] && !ff(d) && !dark(d)), mode);
         if (mode==='opened'||mode==='boot-open') {
-            assert(!c.writes.some(d=>d[2]===9 && d[3]));
+            assert(c.writes.every(d=>d[3]));
+            assertEqual(c.live,colours(1,80));
             c.out.doors([],false,false);await c.wait();
             assert(c.writes.every(d=>d[2]));
         }

@@ -416,7 +416,7 @@ class Lights extends EventEmitter {
 
     // Apply the whole four-door notification before kicking the writer. A
     // door can close while another is still flashing or a request is pending.
-    doors(open, signal, two, restore = true, allShut = !open.length, native = restore) {
+    doors(open, signal, two, restore = true, allShut = !open.length) {
         this._upperStart = false;
         const closed = this._openDoors.filter(k => !open.includes(k));
         this._openDoors = open.slice();
@@ -428,20 +428,12 @@ class Lights extends EventEmitter {
         for (const [light, r] of this._doorReturns) {
             if (open.includes(r.key) || !restore) this._doorReturns.delete(light);
         }
-        // With the app oscillator disabled, let the car set the tempo on
-        // just the open strip. Do not release footwells or the whole bus.
-        // Match lazily too, in case the door opened before discovery.
+        // A disabled warning leaves the active scene on the door. An open
+        // door must still interrupt staging even when there is no red pulse.
+        if (open.length && !signal) Start.cancel(this);
         const strip = l => open.some(k => l.name.startsWith(DR.DOORS[k] + ' ') &&
             DR.lightsOf(this.lights, k, two).includes(l));
         for (const l of this._pulses.keys()) if (!signal || !strip(l)) this._pulses.delete(l);
-        const hadNative = this._own.delete('factory-door');
-        if (native && !signal && open.length) {
-            Start.cancel(this);
-            this._own.set('factory-door', l => this.bdc === BDC && strip(l) && G30.matches(this.lights));
-        }
-        if (hadNative || this._own.has('factory-door')) {
-            this._release = this._release.filter(r => !r.owner).concat(this._ownRelease());
-        }
         // Install new warnings before removing old ones so that simultaneous
         // changes never pass through an empty set of overlays.
         if (signal) open.forEach(k => this.overlay('door|' + k,

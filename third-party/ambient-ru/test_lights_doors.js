@@ -94,7 +94,7 @@ async function run() {
                 if (n>=8) assert(at-open[n-8].at>=1200);
             });
         } else {
-            equal(open.map(w=>w.d),[lin.releaseFrame(0,ids[0])],'only BMW owns the open strip');
+            equal(open, [], 'disabled signal must keep the active colour without a release');
         }
         assert.strictEqual(returned[0].at,close);
         equal(returned.slice(0,3).map(w=>w.d[2]),ids,'closed strip and trim first');
@@ -118,7 +118,7 @@ async function run() {
         checked++;
     }
     // Slow or fast acknowledgments must not speed up the oscillator or
-    // produce catch-up pulses. Changing mode with a door open takes effect now.
+    // produce catch-up pulses. Toggling with a door open takes effect now.
     {
         const b=bench(), out=b.out;
         await b.start(saved(1));
@@ -137,7 +137,9 @@ async function run() {
         b.reset();
         out.doors([front],false,false);
         await b.advance(2200);
-        equal(b.writes.map(w=>w.d),[lin.releaseFrame(0,9)]);
+        equal(b.order(), [9]);
+        equal(b.writes[0].d.slice(4,8),colour(G.pairs[1][1]), 'turning off restores the current colour');
+        assert(b.writes[0].d[3] && b.writes[0].d[8]===60);
         await b.advance(3000);
         equal(b.order(),[9]);
         b.reset(); out.doors([front],true,false); await b.wait();
@@ -335,7 +337,7 @@ async function run() {
         if(mode==='plain') equal(b.order(),[0]);
         else if(mode==='held') equal(b.order()[0],9);
         else equal(ordered(b.writes.filter(w=>w.d[3]).map(w=>w.d[2])),addresses.filter(n=>!excluded.includes(n)));
-        for(const n of addresses) equal(b.live[n],second&&n===6 ? null : excluded.includes(n)?'BMW':before[n],mode+' module '+n);
+        for(const n of addresses) equal(b.live[n],excluded.includes(n)?'BMW':before[n],mode+' module '+n);
         if(second) {
             b.reset(); b.displace(); out.doors([],false,false); await b.wait();
             equal(b.order()[0],6); equal(b.live,before);
@@ -389,31 +391,32 @@ async function run() {
         out.stop();
     }
     let groups=0;
-    // On the default G30 path the BDC owns just the warning strips.
-    // Duplicate reports and ordinary refreshes must not interrupt its rhythm.
+    // With the switch off, no door is handed back to the car. A long
+    // opening must still allow normal colour renewals on every strip.
     for (let pair=0;pair<G.pairs.length;pair++) for (let mask=1;mask<16;mask++) {
         const b=bench(), out=b.out;
         await b.start(saved(pair));
         const expected = Object.assign({},b.live);
         const open = doors.filter((d,i)=>mask&(1<<i));
-        const strips = open.map(d=>d[1]);
-        const report = () => out.doors(open.map(d=>d[0]),false,false,true,false,true);
+        const report = () => out.doors(open.map(d=>d[0]),false,false,true,false);
         report(); await b.wait();
         report(); await b.advance(5000);
-        equal(ordered(b.order()),ordered(strips));
-        for (const {d} of b.writes) equal(d,lin.releaseFrame(0,d[2]));
-        b.reset();
+        equal(b.writes,[]);
         await b.tick(41000);
-        assert(b.writes.every(w=>w.d[2] && !strips.includes(w.d[2]) && w.d[3]));
-        for (const n of addresses) equal(b.live[n],strips.includes(n) ? null : expected[n]);
+        equal(ordered(b.order()),addresses);
+        for (const {d} of b.writes) {
+            assert(d[2] && d[3] && d[4]>0);
+            equal(d.slice(4,8),expected[d[2]]);
+        }
+        equal(b.live,expected);
         b.reset();
-        out.doors([],false,false,true,true,true); await b.wait();
+        out.doors([],false,false,true,true); await b.wait();
         assert(b.writes.every(w=>w.d[2] && w.d[3] && w.d[4]>0));
         equal(b.live,expected);
         out.stop();
         groups++;
     }
-    // Software fallback. Close doors one by one while the gateway
+    // With the signal enabled, close doors one by one while the gateway
     // takes a different amount of time for each acknowledgment.
     for (let pair=0;pair<G.pairs.length;pair++) for (let mask=1;mask<16;mask++) {
         const b=bench(), out=b.out;

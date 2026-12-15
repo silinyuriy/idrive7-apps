@@ -238,12 +238,14 @@ async function lights() {
         assert.strictEqual(change.length, 0);
         checkControls({targets: tiles.concat(done,startBtn,indicators,stop,change), w: UI.RW, h: height});
     }
+    let lastControls;
     async function draw(label) {
         labels = null;
         P.draw(UI.shotRec(Recorder),v,st,0,act);
         await wait(shots || label==='looks-delete' || label==='modes' ? 360 : 5);
         start(label);
         const rec = UI.shotRec(Recorder);
+        lastControls = rec.targets;
         P.draw(rec,v,st,0,act);
         if (['g30','g30-check','g30-error','g30-live','g30-sync'].includes(label)) checkSchemes(rec, UI.RH + UI.SHOT_EXTRA);
         if (label==='tab1' || label==='moving') {
@@ -263,7 +265,7 @@ async function lights() {
     const locations = require('../../kit/tools/fixtures/ambient_sync_trace_20261208.json').requests[0][7];
     v.ambient = {lights:locations.map((loc,i)=>Object.assign(lin.place(loc),{bus:0,nad:i+1})),n:19,scene:g.make(0,80)};
     v.schemesReady = v.armed = v.ambient.ours = true;
-    st.settings.doorRed='off';
+    st.settings.doorRed='on';
     const g30 = await draw('g30');
     for (let i=0; i<g.pairs.length; i++) {
         v.ambient.scene = g.make(i,80);
@@ -275,7 +277,7 @@ async function lights() {
     }
     v.ambient.scene = g.make(0,80);
     assert(g30.includes('Сигнал открытой двери') && !g30.includes('Мигание Lights RU'));
-    assert(g30.includes('Общий старт · Авто') && g30.includes('Штатный ритм'));
+    assert(g30.includes('Общий старт · Авто') && !g30.includes('Штатный ритм') && !g30.includes('Lights RU'));
     assert(!g30.includes('Проверить старт') && !g30.includes('Смена без гашения'));
     for (const pair of g.pairs) for (const label of pair[0].split(' / ')) assert(g30.includes(label),label);
     for (const state of [{verified:true,note:'Карта зон. Модуль 1 — код 07. Флаги у 13 из 19. Без общего старта.'},
@@ -296,8 +298,10 @@ async function lights() {
     const sync = (await draw('g30-sync')).split(' | ').join(' ');
     assert(sync.includes('Общий старт · Авто') && sync.includes('проверены во всех 19 зонах'));
     assert(!sync.includes('Смена без гашения') && !sync.includes('Выключить общий старт'));
+    st.settings.doorRed='off';
+    const off = await draw('g30-live');
+    assert(off.includes('Сигнал открытой двери') && !off.includes('Lights RU') && !off.includes('Штатный ритм'));
     st.settings.doorRed='on';
-    assert((await draw('g30-live')).includes('Lights RU'));
     // Short surface without Garage's extra 150 px. The effect and brightness
     // controls must never take a tap intended for the Schemes button.
     labels = null;
@@ -323,10 +327,31 @@ async function lights() {
     const blind=await draw('single-zone');
     assert(blind.includes('Весь салон') && blind.includes('Нет списка модулей') &&
         !blind.includes('Нижние контуры') && !blind.includes('Верхние контуры'));
+    // The white positions are aliases only in the 19-module G30 UI.
+    // The original BMW slot and the final slot 12 must survive unchanged.
+    v.ambient={lights:locations.map((loc,i)=>Object.assign(lin.place(loc),{bus:0,nad:i+1})),n:19,scene:g.make(1,80)};
+    v.carAmbient='hue 0';
+    const slots = () => lastControls.filter(q=>q.key.startsWith('lslot|'));
+    for (const raw of [12,1,2,3,6]) {
+        const order=[3,4,5,6,raw===2?2:1,7,8,9,10,11,12];
+        v.bmw={on:true,open:true,slot:raw,before:3};
+        const screen=await draw('bmw-g30-'+raw);
+        assert(screen.includes('Выбрана схема '+(order.indexOf(raw)+1)+' из 11 · '+g.stock[order.indexOf(raw)].name));
+        assert(screen.includes('1 — розовый, 4 — красный'));
+        assert(!screen.includes('Оттенок BMW 0') && !screen.includes('Вернуть схему'));
+        assert.strictEqual(t('Back to colour'),'Вернуть исходный цвет');
+        assert.strictEqual(lastControls.some(q=>q.key==='p96button|lbmwback'),raw!==3);
+        assert.strictEqual(slots().length,11);
+        assert.deepStrictEqual(slots().map(q=>q.key),order.map(n=>'lslot|'+n));
+        assert(!lastControls.some(q=>q.key==='p96tog|ldoorred'));
+        checkControls({targets:slots().concat(lastControls.filter(q=>q.key==='p96button|lbmwback')),w:UI.RW,h:UI.RH+UI.SHOT_EXTRA});
+    }
+    v.carAmbient=4;
     v.armed=false;
     v.ambient = before;
     v.bmw={on:true,open:true,slot:4,before:7};
     assert((await draw('bmw')).includes('Цвета задаёт автомобиль'));
+    assert.strictEqual(slots().length,12);
     v.bmw=null;
     v.looks={open:true,list:[]};
     await draw('looks');
@@ -356,7 +381,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count,57);
+    assert.strictEqual(count, 62);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

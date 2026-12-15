@@ -9,6 +9,20 @@ const cabin = new Lights({known, diag: {}, log: {info(){},warn(){}}});
 const expected = [['00ffa0','ff00ff'],['ffb300','0000ff'],['ff0000','005f66'],['ffb300','702963'],
     ['70ffe5','753cff'],['ffa347','ca2855'],['ffd700','007a4d']];
 assert(G.matches(known));
+const stockOrder = [3,4,5,6,1,7,8,9,10,11,12];
+assert.deepStrictEqual(G.stock.map(c=>c.slot), stockOrder);
+assert.deepStrictEqual(G.stock.map(c=>c.name), ['Бронзовый','Бронзовый – Белый','Оранжевый','Оранжевый – Белый',
+    'Белый','Синий','Синий – Белый','Зеленый','Зеленый – Белый','Сиреневый','Сиреневый – Белый']);
+for (let raw=1;raw<=12;raw++) {
+    const n=G.stockNumber(raw);
+    assert.strictEqual(n, raw===2 ? 5 : stockOrder.indexOf(raw)+1);
+    assert.strictEqual(G.stockSlot(n-1,raw),raw);
+}
+assert.strictEqual(G.stockSlot(11,3),null);
+assert.strictEqual(G.stockNumber(0),null);
+assert.deepStrictEqual(G.stock[0].rgb,[255,0,153]);
+assert.deepStrictEqual(G.stock[3].rgb,[255,0,0]);
+assert.deepStrictEqual(G.stock.filter(c=>c.white).map(c=>c.slot),[4,8,10,12]);
 for (const bad of [[], lin.sample(), known.slice(1), known.slice(1).concat(known[1])]) assert(!G.matches(bad));
 for (const bad of [{bus:1},{nad:27},{loc:0},{blind:true}]) {
     assert(!G.matches([Object.assign({},known[0],bad)].concat(known.slice(1))));

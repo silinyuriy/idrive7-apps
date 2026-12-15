@@ -489,15 +489,6 @@ async function attempt(out, hold) {
         // only the *current* scene or hands back to BMW. A hold/stop means
         // no writes at all; the short override then expires in the module.
         if (touched) {
-            // A door can open after staging on a cold boot, before
-            // there is any cached colour to hand back. Release only its
-            // strip, and validate ownership again at transport time.
-            if (!out._stopped && !trayOnly && out._own.has('factory-door')) {
-                for (const l of p.all) {
-                    if (out._own.get('factory-door')(l) && !out._release.some(r => !r.light || r.light === l))
-                        out._release.push({light:l,owner:true});
-                }
-            }
             if (trayOnly) out._last.delete(p.all[TRAY - 1]);
             else out._last.clear();
             out._frame = null;

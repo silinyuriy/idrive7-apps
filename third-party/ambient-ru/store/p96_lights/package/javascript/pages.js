@@ -272,18 +272,20 @@ function pageAmbient(cv, v, st, t, act) {
     };
     const g = gateLine(v, 'ambient');
     const am = v.ambient || {};
-    const nativeDoor = G30.matches(am.lights) && !am.blind;
-    if (g && !nativeDoor) UI.fitText(cv, g[0], L + 20, T + UI.hh() - 16, 14, g[1], lit, lw - 40);
+    const g30Layout = G30.matches(am.lights) && !am.blind;
+    if (g && !g30Layout) UI.fitText(cv, g[0], L + 20, T + UI.hh() - 16, 14, g[1], lit, lw - 40);
     // what the car's own menu says now, and which lights the body controller has (read from the car)
     const hue = /^hue (\d+)$/.exec(v.carAmbient), slot = /^colour (\d+) of the car menu$/.exec(v.carAmbient);
-    const carSet = hue ? 'Оттенок BMW ' + hue[1] : slot ? 'Схема BMW ' + slot[1] :
+    const rawSlot = (v.bmw && v.bmw.slot) || (slot ? Number(slot[1]) : Number(v.carAmbient));
+    const menuSlot = g30Layout && G30.stockNumber(rawSlot);
+    const carSet = menuSlot ? 'Схема BMW ' + menuSlot : hue ? 'Оттенок BMW ' + hue[1] : slot ? 'Схема BMW ' + slot[1] :
         v.carAmbient != null ? 'Схема BMW ' + v.carAmbient : null;
     const found = v.ambient && v.ambient.n ? 'Найдено модулей — ' + v.ambient.n : null;
-    const pair = nativeDoor && s.g30 && !s.own && s.kind === 'solid' && !Object.keys(rc).length &&
+    const pair = g30Layout && !(v.bmw && v.bmw.on) && s.g30 && !s.own && s.kind === 'solid' && !Object.keys(rc).length &&
         G30.pairs.find(p => s.upper.rgb.join() === p[1].join() && s.lower.rgb.join() === p[2].join());
     const status = am.blind ? 'Lights not listed by the car: one colour for the whole cabin' :
         [pair ? pair[0] : carSet, found].filter(Boolean).join(' · ');
-    if (g && nativeDoor) UI.fitText(cv, g[0], L + 20, T + 58, 15, g[1], lit, lw - 40);
+    if (g && g30Layout) UI.fitText(cv, g[0], L + 20, T + 58, 15, g[1], lit, lw - 40);
     else if (status) UI.fitText(cv, status, L + 20, T + 58, 15, C.dim, lit, lw - 40);
     let bx = L + 20;
     if (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) bx += UI.button(cv, bx, T + UI.hh() - 90, 'Look again', act.lookAgain, { key: 'llook' }) + 12;
@@ -296,14 +298,14 @@ function pageAmbient(cv, v, st, t, act) {
     const btnRow = (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) || (v.armed && am.blind && !am.comfort && !(v.bmw && (v.bmw.on || v.bmw.open)));
     cabinPreview(cv, L + 26, T + 70, lw - 52, UI.hh() - (btnRow ? 210 : 152), s, shown, colourOf,
         (v.bmw && v.bmw.on) || (s.own && !Object.keys(rc).length), am.blind);
-    const dOn = ((st && st.settings && st.settings.doorRed) || 'on') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 62 : 0);
-    const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
-    cv.text('Open door red', L + 20, dy + (nativeDoor ? -4 : 6), 16, C.text, { font: 'bold', literal: true });
-    if (nativeDoor) cv.text(dOn ? 'Lights RU' : 'Штатный ритм', L + 20, dy + 17, 14, C.dim, lit);
-    UI.toggle(cv, L + 20 + dw + 74, dy, nativeDoor ? !dOn : dOn,
-        on => act.set('doorRed', (nativeDoor ? !on : on) ? 'on' : 'off'), 'ldoorred');
+    if (!(v.bmw && v.bmw.on)) {
+        const dOn = ((st && st.settings && st.settings.doorRed) || 'on') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 62 : 0);
+        const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
+        cv.text('Open door red', L + 20, dy + 6, 16, C.text, { font: 'bold', literal: true });
+        UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'off'), 'ldoorred');
+    }
     const x = L + lw + 14, w = R - x;
-    if (v.bmw && v.bmw.open) { pageBmw(cv, v, x, w, act); return; }
+    if (v.bmw && v.bmw.open) { pageBmw(cv, v, x, w, act, g30Layout); return; }
     if (v.modesOpen) { pageModes(cv, v, x, w, act); return; }
     if (v.schemesOpen) { pageG30(cv, v, x, w, act); return; }
     if (v.looks && v.looks.open) { pageLooks(cv, v, x, w, act); return; }
@@ -566,33 +568,38 @@ function pageModes(cv, v, x, w, act) {
     }
 }
 
-/**
- * BMW colours only (slots.js), in the Colour card's place: the switch, the twelve places of the car's own menu (which
- * colour each is depends on the car), what the car shows now, and Back to the colour it had before the first change.
- * While it is on this card stays; the Colour card comes back with the switch off.
- */
-function pageBmw(cv, v, x, w, act) {
-    const b = v.bmw || {}, y0 = T + 64, hh = UI.hh();
+function pageBmw(cv, v, x, w, act, g30) {
+    const b = v.bmw || {}, hh = UI.hh(), compact = hh < 398, y0 = T + (compact ? 42 : 64);
     UI.card(cv, x, T, w, hh, 'BMW colours', { info: INFO.bmw });
     cv.text('BMW colours only', x + 20, y0 + 22, 18, C.text, lit);
     UI.toggle(cv, x + w - 20, y0 + 16, !!b.on, act.bmwOnly, 'lbmwon');
-    UI.wrap(cv, 'Lights writes no colour of its own. Tap one of the car\'s own colours and the car does the rest, its white entry light and reading light too.', 15, w - 40)
+    if (!compact) UI.wrap(cv, 'В этом режиме светом управляет автомобиль. Чтобы включить схемы и сигнал двери Lights RU, выключите этот режим.', 15, w - 40)
         .slice(0, 2).forEach((ln, i) => cv.text(ln, x + 20, y0 + 50 + i * 20, 15, C.dim, lit));
-    const cols = 6, gw = (w - 40) / cols, gh = Math.max(44, Math.min(64, (hh - 64 - 110 - 140) / 2)), gy = y0 + 96;
-    for (let n = 1; n <= 12; n++) {
-        const i = n - 1, cx = x + 20 + gw * (i % cols), cy = gy + Math.floor(i / cols) * (gh + 12), on = b.slot === n;
+    const total = g30 ? G30.stock.length : 12, selected = g30 ? G30.stockNumber(b.slot) : b.slot;
+    const gy = compact ? T + 92 : y0 + 96;
+    const gh = compact ? Math.min(50, Math.floor((hh - 228) / 2)) : Math.max(44, Math.min(64, (hh - 314) / 2));
+    for (let i = 0; i < total; i++) {
+        const n = g30 ? G30.stockSlot(i, b.slot) : i + 1;
+        const gw = (w - 40) / (i < 6 ? 6 : total - 6);
+        const cx = x + 20 + gw * (i % 6), cy = gy + Math.floor(i / 6) * (gh + 12), on = selected === i + 1;
         ctlFace(cv, cx + 4, cy, gw - 8, gh, on ? 'primary' : 'ctl');
-        cv.text(String(n), cx + gw / 2, cy + gh / 2 + 8, 22, on ? C.onAccent : C.text, { font: 'bold', align: 'center', literal: true });
+        cv.text(String(i + 1), cx + gw / 2, cy + gh / 2 + (g30 ? 2 : 8), g30 && compact ? 17 : 22,
+            on ? C.onAccent : C.text, { font: 'bold', align: 'center', literal: true });
+        if (g30) {
+            const c = G30.stock[i], sy = cy + gh - (compact ? 9 : 15);
+            cv.roundRect(cx + 14, sy, gw - 28, compact ? 5 : 9, 2, c.rgb.concat(255));
+            if (c.white) cv.roundRect(cx + 14, sy, gw - 28, compact ? 2 : 3, 1, [255, 255, 255, 255]);
+        }
         if (cv.target) cv.target(cx + 4, cy, gw - 8, gh, () => act.bmwSlot(n), 'lslot|' + n, 8);
     }
-    const ly = gy + 2 * (gh + 12) + 18;
+    const ly = gy + 2 * gh + (compact ? 34 : 42);
     const line = b.note ? ['Not sent: ' + b.note, C.amber] : b.error ? ['The car did not take it: ' + b.error, C.amber] : b.busy ? ['Sending to the car...', C.dim]
-        : b.slot ? ['In the car now: colour ' + b.slot + ' of its menu', C.green] : ['The car has not said its colour yet', C.dim];
+        : selected ? ['Выбрана схема ' + selected + ' из ' + total + (g30 ? ' · ' + G30.stock[selected - 1].name : ''), C.green] : ['The car has not said its colour yet', C.dim];
     UI.fitText(cv, line[0], x + 20, ly, 16, line[1], lit, w - 40);
-    UI.fitText(cv, 'Which colour each number is depends on your car, as in its own Ambient light menu.', x + 20, ly + 24, 14, C.dim, lit, w - 40);
+    UI.fitText(cv, g30 ? 'BimmerCode · 1 — розовый, 4 — красный.' : 'Цвета зависят от комплектации автомобиля.', x + 20, ly + 22, 14, C.dim, lit, w - 40);
     if (!b.on) UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.bmwOpen(false), { key: 'lbmwdone' });
     if (b.before && b.before !== b.slot) {
-        const t = 'Back to colour ' + b.before, bw = Math.ceil(cv.textWidth(t, 17, { font: 'bold' })) + 44;
+        const t = 'Back to colour', bw = Math.ceil(cv.textWidth(t, 17, { font: 'label' })) + 48;
         UI.button(cv, x + w - 20 - bw, T + hh - 64, t, act.bmwBack, { key: 'lbmwback' });
     }
 }
@@ -1031,12 +1038,7 @@ function draw(cv, v, st, t, act) {
         head(cv, st, act);
         pageCoding(cv, v, st, t, act);
     } else if (st.page === 'settings') {
-        const rows = v.ambient && !v.ambient.blind && G30.matches(v.ambient.lights) ?
-            APP_ROWS.map(row => row.key !== 'doorRed' ? row : Object.assign({}, row, {
-                hint: 'Штатный ритм задаёт автомобиль. Если красный сигнал не появляется, выберите Lights RU.',
-                options: [['off', 'Штатный'], ['on', 'Lights RU']]
-            })) : APP_ROWS;
-        UI.settingsPage(cv, rows, st.settings, act.set, { car: false, appIcon: 'tune', title: TITLE, appLabel: 'Lights', onBack: act.back, onHelp: act.help,
+        UI.settingsPage(cv, APP_ROWS, st.settings, act.set, { car: false, appIcon: 'tune', title: TITLE, appLabel: 'Lights', onBack: act.back, onHelp: act.help,
             onReport: st.report ? () => st.report.open() : null, onLog: st.report ? () => st.report.openLog() : null });
     } else {
         head(cv, st, act);
