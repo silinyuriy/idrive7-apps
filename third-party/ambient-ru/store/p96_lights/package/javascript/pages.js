@@ -447,7 +447,7 @@ function pageG30(cv, v, x, w, act) {
         const on = i === selected;
         ctlFace(cv, cx, cy, cw, ch, on ? 'primary' : 'ctl');
         const mid = cx + cw / 2, col = on ? C.onAccent : C.text;
-        const labels = p[0].split(' / '), compact = ch < 94;
+        const labels = p[0].split(' – '), compact = ch < 94;
         const strip = compact ? 6 : 11, band = strip * 2 + 6;
         const sy = cy + ch - band - (compact ? 5 : 8), baseline = (cy + sy) / 2 + (compact ? 5 : 6);
         labels.forEach((label, k) => UI.fitText(cv, label, mid, baseline + (k - (labels.length - 1) / 2) * (compact ? 18 : 24),

@@ -12,10 +12,10 @@ const expected = base.concat(base.map(([a,b]) => [b,a]));
 assert.strictEqual(G.pageSize, 7);
 assert.strictEqual(new Set(G.pairs.map(p=>p.slice(1).join())).size, 14);
 assert.deepStrictEqual(G.pairs.map(p=>p[0]), [
-    'Мятный / Розовый','Янтарный / Синий','Красный / Петроль','Янтарный / Сливовый',
-    'Полярная ночь','Коньяк','Янтарный / Петроль',
-    'Розовый / Мятный','Синий / Янтарный','Петроль / Красный','Сливовый / Янтарный',
-    'Северное сияние','Вишнёвый пунш','Петроль / Янтарный'
+    'Мятный – Розовый','Янтарный – Синий','Красный – Петроль','Янтарный – Сливовый',
+    'Голубой – Фиолетовый','Янтарный – Малиновый','Янтарный – Петроль',
+    'Розовый – Мятный','Синий – Янтарный','Петроль – Красный','Сливовый – Янтарный',
+    'Фиолетовый – Голубой','Малиновый – Янтарный','Петроль – Янтарный'
 ]);
 for (const oldRGB of [['70ffe5','753cff'],['ffa347','ca2855'],['ffd700','007a4d']]) {
     const old = G.make(0,42);
@@ -63,7 +63,7 @@ for (const bad of [{bus:1},{nad:27},{loc:0},{blind:true}]) {
 }
 assert(!G.make(-1,100) && !G.make(expected.length,80));
 assert.strictEqual(G.pairs.length, expected.length);
-assert.strictEqual(G.pairs[0][0], 'Мятный / Розовый');
+assert.strictEqual(G.pairs[0][0], 'Мятный – Розовый');
 const accents = [3,6,9,12,15,16,18];
 const hex = rgb => Buffer.from(rgb).toString('hex');
 for (const decor of ['lower','upper']) {

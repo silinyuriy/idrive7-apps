@@ -87,7 +87,59 @@ function bench(options) {
     return b;
 }
 
+// A green return was previously accepted merely because it was closer
+// to petrol than to the opposite strip. Model a stale frame, a module
+// retaining emerald and a colour-corrected petrol return at each address.
+async function petrolReadback() {
+    let checked = 0;
+    for (const pair of [2,6,9,13]) {
+        const upper = pair >= 7;
+        for (let nad=1;nad<=19;nad++) {
+            if (G.accents.includes(nad) !== upper) continue;
+            for (const stage of [8,9]) for (const mode of ['petrol','stale','emerald','dim-emerald']) {
+                const b=bench({autoStart:true});
+                let seen=0;
+                b.read=(_,frame)=>{
+                    if (b.writes.length!==stage) return frame;
+                    seen++;
+                    // Status records put B before G and R.
+                    if (mode==='stale' && seen>1) return frame;
+                    const bgr=mode==='petrol' ? [63,58,0] : mode==='dim-emerald' ? [19,30,0] : [77,122,0];
+                    frame.splice(4+(nad-1)*10,3,...bgr);
+                    return frame;
+                };
+                await b.show(pair);
+                const paint = b.writes.find(d=>d[2]===(upper?nad:0));
+                assertEqual(paint.slice(5,8),[0,95,102]);
+                assertEqual(seen,mode==='petrol' ? 1 : 2);
+                if (mode==='petrol' || mode==='stale') {
+                    assertEqual(b.writes.map(d=>d[2]),[0,3,6,9,12,15,16,18,0]);
+                    assert(b.out.startNote.includes('проверены во всех 19 зонах'));
+                } else {
+                    assert(b.out.startNote.includes('Зона '+nad+'. Петроль не подтверждён.'));
+                    assert(!b.proof);
+                    assertEqual(b.writes.filter(reveal).length,stage===8?0:1);
+                }
+                assertEqual(b.live,colours(pair,80));
+                b.out.stop();
+                checked++;
+            }
+        }
+    }
+    const saved=G.make(6,80);
+    saved.upper.rgb=[255,215,0];
+    saved.lower.rgb=[0,122,77];
+    const b=bench({autoStart:true});
+    b.out.show(saved);
+    await b.wait();
+    assert(b.out.startNote.includes('проверены во всех 19 зонах'));
+    assertEqual(b.live[0],[80,0,122,77]);
+    b.out.stop();
+    console.log('Lights RU G30: '+checked+' petrol readbacks and original gold/emerald favourite OK');
+}
+
 async function run() {
+    await petrolReadback();
     // On first use restore the previously working seven lines in one
     // normal write. No second broadcast when refreshing the twelve others.
     for(let i=0;i<G.pairs.length;i++) {

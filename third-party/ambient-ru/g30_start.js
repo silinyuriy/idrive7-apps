@@ -94,10 +94,21 @@ function canSettle(e, pending, entry) {
 // the write protocol. Accept it only where this scheme requests saturation.
 // Compare the two hues, not raw PWM bytes (each LED can correct its RGB).
 const scale = rgb => rgb.map(c => c / Math.max(1, ...rgb));
+// The former emerald (#007A4D) also looks closer to petrol than to
+// amber or red. Use the same normalised comparison for that third hue.
+// A saved look that actually requests emerald still has its own target.
+const previousEmerald = [0, 122, 77];
+function oldGreen(l, p) {
+    const target = G.accents.includes(l.nad) ? p.accent : p.base;
+    return exact(target, G.petrol) && closer(l.rgb, previousEmerald, target);
+}
 function hue(l, p) {
     const upper = G.accents.includes(l.nad);
     const target = upper ? p.accent : p.base, other = upper ? p.base : p.accent;
-    return closer(l.rgb, target, other);
+    return closer(l.rgb, target, other) && !oldGreen(l, p);
+}
+function colourError(l, p) {
+    return oldGreen(l, p) ? 'Петроль не подтверждён.' : 'Не совпал цвет (' + l.rgb.join(',') + ').';
 }
 function closer(rgb, target, other) {
     const sample = scale(rgb);
@@ -122,7 +133,7 @@ function discrepancy(ls, p, levels, reference) {
         const i = l.nad - 1, expected = levels ? levels[i] : p.level;
         const tag = 'Зона ' + l.nad + '. ';
         if (l.bright !== expected) return tag + 'Яркость ' + l.bright + ' вместо ' + expected + '.';
-        if (!hue(l,p)) return tag + 'Не совпал цвет (' + l.rgb.join(',') + ').';
+        if (!hue(l,p)) return tag + colourError(l,p);
         if (reference && !sameSample(l, reference[i], p, levels)) return tag + 'Изменился цвет.';
     }
     return null;
@@ -132,7 +143,7 @@ function unstable(ls, previous, p) {
         const a = previous[l.nad - 1], tag = 'Зона ' + l.nad + '. ';
         if (!l.bright || l.bright > p.level) return tag + 'Яркость ' + l.bright + ' вне диапазона.';
         if (l.bright !== a.bright) return tag + 'Яркость меняется с ' + a.bright + ' до ' + l.bright + '.';
-        if (!hue(l,p)) return tag + 'Не совпал цвет (' + l.rgb.join(',') + ').';
+        if (!hue(l,p)) return tag + colourError(l,p);
         if (!sameSample(l,a,p,true)) return tag + 'Цвет меняется.';
     }
     return null;
@@ -423,9 +434,10 @@ async function attempt(out, hold) {
             // readings on a subset of addresses. Do not retry a write, accept
             // nonzero brightness or extend the dark deadline. One bounded
             // read can disambiguate a cached reply from a lamp still on.
-            if (dark.some(l => l.bright) && dark.every((l,i) => !l.bright ||
-                (l.bright === reference[i].bright && exact(l.rgb,reference[i].rgb))) &&
-                out.now() - darkAt + 4000 < MAX_DARK_MS) {
+            const staleDark = dark.some(l => l.bright) ? dark.every((l,i) => !l.bright ||
+                (l.bright === reference[i].bright && exact(l.rgb,reference[i].rgb))) :
+                dark.some(l => oldGreen(l,p));
+            if (staleDark && out.now() - darkAt + 4000 < MAX_DARK_MS) {
                 status(out, 'Сверяем готовность всех 19 зон…');
                 await pause(350);
                 dark = await read('confirm');
@@ -446,7 +458,10 @@ async function attempt(out, hold) {
             const check = ls => discrepancy(ls,p,profile && profile.levels,test && reference);
             const first = await read();
             let mismatch = check(first);
-            const previousFrame = first.every((l,i) => !l.bright && exact(l.rgb, dark[i].rgb));
+            // One module may report its previous green for one sample.
+            // Reuse the bounded re-read. Do not learn levels from that frame.
+            const previousFrame = first.every((l,i) => !l.bright && exact(l.rgb, dark[i].rgb)) ||
+                (first.some(l => oldGreen(l,p)) && first.every(l => l.bright <= p.level && (hue(l,p) || oldGreen(l,p))));
             if (mismatch && (previousFrame || first.every((l,i) => l.bright <= p.level && hue(l,p) &&
                 (!test || sameSample(l,reference[i],p,profile))))) {
                 // A read just after the single reveal can contain an old

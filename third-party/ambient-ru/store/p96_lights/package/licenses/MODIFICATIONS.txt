@@ -22,3 +22,4 @@ Lights RU 0.6.169. Local G30 menu calibration, automatic checks, deep open-door 
 Lights RU 0.6.170. Removed the G30 colour coding note from the picker and assignment view.
 Lights RU 0.6.171. Increase G30 red door pulse resolution and adjust the ramp to acknowledged write times.
 Lights RU 0.6.172. Update G30 colours and provide seven mirrored schemes on a second tab.
+Lights RU 0.6.173. Name G30 pairs by strip colour and distinguish Petrol from the previous Emerald on readback.

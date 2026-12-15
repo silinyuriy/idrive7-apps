@@ -7,20 +7,26 @@ const accents = [3, 6, 9, 12, 15, 16, 18];
 const line = accents.map(n => locations[n - 1]);
 // Keep the first seven positions stable. The second page has the same
 // layout with just the two colours swapped, not a second zone map.
-const amber = [255, 179, 0], petrol = [0, 95, 102];
+const petrol = [0, 95, 102];
+const colours = {
+    'Мятный': [0, 255, 160], 'Розовый': [255, 0, 255],
+    'Янтарный': [255, 179, 0], 'Синий': [0, 0, 255],
+    'Красный': [255, 0, 0], 'Петроль': petrol,
+    'Сливовый': [112, 41, 99], 'Голубой': [0, 207, 255],
+    'Фиолетовый': [117, 60, 255], 'Малиновый': [202, 40, 85]
+};
 const originals = [
-    ['Мятный / Розовый', [0, 255, 160], [255, 0, 255]],
-    ['Янтарный / Синий', amber, [0, 0, 255]],
-    ['Красный / Петроль', [255, 0, 0], petrol],
-    ['Янтарный / Сливовый', amber, [112, 41, 99]],
-    ['Полярная ночь', [0, 207, 255], [117, 60, 255], 'Северное сияние'],
-    ['Коньяк', amber, [202, 40, 85], 'Вишнёвый пунш'],
-    ['Янтарный / Петроль', amber, petrol]
+    ['Мятный', 'Розовый'],
+    ['Янтарный', 'Синий'],
+    ['Красный', 'Петроль'],
+    ['Янтарный', 'Сливовый'],
+    ['Голубой', 'Фиолетовый'],
+    ['Янтарный', 'Малиновый'],
+    ['Янтарный', 'Петроль']
 ];
 const pageSize = originals.length;
-const pairs = originals.map(([name, up, low]) => [name, up.slice(), low.slice()]).concat(
-    originals.map(([name, up, low, mirror]) => [mirror || name.split(' / ').reverse().join(' / '), low.slice(), up.slice()])
-);
+const pairs = originals.concat(originals.map(([up, low]) => [low, up])).map(([up, low]) =>
+    [up + ' – ' + low, colours[up].slice(), colours[low].slice()]);
 function pairIndex(scene, regions) {
     if (!scene || !scene.g30 || scene.own || scene.kind !== 'solid' || Object.keys(regions || {}).length ||
         !scene.upper || !scene.lower || !Array.isArray(scene.upper.rgb) || !Array.isArray(scene.lower.rgb)) return -1;
@@ -133,4 +139,4 @@ function orderTrim(items) {
     const rank = it => !it.nad ? -2 : trim.indexOf(it.nad);
     items.sort((a,b) => rank(a) - rank(b));
 }
-module.exports = { stock, stockNumber, stockSlot, bindStock, matches, pairs, pageSize, pairIndex, accents, make, colour, pulse, ackPulse, orderTrim };
+module.exports = { stock, stockNumber, stockSlot, bindStock, matches, pairs, petrol, pageSize, pairIndex, accents, make, colour, pulse, ackPulse, orderTrim };

@@ -242,7 +242,7 @@ async function lights() {
         if (labels) {
             const text = labels.map(l=>l[0]);
             for (const word of ['Основные','Зеркальные']) assert(text.includes(word),word);
-            assert(!text.some(w=>/Petrol|Изумруд|Золото/.test(w)), 'retired colour label');
+            assert(!text.some(w=>/Petrol|Изумруд|Золото|Коньяк|Вишнёвый пунш|Северное сияние|Полярная ночь/.test(w)), 'retired colour label');
             tiles.forEach((tile, i) => {
                 const mid = tile.x + tile.w/2;
                 const bars = swatches.filter(b=>Math.abs(b.x+b.w/2-mid)<1 && b.w>tile.w*0.65 &&
@@ -250,7 +250,7 @@ async function lights() {
                 assert.deepStrictEqual(bars.map(b=>b.rgb),visible[i].slice(1).map(c=>c.join()),tile.key+' strip order');
                 assert(bars[0].y+bars[0].h < bars[1].y, 'overlapping swatches');
                 const lines = labels.filter(l=>Math.abs(l[1]-mid)<1 && l[2]>=tile.y && l[2]<=tile.y+tile.h);
-                assert.deepStrictEqual(lines.map(l=>l[0]),visible[i][0].split(' / '));
+                assert.deepStrictEqual(lines.map(l=>l[0]),visible[i][0].split(' – '));
                 for (const [,x,y,size,width] of lines) {
                     assert(y-size*0.75>=tile.y && y+size*0.25<bars[0].y-1 && width < tile.w, tile.key+' text crosses strip');
                 }
@@ -309,7 +309,7 @@ async function lights() {
         }
     }
     v.schemesMirror = false;
-    assert((await draw('g30-browse')).includes('Петроль / Янтарный · '));
+    assert((await draw('g30-browse')).includes('Петроль – Янтарный · '));
     v.ambient.scene = g.make(0,80);
     assert(g30.includes('Сигнал открытой двери') && !g30.includes('Мигание Lights RU'));
     assert(g30.includes('Общий старт · Авто') && !g30.includes('Штатный ритм') && !g30.includes('Lights RU'));
