@@ -1,7 +1,7 @@
 {
   "id": "p96_lights",
   "title": "Lights RU",
-  "version": "0.6.161",
+  "version": "0.6.162",
   "screens": [
     {
       "name": "MAIN",
@@ -100,7 +100,7 @@
     },
     {
       "key": "doorRed",
-      "label": "Мигание Lights RU",
+      "label": "Сигнал открытой двери",
       "type": "choice",
       "default": "on",
       "options": [

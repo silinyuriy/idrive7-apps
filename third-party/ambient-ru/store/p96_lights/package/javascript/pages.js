@@ -278,18 +278,9 @@ function pageAmbient(cv, v, st, t, act) {
     // (above Look again or Try BMW colours when one shows: Try BMW colours sat under it, 2026-12-12)
     const btnRow = (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) || (v.armed && am.blind && !am.comfort && !(v.bmw && (v.bmw.on || v.bmw.open)));
     const dOn = ((st && st.settings && st.settings.doorRed) || 'on') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 62 : 0);
-    if (v.armed && !am.blind && G30.matches(am.lights)) {
-        const font = {font:'bold', literal:true};
-        cv.text('Мигание', L + 20, dy - 4, 16, C.text, font);
-        cv.text('двери', L + 20, dy + 16, 16, C.text, font);
-        const left = L + 34 + Math.ceil(cv.textWidth('Мигание', 16, font));
-        UI.optionField(cv, left, dy, [['off','BMW'],['on','Lights RU']], dOn ? 'on' : 'off',
-            mode => act.set('doorRed', mode), {h:42, size:16, rawKey:'p96seg|ldoorred'});
-    } else {
-        const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
-        cv.text('Open door red', L + 20, dy + 6, 16, C.text, { font: 'bold', literal: true });
-        UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'off'), 'ldoorred');
-    }
+    const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
+    cv.text('Open door red', L + 20, dy + 6, 16, C.text, { font: 'bold', literal: true });
+    UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'off'), 'ldoorred');
     const x = L + lw + 14, w = R - x;
     if (v.bmw && v.bmw.open) { pageBmw(cv, v, x, w, act); return; }
     if (v.modesOpen) { pageModes(cv, v, x, w, act); return; }
@@ -436,7 +427,8 @@ function pageG30(cv, v, x, w, act) {
         const label = start.busy ? 'Отменить' : start.verified ? 'Выключить общий старт' : 'Проверить старт';
         bw += 14 + UI.button(cv, x + 34 + bw, T + hh - 64, label, () => act.checkStart(), { key: 'lg30start' });
     }
-    const hint = start.note || (start.verified && ready ? 'Общий старт включён.' : note);
+    const hint = start.note || (start.verified && ready ? 'Общий старт включён.' :
+        ready && s.g30 ? 'Верх вместе, низ по очереди. Проверьте общий старт на стоянке.' : note);
     UI.fitText(cv, hint, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
 }
 

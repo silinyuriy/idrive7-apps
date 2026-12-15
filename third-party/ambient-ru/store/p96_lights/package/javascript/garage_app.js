@@ -141,9 +141,9 @@ mgu.run({
                     diag = turns(d); linkWhy = null;
                     lights = new Lights({ diag, log, known: settings.get('lightsKnown'), startGate, doorsReady,
                         startProof: settings.get('g30Start'), saveStart: proof => settings.set('g30Start', proof, 'app') });
-                    useFactoryWarning();
+                    restoreDoorSignal();
                     lights.on('found', () => {
-                        useFactoryWarning();
+                        restoreDoorSignal();
                         if (!lights.scene && V.ours && V.scene.g30) applyAmbient();
                     });
                     lights.on('found', () => { if (!lights.blind && settings.get('frontHung') && asked) settings.set('frontHung', false, 'app'); asked = false; if (UI.look.ambient && !V.ours && !comfort) UI.look.ambient.read(lights.lights, now() - 30000); try { settings.set('lightsKnown', lights.lights, 'app'); } catch (e) { /* not saved */ } });
@@ -421,14 +421,13 @@ mgu.run({
         let openDoors = [];
         // Door events never hand the footwells back to the white entry light.
         // On connection use the current door state, including changes while the link was opening.
-        // Old installations defaulted to a synthetic red square wave.
-        // On this layout migrate once to the car's own fade. A later
-        // explicit choice of the app signal must survive each restart.
-        function useFactoryWarning() {
-            if (!armed() || !lights || !G30.matches(lights.lights) || settings.get('g30DoorV1')) return;
+        // Restore the app signal once on this layout, including upgrades
+        // from the two-way selector. Respect subsequent manual changes.
+        function restoreDoorSignal() {
+            if (!armed() || !lights || !G30.matches(lights.lights) || settings.get('g30DoorV2')) return;
             try {
-                if (val('doorRed') !== 'off') settings.set('doorRed', 'off', 'app');
-                settings.set('g30DoorV1', true, 'app');
+                if (val('doorRed') !== 'on') settings.set('doorRed', 'on', 'app');
+                settings.set('g30DoorV2', true, 'app');
             } catch (e) { log.warn('lights: не удалось сохранить режим сигнала двери'); }
         }
         const doorSignalOn = () => armed() && !bmw && val('doorRed') === 'on';

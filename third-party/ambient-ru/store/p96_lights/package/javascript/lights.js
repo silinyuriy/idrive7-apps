@@ -54,6 +54,9 @@ const AGAIN_MS = 700;          // a still colour's (or a give-back's) writes onc
 const DOOR_FADE_MS = 2200;
 // Application fallback, not an estimate of BMW's factory oscillator.
 const DOOR_HALF_MS = 500;
+// On one G30 strip a half-cycle fits two writes at the observed LIN rate.
+// Multiple doors share the same link. Keep only the peaks and troughs then.
+const DOOR_LEVEL = [1, 0.35, 0, 0.35];
 const HOLD_WAIT_MS = 3000;     // hold(): the longest it waits for a write (or read-back) of ours under way
 const TRACE_N = 14;            // lines of the search kept for Send a report (trace)
 const BUSY_TRIES = 6, BUSY_MS = 400;   // a read answered "busy": asked again up to 6 times, 0.4 s, 0.8 s, ... apart
@@ -291,6 +294,17 @@ class Lights extends EventEmitter {
         return null;
     }
 
+    _softDoor() {
+        return this._openDoors.length === 1 && G30.matches(this.lights);
+    }
+
+    _doorPhase(light, now) {
+        const p = this._pulses.get(light);
+        if (!p) return 0;
+        if (now < p.next) return p.phase;
+        return this._softDoor() ? (p.phase + 1) % 4 : (p.phase + 2) & 2;
+    }
+
     /** What a light shows now. */
     at(light, scene, t) {
         const now = this.now();
@@ -302,10 +316,9 @@ class Lights extends EventEmitter {
         const ov = overlays && (overlays.find(o => o.door && o.test(light)) || overlays.find(o => o.test(light)));
         // (an overlay, a turn signal's glow or an open door, still shows while the lights are off by day)
         if (ov) {
-            const p = ov.door && this._pulses.get(light);
-            const on = !ov.door ? !!this._phase : !p || (now < p.next ? p.on : !p.on);
-            const v = ov.at(now - ov.t0, on);
-            return { rgb: v.rgb, bright: Math.round(v.bright * (this._dim || 1)) };
+            const level = ov.door ? DOOR_LEVEL[this._doorPhase(light, now)] : 1;
+            const v = ov.at(now - ov.t0, ov.door ? level > 0 : !!this._phase);
+            return { rgb: v.rgb, bright: Math.round(v.bright * level * (this._dim || 1)) };
         }
         const sc = scene || this.scene;
         if (!sc || (sc.g30 && !G30.matches(this.lights))) return null;
@@ -833,7 +846,10 @@ class Lights extends EventEmitter {
                             if (w.blink) {
                                 // Anchor to the actual transport turn, never to the render
                                 // loop. A long reply must not cause catch-up flashes.
-                                w.pulse = { on: !!w.want.bright, next: this.now() + DOOR_HALF_MS };
+                                const now = this.now(), soft = this._softDoor();
+                                w.pulse = { phase: this._doorPhase(w.lights[0], now),
+                                    next: now + (soft ? DOOR_HALF_MS / 2 : DOOR_HALF_MS),
+                                    pause: soft ? 40 : DOOR_HALF_MS / 2 };
                                 this._pulses.set(w.lights[0], w.pulse);
                             }
                             return send(physical);
@@ -841,7 +857,16 @@ class Lights extends EventEmitter {
                         if (stale) continue;
                     } else reply = await send(this.diag.physical.bind(this.diag));
                 } catch (e) { this.error = String(e && e.message || e); }
-                if (w.pulse) w.pulse.next = Math.max(w.pulse.next, this.now() + DOOR_HALF_MS / 2);
+                if (w.pulse) {
+                    const now = this.now();
+                    w.pulse.next = Math.max(w.pulse.next, now + w.pulse.pause);
+                    // Three or four serial replies can take longer than a
+                    // half-cycle. Leave a gap after the last strip even
+                    // when the first one would already be due again.
+                    if (this._pulses.size > 1 && this._frame && !this._frame.todo.some(t => t.blink)) {
+                        for (const p of this._pulses.values()) p.next = Math.max(p.next, now + 40);
+                    }
+                }
                 // Between background writes, give due warnings priority.
                 if (this._pulses.size && !w.blink && !w.off) this._frame = null;
                 // Even a lost acknowledgment may have lit a previously

@@ -78,15 +78,37 @@ function closer(rgb, target, other) {
     return rgb.some(c => c > 0) && rgb.every((c,i) => c !== 255 || target[i] >= 254) &&
         distance(target) < distance(other);
 }
-function lit(ls, p, levels) {
-    // Identify *which* observation failed, including a dark/white/collapsed
-    // colour at the correct brightness. Show the raw level, not a percent.
+// The two saved LIN maps show up to three counts of RGB variation at
+// identical reported brightness. Bound that allowance further on dim
+// samples. Both readings must independently match the intended palette.
+// Never apply this to commands, brightness, or an unscaled reference.
+function sameSample(l, a, p, scaled) {
+    if (exact(l.rgb,a.rgb)) return true;
+    if (!scaled || !hue(l,p) || !hue(a,p)) return false;
+    const limit = Math.min(3, Math.floor(Math.min(Math.max(...a.rgb),Math.max(...l.rgb)) / 10));
+    return l.rgb.every((v,i) => Math.abs(v - a.rgb[i]) <= limit);
+}
+// A disagreement at one address must not make all other dimmed zones
+// fail against the slider level. Keep the actual offending NAD and phase.
+function discrepancy(ls, p, levels, reference) {
     for (const l of ls) {
-        const expected = levels ? levels[l.nad - 1] : p.level;
+        const i = l.nad - 1, expected = levels ? levels[i] : p.level;
         const tag = 'Зона ' + l.nad + '. ';
-        if (l.bright !== expected) fail(tag + 'Яркость ' + l.bright + ' вместо ' + expected + '.');
-        if (!hue(l,p)) fail(tag + 'Не совпал цвет (' + l.rgb.join(',') + ').');
+        if (l.bright !== expected) return tag + 'Яркость ' + l.bright + ' вместо ' + expected + '.';
+        if (!hue(l,p)) return tag + 'Не совпал цвет (' + l.rgb.join(',') + ').';
+        if (reference && !sameSample(l, reference[i], p, levels)) return tag + 'Изменился цвет.';
     }
+    return null;
+}
+function unstable(ls, previous, p) {
+    for (const l of ls) {
+        const a = previous[l.nad - 1], tag = 'Зона ' + l.nad + '. ';
+        if (!l.bright || l.bright > p.level) return tag + 'Яркость ' + l.bright + ' вне диапазона.';
+        if (l.bright !== a.bright) return tag + 'Яркость меняется с ' + a.bright + ' до ' + l.bright + '.';
+        if (!hue(l,p)) return tag + 'Не совпал цвет (' + l.rgb.join(',') + ').';
+        if (!sameSample(l,a,p,true)) return tag + 'Цвет меняется.';
+    }
+    return null;
 }
 
 // Some cars report a lower, zone-specific level for a common setting.
@@ -250,19 +272,33 @@ async function attempt(out, hold) {
                     phase = 'Повторный замер';
                     for (const l of lag) await put(Lin.writeFrame(0,l.nad,p.wants[l.nad-1].rgb,p.level,hold));
                     await out.sleep(500);
-                    const first = reference;
+                    let previous = reference;
                     reference = await read();
-                    const lower = reference.filter(l => l.bright !== p.level);
-                    if (lower.length && lower.every(l => l.bright > 0 && l.bright < p.level &&
-                        first[l.nad-1].bright === l.bright && exact(l.rgb,first[l.nad-1].rgb))) {
+                    // A first reading can still reflect entry lighting. If
+                    // a level is scaled, require two matching brightness maps
+                    // and consistent colours. Allow one extra read after the direct refresh.
+                    // Never guess a fixed factor such as 21/70 for the car.
+                    if (reference.some(l => l.bright !== p.level)) {
+                        const issue = unstable(reference, previous, p);
+                        if (issue) {
+                            out.log.info('lights: G30 до старта. ' + issue);
+                            status(out, 'Ждём стабильной яркости всех 19 зон…');
+                            previous = reference;
+                            await out.sleep(650);
+                            reference = await read();
+                            const retry = unstable(reference, previous, p);
+                            if (retry) fail('До старта. ' + retry);
+                        }
                         profile = {model:PROOF,level:p.level,levels:reference.map(l=>l.bright)};
+                        out.log.info('lights: G30 при ' + p.level + ' получено ' + profile.levels.join(','));
                     }
                 }
-                lit(reference,p,profile && profile.levels);
+                const direct = discrepancy(reference,p,profile && profile.levels);
+                if (direct) fail('До старта. ' + direct);
                 // Scaling the same hue (e.g. blue FE -> 7F) can produce
                 // identical normalised RGB. Use a contrasting primary on
-                // the tray alone, then require restoration of the *exact*
-                // initially measured colour, including the LED correction.
+                // the tray alone, then check against the initial sample,
+                // including the LED correction.
                 phase = 'Консоль';
                 status(out, 'Проверка сохранения цвета на консоли…');
                 const a = reference[TRAY - 1];
@@ -284,10 +320,19 @@ async function attempt(out, hold) {
                 if (exact(b.rgb, a.rgb)) fail('Консоль №14. RGB не изменился (' + b.rgb.join() + ').');
                 if (!changedHue(b)) fail('Консоль №14. Другой цвет (' + b.rgb.join() + ').');
                 await put(Lin.writeFrame(0, TRAY, p.base, 0, STAGE_S));
-                if ((await read())[TRAY - 1].bright !== 0) fail('Модуль консоли остался включён.');
+                let off = (await read())[TRAY - 1];
+                if (off.bright === b.bright && exact(off.rgb,b.rgb)) {
+                    await out.sleep(450);
+                    off = (await read())[TRAY - 1];
+                }
+                if (off.bright !== 0) fail('Модуль консоли остался включён.');
                 await put(brightness(TRAY));
-                const after = (await read())[TRAY - 1];
-                if (after.bright !== a.bright || !exact(a.rgb, after.rgb)) fail('Модуль консоли не сохранил цвет.');
+                let after = (await read())[TRAY - 1];
+                if (!after.bright) {
+                    await out.sleep(450);
+                    after = (await read())[TRAY - 1];
+                }
+                if (after.bright !== a.bright || !sameSample(after,a,p,profile)) fail('Модуль консоли не сохранил цвет.');
             }
             phase = 'Подготовка зон';
             status(out, 'Подготовка цветов при нулевой яркости…');
@@ -299,16 +344,27 @@ async function attempt(out, hold) {
             if (glowing) fail('Зона ' + glowing.nad + '. Яркость ' + glowing.bright + ' вместо 0.');
             // Some modules report zero output while dark. If colour is
             // available then reject a collapsed palette before turning on.
-            if (!dark.every(l => l.rgb.every(c => c === 0))) lit(dark,p,dark.map(() => 0));
+            if (!dark.every(l => l.rgb.every(c => c === 0))) {
+                const mismatch = discrepancy(dark,p,dark.map(() => 0));
+                if (mismatch) fail('Подготовка. ' + mismatch);
+            }
             // The one and only visible group command. Only the initial
             // test uses a short hold here. Never shorten a verified scene.
             await put(brightness(0));
             revealed = true;
             phase = 'После старта';
-            const result = await read();
-            lit(result,p,profile && profile.levels);
-            const mismatch = test && result.find((l,i) => !exact(l.rgb, reference[i].rgb));
-            if (mismatch) fail('Зона ' + mismatch.nad + '. Изменился цвет после старта.');
+            const check = ls => discrepancy(ls,p,profile && profile.levels,test && reference);
+            const first = await read();
+            let mismatch = check(first);
+            if (mismatch && first.every((l,i) => l.bright <= p.level && hue(l,p) &&
+                (!test || sameSample(l,reference[i],p,profile)))) {
+                // A read just after the single reveal can contain an old
+                // brightness value. Re-read once, without re-sending it.
+                out.log.info('lights: G30 после старта. ' + mismatch);
+                await out.sleep(450);
+                mismatch = check(await read());
+            }
+            if (mismatch) fail('После старта. ' + mismatch);
             valid();
         });
         valid();

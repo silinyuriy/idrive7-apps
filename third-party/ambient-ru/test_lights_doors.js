@@ -79,11 +79,12 @@ async function run() {
         await b.wait();
         const open = b.writes.filter(w=>w.at<close), returned=b.writes.filter(w=>w.at>=close);
         if (signal) {
-            assert(open.length>15 && open.length<=25);
+            assert(open.length>30 && open.length<=49);
             open.forEach(({at,d},n)=>{
                 assert(d[2]===ids[0] && red(d) && d[8]===5, 'unrelated short refresh');
-                equal(d[4],n%2 ? 0 : 100);
-                if (n) assert(at-open[n-1].at>=500);
+                equal(d[4],[100,35,0,35][n%4]);
+                if (n) assert(at-open[n-1].at>=250);
+                if (n>=4) assert(at-open[n-4].at>=1000);
             });
         } else {
             equal(open.map(w=>w.d),[lin.releaseFrame(0,ids[0])],'only BMW owns the open strip');
@@ -119,8 +120,8 @@ async function run() {
         await b.advance(9500);
         assert(b.writes.length>10);
         b.writes.forEach(({at,d},i)=>{
-            equal(d[2],9); equal(d[4],i%2 ? 0 : 100);
-            if(i) assert(at-b.writes[i-1].at>=500,'catch-up pulse');
+            equal(d[2],9); equal(d[4],[100,35,0,35][i%4]);
+            if(i) assert(at-b.writes[i-1].at>=250,'catch-up pulse');
         });
         b.reset();
         out.doors([front],false,false);
@@ -132,6 +133,30 @@ async function run() {
         equal(b.order(),[9]); equal(b.writes[0].d[4],100);
         out.doors([],true,false); await b.wait();
         assert(b.writes.slice(1).every(w=>w.d[2] && w.d[3] && !red(w.d)));
+        out.stop();
+    }
+    // Even four doors must allow the writer to go idle between rounds.
+    // Close all together and check every intermediate colour.
+    for (const latency of [null, 340]) {
+        const b=bench(), out=b.out;
+        await b.start(saved(1));
+        const before=Object.assign({},b.live);
+        if (latency) b.latency=()=>latency;
+        for (let n=1;n<=4;n++) {
+            const active=doors.slice(0,n);
+            out.doors(active.map(d=>d[0]),true,false);
+            await b.wait(); b.reset();
+            await b.advance(5000);
+            for (const [,id] of active) {
+                const sent=b.writes.filter(w=>w.d[2]===id && red(w.d));
+                assert(sent.some(w=>w.d[4]===100) && sent.some(w=>w.d[4]===0), 'stalled door '+id);
+                for (let j=1;j<sent.length;j++) assert(sent[j].at-sent[j-1].at >= (n===1 ? 250 : 500));
+            }
+        }
+        b.reset();
+        out.doors([],true,false); await b.wait();
+        equal(ordered(b.order()),addresses);
+        for (const w of b.writes) equal(w.d.slice(4,8),before[w.d[2]]);
         out.stop();
     }
     // With no scene a warning is still local, even on a closing edge
@@ -301,6 +326,6 @@ async function run() {
         if(mode==='hand-over') assert(b.writes.slice(1).every(w=>!w.d[3]));
         out.stop();
     }
-    console.log('Lights RU: '+checked+' G30 full cabin resets, all 19 zones, late fades, long hold, regions, two doors, queued writes and failures OK');
+    console.log('Lights RU: '+checked+' G30 full cabin resets, all 19 zones, late fades, long hold, regions, up to four doors, queued writes and failures OK');
 }
 run().catch(e=>{console.error(e);process.exit(1);});

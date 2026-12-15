@@ -9,7 +9,7 @@
 
  const HOLD_S = 60, RENEW_MS = 40000, MOVE_HOLD_S = 5, MOVE_RENEW_MS = 3000;
  const PAUSE_MS = 10000, FAILS = 4, RELEASE_TRIES = 3;
-@@ -47,6 +49,11 @@
+@@ -47,6 +49,14 @@
  const linkBusy = (e) => /TEMPORARILY_NOT_ACCEPTED|BUSY/i.test(String(e || ''));
  const ALL = 0;                 // NAD 0: every light of the bus
  const AGAIN_MS = 700;          // a still colour's (or a give-back's) writes once more, this long after the last of them
@@ -18,10 +18,13 @@
 +const DOOR_FADE_MS = 2200;
 +// Application fallback, not an estimate of BMW's factory oscillator.
 +const DOOR_HALF_MS = 500;
++// On one G30 strip a half-cycle fits two writes at the observed LIN rate.
++// Multiple doors share the same link. Keep only the peaks and troughs then.
++const DOOR_LEVEL = [1, 0.35, 0, 0.35];
  const HOLD_WAIT_MS = 3000;     // hold(): the longest it waits for a write (or read-back) of ours under way
  const TRACE_N = 14;            // lines of the search kept for Send a report (trace)
  const BUSY_TRIES = 6, BUSY_MS = 400;   // a read answered "busy": asked again up to 6 times, 0.4 s, 0.8 s, ... apart
-@@ -87,9 +94,15 @@
+@@ -87,9 +97,15 @@
          this._own = new Map();         // carOwn(): key -> test(light), the lights the car drives itself meanwhile
          this.bdc = BDC;                // where the body module's light functions answer (0x40; another address: _findBdc)
          this.startGate = o.startGate; this.saveStart = o.saveStart;
@@ -38,7 +41,23 @@
          this.writeFirst = !!o.writeFirst;
          this.blind = this.lights.length > 0 && this.lights.every((l) => l.blind);
          this.readFail = false;         // the last find(): reads busy or silent (the kind blind mode is for)
-@@ -283,10 +296,17 @@
+@@ -278,15 +294,32 @@
+         return null;
+     }
+
++    _softDoor() {
++        return this._openDoors.length === 1 && G30.matches(this.lights);
++    }
++
++    _doorPhase(light, now) {
++        const p = this._pulses.get(light);
++        if (!p) return 0;
++        if (now < p.next) return p.phase;
++        return this._softDoor() ? (p.phase + 1) % 4 : (p.phase + 2) & 2;
++    }
++
+     /** What a light shows now. */
+     at(light, scene, t) {
          const now = this.now();
          if (this.carOwns(light)) return null;
          if (this._flash && now < this._flash.until) return { rgb: this._flash.rgb, bright: 100 };
@@ -51,15 +70,14 @@
          // (an overlay, a turn signal's glow or an open door, still shows while the lights are off by day)
 -        if (ov) { const v = ov.at(now - ov.t0, !!this._phase); return { rgb: v.rgb, bright: Math.round(v.bright * (this._dim || 1)) }; }
 +        if (ov) {
-+            const p = ov.door && this._pulses.get(light);
-+            const on = !ov.door ? !!this._phase : !p || (now < p.next ? p.on : !p.on);
-+            const v = ov.at(now - ov.t0, on);
-+            return { rgb: v.rgb, bright: Math.round(v.bright * (this._dim || 1)) };
++            const level = ov.door ? DOOR_LEVEL[this._doorPhase(light, now)] : 1;
++            const v = ov.at(now - ov.t0, ov.door ? level > 0 : !!this._phase);
++            return { rgb: v.rgb, bright: Math.round(v.bright * level * (this._dim || 1)) };
 +        }
          const sc = scene || this.scene;
          if (!sc || (sc.g30 && !G30.matches(this.lights))) return null;
          const v = S.lightAt(sc, light, t == null ? now - this.t0 : t);
-@@ -296,10 +316,24 @@
+@@ -296,10 +329,24 @@
      checkStart() { Start.request(this); }
      cancelStart() { Start.cancel(this); }
 
@@ -84,7 +102,7 @@
          const once = S.lasts(scene);
          this.scene = scene; this.t0 = this.now(); this._frame = null;
          clearTimeout(this._onceTimer);
-@@ -320,6 +354,7 @@
+@@ -320,6 +367,7 @@
      }
 
      carColour() {
@@ -92,7 +110,7 @@
          Start.cancel(this);
          this.startNote = null;
          clearTimeout(this._onceTimer);
-@@ -332,6 +367,7 @@
+@@ -332,6 +380,7 @@
      }
 
      flash(rgb, ms) {
@@ -100,7 +118,7 @@
          Start.cancel(this);
          this._flash = { rgb, until: this.now() + (ms || 600) };
          this._frame = null;
-@@ -348,24 +384,142 @@
+@@ -348,24 +397,142 @@
       * still (Garage): the colour does not move (a region's own), so it is held and renewed as a still scene is. Taken as
       * moving it was written every 3 s, the most wanted colour to every light first: the regions flashed each other's colour.
       */
@@ -246,7 +264,7 @@
      /** Garage: the lights of ours that test picks and nothing of ours colours any more, given back one by one. */
      _letGo(test) {
          this.lights.forEach((l) => {
-@@ -373,9 +527,9 @@
+@@ -373,9 +540,9 @@
          });
      }
      /** Garage: whether what is on moves (an effect, a flash, a blinking door), a still overlay does not. */
@@ -258,7 +276,7 @@
      }
 
      /**
-@@ -428,7 +582,7 @@
+@@ -428,7 +595,7 @@
      }
      carOwns(light) { for (const t of this._own.values()) if (t(light)) return true; return false; }
      // a give-back for each car-owned light that still has a colour of ours
@@ -267,7 +285,7 @@
 
      dim(f) { if (f !== this._dim) { Start.cancel(this); this._dim = f; this._frame = null; this._kick(); } }
      /** The lights' colours worked out again (a light changed zone: setting decorWith). */
-@@ -442,7 +596,7 @@
+@@ -442,7 +609,7 @@
          return new Promise((res) => { this._cmds.push({ data, res }); this._kick(); });
      }
 
@@ -276,7 +294,7 @@
 
      /** Every bus with a light of ours on it given back (one write each), then once more. */
      _giveBack() {
-@@ -465,12 +619,15 @@
+@@ -465,12 +632,15 @@
                  : { r, lights: this.lights.filter((l) => l.bus === r.bus), frame: releaseFrame(r.bus, ALL), off: true };
          }
          const now = this.now(), flashing = !!(this._flash && now < this._flash.until + 50), over = !!(this._overs && this._overs.size);
@@ -294,7 +312,7 @@
          for (let tries = 0; tries < 2; tries++) {
              if (!this._frame || !this._frame.todo.length) {
                  if (this._frame && this._frame.wrote) this._frames.push(now);
-@@ -479,6 +636,8 @@
+@@ -479,6 +649,8 @@
              }
              while (this._frame.todo.length) {
                  const it = this._frame.todo.shift();
@@ -303,7 +321,7 @@
                  // renewed in time for its hold, which may be a shorter one than now's (#197: a blink's writes hold 5 s,
                  // and the still colour after it was renewed only after 40 s: the car's own colour in between)
                  const due = it.need.some((l) => {
-@@ -487,9 +646,15 @@
+@@ -487,9 +659,15 @@
                      // and brightness. An animation's tolerance could stall it.
                      return !(this._startTest ? Start.same(it.want, had) : same(it.want, had)) || now - had.at > Math.min(renew, had.hold * 1000 - 2000);
                  });
@@ -321,7 +339,7 @@
              }
          }
          return null;
-@@ -501,6 +666,17 @@
+@@ -501,6 +679,17 @@
       */
      _plan(t) {
          const items = [], moving = this._moving(50);
@@ -339,7 +357,7 @@
          for (let bus = 0; bus < BUSES.length; bus++) {
              // (no scene: only the lights an overlay or a flash colours; the others keep the car's own colour)
              const all = this.lights.filter((l) => l.bus === bus).sort((a, b) => a.y - b.y);
-@@ -508,31 +684,46 @@
+@@ -508,31 +697,46 @@
              if (!on.length) continue;
              const key = (w) => w.rgb.join() + '/' + w.bright, count = {};
              wants.forEach((w) => { count[key(w)] = (count[key(w)] || 0) + 1; });
@@ -408,7 +426,7 @@
      }
 
      /** A still colour's writes once more (a light that missed one takes it now), or the give-back once more. */
-@@ -556,6 +747,8 @@
+@@ -556,6 +760,8 @@
          }
          if (!this._holds.size) this.log.info('lights: holding the writes (' + key + ')');
          Start.cancel(this);
@@ -417,7 +435,7 @@
          this._holds.add(key);
          clearTimeout(this._timer); this._timer = null;
          if (!this._running) return Promise.resolve();
-@@ -591,7 +784,7 @@
+@@ -591,7 +797,7 @@
                      continue;
                  }
                  if (this._checkAt && this.now() >= this._checkAt && !this._release.length) { this._checkAt = 0; this._again(); continue; }
@@ -426,7 +444,7 @@
                      if (await Start.attempt(this, HOLD_S)) continue;
                      if (this._stopped || this.held) return;
                  }
-@@ -603,21 +796,68 @@
+@@ -603,21 +809,80 @@
                      // (Garage: an overlay too. With no scene the writing ended after its first frame: an open door glowed once, a
                      // region's own colour ran out after 5 s)
                      const moving = this._moving(0), over = !!(this._overs && this._overs.size);
@@ -473,7 +491,10 @@
 +                            if (w.blink) {
 +                                // Anchor to the actual transport turn, never to the render
 +                                // loop. A long reply must not cause catch-up flashes.
-+                                w.pulse = { on: !!w.want.bright, next: this.now() + DOOR_HALF_MS };
++                                const now = this.now(), soft = this._softDoor();
++                                w.pulse = { phase: this._doorPhase(w.lights[0], now),
++                                    next: now + (soft ? DOOR_HALF_MS / 2 : DOOR_HALF_MS),
++                                    pause: soft ? 40 : DOOR_HALF_MS / 2 };
 +                                this._pulses.set(w.lights[0], w.pulse);
 +                            }
 +                            return send(physical);
@@ -481,7 +502,16 @@
 +                        if (stale) continue;
 +                    } else reply = await send(this.diag.physical.bind(this.diag));
 +                } catch (e) { this.error = String(e && e.message || e); }
-+                if (w.pulse) w.pulse.next = Math.max(w.pulse.next, this.now() + DOOR_HALF_MS / 2);
++                if (w.pulse) {
++                    const now = this.now();
++                    w.pulse.next = Math.max(w.pulse.next, now + w.pulse.pause);
++                    // Three or four serial replies can take longer than a
++                    // half-cycle. Leave a gap after the last strip even
++                    // when the first one would already be due again.
++                    if (this._pulses.size > 1 && this._frame && !this._frame.todo.some(t => t.blink)) {
++                        for (const p of this._pulses.values()) p.next = Math.max(p.next, now + 40);
++                    }
++                }
 +                // Between background writes, give due warnings priority.
 +                if (this._pulses.size && !w.blink && !w.off) this._frame = null;
 +                // Even a lost acknowledgment may have lit a previously
@@ -502,7 +532,7 @@
                      this._fails = 0; this.writes++; this._times.push(this.now());
                      // (a bus given back: once more later; one not taken is not)
                      if (w.off && w.r.bus !== undefined && !w.r.again && this._gave.indexOf(w.r.bus) < 0) this._gave.push(w.r.bus);
-@@ -626,17 +866,33 @@
+@@ -626,17 +891,33 @@
                          this._last.set(l, { rgb: w.want.rgb, bright: w.want.bright, at: this.now(), hold: w.hold });
                          this._sentNow.add(l);
                      });
@@ -568,9 +598,9 @@
 +                    lights = new Lights({ diag, log, known: settings.get('lightsKnown'), startGate, doorsReady,
                          startProof: settings.get('g30Start'), saveStart: proof => settings.set('g30Start', proof, 'app') });
 -                    lights.on('found', () => { if (!lights.scene && V.ours && V.scene.g30) applyAmbient(); });
-+                    useFactoryWarning();
++                    restoreDoorSignal();
 +                    lights.on('found', () => {
-+                        useFactoryWarning();
++                        restoreDoorSignal();
 +                        if (!lights.scene && V.ours && V.scene.g30) applyAmbient();
 +                    });
                      lights.on('found', () => { if (!lights.blind && settings.get('frontHung') && asked) settings.set('frontHung', false, 'app'); asked = false; if (UI.look.ambient && !V.ours && !comfort) UI.look.ambient.read(lights.lights, now() - 30000); try { settings.set('lightsKnown', lights.lights, 'app'); } catch (e) { /* not saved */ } });
@@ -594,18 +624,17 @@
                  if (restoreUntil === null) restoreUntil = now() + 3000;
                  if (now() < restoreUntil) return;
              }
-@@ -416,26 +421,36 @@
+@@ -416,26 +421,35 @@
          let openDoors = [];
          // Door events never hand the footwells back to the white entry light.
          // On connection use the current door state, including changes while the link was opening.
-+        // Old installations defaulted to a synthetic red square wave.
-+        // On this layout migrate once to the car's own fade. A later
-+        // explicit choice of the app signal must survive each restart.
-+        function useFactoryWarning() {
-+            if (!armed() || !lights || !G30.matches(lights.lights) || settings.get('g30DoorV1')) return;
++        // Restore the app signal once on this layout, including upgrades
++        // from the two-way selector. Respect subsequent manual changes.
++        function restoreDoorSignal() {
++            if (!armed() || !lights || !G30.matches(lights.lights) || settings.get('g30DoorV2')) return;
 +            try {
-+                if (val('doorRed') !== 'off') settings.set('doorRed', 'off', 'app');
-+                settings.set('g30DoorV1', true, 'app');
++                if (val('doorRed') !== 'on') settings.set('doorRed', 'on', 'app');
++                settings.set('g30DoorV2', true, 'app');
 +            } catch (e) { log.warn('lights: не удалось сохранить режим сигнала двери'); }
 +        }
          const doorSignalOn = () => armed() && !bmw && val('doorRed') === 'on';
@@ -664,25 +693,14 @@
          else car3d().drawCar(cv, viewBox(), { yaw: 0, pitch: 0 }, { cabin: true, lit: lit, floor: false, fit: true, spin: cabinSpin(v.view) });
      } else {
          const box = viewBox(); box.y += 24; box.h -= 24;
-@@ -278,9 +278,18 @@
-     // (above Look again or Try BMW colours when one shows: Try BMW colours sat under it, 2026-12-12)
-     const btnRow = (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) || (v.armed && am.blind && !am.comfort && !(v.bmw && (v.bmw.on || v.bmw.open)));
-     const dOn = ((st && st.settings && st.settings.doorRed) || 'on') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 62 : 0);
--    const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
--    cv.text('Open door red', L + 20, dy + 6, 16, C.text, { font: 'bold', literal: true });
--    UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'off'), 'ldoorred');
-+    if (v.armed && !am.blind && G30.matches(am.lights)) {
-+        const font = {font:'bold', literal:true};
-+        cv.text('Мигание', L + 20, dy - 4, 16, C.text, font);
-+        cv.text('двери', L + 20, dy + 16, 16, C.text, font);
-+        const left = L + 34 + Math.ceil(cv.textWidth('Мигание', 16, font));
-+        UI.optionField(cv, left, dy, [['off','BMW'],['on','Lights RU']], dOn ? 'on' : 'off',
-+            mode => act.set('doorRed', mode), {h:42, size:16, rawKey:'p96seg|ldoorred'});
-+    } else {
-+        const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
-+        cv.text('Open door red', L + 20, dy + 6, 16, C.text, { font: 'bold', literal: true });
-+        UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'off'), 'ldoorred');
-+    }
-     const x = L + lw + 14, w = R - x;
-     if (v.bmw && v.bmw.open) { pageBmw(cv, v, x, w, act); return; }
-     if (v.modesOpen) { pageModes(cv, v, x, w, act); return; }
+@@ -427,8 +427,9 @@
+         const label = start.busy ? 'Отменить' : start.verified ? 'Выключить общий старт' : 'Проверить старт';
+         bw += 14 + UI.button(cv, x + 34 + bw, T + hh - 64, label, () => act.checkStart(), { key: 'lg30start' });
+     }
+-    const hint = start.note || (start.verified && ready ? 'Общий старт включён.' : note);
++    const hint = start.note || (start.verified && ready ? 'Общий старт включён.' :
++        ready && s.g30 ? 'Верх вместе, низ по очереди. Проверьте общий старт на стоянке.' : note);
+     UI.fitText(cv, hint, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
+ }
+
+ function pageLooks(cv, v, x, w, act) {

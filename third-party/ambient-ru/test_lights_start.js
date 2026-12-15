@@ -378,10 +378,10 @@ async function run() {
             if(mode==='wrong-hue') m.splice(i+1,3,0,180,254);
             if(mode==='zero') m[i+4]=0;
             if(mode==='high') m[i+4]=92;
-            if(mode==='unstable') m[i+4]=n===1 ? 50 : 49;
-            if(mode==='stale-change') { m[i+4]=50; if(n===2) m[i+1]--; }
+            if(mode==='unstable') m[i+4]=n%2 ? 50 : 49;
+            if(mode==='stale-change') { m[i+4]=50; if(n%2===0) m[i+1]-=4; }
             if(mode==='bad-trial' && n===2) return null;
-            if((mode==='scaled'||mode==='changed-level') && m[i+4]>0) m[i+4]=mode==='changed-level' && n===7 ? 51 : 52;
+            if((mode==='scaled'||mode==='changed-level') && m[i+4]>0) m[i+4]=mode==='changed-level' && n>=7 ? 51 : 52;
             return m;
         };
         await c.test();
@@ -416,6 +416,71 @@ async function run() {
             if(level>0) assert(G.accents.includes(i+1) ? !b && r && g : !r && !g && b,mode);
         });
         assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
+    // Owner's screen: first zone reports 21 for a 70 request. The
+    // other levels and settling patterns are simulated. Previously any
+    // unstable zone silently discarded calibration for ALL the others.
+    for (const mode of ['steady','early','fade','tray-off','tray-on','late','drift','wrong','moved','post',
+        'jitter','low','after-colour','shift','small-shift','tray-shift']) {
+        const c = bench(), pair = 1;
+        c.out.show(G.make(pair,70)); await c.wait(); await c.settle();
+        // Simulate a 70% request with the relative levels in the December
+        // maps. Do not copy their LED fault flags into this healthy bench.
+        const levels = records[0].records.map(r=>Math.floor(Buffer.from(r[1],'hex')[4]*0.7));
+        assertEqual(levels[0],21);
+        const ix = nad => 3 + (nad-1)*10;
+        let green;
+        c.read=(n,m)=>{
+            levels.forEach((v,i)=>{ if (m[ix(i+1)+4]) m[ix(i+1)+4]=v; });
+            if (mode==='jitter' && m[ix(1)+1]) {
+                m[ix(1)+1]=30+(n%2)*3;
+                if (m[ix(14)+1]) m[ix(14)+1]=31+(n%2);
+            }
+            if (mode==='low' && m[ix(1)+1]) m[ix(1)+1]=10+(n%2)*2;
+            if (mode==='after-colour' && n>=7) m[ix(12)+3]-=4;
+            if (mode==='shift' && n>=7) m.splice(ix(12)+1,3,200,0,0);
+            if (mode==='small-shift' && n>=7 && m[ix(12)+3]) m[ix(12)+3]-=3;
+            if (mode==='tray-shift' && n===5) m[ix(14)+1]-=4;
+            if (mode==='early' && n===1) m[ix(1)+4]=70;
+            if (mode==='fade' && n===1) m[ix(12)+4]=41;
+            if (mode==='tray-off' && n===3) green=m.slice(ix(14),ix(14)+10);
+            if (mode==='tray-off' && n===4) m.splice(ix(14),10,...green);
+            if (mode==='tray-on' && n===5) m[ix(14)+4]=0;
+            if (mode==='late' && n===7) m[ix(1)+4]=20;
+            if (mode==='drift') m[ix(12)+4]=40+n;
+            if (mode==='wrong') m[ix(12)+4]=0;
+            if (mode==='moved' && n===3) c.denied='Дверь открыта.';
+            if (mode==='moved' && n===1) m[ix(12)+4]=41;
+            if (mode==='post' && n>=7) m[ix(12)+4]=41;
+            return m;
+        };
+        await c.test();
+        const note = c.out.startNote;
+        if (['low','tray-shift','after-colour','shift'].includes(mode)) {
+            assert(!c.proof,mode);
+            if (mode==='low') assert(note.includes('До старта. Зона 1.'),note);
+            else if (mode==='tray-shift') assert(note.includes('не сохранил цвет'),note);
+            else assert(note.includes('После старта. Зона 12.'),note);
+            assertEqual(c.writes.filter(reveal).length,mode==='low'||mode==='tray-shift'?0:1);
+        } else if (['drift','wrong','moved','post'].includes(mode)) {
+            assert(!c.proof,mode);
+            if (mode==='moved') assert(/открыта/.test(note),note);
+            else assert(note.includes((mode==='post'?'После':'До')+' старта. Зона 12.'),note);
+            assertEqual(c.writes.filter(reveal).length,mode==='post'?1:0);
+        } else {
+            assertEqual(c.proof,{model:Start.PROOF,level:70,levels},mode+' '+note);
+            assertEqual(c.writes.filter(reveal).length,1);
+            const boot=bench({proof:JSON.parse(JSON.stringify(c.proof))});
+            boot.read=(_,m)=>c.read(10,m);
+            boot.out.show(G.make(pair,70)); await boot.wait();
+            assert(boot.proof && boot.writes.filter(reveal).length===1,mode+' '+boot.out.startNote);
+            assertEqual(boot.snapshots.length,9);
+            assert(boot.snapshots.slice(0,8).every(v=>v.every(l=>l[0]===0)));
+            assertEqual(boot.snapshots[8],colours(pair,70));
+            boot.out.stop();
+        }
+        assertEqual(c.live,colours(pair,70));
         c.out.stop();
     }
     for (const bad of [null,{}, {model:Start.PROOF,level:80,levels:[]},

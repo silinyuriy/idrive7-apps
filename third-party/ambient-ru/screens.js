@@ -223,9 +223,9 @@ async function lights() {
         // Touch targets use physical pixels, even on a zoomed canvas.
         const startBtn = rec.targets.find(t => t.key === 'p96button|lg30start');
         assert(startBtn && tiles.every(t => t.y + t.h <= startBtn.y));
-        const indicators = rec.targets.filter(t => /^p96seg[|]ldoorred[|]/.test(t.key));
+        const indicators = rec.targets.filter(t => t.key === 'p96tog|ldoorred');
         const stop = rec.targets.find(t => t.key === 'lstopall');
-        assert(!!stop && indicators.length===2, 'missing G30 door source selector or stop');
+        assert(!!stop && indicators.length===1, 'missing G30 door switch or stop');
         checkControls({targets: tiles.concat(done,startBtn,indicators,stop), w: UI.RW, h: height});
     }
     async function draw(label) {
@@ -245,10 +245,10 @@ async function lights() {
     const locations = require('../../kit/tools/fixtures/ambient_sync_trace_20261208.json').requests[0][7];
     v.ambient = {lights:locations.map((loc,i)=>Object.assign(lin.place(loc),{bus:0,nad:i+1})),n:19,scene:g.make(0,80)};
     v.schemesReady = v.armed = v.ambient.ours = true;
-    st.settings.doorRed='off';
-    const g30 = await draw('g30');
-    for (const label of ['Мигание','двери','BMW','Lights RU']) assert(g30.includes(label),label);
     st.settings.doorRed='on';
+    const g30 = await draw('g30');
+    assert(g30.includes('Сигнал открытой двери') && !g30.includes('Мигание Lights RU'));
+    st.settings.doorRed='off';
     for (const pair of g.pairs) for (const label of pair[0].split(' / ')) assert(g30.includes(label),label);
     for (const state of [{verified:true,note:'Модуль 1 — код 07. Флаги у 13 из 19. Без общего старта.'},
                          {verified:false,note:'Консоль №14. RGB не изменился (255,255,255). Без общего старта.'},
