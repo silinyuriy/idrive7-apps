@@ -1,7 +1,7 @@
 {
   "id": "p96_lights",
   "title": "Lights RU",
-  "version": "0.6.165",
+  "version": "0.6.166",
   "screens": [
     {
       "name": "MAIN",
@@ -75,7 +75,7 @@
     },
     {
       "key": "followAmbient",
-      "label": "Цвет интерфейса как в салоне",
+      "label": "В тон подсветке салона",
       "type": "bool",
       "default": true
     },
@@ -174,11 +174,11 @@
         ],
         [
           "uk",
-          "Мили/ч и °C"
+          "Мили в час, °C"
         ],
         [
           "imperial",
-          "Британские"
+          "Мили в час, °F"
         ]
       ]
     }

@@ -212,6 +212,17 @@ async function attempt(out, hold) {
     }
     const denied = out.startGate();
     if (denied) { status(out, denied); return false; }
+    // A broadcast carries just ONE RGB triplet. Keep a live look visible
+    // by handing the change to the G30 direct writer. It skips unchanged
+    // zones and never sends NAD 0 for a two-colour scene. A cold restore
+    // (empty or expired cache) and an explicit test still stage as before.
+    // -Infinity marks an acknowledged light awaiting its repeat.
+    const now = out.now();
+    if (!test && out.keepLit && current.some(v => v && v.bright > 0 &&
+        (v.at === -Infinity || (now >= v.at && now - v.at < v.hold * 1000)))) {
+        status(out, 'Смена без гашения. Зоны меняют цвет по очереди.');
+        return false;
+    }
     const token = out._startId, scene = out.scene, start = out.now();
     let touched = false, trayOnly = true, darkAt = null, revealed = false;
     let profile = test ? null : out.startCalibration, phase = 'Блок';
@@ -455,7 +466,7 @@ async function attempt(out, hold) {
         p.all.forEach((l, i) => out._last.set(l, Object.assign({}, p.wants[i], { at: test ? -Infinity : darkAt, hold })));
         out._checks = 0; out._checkAt = 0; out._sentNow.clear();
         out._fails = 0; out.error = null; out._frame = null;
-        status(out, test ? 'Общий старт включён. Цвета совпали во всех 19 зонах.' : 'Общий старт. Яркость подтвердили 19 из 19.');
+        status(out, test ? 'Общий старт включён. Цвета совпали во всех 19 зонах.' : 'Общий старт. Цвета и яркость проверены во всех 19 зонах.');
     } catch (e) {
         const interrupted = token !== out._startId || out.held || out._stopped;
         if (!interrupted && revealed && out.startVerified) saved(out, false);

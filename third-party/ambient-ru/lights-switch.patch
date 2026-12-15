@@ -1,0 +1,159 @@
+--- pages.js
++++ pages.js
+@@ -273,8 +273,13 @@
+     const g = gateLine(v, 'ambient');
+     if (g) UI.fitText(cv, g[0], L + 20, T + UI.hh() - 16, 14, g[1], lit, lw - 40);
+     // what the car's own menu says now, and which lights the body controller has (read from the car)
+-    const carSet = v.carAmbient != null && !(v.ambient && v.ambient.blind) ? 'In the car now: ' + v.carAmbient : null, found = v.ambient && v.ambient.blind ? 'Lights not listed by the car: one colour for the whole cabin' : v.ambient && v.ambient.n ? v.ambient.n + (v.ambient.n === 1 ? ' light found' : ' lights found') : null;
+-    if (carSet || found) UI.fitText(cv, [carSet, found].filter(Boolean).join('   .   '), L + 20, T + 58, 15, C.dim, lit, lw - 40);
++    const hue = /^hue (\d+)$/.exec(v.carAmbient), slot = /^colour (\d+) of the car menu$/.exec(v.carAmbient);
++    const carSet = hue ? 'Оттенок BMW ' + hue[1] : slot ? 'Схема BMW ' + slot[1] :
++        v.carAmbient != null ? 'Схема BMW ' + v.carAmbient : null;
++    const found = v.ambient && v.ambient.n ? 'Найдено модулей — ' + v.ambient.n : null;
++    const status = v.ambient && v.ambient.blind ? 'Lights not listed by the car: one colour for the whole cabin' :
++        [carSet, found].filter(Boolean).join(' · ');
++    if (status) UI.fitText(cv, status, L + 20, T + 58, 15, C.dim, lit, lw - 40);
+     const am = v.ambient || {};
+     let bx = L + 20;
+     if (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) bx += UI.button(cv, bx, T + UI.hh() - 90, 'Look again', act.lookAgain, { key: 'llook' }) + 12;
+@@ -350,7 +355,7 @@
+             edge += cell;
+             const sel = !s.own && !!cur && (c[2] ? !COLOURS.some((q) => same(q[1], cur)) : same(cur, c[1]));
+             colourBall(cv, cx, cy, r, c[0], c[1], sel, !!c[2], !!fadeCs);
+-            if (cv.target) cv.target(cx - cell / 2, compact ? gy : cy - r - 8, cell, compact ? AH : 2 * r + (fadeCs ? 16 : 40), c[2] ? act.customOpen : () => act.colour(c[1]), 'lcol|' + i, 12);
++            if (cv.target) UI.controlTarget(cv, cx - cell / 2, compact ? gy : cy - r - 8, cell, compact ? AH : 2 * r + (fadeCs ? 16 : 40), c[2] ? act.customOpen : () => act.colour(c[1]), 'lcol|' + i, 12, UI.disc(cx, cy, r));
+         });
+     }
+     const ry = compact ? bottom - 146 : gy + AH + (fadeCs ? 26 : 34);
+@@ -392,7 +397,7 @@
+             cv.arc(cx, y, r - 1.5, r, 0, 360, C.soft);
+             cv.fillRect(cx - 7, y - 1, 14, 2, C.soft); cv.fillRect(cx - 1, y - 7, 2, 14, C.soft);
+         }
+-        if (cv.target) cv.target(cx - step / 2, y - r - 6, step, 2 * r + 12, () => act.fadeSlot(i), 'lfade|' + i, r);
++        if (cv.target) UI.controlTarget(cv, cx - step / 2, y - r - 6, step, 2 * r + 12, () => act.fadeSlot(i), 'lfade|' + i, r, UI.disc(cx, y, r));
+     }
+     if (compact) {
+         UI.optionField(cv, x + w - 20 - UI.fieldWidth(cv, SPEEDS), y, SPEEDS, speed, act.speed, { h: 34, rawKey: 'p96seg|lspeed' });
+@@ -412,11 +417,17 @@
+     const am = v.ambient || {}, s = am.scene || {}, hh = UI.hh();
+     const ready = v.schemesReady && !am.blind && G30.matches(am.lights);
+     UI.card(cv, x, T, w, hh, 'Схемы G30');
+-    const gap = 12, ch = Math.floor((hh - 152) / 2), firstRow = Math.ceil(G30.pairs.length / 2);
++    const start = v.start || {};
++    if (start.verified && !start.busy) {
++        UI.fitText(cv, 'Смена без гашения', x + w - 98, T + 33, 17, C.text,
++            { align: 'right', font: 'label' }, w - 285);
++        UI.toggle(cv, x + w - 20, T + 26, !!start.keepLit, act.keepLit, 'lg30keep');
++    }
++    const gap = 12, ch = Math.floor((hh - 164) / 2), firstRow = Math.ceil(G30.pairs.length / 2);
+     G30.pairs.forEach((p, i) => {
+         const top = i < firstRow, cols = top ? firstRow : G30.pairs.length - firstRow;
+         const cw = Math.floor((w - 40 - (cols - 1) * gap) / cols);
+-        const cx = x + 20 + (top ? i : i - firstRow) * (cw + gap), cy = T + 52 + (top ? 0 : ch + gap);
++        const cx = x + 20 + (top ? i : i - firstRow) * (cw + gap), cy = T + 62 + (top ? 0 : ch + gap);
+         const on = !s.own && s.g30 && s.kind === 'solid' && !Object.keys(v.regionColours || {}).length &&
+             s.upper.rgb.join() === p[1].join() && s.lower.rgb.join() === p[2].join();
+         ctlFace(cv, cx, cy, cw, ch, on ? 'primary' : 'ctl');
+@@ -432,13 +443,13 @@
+         : !v.armed ? 'В деморежиме доступен только просмотр.' : !G30.matches(am.lights) || am.blind ?
+             'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
+     let bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
+-    const start = v.start || {};
+     if (ready || start.busy || start.verified) {
+         const label = start.busy ? 'Отменить' : start.verified ? 'Выключить общий старт' : 'Проверить старт';
+         bw += 14 + UI.button(cv, x + 34 + bw, T + hh - 64, label, () => act.checkStart(), { key: 'lg30start' });
+     }
+-    const hint = start.note || (start.verified && ready ? 'Общий старт включён.' :
+-        ready && s.g30 ? 'Верх вместе, низ по очереди. Проверьте общий старт на стоянке.' : note);
++    const hint = start.note || (start.verified && ready ? (start.keepLit ?
++        'При смене схемы зоны меняют цвет по очереди.' : 'При смене схемы все зоны ненадолго гаснут и загораются вместе.') :
++        ready && s.g30 ? 'Чтобы включить все зоны одновременно, проверьте старт на стоянке.' : note);
+     UI.fitText(cv, hint, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
+ }
+
+@@ -542,7 +553,7 @@
+             const cx = x + 20 + cw * (j + 0.5), cy = y + 30 + rr, on = same(m[r[0]], c[1]);
+             cv.circle(cx, cy, rr, c[1].concat([m.on ? 255 : 120]));
+             if (on) cv.arc(cx, cy, rr + 3.5, rr + 6, 0, 360, C.text);
+-            if (cv.target) cv.target(cx - cw / 2, cy - rr - 9, cw, 2 * rr + 18, () => act.modeColour(r[0], c[1]), 'lmode|' + r[0] + '|' + j, 12);
++            if (cv.target) UI.controlTarget(cv, cx - cw / 2, cy - rr - 9, cw, 2 * rr + 18, () => act.modeColour(r[0], c[1]), 'lmode|' + r[0] + '|' + j, 12, UI.disc(cx, cy, rr));
+         });
+     });
+     const dw = UI.button(cv, x + 20, T + UI.hh() - 64, 'Done', () => act.modesOpen(false), { key: 'lmodesdone' });
+@@ -861,7 +872,7 @@
+             const rgb = tone(i * 30, rw[0], rw[1]), cx = x + i * (cw + gap), cy = y + j * (ch + gap), sel = same(cur, rgb);
+             cv.roundRect(cx, cy, cw, ch, 6, rgb.concat([255]));
+             if (sel) cv.strokeRoundRect(cx - 2, cy - 2, cw + 4, ch + 4, 7, 2, C.text);
+-            if (cv.target) cv.target(cx, cy, cw + gap, ch + gap, () => act.customPick(rgb), 'lpal|' + j + '|' + i, 6);
++            if (cv.target) UI.controlTarget(cv, cx, cy, cw + gap, ch + gap, () => act.customPick(rgb), 'lpal|' + j + '|' + i, 6, {x: cx, y: cy, w: cw, h: ch, r: 6});
+         }
+     });
+     const greys = [[255, 245, 230], [255, 255, 255], [200, 210, 225], [150, 160, 175], [120, 200, 255], [255, 170, 30]];
+@@ -870,7 +881,7 @@
+         const cx = x + i * (gw + gap), sel = same(cur, rgb);
+         cv.roundRect(cx, gy, gw, ch, 6, rgb.concat([255]));
+         if (sel) cv.strokeRoundRect(cx - 2, gy - 2, gw + 4, ch + 4, 7, 2, C.text);
+-        if (cv.target) cv.target(cx, gy, gw + gap, ch + gap, () => act.customPick(rgb), 'lpal|g|' + i, 6);
++        if (cv.target) UI.controlTarget(cv, cx, gy, gw + gap, ch + gap, () => act.customPick(rgb), 'lpal|g|' + i, 6, {x: cx, y: gy, w: gw, h: ch, r: 6});
+     });
+     // Done, and the colour picked now as a lens above it
+     const bx = x + w - dw + 8, bw = dw - 8;
+--- lights.js
++++ lights.js
+@@ -96,6 +96,7 @@
+         this.doorsReady = o.doorsReady || (() => !this._openDoors.length);
+         this._upperStart = false;
+         this.startCalibration = Start.calibration(o.startProof);
++        this.keepLit = o.keepLit === true;
+         this.startVerified = o.startProof === Start.PROOF || !!this.startCalibration;
+         this._startId = 0; this._starting = this._startTest = this._startPending = false;
+         this.startNote = null;
+@@ -643,7 +644,7 @@
+         // early. At the usual 40 s deadline every lamp is due as before.
+         const signal = !backgroundMoves && !this._doorReturns.size && this._pulses.size === 1 &&
+             this.scene && this.scene.g30 && G30.matches(this.lights) && this._pulses.values().next().value;
+-        const plateau = signal && (signal.level >= 0.94 || signal.level <= 0.36);
++        const plateau = signal && signal.plateau;
+         for (let tries = 0; tries < 2; tries++) {
+             if (!this._frame || !this._frame.todo.length) {
+                 if (this._frame && this._frame.wrote) this._frames.push(now);
+@@ -888,6 +889,7 @@
+                     if (p.phase != null && !(reply && reply[0] === 0x6e && echo(0x2e, w.frame)(reply))) {
+                         p.phase = w.previous ? w.previous.phase : null;
+                         p.level = w.previous ? w.previous.level : 1;
++                        p.plateau = w.previous ? w.previous.plateau : false;
+                     }
+                     // Three or four serial replies can take longer than a
+                     // half-cycle. Leave a gap after the last strip even
+--- garage_app.js
++++ garage_app.js
+@@ -139,6 +139,7 @@
+                     if (!d.p) throw new Error(d.error || 'no diagnostic link');
+                     diag = turns(d); linkWhy = null;
+                     lights = new Lights({ diag, log, known: settings.get('lightsKnown'), startGate, doorsReady,
++                        keepLit: settings.get('g30KeepLit') === true,
+                         startProof: settings.get('g30Start'), saveStart: proof => settings.set('g30Start', proof, 'app') });
+                     restoreDoorSignal();
+                     lights.on('found', () => {
+@@ -605,6 +606,12 @@
+             // Saved looks (looks.js), in the Colour card's place: a tap puts a look on and picks its place
+             schemesOpen: (on) => { V.schemesOpen = !!on; },
+             checkStart: () => { if (V.schemesOpen && lights) lights.checkStart(); },
++            keepLit: on => {
++                if (!V.schemesOpen || !lights || !lights.startVerified || lights._starting || lights._startTest) return;
++                settings.set('g30KeepLit', !!on, 'app');
++                lights.keepLit = !!on;
++                lights.startNote = null;
++            },
+             schemePick: (i) => {
+                 if (!V.schemesOpen || !g30Ready()) return;
+                 const scene = G30.make(i, V.scene.upper.bright);
+@@ -839,7 +846,7 @@
+                 ambient: { state: lights ? lights.state : null, n: lights ? lights.lights.length : 0, blind: !!(lights && lights.blind), lights: lights ? lights.lights : [], scene: V.scene, ours: !!V.ours && armed(), error: V.ours && lights ? lights.error : null, hung: !V.ours && !!settings.get('frontHung'), looking: !!(search && search.busy), comfort: comfort && armed() },
+                 carAmbient: carAmbient, bmw: { on: bmw, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
+                 fadeSel: V.fadeSel || 0,
+-                start: lights && V.schemesOpen ? { verified: lights.startVerified,
++                start: lights && V.schemesOpen ? { verified: lights.startVerified, keepLit: lights.keepLit,
+                     busy: lights._starting || lights._startTest, note: lights.startNote } : null,
+                 schemesOpen: !!V.schemesOpen, schemesReady: !!V.schemesOpen && g30Ready(),
+                 looks: { open: !!V.looksOpen, list: V.looks, sel: V.looksSel, note: V.looksNote || null, name: V.looksName || null, ask: !!V.looksAsk,

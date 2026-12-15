@@ -120,7 +120,7 @@ function checkOpen(cv, x, y, w, h, c) {
     UI.fitText(cv, c.label, x + 38, y + 21, 18, C.dim, { font: 'label', literal: true }, w - 38 - 64);
     UI.demoTag(cv, x, y - 11, w + 6, info(c.info));
     if (info(c.info)) UI.infoIcon(cv, x + w - 14, y + 15);
-    UI.infoTarget(cv, x + w - 64, y - 8, 64, 48, info(c.info));
+    UI.infoTarget(cv, x + w - 64, y - 8, 64, 48, info(c.info), UI.disc(x + w - 14, y + 15, 13.6));
     // the value large, its unit small beside it
     const vs = vs0, vy = y + 34 + vs;
     const vw = cv.text(c.value, x - 2, vy, vs, c.value === '--' ? C.dim : C.strong, { font: 'light', literal: true });

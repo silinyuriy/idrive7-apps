@@ -81,20 +81,20 @@ async function run() {
         if (signal) {
             assert(open.length>30 && open.length<=81);
             const levels = open.map(w=>w.d[4]);
-            assert(levels.includes(30) && new Set(levels).size>=7, 'missing intermediate brightness');
+            assert(levels.includes(42) && new Set(levels).size>=10, 'missing intermediate brightness');
             open.forEach(({at,d},n)=>{
                 assert(d[2]===ids[0] && red(d) && d[8]===5, 'unrelated short refresh');
-                assert(d[4]>=30 && d[4]<=100);
+                assert(d[4]>=42 && d[4]<=100);
                 if (n) {
                     assert(at-open[n-1].at>=150);
-                    assert(Math.abs(d[4]-levels[n-1])<=19);
+                    assert(Math.abs(d[4]-levels[n-1])<=8);
                 }
-                // This particular trace samples the cap of 200 ms per step.
-                const i=n%12;
+                // Each accepted reply advances at most one of 18 samples.
+                const i=n%18;
                 if(i===0) equal(d[4],100);
-                else if (i===6) equal(d[4],30);
-                if(i) assert(i<=6 ? levels[n-1]>d[4] : levels[n-1]<d[4]);
-                if(n>=12) assert(at-open[n-12].at>=2400);
+                else if (i===9) equal(d[4],42);
+                if(i) assert(i<=9 ? levels[n-1]>d[4] : levels[n-1]<d[4]);
+                if(n>=18) assert(at-open[n-18].at>=2700);
             });
         } else {
             equal(open.map(w=>w.d),[lin.releaseFrame(0,ids[0])],'only BMW owns the open strip');
@@ -131,10 +131,10 @@ async function run() {
         assert(b.writes.length>10);
         b.writes.forEach(({at,d},i)=>{
             equal(d[2],9);
-            assert(d[4]>=30 && d[4]<=100 && red(d));
+            assert(d[4]>=42 && d[4]<=100 && red(d));
             if(i) {
                 assert(at-b.writes[i-1].at>=150,'catch-up pulse');
-                assert(Math.abs(d[4]-b.writes[i-1].d[4])<=19,'skipped brightness');
+                assert(Math.abs(d[4]-b.writes[i-1].d[4])<=8,'skipped brightness');
             }
         });
         b.reset();
@@ -168,7 +168,7 @@ async function run() {
     }
     // Sample at the scheduled transport turns. Exercise both limits of
     // the clock, a slow reply and a missed echo at every point of a wave.
-    for (const delay of [16, null, 400]) for (const missed of [0,1,2,3,4,5,6,7,8,9,10,11,12]) {
+    for (const delay of [16, null, 400]) for (const missed of Array.from({length:19},(_,i)=>i)) {
         const b=bench(), out=b.out;
         await b.start(saved(1));
         if (delay) b.latency=()=>delay;
@@ -185,15 +185,15 @@ async function run() {
         let last=100;
         const levels=[];
         b.writes.forEach(({at,d},i)=>{
-            assert(d[2]===9 && red(d) && d[4]>=30 && d[4]<=100);
-            assert(Math.abs(d[4]-last)<=19,'skipped red sample');
+            assert(d[2]===9 && red(d) && d[4]>=42 && d[4]<=100);
+            assert(Math.abs(d[4]-last)<=8,'skipped red sample');
             if (i) assert(at>=b.writes[i-1].at+150);
             if(i+1!==missed) { last=d[4]; levels.push(last); }
         });
-        assert(Math.min(...levels)<=32 && new Set(levels).size>=7);
+        assert(Math.min(...levels)===42 && new Set(levels).size>=10);
         if(delay===16 && !missed) {
-            equal(levels[8],30); equal(levels[16],100);
-            equal(b.writes[16].at-b.writes[0].at,2400);
+            equal(levels[9],42); equal(levels[18],100);
+            equal(b.writes[18].at-b.writes[0].at,2700);
         }
         out.stop();
     }
@@ -211,10 +211,10 @@ async function run() {
             await b.advance(15000);
             for (const [,id] of active) {
                 const sent=b.writes.filter(w=>w.d[2]===id && red(w.d));
-                assert(sent.some(w=>w.d[4]>=97) && sent.some(w=>w.d[4]<=33), 'stalled door '+id);
+                assert(sent.some(w=>w.d[4]>=97) && sent.some(w=>w.d[4]<=45), 'stalled door '+id);
                 for (let j=1;j<sent.length;j++) {
                     assert(sent[j].at-sent[j-1].at >= (n===1 ? 150 : 260));
-                    assert(sent[j].d[4]>=30 && Math.abs(sent[j].d[4]-sent[j-1].d[4])<=27);
+                    assert(sent[j].d[4]>=42 && Math.abs(sent[j].d[4]-sent[j-1].d[4])<=14);
                 }
             }
         }

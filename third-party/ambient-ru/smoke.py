@@ -80,6 +80,7 @@ path.join = (...parts) => {
     else store.g30DoorV2 = true; // manual off after restoring the signal
     store.ambientKept = {scene:G.make(2,70), regions:{},sent:true};
     if (process.argv[2] === 'warm') {
+        store.g30KeepLit = true; // no lit scene yet: still start all 19 together
         store.lightsKnown = BUS[0].locs.map((loc,n)=>Object.assign(lin.place(loc),{bus:0,nad:n+1}));
     }
     await global.__p96app.start(ctx);
@@ -188,7 +189,21 @@ path.join = (...parts) => {
     assert.deepStrictEqual(stages.map(w => w.nad),[0,3,6,9,12,15,16,18,0]);
     assert(stages.slice(0,8).every(w=>!w.bright));
     assert.strictEqual(stages[8].rgb,'255,255,255');
-    await until('group readback', () => drawn.join(' ').includes('Яркость подтвердили'), 4000);
+    await until('group readback', () => drawn.join(' ').includes('Цвета и яркость проверены'), 4000);
+    const proof = JSON.stringify(store.g30Start);
+    await tap('p96tog|lg30keep');
+    assert.strictEqual(store.g30KeepLit,true);
+    const litAt = cabinSeen.length;
+    speed(0);
+    await tap('lg30|3');
+    await until('change the lower colour only', () => matches(3), 6500);
+    const switched = cabinSeen.slice(litAt);
+    assert.strictEqual(new Set(switched.map(w=>w.nad)).size,12);
+    assert(switched.every(w=>w.on && w.nad && !G.accents.includes(w.nad) && w.bright===stages[8].bright));
+    await tap('p96tog|lg30keep');
+    assert.strictEqual(store.g30KeepLit,false);
+    assert.strictEqual(JSON.stringify(store.g30Start),proof);
+    ok('switch without blackout, same upper colour and retained proof');
     await tap('p96button|lg30start');
     assert(!store.g30Start);
     await tap('lg30|0');

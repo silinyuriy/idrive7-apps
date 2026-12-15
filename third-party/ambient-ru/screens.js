@@ -234,7 +234,9 @@ async function lights() {
         const indicators = rec.targets.filter(t => t.key === 'p96tog|ldoorred');
         const stop = rec.targets.find(t => t.key === 'lstopall');
         assert(!!stop && indicators.length===1, 'missing G30 door switch or stop');
-        checkControls({targets: tiles.concat(done,startBtn,indicators,stop), w: UI.RW, h: height});
+        const change = rec.targets.filter(t => t.key === 'p96tog|lg30keep');
+        assert.strictEqual(change.length, v.start && v.start.verified && !v.start.busy ? 1 : 0);
+        checkControls({targets: tiles.concat(done,startBtn,indicators,stop,change), w: UI.RW, h: height});
     }
     async function draw(label) {
         labels = null;
@@ -243,7 +245,7 @@ async function lights() {
         start(label);
         const rec = UI.shotRec(Recorder);
         P.draw(rec,v,st,0,act);
-        if (['g30','g30-check','g30-error'].includes(label)) checkSchemes(rec, UI.RH + UI.SHOT_EXTRA);
+        if (['g30','g30-check','g30-error','g30-live','g30-sync'].includes(label)) checkSchemes(rec, UI.RH + UI.SHOT_EXTRA);
         if (label==='tab1' || label==='moving') {
             const targets=rec.targets.filter(q=>/lcoding2|lstopall|ledit|lsmooth|lplay|lspd/.test(q.key));
             const coding=targets.find(q=>q.key==='p96button|lcoding2');
@@ -288,7 +290,10 @@ async function lights() {
         v.start = state;
         assert((await draw(state.busy ? 'g30-check' : 'g30-error')).split(' | ').join(' ').includes(state.note));
     }
-    v.start = null;
+    v.start = {verified:true,keepLit:false};
+    assert((await draw('g30-sync')).includes('Смена без гашения'));
+    v.start.keepLit = true;
+    assert((await draw('g30-live')).split(' | ').join(' ').includes('по очереди'));
     // Short surface without Garage's extra 150 px. The effect and brightness
     // controls must never take a tap intended for the Schemes button.
     labels = null;
@@ -304,6 +309,7 @@ async function lights() {
             checkControls({targets, w:raw.w, h:raw.h});
         }
     }
+    v.start = null;
     v.schemesReady = v.armed = v.schemesOpen = false;
     // Some BDCs accept a colour but report no individual modules.
     // The fallback is one strip, even if a BMW colour number is available.
@@ -346,7 +352,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count,55);
+    assert.strictEqual(count,57);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

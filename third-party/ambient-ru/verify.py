@@ -101,7 +101,10 @@ def compare(cache, out, scratch):
         files += [file for file in old if file.startswith(JS) and file.endswith('.js')
                   and file not in {KIT + x for x in ('canvas.js', 'record.js', 'i18n.js')}
                   and file not in {'ambient_rgb': {JS + 'app.js'}, 'szs_ambient': {JS + 'pages.js', JS + 'lights.js', JS + 'app.js'},
-                                   'p96_lights': {JS + n for n in ('pages.js', 'garage_ui.js', 'scenes.js', 'looks.js', 'garage_app.js', 'lights.js', 'turns.js')}}[app]]
+                                   'p96_lights': {JS + n for n in ('pages.js', 'garage_ui.js', 'kit/display.js', 'scenes.js', 'looks.js', 'garage_app.js', 'lights.js', 'turns.js')}}[app]]
+        if app == 'p96_lights':
+            for dest, source in [('garage_ui.js','lib/ui.js'),('kit/display.js','kit/runtime/display.js')]:
+                require(new[JS + dest] == (HERE.parent / 'garage-ru' / source).read_bytes(), 'different Garage UI ' + dest)
         require(all(old[file] == new[file] for file in files), 'unexpected code or permission change')
         require(not set(new).difference(old).difference(k for k in new if k.startswith('package/licenses/')
                     or (app == 'szs_ambient' and k == JS + 'cabin.js')

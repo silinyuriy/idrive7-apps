@@ -73,7 +73,7 @@ function bench(options) {
         } finally { b.active--; }
     }});
     b.out = new Lights({known:b.known || known,diag:b.diag,now:()=>b.t,log,
-        sleep:async ms=>{b.t+=ms;}, startGate:()=>b.denied, startProof:b.proof, saveStart:x=>{b.proof=x;}});
+        sleep:async ms=>{b.t+=ms;}, startGate:()=>b.denied, startProof:b.proof, keepLit:b.keepLit, saveStart:x=>{b.proof=x;}});
     b.wait = async () => {
         for(let i=0;i<320 && b.out.writing;i++)await idle();
         clearTimeout(b.out._timer);
@@ -137,6 +137,31 @@ async function run() {
         c.out.checkStart();
         assert(!c.proof);
         c.out.stop(); b.out.stop();
+    }
+    // Cold restore still has one reveal. Every intermediate frame of a
+    // live switch must be old or final RGB, at the same nonzero level.
+    for (let from=0;from<7;from++) for (let to=0;to<7;to++) {
+        const c = bench({proof:Start.PROOF,keepLit:true});
+        await c.show(from);
+        assertEqual(c.writes.filter(reveal).length,1);
+        const was=colours(from,80), next=colours(to,80);
+        const changed=known.filter(l=>was[l.nad-1].join()!==next[l.nad-1].join()).map(l=>l.nad);
+        c.reset();
+        await c.show(to);
+        assertEqual(c.writes.map(d=>d[2]).sort((a,b)=>a-b),changed.reverse());
+        assertEqual(c.reads,0);
+        c.snapshots.forEach((v,j)=>v.forEach((lamp,i)=>{
+            const updated=c.writes.slice(0,j+1).some(d=>d[2]===i+1);
+            assertEqual(lamp,updated ? next[i] : was[i]);
+        }));
+        assertEqual(c.live,next);
+        assertEqual(c.proof,Start.PROOF);
+        await c.settle();
+        assertEqual(c.live,next);
+        c.t+=61000;
+        await c.show((to+1)%7);
+        assertEqual(c.writes.filter(reveal).length,1);
+        c.out.stop();
     }
     for (const rec of records) {
         const b=bench();
@@ -422,7 +447,7 @@ async function run() {
         assertEqual(c.writes.filter(reveal).length,success||post?1:0,mode);
         if (success) {
             assertEqual(c.writes.length,9,mode);
-            assert(c.proof && /19 из 19/.test(c.out.startNote));
+            assert(c.proof && /Цвета и яркость проверены во всех 19 зонах/.test(c.out.startNote));
         } else assert(/Без общего старта/.test(c.out.startNote),mode);
         assertEqual(c.live,colours(1,80));
         c.out.stop();

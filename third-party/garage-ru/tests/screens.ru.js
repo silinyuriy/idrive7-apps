@@ -6,7 +6,7 @@ const path = require('path');
 const noop = () => {};
 
 module.exports = function checkScreens(id, src, defs) {
-    if (!['p96_health', 'p96_exhaust', 'p96_hud', 'p96_lights'].includes(id)) return;
+    if (!['p96_health', 'p96_exhaust', 'p96_hud', 'p96_lights', 'p96_roadconditions'].includes(id)) return;
     const load = name => require(path.join(src, name));
     const { Recorder } = load('kit/record'), { t } = load('kit/i18n'), ui = load('garage_ui');
     const actions = new Proxy({}, {get: () => noop});
@@ -26,6 +26,23 @@ module.exports = function checkScreens(id, src, defs) {
         return {labels, targets:raw.targets, text: labels.map(l => l.text).join(' ')};
     };
 
+    if (id === 'p96_roadconditions') {
+        const pages = load('pages');
+        for (const h of heights) {
+            const page = frame(h, cv => pages.draw(cv,
+                {outside:14.5, has:k=>k==='outside', temps:[], points:[]},
+                {page:'main', tab:0, settings:pages.DEFAULTS, demo:false, now:123000}, 0, actions));
+            const icon = page.targets.filter(q => q.key.startsWith('p96info|'))
+                .sort((a,b) => a.y - b.y || b.x - a.x)[0].focusBox;
+            const temp = page.labels.find(q => q.text === '14,5 °C' && q.x > 800);
+            assert(temp && (temp.right < icon.x - 6 || temp.y - 32 * ui.ZOOM > icon.y + icon.h + 6), id + ' focus ' + h);
+            assert(page.labels.some(q => q.text === 'НЕТ ПРЕДУПРЕЖДЕНИЙ' && q.left < 700), id + ' verdict ' + h);
+            const tick = page.labels.find(q => q.text === '15 °C');
+            const note = page.labels.find(q => q.text.includes('10 минут наблюдений'));
+            assert(note && tick && note.y - tick.y > 20, id + ' scale ' + h);
+            assert(page.labels.every(l => l.y <= h), id);
+        }
+    }
     if (id === 'p96_lights') {
         const row = ui.DISPLAY_SETTINGS.find(x => x.key === 'timeZone');
         assert.strictEqual(t(row.label), 'Часовой пояс');

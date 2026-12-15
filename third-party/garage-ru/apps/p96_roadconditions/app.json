@@ -2,7 +2,7 @@
   "id": "p96_roadconditions",
   "title": "Road Conditions RU",
   "description": "Дорожные условия, риск гололёда и температура за бортом.",
-  "version": "1.0.55",
+  "version": "1.0.56",
   "vendor": "custom",
   "loggingId": "PGR1",
   "iconGlyph": "temp",

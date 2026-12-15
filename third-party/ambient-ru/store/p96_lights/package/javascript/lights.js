@@ -96,6 +96,7 @@ class Lights extends EventEmitter {
         this.doorsReady = o.doorsReady || (() => !this._openDoors.length);
         this._upperStart = false;
         this.startCalibration = Start.calibration(o.startProof);
+        this.keepLit = o.keepLit === true;
         this.startVerified = o.startProof === Start.PROOF || !!this.startCalibration;
         this._startId = 0; this._starting = this._startTest = this._startPending = false;
         this.startNote = null;
@@ -643,7 +644,7 @@ class Lights extends EventEmitter {
         // early. At the usual 40 s deadline every lamp is due as before.
         const signal = !backgroundMoves && !this._doorReturns.size && this._pulses.size === 1 &&
             this.scene && this.scene.g30 && G30.matches(this.lights) && this._pulses.values().next().value;
-        const plateau = signal && (signal.level >= 0.94 || signal.level <= 0.36);
+        const plateau = signal && signal.plateau;
         for (let tries = 0; tries < 2; tries++) {
             if (!this._frame || !this._frame.todo.length) {
                 if (this._frame && this._frame.wrote) this._frames.push(now);
@@ -888,6 +889,7 @@ class Lights extends EventEmitter {
                     if (p.phase != null && !(reply && reply[0] === 0x6e && echo(0x2e, w.frame)(reply))) {
                         p.phase = w.previous ? w.previous.phase : null;
                         p.level = w.previous ? w.previous.level : 1;
+                        p.plateau = w.previous ? w.previous.plateau : false;
                     }
                     // Three or four serial replies can take longer than a
                     // half-cycle. Leave a gap after the last strip even

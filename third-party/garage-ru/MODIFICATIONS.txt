@@ -7,4 +7,5 @@ Store packaging and preserved Standby fork identity. See LICENSE and NOTICE.
 2026-12-14. Revised Health, HUD and Exhaust translations and layout.
 Exhaust includes an original interactive G30 LCI illustration and a G20 option.
 2026-12-14. Reviewed Russian help, instrument labels and dynamic messages for the seven released Garage apps.
+2026-12-15. Match knob focus to controls without shrinking touch targets and revise Russian settings and colour names.
 Corresponding source: https://github.com/silinyuriy/idrive7-apps/tree/main/third-party/garage-ru

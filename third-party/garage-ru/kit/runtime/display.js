@@ -107,6 +107,20 @@ const FULL = {
     // top is the logical y shown at the strip's bottom); null keeps the kit's own layout.
     bare: null,
 };
+
+// Leave touch bounds, tilt neighbours and knob order intact. A small
+// control inside a larger touch area supplies its own visible bounds.
+function drawFocus(c, pl, t, target) {
+    const pt = target.focusBox || target, k = pl.scale;
+    const x = pt.x * k + pl.ox, y = pt.y * k + pl.oy, w = pt.w * k, h = pt.h * k;
+    const r = Math.min(pt.r == null ? h / 2 : pt.r * k, h / 2, w / 2);
+    const gap = target.focusBox ? 2 : 4;
+    c.roundRect(x, y, w, h, r, G.withAlpha('#ffffff', 0.08));
+    c.strokeRoundRect(x - 2*gap, y - 2*gap, w + 4*gap, h + 4*gap, r + 2*gap,
+        gap + 2, G.withAlpha(t.sel || t.accent, 0.55));
+    c.strokeRoundRect(x - gap, y - gap, w + 2*gap, h + 2*gap, r + gap, 2.5, '#ffffff');
+}
+
 /* mgu-render's whole-screen page (PR 382, README "embed, the whole screen"): the HMI's title strip over the top 88 px
  * and its < arrow over the left 104 px of our surface; a tap there is the HMI's unless claimed, and we leave it so. */
 const FULL_EMBED = { left: 104, top: 88 };
@@ -1005,11 +1019,11 @@ class Display {
         const k = pl.scale, onPage = (key) => !this.sheet && key && (this.pageTargets || []).find((q) => 'tgt:' + q.key === key);
         const age = Date.now() - this.pressedT, pt = onPage(this.focusKey), pp0 = age < PRESS_MS && onPage(this.pressed);
         // no flash over a target as big as a page (a tap anywhere to wake): it would tint the whole screen
-        const pp = pp0 && pp0.w * pp0.h < 160000 ? pp0 : null;
+        const pp = pp0 && pp0.w * pp0.h < 160000 ? (pp0.focusBox || pp0) : null;
         if (pp) {
             // lit at once and fading; a ring in the selection colour spreading from it and fading (as the Store's)
             const px = pp.x * k + pl.ox, py = pp.y * k + pl.oy, pw = pp.w * k, ph = pp.h * k, pr = (pp.r != null ? pp.r : pp.h / 2) * k;
-            const f = age / PRESS_MS, d = (2 + 14 * f) * k;
+            const f = age / PRESS_MS, d = (pp0.focusBox ? 2 : 2 + 14 * f) * k;
             c.roundRect(px, py, pw, ph, pr, G.withAlpha(t.sel || t.accent, 0.35 * (1 - f)));
             c.strokeRoundRect(px - d, py - d, pw + 2 * d, ph + 2 * d, pr + d, (3 * (1 - f) + 1) * k, G.withAlpha(t.sel || t.accent, 0.7 * (1 - f)));
         }
@@ -1019,12 +1033,7 @@ class Display {
         if (sb === true) c.strokeRoundRect(hx + 6, FULL.headH + 6, W - hx - 12, H - this.barH() - FULL.headH - 12, 14, 3, G.withAlpha(t.sel || t.accent, 0.8));
         else if (sb && sb.bar) c.roundRect((sb.bar.x - 2) * k + pl.ox, sb.bar.y * k + pl.oy, (sb.bar.w + 4) * k, sb.bar.h * k, (sb.bar.w / 2 + 2) * k, t.sel || t.accent);
         // the controller's mark: a white ring in a halo of the theme's colour (clear on a filled button too), the button lifted a little
-        if (pt) {
-            const S = t.sel || t.accent, fx = pt.x * k + pl.ox, fy = pt.y * k + pl.oy, fw = pt.w * k, fh = pt.h * k, fr = (pt.r != null ? pt.r : pt.h / 2) * k;
-            c.roundRect(fx, fy, fw, fh, fr, G.withAlpha('#ffffff', 0.08));
-            c.strokeRoundRect(fx - 8, fy - 8, fw + 16, fh + 16, fr + 8, 6, G.withAlpha(S, 0.55));
-            c.strokeRoundRect(fx - 4, fy - 4, fw + 8, fh + 8, fr + 4, 2.5, '#ffffff');
-        }
+        if (pt) drawFocus(c, pl, t, pt);
         // the strip's bottom edge continues under the see-through part
         c.fillRect(sx, 0, W - sx, FULL.headH, HMI.headBg);
         c.fillRect(sx, FULL.headH - 2, W - sx, 2, G.withAlpha('#ffffff', 0.22));
@@ -1055,12 +1064,7 @@ class Display {
         // the page draws its own soft press light (lib/ui.js pressLight): no coloured box over a tap here, it showed as a
         // red square on the car with a red ambient light (owner 2026-12-04 03:11)
         void pp0;
-        if (pt) {
-            const S = t.sel || t.accent, fx = pt.x * k + pl.ox, fy = pt.y * k + pl.oy, fw = pt.w * k, fh = pt.h * k, fr = (pt.r != null ? pt.r : pt.h / 2) * k;
-            c.roundRect(fx, fy, fw, fh, fr, G.withAlpha('#ffffff', 0.08));
-            c.strokeRoundRect(fx - 8, fy - 8, fw + 16, fh + 16, fr + 8, 6, G.withAlpha(S, 0.55));
-            c.strokeRoundRect(fx - 4, fy - 4, fw + 8, fh + 8, fr + 4, 2.5, '#ffffff');
-        }
+        if (pt) drawFocus(c, pl, t, pt);
         if (!pl.embed && !pl.fullEmbed) {
             if (HMI.status.h) c.clip(0, 0, W, HMI.status.h).clear(0).noclip();
             // the back column shows the HMI's arrow, unless the app draws its own strip there (FULL.bare.column)

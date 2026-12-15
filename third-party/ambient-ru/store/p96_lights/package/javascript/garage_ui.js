@@ -1232,7 +1232,7 @@ function zoom(rec, k, ay) {
         image: (id, x, y, w, h) => rec.image(id, X(x), Y(y), w * k, h * k),
         blit: (L, x, y) => rec.blit(L, X(x), Y(y)),
         // a press lights what was pressed for a moment (OS X answers every touch), then runs it
-        target: (x, y, w, h, run, key, r) => rec.target(X(x), Y(y), w * k, h * k, typeof run === 'function' ? function () { press.at = Date.now(); press.box = { x: x, y: y, w: w, h: h, r: r == null ? 6 : r, key: String(key || '') }; return run.apply(this, arguments); } : run, key, r == null ? r : r * k),
+        target: (x, y, w, h, run, key, r, face) => rec.target(X(x), Y(y), w * k, h * k, typeof run === 'function' ? function () { press.at = Date.now(); press.box = face || { x: x, y: y, w: w, h: h, r: r == null ? 6 : r, key: String(key || '') }; return run.apply(this, arguments); } : run, key, r == null ? r : r * k),
         // no text under MIN_TEXT screen pixels: axis numbers and small notes grow to it (owner 2026-12-01 22:20)
         text: (str, x, y, size, c, o) => { const r = rec.text(str, X(x), Y(y), Math.max(MIN_TEXT, typeSize(size) * k), c, sp(o)); return typeof r === 'number' ? r / k : r; },
         textWidth: (str, size, o) => rec.textWidth(str, Math.max(MIN_TEXT, typeSize(size) * k), sp(o)) / k,
@@ -2182,9 +2182,26 @@ function infoIcon(cv, cx, cy) {
     cv.arc(cx, cy, 12, 13.6, 0, 360, withAlpha(C.dim, 0.8));
     cv.text('i', cx, cy + 6.5, 17, C.dim, { font: 'label', align: 'center', literal: true });
 }
-/** Makes a whole card the touch and knob target that opens info (or runs it, when the app keeps the popup itself). */
-function infoTarget(cv, x, y, w, h, info) {
-    if (info && cv.target) cv.target(x, y, w, h, typeof info === 'function' ? info : () => openInfo(info), 'p96info|' + Math.round(x) + '|' + Math.round(y), 22);
+// Keep generous hit areas for fingers and knob navigation. Draw the
+// highlight on the control itself, in the recorder's coordinate system.
+// Use the recorded origin to respect the menu's vertical zoom anchor.
+function controlTarget(cv, x, y, w, h, run, key, r, face) {
+    const n = cv.targets && cv.targets.length;
+    cv.target(x, y, w, h, run, key, r, face);
+    if (!face || !cv.targets || cv.targets.length !== n + 1) return;
+    const q = cv.targets[n], k = cv.__zk || 1;
+    q.focusBox = { x: q.x + (face.x - x) * k, y: q.y + (face.y - y) * k,
+        w: face.w * k, h: face.h * k, r: face.r * k };
+}
+function disc(cx, cy, r) {
+    return { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r, r };
+}
+function infoTarget(cv, x, y, w, h, info, face) {
+    if (info && cv.target) controlTarget(cv, x, y, w, h, typeof info === 'function' ? info : () => openInfo(info),
+        'p96info|' + Math.round(x) + '|' + Math.round(y), 22, face);
+}
+function cardInfoTarget(cv, x, y, w, info) {
+    infoTarget(cv, x + w - 64, y, 64, 60, info, disc(x + w - 26, y + 26, 13.6));
 }
 /** A card's info: opts.info, or opts.onInfo (a function that opens the app's own popup). */
 const infoOf = (o) => (o ? o.info || (typeof o.onInfo === 'function' ? o.onInfo : null) : null);
@@ -2339,7 +2356,7 @@ function card(cv, x, y, w, h, label, opts) {
     }, cv.textScale), x, y);
     edges(cv, x, y, w, h);
     demoTag(cv, x, y, w, info);
-    infoTarget(cv, x + w - 64, y, 64, 60, info);
+    cardInfoTarget(cv, x, y, w, info);
 }
 
 /* ---------- the OS X primitives (D30, mockup garage-osx-mockup-2) ---------- */
@@ -2500,7 +2517,7 @@ function optionField(cv, x, cy, options, value, onChange, o) {
         cv.text(q[1], mids[i], cy + size * 0.36 - 2, size, f >= 0.999 ? C.strong : f <= 0.001 ? C.soft : mix(C.soft, C.strong, f), { font: 'label', align: 'center', literal: true });
         cv.fillRect(mids[i] - ws[i] / 2 + 6, ly, ws[i] - 12, 1, C.hair);
         glowLine(cv, mids[i], ly, ws[i] - 12, C.accent, f);
-        if (onChange && cv.target) cv.target(mids[i] - ws[i] / 2 - gap / 2, y0 - 6, ws[i] + gap, h + 12, () => onChange(q[0]), o.keyOf ? o.keyOf(q[0]) : key + '|' + i, 3);
+        if (onChange && cv.target) controlTarget(cv, mids[i] - ws[i] / 2 - gap / 2, y0 - 6, ws[i] + gap, h + 12, () => onChange(q[0]), o.keyOf ? o.keyOf(q[0]) : key + '|' + i, 3, {x: mids[i] - ws[i] / 2, y: y0, w: ws[i], h, r: 3});
     });
     return { x: x, y: y0, w: tw, h: h };
 }
@@ -3017,7 +3034,7 @@ function stat(cv, x, y, w, h, g) {
     const old = !!g.old && !demoShown;
     if (old) cv.text(OLD_MARK, x + w - (info ? 46 : 20), y + 30, 13, C.dim, { font: 'bold', align: 'right', spacing: 1, literal: true });
     // g.go: a tap on the card opens the page it belongs to (owner, 2026-12-01 19:01); the (i) still opens the info
-    infoTarget(cv, x + w - 64, y, 64, 60, info);
+    cardInfoTarget(cv, x, y, w, info);
     if (g.go && cv.target) cv.target(x, y, w, h, g.go, 'go|' + (g.key || g.label), 18);
     // keyed by the label too: a card of another page in the same place starts from its own value, not this one's
     const key = 'p96stat|' + (g.label || '') + '|' + Math.round(x) + '|' + Math.round(y);
@@ -3087,7 +3104,7 @@ function cylinders(cv, x, y, w, h, g) {
     }, cv.textScale), x, y);
     edges(cv, x, y, w, h);
     demoTag(cv, x, y, w, info);
-    infoTarget(cv, x + w - 64, y, 64, 60, info);
+    cardInfoTarget(cv, x, y, w, info);
     if (!banks.length) { cv.text('not known yet', x + w / 2, y + h / 2 + 6, 17, C.dim, { align: 'center', literal: true }); return; }
     const lo = g.lo == null ? 0 : g.lo, hi = g.hi == null ? 100 : g.hi, span = hi - lo || 1;
     const groupW = two ? (w - 40 - gap) / 2 : w - 40;
@@ -3258,7 +3275,7 @@ function chart(cv, x, y, w, h, series, opts) {
     }, cv.textScale), x, y);
     edges(cv, x, y, w, h);
     demoTag(cv, x, y, w, info);
-    infoTarget(cv, x + w - 64, y, 64, 60, info);
+    cardInfoTarget(cv, x, y, w, info);
     (opts.xMarks || []).forEach((q) => {
         const mx = Math.round(x + px + pw * q.at);
         cv.fillRect(mx, y + top, 1, ph, withAlpha(C.soft, 0.4));
@@ -3327,7 +3344,7 @@ function dualChart(cv, x, y, w, h, xs, left, right, opts) {
     }, cv.textScale), x, y);
     edges(cv, x, y, w, h);
     demoTag(cv, x, y, w, info);
-    infoTarget(cv, x + w - 64, y, 64, 60, info);
+    cardInfoTarget(cv, x, y, w, info);
     const ptsOf = (sr, R, side) => {
         const out = [];
         (sr.values || []).forEach((v, i) => {
@@ -3446,7 +3463,7 @@ function toggle(cv, right, cy, on, onChange, key) {
     const kx = x + H2 / 2 + (W2 - H2) * p;
     if (p > 0.5) cv.circle(kx, cy, 10.5, mix(C.accent, '#ffffff', 0.7));
     else cv.arc(kx, cy, 7, 10, 0, 360, withAlpha(line, 0.9));
-    if (cv.target && onChange) cv.target(x - 14, cy - 30, W2 + 20, 60, () => onChange(!on), key, 16);
+    if (cv.target && onChange) controlTarget(cv, x - 14, cy - 30, W2 + 20, 60, () => onChange(!on), key, 16, {x, y, w: W2, h: H2, r: H2 / 2});
     return { x: x, y: y, w: W2, h: H2 };
 }
 
@@ -3724,10 +3741,16 @@ function stepValue(row, v, dir) {
  * A long choice (owner 2026-12-02 00:10: a dialog with a list that scrolls, not arrows to step): the value in a box
  * with a > ; a tap opens the list (pickDialog, drawn by overlay()). The car's colour shows its preview beside it.
  */
+function detectedPaint(full) {
+    const code = look.carPaintCode;
+    if (!code) return tr(full && look.carPaintTried ? 'Auto detect: not read from this car' : 'Auto detect');
+    const name = PAINT.nameOf(code);
+    return tr('Auto') + ' · ' + (name ? tr(code + ' ' + name) : code);
+}
 function listPicker(cv, right, cy, r, v, set) {
     const o = r.options || [], cur = o.filter((x) => String(x[0]) === String(v))[0], w = PICKER_W, h = 44, x = right - w, y = cy - h / 2;
     let label = cur ? cur[1] : '--';
-    if (r.key === 'carColour' && String(v) === 'auto') label = look.carPaintCode ? 'Auto: ' + look.carPaintCode + (PAINT.nameOf(look.carPaintCode) ? ' ' + PAINT.nameOf(look.carPaintCode) : '') : 'Auto detect';
+    if (r.key === 'carColour' && String(v) === 'auto') label = detectedPaint(false);
     ctlFace(cv, x, y, w, h);
     if (r.key === 'carColour') {
         const rgb = String(v) === 'theme' || (String(v) === 'auto' && !look.carPaint) ? null : String(v) === 'auto' ? look.carPaint : PAINT.rgbOf(v);
@@ -3761,7 +3784,7 @@ function pickDialog(cv, t) {
                     c.arc(x + 18, yy + rowH / 2, 11, 12.5, 0, 360, ink(80));
                     tx = x + 42;
                 }
-                const lab = q[0] === 'auto' && paint ? (look.carPaintCode ? 'Auto detect: ' + look.carPaintCode + (PAINT.nameOf(look.carPaintCode) ? ' ' + PAINT.nameOf(look.carPaintCode) : ', not in this list') : look.carPaintTried ? 'Auto detect: not read from this car' : 'Auto detect') : q[1];
+                const lab = q[0] === 'auto' && paint ? detectedPaint(true) : q[1];
                 fitText(c, lab, tx, yy + rowH / 2 + 7, 18, on ? selInk() : C.text, { font: 'label', literal: true }, lw - (tx - x) - 80);
                 if (on) c.stroke([[x + lw - 84, yy + rowH / 2], [x + lw - 77, yy + rowH / 2 + 7], [x + lw - 64, yy + rowH / 2 - 7]], 2, selInk());
                 if (k < fitN - 1 && look.theme !== 'light') c.fillRect(tx, yy + rowH - 1, lw - (tx - x) - 56, 1, C.hair);
@@ -3892,7 +3915,7 @@ function rowControl(cv, r, right, cy, values, onChange, room) {
             const cx = right - (o.length - i - 0.5) * SWATCH, deg = APP_HUES[q[0]], rgb = wheelRgb(deg == null ? BASE_HUE : deg), on = taught ? (deg == null ? look.tintDeg == null : look.tintDeg === (deg === WHITE_DEG ? deg : Math.round(deg / 5) * 5 % 360)) : q[0] === v && !follows;
             cv.circle(cx, cy, 13, rgb.concat([follows ? 130 : 255]));
             if (on) cv.arc(cx, cy, 16.5, 19, 0, 360, C.text);
-            if (cv.target) cv.target(cx - SWATCH / 2, cy - 23, SWATCH, 46, () => { if (teach) { A.teach(deg == null ? [0, 0, 0] : rgb); return; } if (follows) set2('followAmbient', false); set(q[0]); }, 'set|' + r.key + '|' + q[0], 23);
+            if (cv.target) controlTarget(cv, cx - SWATCH / 2, cy - 23, SWATCH, 46, () => { if (teach) { A.teach(deg == null ? [0, 0, 0] : rgb); return; } if (follows) set2('followAmbient', false); set(q[0]); }, 'set|' + r.key + '|' + q[0], 23, disc(cx, cy, 13));
         });
     }
     // zero: the word a number setting shows at 0 (Auto for a scale that follows the engine)
@@ -3995,7 +4018,9 @@ function settingsPage(cv, appRows, values, onChange, opts) {
     note.forEach((ln, i) => { if (ny + i * 24 < top + H2) cv.text(ln, px, ny + i * 24, 16, C.soft, { font: 'label', literal: true }); });
     if (paged) {
         const by = top + room - 42, more = (d) => () => { setSel.first[sec.n] = G.clamp(first + d * per, 0, Math.max(0, rows.length - per)); };
-        cv.text((first + 1) + ' to ' + Math.min(rows.length, first + per) + ' of ' + rows.length, px + pwid - 116, by + 28, 15, C.dim, { font: 'label', align: 'right', literal: true });
+        const last = Math.min(rows.length, first + per);
+        const range = first + 1 === last ? String(last) : (first + 1) + '–' + last;
+        cv.text(range + ' из ' + rows.length, px + pwid - 116, by + 28, 15, C.dim, { font: 'label', align: 'right', literal: true });
         squareButton(cv, px + pwid - 100, by, 42, 'up', first > 0 ? more(-1) : null, 'p96setup');
         squareButton(cv, px + pwid - 46, by, 42, 'down', first + per < rows.length ? more(1) : null, 'p96setdown');
     }
@@ -4869,7 +4894,7 @@ module.exports = { scroller, scrollTouch, sliderRow, explain, textAction, pick, 
     setLayout, standard, attach, reportPage, reportButton, logPage, REPORT_TOPIC, DATA_TOPIC, tabTouch, pressOrder,
     demoValue, demoOn, demoSettings, setDemo, isDemoShown, demoTag, infoIcon, demoBadge, pillX, DEMO_MARK, DEMO_TOPIC,
     background, title, clock, tabs, nextTab, header, iconButton, backPill, status, glass, card, stat, cylinders, spark, curve, smoothPts, bar, ring, pill, chart, dualChart,
-    setUp, iconFor, settingsSections, fitText, withAlpha, mix, ink, setTheme, sunNight, THEMES, infoTarget, thin, settingsShow, button, segmented, toggle, stepper, setFlat, edges, setSport, isSport, glowLine, watermark, sectionList, textTabs, optionField, fieldWidth, slider, squareButton, rowTile, valueBlock, values, hline, listRow, listBand, settingsPage, boxed, howToUse, infoPopup, openInfo, closeInfo, overlay,
+    setUp, iconFor, settingsSections, fitText, withAlpha, mix, ink, setTheme, sunNight, THEMES, infoTarget, controlTarget, disc, thin, settingsShow, button, segmented, toggle, stepper, setFlat, edges, setSport, isSport, glowLine, watermark, sectionList, textTabs, optionField, fieldWidth, slider, squareButton, rowTile, valueBlock, values, hline, listRow, listBand, settingsPage, boxed, howToUse, infoPopup, openInfo, closeInfo, overlay,
     niceRange, fmtTick, wrap, cutTo, anim, animSet, glide, glowRoundRect, glowArc, glowText,
     liveHead, liveRange, fitRange, glideRange, slotX, phase, phaseStep, rpmFlow, flowRate, turboRate,
     look, osxFace, shiftStep, popupOver, shotRec, SHOT_EXTRA, tint, floorLight, upload: (id) => !!(R && R.upload && R.upload(id)), holds: () => (R && R.holds ? R.holds() : 0), faded, frameSig, frameDue, frameFps, frameAgain, motion, still, frameDrawn, frameWake,

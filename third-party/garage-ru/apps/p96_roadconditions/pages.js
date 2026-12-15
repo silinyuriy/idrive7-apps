@@ -23,6 +23,7 @@ const TABS = ['Now', 'Ice risk', 'Side wind'];
 const isNum = M.isNum;
 const lit = { literal: true };
 const WATCH = 3;         // GETTING COLD: this close above the ice line and falling
+const valueRu = s => s.replace('.', ',');
 const deg = (c, d) => (isNum(c) ? U.temp(c).toFixed(d == null ? 1 : d) : '--') + ' ' + U.tempU;
 const fast = () => Math.round(U.speed(M.FAST)) + ' ' + U.speedU;
 const lineOf = (s) => { const v = (s || {}).iceAt, n = Number(v); return v === undefined || v === null || v === '' || !(n >= 0) ? Ice.LINE : n; };
@@ -30,7 +31,7 @@ let ICE_AT = Ice.LINE;   // the ice line of this frame (Settings), for the illus
 
 /* ---------- the words ---------- */
 
-const change = (tr) => { const d = U.dtemp(tr.d); return (d >= 0 ? '+' : '') + d.toFixed(1) + ' ' + U.tempU + ' in ' + tr.min + ' min'; };
+const change = (tr) => { const d = U.dtemp(tr.d); return (d >= 0 ? '+' : '') + valueRu(d.toFixed(1)) + ' ' + U.tempU + ' in ' + tr.min + ' min'; };
 function ice(temp, tr, at) {
     const risk = Ice.risk(temp, at);
     if (!risk) return { state: 'unknown', word: 'WAITING', color: 'dim', why: 'Waiting for the outside temperature from the car.' };
@@ -81,7 +82,7 @@ function iceArt(cv, x, y, w, h, t) {
     const bk = narrow ? 0.62 : 1, bx = x + w - (narrow ? 176 : 300), by = y + h / 2 + 30, g = temp <= 0 ? 1 : temp <= ICE_AT ? 0.5 : 0;
     cv.stroke([[bx, by + 40], [bx + 60 * bk, by], [bx + 200 * bk, by], [bx + 260 * bk, by + 40]], 8, '#8c94a0');
     if (g) for (let i = 0; i < 9; i++) cv.circle(bx + (70 + i * 15) * bk, by - 6, 3 + 2 * g, [160, 210, 255, Math.round(255 * g)]);
-    cv.text(deg(temp), bx + 130 * bk, by + 90, 26, C.text, Object.assign({ font: 'num' }, ctr));
+    cv.text(valueRu(deg(temp)), bx + 130 * bk, by + 90, 26, C.text, Object.assign({ font: 'num' }, ctr));
     cv.text(g ? 'bridges freeze first' : 'above the ice line', bx + 130 * bk, by + 118, 15, col, ctr);
 }
 /** The last 30 minutes: a line falling into the shaded ice band. */
@@ -220,31 +221,40 @@ function pageNow(cv, v, st, e) {
     const lw = UI.pw(700), H = UI.hh(), ox = L + lw + 14, ow = R - ox, oh = Math.floor((H - 14) / 2);
     UI.card(cv, L, T, lw, H, 'Right now', { info: INFO.verdict });
     const col = UI.STATUS[e.ov.color];
-    cv.roundRect(L + 20, T + 66, 8, 84, 4, col);
-    UI.fitText(cv, e.ov.word, L + 44, T + 134, 68, col, { font: 'bold', literal: true }, lw - 70);
-    lines(cv, e.ov.why, L + 20, T + 196, 19, C.text, lw - 40, 28, 4);
+    // Keep a single headline above the explanation even for the longest RU verdict.
+    const compact = oh < 182, title = { font: 'bold', literal: true };
+    let size = compact ? 50 : 68;
+    while (size > 22 && cv.textWidth(e.ov.word, size, title) > lw - 70) size--;
+    const top = compact ? 54 : 66, height = compact ? 60 : 84;
+    cv.roundRect(L + 20, T + top, 8, height, 4, col);
+    cv.text(e.ov.word, L + 44, T + top + height / 2 + size * 0.36, size, col, title);
+    lines(cv, e.ov.why, L + 20, T + (compact ? 145 : 190), compact ? 18 : 19, C.text, lw - 40, compact ? 24 : 28, 4);
     const items = [];
-    if (v.has('outside')) items.push([deg(v.outside), 'outside']);
+    if (v.has('outside')) items.push([valueRu(deg(v.outside)), 'outside']);
     if (v.has('speed')) items.push([Math.round(U.speed(v.speed)) + ' ' + U.speedU, 'speed']);
     if (v.has('night')) items.push([v.night ? 'night' : 'day', 'light']);
     items.forEach((it, i) => {
-        const ix = L + 20 + i * 210;
+        const ix = L + 20 + i * (lw - 40) / 3;
         cv.text(it[0], ix, T + H - 44, 30, C.text, { font: 'num', literal: true });
         cv.text(it[1], ix, T + H - 18, 15, C.dim, lit);
     });
     // Ice
     UI.card(cv, ox, T, ow, oh, 'Ice', { info: INFO.ice });
-    UI.pill(cv, ox + 20, T + 50, e.ic.word, e.ic.color);
-    cv.text(v.has('outside') ? deg(v.outside) : '--', ox + ow - 24, T + 76, 32, C.text, { font: 'num', align: 'right', literal: true });
-    tempScale(cv, ox + 20, T + 104, ow - 44, v.has('outside') ? v.outside : null, e.at, false);
-    cv.text(trendText(e.tr), ox + 20, T + oh - 13, 15, C.dim, lit);
+    const pillY = compact ? 42 : 56, meterY = compact ? 83 : 104;
+    // On the shorter display keep the number to the left of the help icon.
+    const valueX = ox + ow - (compact ? 64 : 24), valueY = compact ? 70 : 84;
+    UI.pill(cv, ox + 20, T + pillY, e.ic.word, e.ic.color);
+    cv.text(v.has('outside') ? valueRu(deg(v.outside)) : '--', valueX, T + valueY, 32, C.text, { font: 'num', align: 'right', literal: true });
+    tempScale(cv, ox + 20, T + meterY, ow - 44, v.has('outside') ? v.outside : null, e.at, false);
+    const footY = oh - (compact ? 9 : 13);
+    cv.text(trendText(e.tr), ox + 20, T + footY, 15, C.dim, lit);
     // Side wind
     const wy = T + oh + 14, ww = WIND[e.wd.state];
     UI.card(cv, ox, wy, ow, oh, 'Side wind (estimate)', { info: INFO.wind });
-    UI.pill(cv, ox + 20, wy + 50, ww[0], ww[1]);
-    cv.text(windText(e.wd), ox + ow - 24, wy + 76, 24, C.text, { align: 'right', literal: true });
-    windMeter(cv, ox + 20, wy + 104, ow - 44, e.wd, false);
-    cv.text(e.wd.state === 'unknown' ? 'needs straight driving above ' + fast() : 'straight stretches above ' + fast() + ', the last 2 minutes', ox + 20, wy + oh - 13, 15, C.dim, lit);
+    UI.pill(cv, ox + 20, wy + pillY, ww[0], ww[1]);
+    cv.text(windText(e.wd), valueX, wy + valueY, 24, C.text, { align: 'right', literal: true });
+    windMeter(cv, ox + 20, wy + meterY, ow - 44, e.wd, false);
+    cv.text(e.wd.state === 'unknown' ? 'needs straight driving above ' + fast() : 'straight stretches above ' + fast() + ', the last 2 minutes', ox + 20, wy + footY, 15, C.dim, lit);
 }
 
 /* ---------- Ice risk ---------- */
@@ -253,7 +263,7 @@ function pageIce(cv, v, st, e) {
     const lw = UI.pw(560), H = UI.hh(), ox = L + lw + 14, ow = R - ox, has = v.has('outside');
     UI.card(cv, L, T, lw, H, 'Outside temperature', { info: INFO.outside });
     const col = UI.STATUS[e.ic.color];
-    const vw = cv.text(has ? U.temp(UI.glide('rc|big', v.outside, {})).toFixed(1) : '--', L + 20, T + 112, 64, C.text, { font: 'num', literal: true });
+    const vw = cv.text(has ? valueRu(U.temp(UI.glide('rc|big', v.outside, {})).toFixed(1)) : '--', L + 20, T + 112, 64, C.text, { font: 'num', literal: true });
     cv.text(U.tempU, L + 30 + vw, T + 106, 22, C.dim, lit);
     cv.text(e.ic.word, L + lw - 24, T + 82, 20, col, { font: 'bold', align: 'right', literal: true });
     cv.text(trendText(e.tr), L + lw - 24, T + 110, 15, C.dim, { align: 'right', literal: true });

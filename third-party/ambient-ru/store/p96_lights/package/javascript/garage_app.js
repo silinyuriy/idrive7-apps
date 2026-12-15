@@ -139,6 +139,7 @@ mgu.run({
                     if (!d.p) throw new Error(d.error || 'no diagnostic link');
                     diag = turns(d); linkWhy = null;
                     lights = new Lights({ diag, log, known: settings.get('lightsKnown'), startGate, doorsReady,
+                        keepLit: settings.get('g30KeepLit') === true,
                         startProof: settings.get('g30Start'), saveStart: proof => settings.set('g30Start', proof, 'app') });
                     restoreDoorSignal();
                     lights.on('found', () => {
@@ -605,6 +606,12 @@ mgu.run({
             // Saved looks (looks.js), in the Colour card's place: a tap puts a look on and picks its place
             schemesOpen: (on) => { V.schemesOpen = !!on; },
             checkStart: () => { if (V.schemesOpen && lights) lights.checkStart(); },
+            keepLit: on => {
+                if (!V.schemesOpen || !lights || !lights.startVerified || lights._starting || lights._startTest) return;
+                settings.set('g30KeepLit', !!on, 'app');
+                lights.keepLit = !!on;
+                lights.startNote = null;
+            },
             schemePick: (i) => {
                 if (!V.schemesOpen || !g30Ready()) return;
                 const scene = G30.make(i, V.scene.upper.bright);
@@ -839,7 +846,7 @@ mgu.run({
                 ambient: { state: lights ? lights.state : null, n: lights ? lights.lights.length : 0, blind: !!(lights && lights.blind), lights: lights ? lights.lights : [], scene: V.scene, ours: !!V.ours && armed(), error: V.ours && lights ? lights.error : null, hung: !V.ours && !!settings.get('frontHung'), looking: !!(search && search.busy), comfort: comfort && armed() },
                 carAmbient: carAmbient, bmw: { on: bmw, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
                 fadeSel: V.fadeSel || 0,
-                start: lights && V.schemesOpen ? { verified: lights.startVerified,
+                start: lights && V.schemesOpen ? { verified: lights.startVerified, keepLit: lights.keepLit,
                     busy: lights._starting || lights._startTest, note: lights.startNote } : null,
                 schemesOpen: !!V.schemesOpen, schemesReady: !!V.schemesOpen && g30Ready(),
                 looks: { open: !!V.looksOpen, list: V.looks, sel: V.looksSel, note: V.looksNote || null, name: V.looksName || null, ask: !!V.looksAsk,

@@ -33,16 +33,21 @@ function colour(scene, light) {
     return accent ? scene.upper : scene.lower;
 }
 
-// Keep the warning visible. Sample a 2.4 s cosine in transport time, not UI
-// frames. At ~200 ms per write, a delayed reply must never skip a half-wave.
-// Several open doors share that same link. Do not accelerate after a stall.
+// One strip, one accepted sample at a time. Round the ends of a linear
+// ramp so the middle of the wave no longer jumps by 18 points in one
+// write. Keep the red signal visible and reach full red on every cycle.
+// A busy link stretches the cycle instead of skipping levels.
 function pulse(previous, now, doors) {
     const multi = doors > 1;
     const delta = previous ? Math.max(0, now - previous.sent) : 0;
-    const step = Math.min(multi ? 300 : 200, delta);
-    const phase = previous && previous.phase != null ? (previous.phase + step) % 2400 : 0;
+    const step = Math.min(multi ? 270 : 150, delta);
+    const phase = previous && previous.phase != null ? (previous.phase + step) % 2700 : 0;
+    const x = Math.abs(phase - 1350) / 1350;
+    const edge = 1 / 8, t = Math.min(x, 1 - x);
+    const ramp = (t < edge ? t * t / (2 * edge) : t - edge / 2) / (1 - edge);
+    const level = 0.42 + 0.58 * (x < 0.5 ? ramp : 1 - ramp);
     return { phase, sent: now, next: now + (multi ? 260 : 150), pause: 20,
-        level: 0.65 + 0.35 * Math.cos(Math.PI * phase / 1200) };
+        level, plateau: level >= 0.96 || level <= 0.46 };
 }
 
 // The front dash strip and both front door trims meet in the driver's

@@ -75,6 +75,36 @@ for (const id of released.concat(['p96_video'])) {
         ui.dialog(dialog, {title:'Reminder',buttons:[{label:'OK',kind:'primary',run:noop}]});
         const ok = dialog.targets.find(q => q.key === 'p96dlg|0');
         assert(ok && Math.abs(ok.r / ok.h - 8 / 48) < 1e-6, id + ' focus follows the button');
+        const units = require(path.join(src, 'garage_units')).ROW;
+        assert.strictEqual(tr.t(units.hint),
+            'Для скорости, расстояния, давления и температуры во всех приложениях Garage.', id);
+        // The large touch area must remain available, but focusing the info
+        // circle must leave the temperature directly below it unobstructed.
+        for (const scale of [1, 1.2]) {
+            const pick = frame(), cv = ui.zoom(pick, scale, 90);
+            ui.card(cv, 60, 112, 400, 220, 'Ice', {onInfo: noop});
+            ui.toggle(cv, 440, 290, true, noop, 'power');
+            const info = pick.targets.find(q => q.key.indexOf('p96info|') === 0);
+            const toggle = pick.targets.find(q => q.key === 'p96tog|power');
+            const near = (a, b) => assert(Math.abs(a - b) < 1e-5, id + ' ' + a + ' vs ' + b);
+            near(info.w, 64 * scale); near(info.h, 60 * scale);
+            near(toggle.w, 78 * scale); near(toggle.focusBox.w, 58 * scale);
+            near(toggle.focusBox.r, 15 * scale);
+            const display = Object.create(kit('display').Display.prototype);
+            const chrome = frame(), rings = [];
+            chrome.strokeRoundRect = (x, y, w, h, r, stroke) => rings.push({x,y,w,h,r,stroke});
+            display.place = {scale:1, ox:0, oy:0, w:1600, h:520, fullEmbed:true};
+            display.pageTargets = pick.targets;
+            display.focusKey = 'tgt:' + info.key;
+            display._drawBare(chrome, pick, theme);
+            assert.strictEqual(rings.length, 2, id);
+            for (const ring of rings) {
+                near(ring.x + ring.w / 2, (460 - 26) * scale);
+                near(ring.y + ring.h / 2, 90 + (112 + 26 - 90) * scale);
+                near(ring.w, ring.h); near(ring.r, ring.h / 2);
+                assert(ring.y + ring.h + ring.stroke / 2 < 90 + (112 + 84 - 32 - 90) * scale, id);
+            }
+        }
         assert.strictEqual(tr.t('Garage GPU'), 'Garage');
         assert.strictEqual(tr.t('Store GPU'), 'Store');
     }
