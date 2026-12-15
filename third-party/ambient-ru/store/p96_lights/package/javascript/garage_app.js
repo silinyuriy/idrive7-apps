@@ -119,12 +119,13 @@ mgu.run({
         };
         // Require an explicit, fresh zero and a live four-door subscription.
         // Never use the light show's 3 km/h threshold to darken the cabin.
+        const doorsReady = () => !!(doorsClosed && doorWatch && doorWatch.available && !openDoors.length);
         const startGate = () => {
             if (!armed() || bmw || left || comfort || (lamps && lamps.running) || V.run ||
                 !V.ours || !V.sceneSent || Object.keys(V.regionColours).length) return 'Управление подсветкой недоступно.';
             const fresh = at => at !== null && now() >= at && now() - at <= 6500;
             if (!fresh(zeroAt)) return 'Остановите автомобиль и дождитесь данных о скорости.';
-            if (!doorsClosed || !doorWatch || !doorWatch.available) return 'Закройте все двери и дождитесь данных от автомобиля.';
+            if (!doorsReady()) return 'Закройте все двери и дождитесь данных от автомобиля.';
             return null;
         };
         async function link() {
@@ -138,9 +139,13 @@ mgu.run({
                     // init() never throws: without its link everything after it failed for good, and said nothing
                     if (!d.p) throw new Error(d.error || 'no diagnostic link');
                     diag = turns(d); linkWhy = null;
-                    lights = new Lights({ diag, log, known: settings.get('lightsKnown'), startGate,
+                    lights = new Lights({ diag, log, known: settings.get('lightsKnown'), startGate, doorsReady,
                         startProof: settings.get('g30Start'), saveStart: proof => settings.set('g30Start', proof, 'app') });
-                    lights.on('found', () => { if (!lights.scene && V.ours && V.scene.g30) applyAmbient(); });
+                    useFactoryWarning();
+                    lights.on('found', () => {
+                        useFactoryWarning();
+                        if (!lights.scene && V.ours && V.scene.g30) applyAmbient();
+                    });
                     lights.on('found', () => { if (!lights.blind && settings.get('frontHung') && asked) settings.set('frontHung', false, 'app'); asked = false; if (UI.look.ambient && !V.ours && !comfort) UI.look.ambient.read(lights.lights, now() - 30000); try { settings.set('lightsKnown', lights.lights, 'app'); } catch (e) { /* not saved */ } });
                     lamps = new Lamps({ diag, log, allowed: (w) => (V.run ? allowed(w === 'fogs' ? 'fogs' : 'lamps') : 'you stopped it'), hold: (on) => lights.hold('strobe', on), units: () => val('units') });
                     if (comfort) lights.hold('comfort', true);
@@ -255,8 +260,8 @@ mgu.run({
             // At boot the saved look can precede both discovery and signals.
             // Give the first notifications a short window, without holding the
             // transport or blocking door warnings. A later selection wins.
-            if (!lights.scene && V.scene.g30 && V.sceneSent && lights.startVerified && g30Ready() &&
-                !openDoors.length && (zeroAt === null || !doorsClosed || !doorWatch || !doorWatch.available)) {
+            if (!lights.scene && V.scene.g30 && V.sceneSent && g30Ready() &&
+                !openDoors.length && (!doorsReady() || (lights.startVerified && zeroAt === null))) {
                 if (restoreUntil === null) restoreUntil = now() + 3000;
                 if (now() < restoreUntil) return;
             }
@@ -416,6 +421,16 @@ mgu.run({
         let openDoors = [];
         // Door events never hand the footwells back to the white entry light.
         // On connection use the current door state, including changes while the link was opening.
+        // Old installations defaulted to a synthetic red square wave.
+        // On this layout migrate once to the car's own fade. A later
+        // explicit choice of the app signal must survive each restart.
+        function useFactoryWarning() {
+            if (!armed() || !lights || !G30.matches(lights.lights) || settings.get('g30DoorV1')) return;
+            try {
+                if (val('doorRed') !== 'off') settings.set('doorRed', 'off', 'app');
+                settings.set('g30DoorV1', true, 'app');
+            } catch (e) { log.warn('lights: не удалось сохранить режим сигнала двери'); }
+        }
         const doorSignalOn = () => armed() && !bmw && val('doorRed') === 'on';
         function syncDoorSignal() {
             if (!lights) return;

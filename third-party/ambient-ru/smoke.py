@@ -46,7 +46,7 @@ path.join = (...parts) => {
                        'kit/tools/fixtures/ambient_sync_trace_20261208.json').read_text())['requests'][0][7]
     g30 = js[:js.index('    // Ambient\n')]
     # Mirror the kit's setting notifications so the door switch works even with a door already open.
-    g30 = once(g30, 'const store = {};', "const store = {doorRed: 'off'}, listeners = [];")
+    g30 = once(g30, 'const store = {};', "const store = {doorRed: 'on'}, listeners = [];")
     g30 = once(g30, 'store[k] = v; }, onChange() {}',
                'store[k] = v; listeners.forEach(fn => fn(k, v)); }, onChange(fn) { listeners.push(fn); }')
     # Open a door before the diagnostic link is ready. All seven schemes must still reach both footwells.
@@ -70,7 +70,9 @@ path.join = (...parts) => {
     boot = g30[:g30.index('    await global.__p96app.start(ctx);')] + """
     const G = require(path.join(dir, 'g30')), lin = require(path.join(dir, 'lin'));
     proxyOk = true;
-    store.g30Start = require(path.join(dir, 'g30_start')).PROOF;
+    const grouped = process.argv[2] !== 'unverified';
+    if (grouped) store.g30Start = require(path.join(dir, 'g30_start')).PROOF;
+    else store.g30DoorV1 = true; // explicit Lights RU preference after migration
     store.ambientKept = {scene:G.make(2,70), regions:{},sent:true};
     if (process.argv[2] === 'warm') {
         store.lightsKnown = BUS[0].locs.map((loc,n)=>Object.assign(lin.place(loc),{bus:0,nad:n+1}));
@@ -83,6 +85,17 @@ path.join = (...parts) => {
     watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({
         statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
     await until('automatic start at boot',()=>cabinSeen.some(w=>w.bright>0),7000);
+    if (!grouped) {
+        await until('first background',()=>cabinSeen.length>=13,3500);
+        assert.strictEqual(store.doorRed,'on');
+        assert.strictEqual(cabinSeen[0].nad,0);
+        assert.strictEqual(cabinSeen[0].rgb,'254,0,0');
+        assert(cabinSeen.slice(1).every(w=>w.nad && !G.accents.includes(w.nad) && w.rgb==='0,95,102'));
+        ok('G30 first group before verification, retained user override');
+        process.exit(0);
+    }
+    assert.strictEqual(store.g30DoorV1,true);
+    assert.strictEqual(store.doorRed,'off');
     assert.deepStrictEqual(cabinSeen.map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
     assert(cabinSeen.slice(0,8).every(w=>!w.bright));
     assert.strictEqual(cabinSeen[8].rgb,'255,255,255');
@@ -113,7 +126,7 @@ path.join = (...parts) => {
 })().catch(e=>{console.error(e);process.exit(1);});
 """
     (Path(root) / 'boot-g30.js').write_text(boot)
-    for mode in ('cold', 'warm'):
+    for mode in ('cold', 'warm', 'unverified'):
         subprocess.run([node, Path(root) / 'boot-g30.js', mode], check=True, timeout=25)
     g30 += """
     const G = require(path.join(dir, 'g30'));
@@ -164,7 +177,10 @@ path.join = (...parts) => {
     await until('return to mint', () => matches(0), 8000);
     ok('G30 start control, fresh door/speed gates and one simulated visible frame');
     await tap('p96button|lg30done');
-    await tap('p96tog|ldoorred');
+    assert.strictEqual(store.doorRed,'off');
+    assert.strictEqual(store.g30DoorV1,true);
+    assert(drawn.includes('Мигание') && drawn.includes('двери') && drawn.includes('BMW') && drawn.includes('Lights RU'));
+    await tap('p96seg|ldoorred|1');
     assert.strictEqual(store.doorRed, 'on');
     const saved = JSON.stringify(store.ambientKept);
     const start = cabinSeen.length;
@@ -179,7 +195,7 @@ path.join = (...parts) => {
     assert(footwells());
     door({statusDoorSwitchDRD: 'TUER_GESCHLOSSEN', statusDoorSwitchPSDR: 1});
     await until('driver door back to mint', () => is(cabin['0/9'], G.pairs[0][1]) && red(6), 5000);
-    await tap('p96tog|ldoorred');
+    await tap('p96seg|ldoorred|0');
     assert.strictEqual(store.doorRed, 'off');
     await until('switch off hands the open strip alone to BMW', () => cabin['0/6'] === null, 5000);
     assert(footwells() && is(cabin['0/9'],G.pairs[0][1]));

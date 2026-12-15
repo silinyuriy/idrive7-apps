@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.5', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.13', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.160', 'Lights RU', 'Семь схем G30. Раздельное восстановление цветов после закрытия двери, штатное мигание BMW или таймер Lights RU. Проверка общего старта 19 зон. Световые шоу только на стоянке.'),
+    'p96_lights': ('0.6.161', 'Lights RU', 'Семь схем G30. Общий старт верхних полос, проверка двух цветов во всех 19 зонах. Штатный сигнал двери BMW по умолчанию. Световые шоу только на стоянке.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -140,6 +140,7 @@ def translate(app, tree):
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.158. Prioritize the closed door and isolate the open-door warning timer.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.159. Restore all active cabin zones on a G30 door close, including delayed BMW fades.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.160. Keep G30 background colours separate, add timed or factory door warning and verify individual module readback.\n'
+        tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.161. Separate the G30 initial line colour from door recovery, check contrasting tray hues and default to BMW door timing.\n'
         tree[JS + 'g30_start.js'] = (HERE / 'g30_start.js').read_bytes()
         tree[JS + 'g30.js'] = (HERE / 'g30.js').read_bytes()
         with tempfile.TemporaryDirectory() as d:

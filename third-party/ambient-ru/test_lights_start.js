@@ -88,16 +88,22 @@ function bench(options) {
 }
 
 async function run() {
-    // Before the car has demonstrated two-colour retention, not even
-    // the first frame may put the upper colour on a lower light.
+    // On first use restore the previously working seven lines in one
+    // normal write. No second broadcast when refreshing the twelve others.
     for(let i=0;i<7;i++) {
         const b=bench();
         await b.show(i);
         const expected=colours(i,80);
         assertEqual(b.live,expected);
-        assertEqual(b.writes.length,19);
-        assert(b.writes.every(d=>d[2] && !ff(d) && !dark(d)));
-        for (const v of b.snapshots) v.forEach((value,n)=>{ if (value[0]) assertEqual(value,expected[n]); });
+        assertEqual(b.writes.length,13);
+        assertEqual(b.writes[0],lin.writeFrame(0,0,G.pairs[i][1],80,60));
+        assert(b.writes.slice(1).every(d=>d[2] && !G.accents.includes(d[2]) && !dark(d) && !ff(d)));
+        for (const v of b.snapshots) for(const n of G.accents) assertEqual(v[n-1],expected[n-1]);
+        b.reset();
+        await b.show(i);
+        assertEqual(b.writes,[]);
+        b.t+=41000; b.out.redraw(); await b.wait();
+        assert(b.writes.length===19 && b.writes.every(d=>d[2] && !dark(d) && !ff(d)));
         await b.settle();
         await b.test();
         assertEqual(b.proof,Start.PROOF,b.out.startNote);
@@ -249,8 +255,8 @@ async function run() {
     assertEqual(retry.writes.filter(reveal).length,1);
     assertEqual(retry.live,colours(1,80));
     retry.out.stop();
-    // Late acknowledgment, lost reply or rejection of an addressed
-    // initial write: handle an immediate owner change and retry locally.
+    // Late acknowledgment, lost reply or rejection of the first bus
+    // write: handle an immediate owner change and repair individually.
     for(const mode of ['off','lost','nrc','wrong','own']) {
         const c=bench();
         c.refuse=(_,n)=>{
@@ -262,7 +268,7 @@ async function run() {
         c.after=(_,n)=>{
             if (n!==1) return;
             if (mode==='off') c.out.carColour();
-            if (mode==='own') c.out.carOwn('one', l=>l.nad===c.writes[0][2]);
+            if (mode==='own') c.out.carOwn('one', l=>l.nad===3);
         };
         await c.show(2);
         if(mode==='off'||mode==='lost') {
@@ -270,13 +276,90 @@ async function run() {
             assertEqual(c.writes[1],lin.releaseFrame(0,0));
             assert.strictEqual(c.out._last.size,0);
         } else if (mode==='own') {
-            assertEqual(c.writes[1],lin.releaseFrame(0,c.writes[0][2]));
-            assertEqual(c.live[c.writes[0][2]-1],[0,0,0,0]);
+            assertEqual(c.writes[1],lin.releaseFrame(0,3));
+            assertEqual(c.live[2],[0,0,0,0]);
         } else {
-            assertEqual(c.writes[c.writes.length-1],c.writes[0]);
+            assertEqual(c.writes.length,20);
+            assertEqual(c.writes[0][2],0);
+            assert(c.writes.slice(1).every(d=>d[2] && !dark(d) && !ff(d)));
             assertEqual(c.live,colours(2,80));
         }
         c.out.stop();
+    }
+    // Two pairs share amber. A change to the background alone, a level
+    // change or a door interruption cannot leak the line colour again.
+    {
+        const c=bench();
+        await c.show(1); await c.settle();
+        await c.show(3);
+        assertEqual(c.writes.length,12);
+        assert(c.writes.every(d=>d[2] && !G.accents.includes(d[2])));
+        assertEqual(c.live,colours(3,80));
+        await c.settle();
+        c.out.show(G.make(3,60)); await c.wait();
+        assert(c.writes.length===19 && c.writes.every(d=>d[2]));
+        await c.settle(); await c.show(4);
+        assertEqual(c.writes[0],lin.writeFrame(0,0,G.pairs[4][1],80,60));
+        assertEqual(c.live,colours(4,80));
+        c.out.stop();
+    }
+    for (const mode of ['opened','closed','stale','slow','region','hold','boot-open']) {
+        const c=bench();
+        const key='statusDoorSwitchDRD';
+        if (mode==='boot-open') c.out.doors([key],false,false);
+        c.out.show(G.make(1,80));
+        if (mode==='opened'||mode==='closed') c.out.doors([key],false,false);
+        if (mode==='closed') c.out.doors([],false,false);
+        if (mode==='stale') c.out.doorsReady=()=>false;
+        if (mode==='slow') c.t+=3500;
+        if (mode==='region') c.out.overlay('reg|dash',l=>l.nad===15,()=>({rgb:[1,2,3],bright:90}),true);
+        if (mode==='hold') { c.out.hold('comfort',true); c.out.hold('comfort',false); }
+        await c.wait();
+        assert(c.writes.length && c.writes.every(d=>d[2] && !ff(d) && !dark(d)), mode);
+        if (mode==='opened'||mode==='boot-open') {
+            assert(!c.writes.some(d=>d[2]===9 && d[3]));
+            c.out.doors([],false,false);await c.wait();
+            assert(c.writes.every(d=>d[2]));
+        }
+        if (mode!=='region') assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
+    // A brightness-normalising module cannot distinguish two blue
+    // intensities. Real change of hue, one stale read, no change at all,
+    // a wrong colour, and a wrong brightness must remain distinguishable.
+    for(const mode of ['normalised','stale-once','ignored','wrong','level','red','abort']) {
+        const c=bench();
+        await c.show(1); await c.settle();
+        const i=3+13*10;
+        let old;
+        c.read=(n,m)=>{
+            if(n===1) old=m.slice(i+1,i+5);
+            if(mode==='normalised' && m[i+1]) m[i+1]=254;
+            if (n===2 || n===3) {
+                if(mode==='ignored'||(mode==='stale-once' && n===2)) m.splice(i+1,4,...old);
+                if(mode==='wrong') m.splice(i+1,3,0,0,0);
+                if(mode==='red') m.splice(i+1,3,0,0,204);
+                if(mode==='level') m[i+4]=43;
+                if(mode==='abort') c.out.checkStart();
+            }
+            return m;
+        };
+        await c.test();
+        assertEqual(c.writes[0],lin.writeFrame(0,14,[0,254,0],80,14));
+        assertEqual(c.writes.filter(d=>d[6]===254).length,1);
+        if(mode==='normalised'||mode==='stale-once') {
+            assertEqual(c.proof,Start.PROOF,c.out.startNote);
+            assertEqual(c.writes.filter(reveal).length,1);
+            assertEqual(c.reads,mode==='normalised'?6:7);
+        } else {
+            assert(!c.proof && c.writes.every(d=>d[2]===14 && !ff(d) && !dark(d)),mode);
+            if(mode!=='abort') {
+                const expected=mode==='ignored'?'RGB не изменился':mode==='level'?'Яркость 43':'Другой цвет';
+                assert(c.out.startNote.includes('№14. '+expected),c.out.startNote);
+                assertEqual(c.reads,3);
+            }
+        }
+        assertEqual(c.live,colours(1,80)); c.out.stop();
     }
     // Slow gateway, stale reference after a fade, saturated blue
     // telemetry, and stable (lower) individual levels are separate cases.
@@ -327,9 +410,9 @@ async function run() {
             else assert(/Зона 8/.test(note),note);
             if(mode!=='changed-level') assert(!c.writes.some(reveal),mode);
         }
-        // Every visible sample, even the tray probe, stays on the correct
-        // side of the amber/blue split.
+        // Green is allowed on the tray alone during the parked test.
         for(const v of c.snapshots) v.forEach(([level,r,g,b],i)=>{
+            if(i===13 && !r && g===254 && !b) return;
             if(level>0) assert(G.accents.includes(i+1) ? !b && r && g : !r && !g && b,mode);
         });
         assertEqual(c.live,colours(1,80));

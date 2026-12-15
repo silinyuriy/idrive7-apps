@@ -216,7 +216,7 @@ function gateLine(v, what) {
 /** Where the turnable car is drawn on the Ambient page (main.js takes a finger there). */
 // centred in the card as wide as it is drawn (UI.pw), not in a fixed 640: the car stood right of the middle
 // (owner, 2026-12-01 19:15); the turn buttons are gone, a finger turns it, so it takes their height too
-function viewBox() { const lw = UI.pw(640); return { x: L + 40, y: T + 70, w: lw - 80, h: UI.hh() - 130 }; }
+function viewBox() { const lw = UI.pw(640); return { x: L + 40, y: T + 70, w: lw - 80, h: UI.hh() - 158 }; }
 
 function pageAmbient(cv, v, st, t, act) {
     const lw = UI.pw(640), s = (v.ambient && v.ambient.scene) || {}, up = s.upper || { rgb: COLOURS[4][1], bright: 70 };
@@ -249,8 +249,8 @@ function pageAmbient(cv, v, st, t, act) {
         });
         // with the slanted cabin renders: from above at the rear left, turning round and up and down by finger
         // (owner 2026-12-01 23:20); without them the picture from straight above, turned in its plane
-        // a little closer than the box (owner 2026-12-02 01:42: "malo zumiras"): the shadow round it fades out anyway
-        if (car3d().hasSet('cab45')) { const b = viewBox(), z = 1.38; car3d().drawCar(cv, { x: b.x - b.w * (z - 1) / 2, y: b.y - b.h * (z - 1) / 2, w: b.w * z, h: b.h * z }, cabinView(v.view), { cabin: true, lit: lit, floor: false, fit: true }); }
+        // Leave the bottom row free for the door controls and Stop all.
+        if (car3d().hasSet('cab45')) { const b = viewBox(), z = 1.22; car3d().drawCar(cv, { x: b.x - b.w * (z - 1) / 2, y: b.y - b.h * (z - 1) / 2, w: b.w * z, h: b.h * z }, cabinView(v.view), { cabin: true, lit: lit, floor: false, fit: true }); }
         else car3d().drawCar(cv, viewBox(), { yaw: 0, pitch: 0 }, { cabin: true, lit: lit, floor: false, fit: true, spin: cabinSpin(v.view) });
     } else {
         const box = viewBox(); box.y += 24; box.h -= 24;
@@ -278,9 +278,18 @@ function pageAmbient(cv, v, st, t, act) {
     // (above Look again or Try BMW colours when one shows: Try BMW colours sat under it, 2026-12-12)
     const btnRow = (v.armed && (am.state === 'none' || am.hung) && !am.looking && !am.comfort) || (v.armed && am.blind && !am.comfort && !(v.bmw && (v.bmw.on || v.bmw.open)));
     const dOn = ((st && st.settings && st.settings.doorRed) || 'on') === 'on', dy = T + UI.hh() - 46 - (btnRow ? 62 : 0);
-    const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
-    cv.text('Open door red', L + 20, dy + 6, 16, C.text, { font: 'bold', literal: true });
-    UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'off'), 'ldoorred');
+    if (v.armed && !am.blind && G30.matches(am.lights)) {
+        const font = {font:'bold', literal:true};
+        cv.text('Мигание', L + 20, dy - 4, 16, C.text, font);
+        cv.text('двери', L + 20, dy + 16, 16, C.text, font);
+        const left = L + 34 + Math.ceil(cv.textWidth('Мигание', 16, font));
+        UI.optionField(cv, left, dy, [['off','BMW'],['on','Lights RU']], dOn ? 'on' : 'off',
+            mode => act.set('doorRed', mode), {h:42, size:16, rawKey:'p96seg|ldoorred'});
+    } else {
+        const dw = Math.ceil(cv.textWidth('Open door red', 16, { font: 'bold' }));
+        cv.text('Open door red', L + 20, dy + 6, 16, C.text, { font: 'bold', literal: true });
+        UI.toggle(cv, L + 20 + dw + 74, dy, dOn, (on) => act.set('doorRed', on ? 'on' : 'off'), 'ldoorred');
+    }
     const x = L + lw + 14, w = R - x;
     if (v.bmw && v.bmw.open) { pageBmw(cv, v, x, w, act); return; }
     if (v.modesOpen) { pageModes(cv, v, x, w, act); return; }

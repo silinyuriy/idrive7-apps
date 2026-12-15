@@ -70,9 +70,12 @@ const scale = rgb => rgb.map(c => c / Math.max(1, ...rgb));
 function hue(l, p) {
     const upper = G.accents.includes(l.nad);
     const target = upper ? p.accent : p.base, other = upper ? p.base : p.accent;
-    const sample = scale(l.rgb);
+    return closer(l.rgb, target, other);
+}
+function closer(rgb, target, other) {
+    const sample = scale(rgb);
     const distance = rgb => scale(rgb).reduce((sum,c,i) => sum + (c - sample[i]) ** 2, 0);
-    return l.rgb.some(c => c > 0) && l.rgb.every((c,i) => c !== 255 || target[i] >= 254) &&
+    return rgb.some(c => c > 0) && rgb.every((c,i) => c !== 255 || target[i] >= 254) &&
         distance(target) < distance(other);
 }
 function lit(ls, p, levels) {
@@ -101,6 +104,7 @@ function saved(out, yes, profile) {
     out.startVerified = yes;
 }
 function cancel(out) {
+    out._upperStart = false;
     out._startId++;
     out._startTest = false;
     out._startPending = false;
@@ -117,6 +121,7 @@ function request(out) {
     else {
         const denied = out.startGate ? out.startGate() : 'Нет данных автомобиля.';
         if (denied) { status(out, denied); return; }
+        out._upperStart = false;
         out._startTest = true;
         out._startRequested = out.now();
         status(out, 'Проверка начнётся после применения схемы.');
@@ -126,7 +131,7 @@ function request(out) {
 
 // Called only by Lights._run. An explicit test compares *reported* RGB at
 // the same brightness, so a module's own colour correction is accounted for.
-// The parked test uses the current scheme, not arbitrary calibration flashes.
+// Only the parked, explicitly requested test uses a contrasting tray colour.
 async function attempt(out, hold) {
     if (!out._startTest && !out._startPending) return false;
     const test = out._startTest, p = plan(out);
@@ -254,15 +259,30 @@ async function attempt(out, hold) {
                     }
                 }
                 lit(reference,p,profile && profile.levels);
-                // Establish reference A, observe a distinct B of the SAME
-                // hue, then stage A unlit. Never put amber on the blue tray.
+                // Scaling the same hue (e.g. blue FE -> 7F) can produce
+                // identical normalised RGB. Use a contrasting primary on
+                // the tray alone, then require restoration of the *exact*
+                // initially measured colour, including the LED correction.
                 phase = 'Консоль';
                 status(out, 'Проверка сохранения цвета на консоли…');
                 const a = reference[TRAY - 1];
-                const probeRgb = p.base.map(c => Math.floor(c / 2));
+                const probeRgb = a.rgb[1] > a.rgb[2] ? [0,0,254] : [0,254,0];
+                const changedHue = b => !exact(b.rgb,a.rgb) && closer(b.rgb,probeRgb,a.rgb) &&
+                    Math.max(...b.rgb) === b.rgb[probeRgb.indexOf(254)];
                 await put(Lin.writeFrame(0, TRAY, probeRgb, p.level, STAGE_S));
-                const b = (await read())[TRAY - 1];
-                if (b.bright !== a.bright || !hue(b,p) || exact(b.rgb, a.rgb)) fail('Модуль консоли не различил цвета.');
+                let b = (await read())[TRAY - 1];
+                if (b.bright !== a.bright || !changedHue(b)) {
+                    // A read immediately after 6E can still be the prior
+                    // frame. One more fresh read. Never retry the write.
+                    status(out, 'Консоль №14. Повторный замер…');
+                    await out.sleep(450);
+                    b = (await read())[TRAY - 1];
+                }
+                out.log.info('lights: G30 №14 ' + [a.bright,...a.rgb].join() + ' -> ' +
+                    probeRgb.join() + ' => ' + [b.bright,...b.rgb].join());
+                if (b.bright !== a.bright) fail('Консоль №14. Яркость ' + b.bright + ' вместо ' + a.bright + '.');
+                if (exact(b.rgb, a.rgb)) fail('Консоль №14. RGB не изменился (' + b.rgb.join() + ').');
+                if (!changedHue(b)) fail('Консоль №14. Другой цвет (' + b.rgb.join() + ').');
                 await put(Lin.writeFrame(0, TRAY, p.base, 0, STAGE_S));
                 if ((await read())[TRAY - 1].bright !== 0) fail('Модуль консоли остался включён.');
                 await put(brightness(TRAY));
