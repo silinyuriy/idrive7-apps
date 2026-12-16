@@ -121,3 +121,31 @@ for(const ready of [false,true]){
         active:ready?null:{events},report:ready?{events,ok:true}:null});
     assert(rows.includes('Коды BMW по порядку — ... 10, 11, 12, 10, 11, 12, 10, 11, 12, 10, 11, 12'),rows);
 }
+
+for(const ready of [false,true]){
+    const rows=[],cv={textWidth:(s,z)=>s.length*(z*0.68+1),text(s,x,y,z){
+        assert(x+this.textWidth(s,z)<=1491&&z>=16,s);rows.push(s);
+    },fillRect(){}};
+    const values=[3,8,7,10,12,8,3];
+    const events=values.map((n,i)=>[i,'ambient.statusAmbientLightInteriorColour',
+        JSON.stringify({statusMenuAmbientePanoramicRoofInteriorLighting:'FARBAUSWAHL_'+n})]);
+    function draw(){
+        rows.length=0;
+        drawPage(cv,t,{mode:'palette',phase:ready?'ready':'recording',remaining:42,
+            code:ready?{size:77,get:()=>false}:null,page:0,total:2,events:events.length,
+            active:{events},report:{events,ok:true}});
+    }
+    draw();
+    assert(rows.includes('Переключений — 6 · разных кодов — 5'));
+    assert(rows.includes('Коды BMW по порядку — 3, 8, 7, 10, 12, 8, 3'));
+    if(ready)assert(rows.some(s=>s.includes('QR 1 из 2')));
+    events.push([7,'capture','worker restarted; possible gap'],[8,'ambient.statusAmbientLightInteriorColour',12]);
+    draw();
+    assert(rows.some(s=>s.includes('перерыв')));
+    if(ready)assert(rows.includes('Переключений — 6 · разных кодов — 5'));
+    events.splice(0,events.length,[0,'ambient.statusAmbientLightInteriorColour',8],
+        [1,'ambient.statusAmbientLightInteriorColour',{statusMenuAmbientePanoramicRoofInteriorLighting:8}]);
+    draw();
+    if(ready)assert(rows.includes('Переключений — 0 · разных кодов — 1'));
+    else assert(rows.some(s=>s.includes('смените цвет')));
+}

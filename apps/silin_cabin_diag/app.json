@@ -2,7 +2,7 @@
   "id": "silin_cabin_diag",
   "title": "BMW Diagnostics",
   "description": "Запись событий руля, приборной панели, навигации и подсветки. Автозапуск G30 — проверка опции 1CR и статуса FSC 017C в блоке двигателя.",
-  "version": "1.1.16",
+  "version": "1.1.17",
   "vendor": "Silin",
   "license": "GPL-3.0-or-later",
   "loggingId": "OSCD",

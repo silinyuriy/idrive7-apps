@@ -1,4 +1,5 @@
 'use strict';
+const {summarize}=require('./palette');
 const TITLES={set:'Кнопка SET',cluster:'Приборная панель',palette:'Штатные цвета',order:'Автозапуск · 1CR',fsc:'Автозапуск · FSC 017C',strobe:'Журнал стробоскопа',export:'Архив журналов'};
 const MODES=Object.keys(TITLES);
 function routeProgress(events){
@@ -187,23 +188,12 @@ function fscPage(line,t,s){
     line(sessionRefusal?'Проверьте FSC 017C0001 в DME 1 через BMW ISTA. Опция 1CR — в разделе 4.':
         'Последняя проверка. Для повтора нажмите «Запись / Стоп».',410,24,t.dim);
 }
-// Record only real BMW colour selectors, never brightness, invalid sentinels or RGB.
 function paletteValues(events){
-    const changes=[];
-    let count=0;
-    for(const row of events||[]){
-        if(row[1]!=='ambient.statusAmbientLightInteriorColour')continue;
-        let v=row[2];
-        if(typeof v==='string'&&!/^FARBAUSWAHL_/.test(v)){
-            try{v=JSON.parse(v);}catch(e){continue;}
-        }
-        if(v&&typeof v==='object')v=v.statusMenuAmbientePanoramicRoofInteriorLighting;
-        const m=/^(?:FARBAUSWAHL_)?([1-9]|1[0-2])$/.exec(String(v));
-        if(!m)continue;
-        count++;
-        if(changes[changes.length-1]!==m[1])changes.push(m[1]);
-    }
-    return {count, codes:changes.length?'Коды BMW по порядку — '+(changes.length>12?'... ':'')+changes.slice(-12).join(', '):''};
+    const result=summarize(events),seq=result.sequence;
+    const codes=seq.slice(-12).map(e=>e.code);
+    result.codes=codes.length?'Коды BMW по порядку — '+(seq.length>12?'... ':'')+codes.join(', '):'';
+    result.summary='Переключений — '+result.switches+' · разных кодов — '+result.distinct;
+    return result;
 }
 function drawPage(cv,t,s){
     const ready=!!s.code,x=ready?550:76,max=1490-x;
@@ -225,15 +215,25 @@ function drawPage(cv,t,s){
             line('Подключите телефон к Wi-Fi BMW.',359,25,t.dim);
             line('Откройте QR камерой телефона и скачайте архив.',413,25,t.dim);
         }else{
-        const palette=s.mode==='palette'&&paletteValues(s.report.events),noColour=palette&&!palette.count;
-        line(noColour?'Журнал сохранён без показаний цвета BMW':s.report.ok?'Запись сохранена':'Запись прервана — журнал сохранён',
-            183,30,s.report.ok&&!noColour?(t.ok||t.text):(t.warn||t.text));
-        line('QR '+(s.page+1)+' из '+s.total,241,36,t.text);
-        const observed=s.mode==='cluster'?clusterSummary(s.report.events):
-            s.mode==='set'?bdcSummary((s.report.sources||[]).find(z=>z.tag==='bdc-set')):null;
-        line(observed||(palette?palette.codes||'Показаний BMW — 0':'Событий: '+s.events),305,observed?23:28,t.text);
-        line('Сфотографируйте все страницы QR.',359,25,t.dim);
-        line('Новая запись — «Запись / Стоп».',413,25,t.dim);
+            const palette=s.mode==='palette'&&paletteValues(s.report.events),noColour=palette&&!palette.count;
+            line(noColour?'Журнал сохранён без показаний цвета BMW':s.report.ok?'Запись сохранена':'Запись прервана — журнал сохранён',
+                palette&&palette.count?173:183,30,s.report.ok&&!noColour?(t.ok||t.text):(t.warn||t.text));
+            if(palette&&palette.count){
+                line(palette.summary,227,29,t.text);
+                line(palette.codes,279,26,t.text);
+                line(palette.gap?'В записи есть перерыв. Подсчёт может быть неполным.':
+                    palette.sequence.length>12?'Показаны последние 12 кодов. Номера в меню могут отличаться.':
+                    'Первый код — исходный. Номера в меню могут отличаться.',326,23,palette.gap?(t.warn||t.text):t.dim);
+                line('QR '+(s.page+1)+' из '+s.total+' · Сфотографируйте все страницы QR.',375,25,t.text);
+                line('Новая запись — «Запись / Стоп».',423,25,t.dim);
+            }else{
+                line('QR '+(s.page+1)+' из '+s.total,241,36,t.text);
+                const observed=s.mode==='cluster'?clusterSummary(s.report.events):
+                    s.mode==='set'?bdcSummary((s.report.sources||[]).find(z=>z.tag==='bdc-set')):null;
+                line(observed||(palette?'Показаний BMW — 0':'Событий: '+s.events),305,observed?23:28,t.text);
+                line('Сфотографируйте все страницы QR.',359,25,t.dim);
+                line('Новая запись — «Запись / Стоп».',413,25,t.dim);
+            }
         }
     }else if(s.phase==='write-error'||s.phase==='missed'){
         line(s.phase==='write-error'?'Не удалось сохранить команду.':'Фоновый регистратор не ответил.',200,34,t.warn||t.text);
@@ -294,7 +294,8 @@ function drawPage(cv,t,s){
                 240,28,missing?(t.warn||t.text):t.text);
             line(count?palette.codes:journal&&journal.status==='available'?'Журнал Ambient config подключён.':
                 'Журнал Ambient config недоступен. Он необязателен.',300,26,t.dim);
-            line(count?'В меню BMW смените цвет подсветки и вернитесь сюда.':
+            line(count?(palette.gap?'В записи есть перерыв. Подсчёт может быть неполным.':
+                palette.switches?palette.summary:'В меню BMW смените цвет подсветки и вернитесь сюда.'):
                 missing?'Сбор продолжается. Если данных нет, остановите запись и повторите.':
                 'Дождитесь первого показания перед сменой цвета.',355,26,t.text);
         }else line('Источники: '+statuses.filter(z=>z.status==='available').length+' из '+statuses.length+' доступны',240,28,t.dim);

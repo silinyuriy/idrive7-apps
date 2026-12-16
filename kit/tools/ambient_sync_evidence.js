@@ -1,15 +1,17 @@
 'use strict';
 /* Passive evidence checker for the stock brightness shutter experiment.
  * No BMW SDK, network, UDS, settings writes or vehicle control.
- * Input: existing Diagnostics 1.1.5 palette recording JSON.
+ * Input: BMW Diagnostics palette recording JSON, with or without a favourite.
  * Never equate transport ACK or an OEM brightness field with light output. */
 const M=require('./ambient_sync_model');
-const FIELD='statusBrightnessValueBrightnessOffsetAmbientePanoramicRoofInteriorLighting';
+const {FIELD,summarize}=require('../../apps/silin_cabin_diag/palette');
 const eventData=e=>{try{return typeof e[2]==='string'?JSON.parse(e[2]):e[2];}catch(_){return null;}};
 const int=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi;
 function inspect(rec){
     if(!rec||rec.mode!=='palette'||!Array.isArray(rec.events)||!Number.isSafeInteger(rec.startedAt))throw Error('not a palette recording');
-    const events=rec.events;
+    const events=rec.events.filter(Array.isArray);
+    const palette=summarize(events);
+    const {brightnessTransitions}=palette;
     const readings=[];
     for(const e of events){
         if(!Array.isArray(e)||!int(e[0],0,300000)||e[1]!=='ambient.statusAmbientLightInteriorColour')continue;
@@ -23,9 +25,17 @@ function inspect(rec){
         if(!last||last.brightness!==row.brightness||last.state!==row.state)readings.push(row);
     }
     const favs=events.filter(e=>e[1]==='ambient.trace.favourite').map(eventData).filter(v=>v&&Number.isSafeInteger(v.sourceAt)&&Array.isArray(v.values));
-    if(favs.length!==1)return {status:'not-one-favourite',brightnessTransitions:Math.max(0,readings.length-1)};
+    // A missing favourite in an active trace must not turn it into a stock-only test.
+    const activeTrace=events.some(e=>/^ambient\.trace\.(?!connection$)/.test(e[1]));
+    if(!activeTrace&&palette.count){
+        const complete=rec.phase==='finished' && ['user-stop','time-limit'].includes(rec.end) && !rec.limit && !palette.gap;
+        return {status:complete?'stock-colours':'incomplete-stock-colours',palette,
+            brightnessTransitions,opticalSyncProven:false};
+    }
+    if(favs.length!==1)return {status:'not-one-favourite',palette,brightnessTransitions,opticalSyncProven:false};
     const fav=favs[0],chosen=fav.sourceAt-rec.startedAt,cycle=fav.cycle;
     const reqs=new Map(),acks=new Map(),issues=[];
+    if(palette.gap)issues.push('status-gap');
     for(const e of events){
         if(e[1]==='ambient.trace.gap')issues.push('trace-gap');
         if(e[1]!=='ambient.trace.request'&&e[1]!=='ambient.trace.response')continue;
@@ -63,7 +73,7 @@ function inspect(rec){
     return {status,issues:[...new Set(issues)],favouriteSlot:fav.values[0],profile:fav.values[2],modules:counts.size,
         acknowledged:individual.filter(r=>r.a&&r.a.ok).length,chosenMs:chosen,confirmedMs:end,
         beforeBrightness:low?low.brightness:null,restoreBrightness:restore?restore.brightness:null,
-        restoreMs:restore?restore.at:null,brightnessTransitions:Math.max(0,readings.length-1),
+        restoreMs:restore?restore.at:null,palette,brightnessTransitions,
         opticalSyncProven:false};
 }
 if(require.main===module){

@@ -12,6 +12,7 @@ const {startFscCheck}=require('./dme_fsc');
 const {retain}=require('./archive');
 const {startSceneProbe}=require('./scene_probe');
 const {startAmbientProbe}=require('./ambient_probe');
+const {selector}=require('./palette');
 const DURATIONS={set:90000,cluster:300000,palette:180000,order:15000,fsc:15000};
 const MAX_EVENTS=4096,MAX_BYTES=256*1024,MAX_STATE=2*1024*1024;
 const MODE_NAMES=Object.keys(DURATIONS);
@@ -241,9 +242,8 @@ class Recorder{
                     // screens. Persist each distinct selector before yielding,
                     // without writing a file on every brightness update.
                     if(palette&&n==='statusAmbientLightInteriorColour'&&live()){
-                        const selector=v&&typeof v==='object'?v.statusMenuAmbientePanoramicRoofInteriorLighting:v;
-                        if(selector!==lastSelector && /^(?:FARBAUSWAHL_)?([1-9]|1[0-2])$/.test(String(selector))
-                            &&this.save())lastSelector=selector;
+                        const code=selector(v);
+                        if(code!==null&&code!==lastSelector&&this.save())lastSelector=code;
                     }
                 };});
                 return this.signals.watch(p.iface,p.instance,handlers,{info(){},warn:msg=>{if(live()){const n=fields.find(k=>String(msg).indexOf(k)>=0);emit(p.tag+'.source-warning',n?'field '+n+' warning':'source warning',true);}}},

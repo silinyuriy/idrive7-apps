@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('assert'),{Display}=require('../runtime/display');
 const spec=require('../../apps/silin_cabin_diag/app.json'),screen=spec.screens[0];
-assert.strictEqual(spec.version,'1.1.16');
+assert.strictEqual(spec.version,'1.1.17');
 assert.strictEqual(spec.autostart,true);
 assert.strictEqual(spec.title,'BMW Diagnostics');
 assert.strictEqual(screen.nativeChrome,true);
