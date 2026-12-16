@@ -359,10 +359,16 @@ class Lights extends EventEmitter {
         this._doorReturns.clear();
     }
 
-    show(scene, direct) {
+    show(scene, hasRegions) {
         const start = scene.g30 && !this._doorReturns.size && !this._openDoors.length && !this._starting;
         this._cancelReturn();
         Start.cancel(this);
+        // Never let the frame scheduler paint an uncommitted pair. Keep
+        // the prior steady scene until staging actually changes the bus.
+        if (this.autoStart && scene.g30 && !hasRegions && scene.kind === 'solid' && !scene.own) {
+            this._groupChange = {scene, previous: this.scene && this.scene.kind === 'solid' ? this.scene : null,
+                t0: this.t0, touched: false};
+        }
         // A measured profile is valid at its tested level only. On cold
         // restore at another level use the ordinary upper-line start.
         // Never paint over a live lower colour, a repair or a door warning.
@@ -370,8 +376,8 @@ class Lights extends EventEmitter {
         const cold = !this.autoStart && start && profile && !this.scene && !this._last.size && scene.upper &&
             scene.upper.bright !== profile.level;
         this.startNote = cold ? 'Общий старт проверен при яркости ' + profile.level + ' %.' : null;
-        this._startPending = !!(!direct && (this.autoStart || this.startVerified) && scene.g30 && !cold);
-        this._upperStart = !!(!direct && !this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
+        this._startPending = !!(this._groupChange || (!this.autoStart && this.startVerified && scene.g30 && !cold));
+        this._upperStart = !!(!this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
         const once = S.lasts(scene);
         this.scene = scene; this.t0 = this.now(); this._frame = null;
         clearTimeout(this._onceTimer);
@@ -392,6 +398,9 @@ class Lights extends EventEmitter {
     }
 
     carColour() {
+        // Stop all may arrive while the first dark write is in flight.
+        // The group is not in the committed cache until after verification.
+        const staged = this._groupChange && this._groupChange.touched;
         this._doorReturns.clear();
         Start.cancel(this);
         this.startNote = null;
@@ -399,6 +408,7 @@ class Lights extends EventEmitter {
         this.scene = null;
         this._frame = null;
         this._giveBack();
+        if (staged && !this._release.length) this._release.push({bus:0, again:true});
         if (this.lights.length) this.state = 'car';
         this.emit('change');
         this._kick();
@@ -648,6 +658,7 @@ class Lights extends EventEmitter {
             return r.light ? { r, lights: [r.light], frame: releaseFrame(r.light.bus, r.light.nad), off: true }
                 : { r, lights: this.lights.filter((l) => l.bus === r.bus), frame: releaseFrame(r.bus, ALL), off: true };
         }
+        if (this._groupChange) return null;
         const now = this.now(), flashing = !!(this._flash && now < this._flash.until + 50), over = !!(this._overs && this._overs.size);
         if (!this.scene && !flashing && !over) { this._doorReturns.clear(); return null; }
         if (this.scene && this.scene.g30 && !over && !flashing && !G30.matches(this.lights)) {

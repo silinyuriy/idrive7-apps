@@ -429,7 +429,7 @@ function pageG30(cv, v, x, w, act) {
     UI.card(cv, x, T, w, hh, 'Схемы G30');
     const start = v.start || {}, mirrored = !!v.schemesMirror;
     const tabWidth = Math.min(148, Math.floor((w - 350) / 2)), tabsX = x + w - 30 - 2 * tabWidth;
-    if (ready) UI.fitText(cv, start.direct ? 'Без гашения' : 'Общий старт · Авто', tabsX - 20, T + 33, 17, C.text,
+    if (ready) UI.fitText(cv, 'Общий старт · Авто', tabsX - 20, T + 33, 17, C.text,
         { align: 'right', font: 'label' }, tabsX - x - 170);
     ['Основные', 'Зеркальные'].forEach((label, k) => {
         const tx = tabsX + k * (tabWidth + 10), active = mirrored === !!k;
@@ -463,7 +463,7 @@ function pageG30(cv, v, x, w, act) {
         !v.armed ? 'В деморежиме доступен только просмотр.' : !G30.matches(am.lights) || am.blind ?
             'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
     const bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
-    const hint = start.note || (ready && start.direct ? 'В движении цвет меняется по зонам.' : ready ?
+    const hint = start.note || (ready ?
         'После короткой паузы все 19 зон загораются вместе.' : note);
     UI.fitText(cv, hint, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
 }

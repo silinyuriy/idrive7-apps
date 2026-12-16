@@ -181,7 +181,26 @@ function saved(out, yes, profile) {
         catch (e) { out.log.warn('lights: не удалось сохранить результат проверки G30'); }
     }
 }
+// A rejected selection must not become the next regular frame, even on
+// a late refresh. Once staging began the previous LEDs are no longer known.
+function discard(out) {
+    const group = out._groupChange;
+    if (!group) return;
+    out._groupChange = null;
+    if (out.scene !== group.scene) return;
+    out.scene = group.touched ? null : group.previous;
+    out.t0 = group.t0;
+    out._frame = null;
+    out._checks = out._checkAt = 0;
+    out._sentNow.clear();
+    if (group.touched) {
+        out._last.clear();
+        out._groupSample = null;
+    }
+    if (out.lights.length) out.state = out.scene ? 'ours' : 'car';
+}
 function cancel(out) {
+    discard(out);
     out._upperStart = false;
     out._startId++;
     out._startTest = false;
@@ -212,16 +231,17 @@ function request(out) {
 // Only the parked, explicitly requested test uses a contrasting tray colour.
 async function attempt(out, hold) {
     if (!out._startTest && !out._startPending) return false;
-    const test = out._startTest, p = plan(out);
+    const test = out._startTest, p = plan(out), group = out._groupChange;
     if (!p || !out.startGate || out._cmds.length || out._release.length) {
         cancel(out);
+        if (group) status(out, 'Общий старт недоступен. Проверьте подключение 19 зон.');
         if (test) status(out, 'Проверка отменена. Выберите схему G30.');
         return false;
     }
     const current = p.all.map(l => out._last.get(l));
     const complete = current.every((v, i) => same(v, p.wants[i]) && out.now() - v.at < v.hold * 1000);
-    // Finish the direct reference first. Never darken a live cabin to renew a
-    // colour, to change only the brightness, or to run the ordinary repeat.
+    // Only the legacy manual test needs a live reference. A normal
+    // repeat of a confirmed automatic scene is checked without a blackout.
     if (test) {
         const elapsed = out.now() - out._startRequested;
         const reason = out.startGate();
@@ -242,13 +262,13 @@ async function attempt(out, hold) {
     // BMW can reclaim the LEDs on ignition without stopping the app.
     // Our last accepted writes are not evidence of the current output.
     const recheck = !test && out.autoStart && complete;
-    if (!test && !(out.autoStart ? changed || expired || recheck : out.startVerified && changed)) return false;
+    if (!test && !group && !(out.autoStart ? changed || expired || recheck : out.startVerified && changed)) return false;
     if (!test && !out.autoStart && differentLevel) {
         status(out, 'Общий старт проверен при яркости ' + out.startCalibration.level + ' %.');
         return false;
     }
     const denied = out.startGate();
-    if (denied) { status(out, denied); return false; }
+    if (denied) { discard(out); status(out, denied); return false; }
     const learn = !test && out.autoStart && (!out.startVerified || differentLevel);
     const token = out._startId, scene = out.scene, start = out.now();
     let intact = false, verified = null, zeroOnly = null;
@@ -367,6 +387,7 @@ async function attempt(out, hold) {
             const put = async data => {
                 valid();
                 touched = true;
+                if (group) group.touched = true;
                 trayOnly = trayOnly && data[2] === TRAY && darkAt === null;
                 await exchange(0x2e, data);
             };
@@ -388,8 +409,8 @@ async function attempt(out, hold) {
                     reference = await read('confirm');
                 }
                 if (!zeroOnly && matches(reference)) { intact = true; return; }
-                // A failed read or a displaced cached look must not suppress
-                // the ordinary addressed recovery if staging then fails.
+                // The old cache is stale. Never renew it after cancellation.
+                if (group) group.previous = null;
                 out._last.clear();
             }
             if (test) {
@@ -563,6 +584,7 @@ async function attempt(out, hold) {
             valid();
         });
         valid();
+        out._groupChange = null;
         if (intact) {
             // A read does not renew the physical hold.
             out._checkAt = out._checks = 0;
@@ -583,6 +605,20 @@ async function attempt(out, hold) {
         const interrupted = token !== out._startId || out.held || out._stopped;
         if (!interrupted && revealed && out.startVerified) saved(out, false);
         const msg = e && e.message;
+        if (group) {
+            // A newer choice, door, lock or Stop owns the bus once cancelled.
+            // Never report an older failure over its status or replay its RGB.
+            if (out._groupChange !== group) return true;
+            discard(out);
+            status(out, (msg && /^[А-ЯЁ]/.test(msg) ? msg : phase + '. Ошибка связи с BDC.') +
+                (revealed ? ' Общий старт не подтверждён.' : ' Общий старт отменён.'));
+            // Relinquish a partially staged override as a single unit if the
+            // car still permits it. Otherwise its bounded hold expires.
+            if (touched && !interrupted && !out._release.length && !out._cmds.length &&
+                !out._openDoors.length && !out._own.size && !out.startGate())
+                out._release.push({bus:0, again:true});
+            return true;
+        }
         status(out, (msg && /^[А-ЯЁ]/.test(msg) ? msg : phase + '. Ошибка связи с BDC.') +
             (interrupted ? '' : ' Без общего старта.'));
         // Do not resurrect an old selection. The regular loop reconciles

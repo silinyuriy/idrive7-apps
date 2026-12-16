@@ -87,6 +87,20 @@ function bench(options) {
     return b;
 }
 
+// A rejected group may release the bus, but must never send a visible
+// addressed colour, even when the ordinary 60 s hold later expires.
+function noSweep(c) {
+    assert(c.writes.every(d=>dark(d) || reveal(d) || (!d[2] && !d[3])), JSON.stringify(c.writes));
+}
+async function failedStart(c) {
+    noSweep(c);
+    assert(!c.out._groupChange && !c.out.scene && !c.out._startPending);
+    const n=c.writes.length;
+    c.t+=61000;
+    c.out.redraw(); await c.wait();
+    assertEqual(c.writes.length,n,'failed pair replayed on renewal');
+}
+
 // Compare the two requested contours, including a stronger attenuation
 // on the blue channel. Persistently swapped colours must still fail.
 async function petrolReadback() {
@@ -121,7 +135,8 @@ async function petrolReadback() {
                     assert(!b.proof);
                     assertEqual(b.writes.filter(reveal).length,stage===8?0:1);
                 }
-                assertEqual(b.live,colours(pair,80));
+                if (current || mode==='stale') assertEqual(b.live,colours(pair,80));
+                else await failedStart(b);
                 b.out.stop();
                 checked++;
             }
@@ -251,7 +266,7 @@ async function recoverG30() {
         else {
             assert(!c.proof && c.writes.filter(reveal).length===(fault==='post'?1:0),fault);
             if (fault==='stop') assert(c.writes.every(dark));
-            else assertEqual(c.live,colours(2,80),fault);
+            else await failedStart(c);
         }
         c.out.stop();
         checked++;
@@ -299,7 +314,7 @@ async function automaticG30() {
         await c.show(1);
         assert(!c.proof && !c.writes.some(reveal),mode+' '+c.out.startNote);
         if (mode==='stop') assert(c.writes.every(dark));
-        else assertEqual(c.live,colours(1,80));
+        else await failedStart(c);
         if (['white','other','unpaired','mixed'].includes(mode)) assert(!c.writes.some(dark));
         c.out.stop();
     }
@@ -380,6 +395,40 @@ async function run() {
         assert(!c.proof);
         c.out.stop(); b.out.stop();
     }
+    // Stop all while staging, including before the first successful
+    // scene has a cache. Give back once, never finish the old selection.
+    for (let i=0;i<G.pairs.length;i++) for (let step=1;step<=9;step++) {
+        const c=bench({autoStart:true});
+        if (step%2===0) { await c.show((i+1)%G.pairs.length); c.reset(); }
+        c.after=(_,n)=>{ if (n===step) c.out.carColour(); };
+        await c.show(i);
+        noSweep(c);
+        assertEqual(c.writes.slice(step),[lin.releaseFrame(0,0)]);
+        assertEqual(c.writes.filter(reveal).length,step===9?1:0);
+        await failedStart(c);
+        c.out.stop();
+    }
+    // No action on an invalid layout or rejected preflight. The active
+    // pair persists and the next valid attempt is one group again.
+    for (let i=0;i<G.pairs.length;i++) {
+        const c=bench({autoStart:true});
+        const next=(i+1)%G.pairs.length;
+        await c.show(i); c.reset();
+        const active=c.out.scene;
+        c.badId=true;
+        await c.show(next);
+        assert.strictEqual(c.out.scene,active);
+        assertEqual(c.writes,[]);
+        assertEqual(c.live,colours(i,80));
+        c.badId=false;
+        await c.show(next); oneStart(c,next);
+        c.reset();
+        c.out.show(G.make(next,60)); await c.wait();
+        noSweep(c);
+        assertEqual(c.writes.filter(reveal).length,1);
+        assertEqual(c.live,colours(next,60));
+        c.out.stop();
+    }
     // Launch from an empty store and change between every pair of schemes.
     // No checkStart call, proof injection, console probe or visible sweep.
     for (let from=0;from<G.pairs.length;from++) for (let to=0;to<G.pairs.length;to++) {
@@ -438,7 +487,7 @@ async function run() {
         await c.show(2);
         assert(!c.proof);
         assertEqual(c.writes.filter(reveal).length,opts.badFF ? 1 : 0);
-        assertEqual(c.live,colours(2,80));
+        await failedStart(c);
         c.out.stop();
     }
     for (const rec of records) {
@@ -1179,7 +1228,13 @@ async function stress() {
         if (mode==='door') {
             c.denied=null;
             c.out.doors([],true,false);await c.wait();
+            assert(c.writes.every(d=>dark(d)||reveal(d)||!d[3]||(d[2]===9 && !d[6] && !d[7])),JSON.stringify(c.writes));
+        } else if (mode!=='replace') await failedStart(c);
+        if (mode!=='replace') {
+            c.reset(); c.after=null; c.refuse=null;
+            await c.show(pair);
         }
+        noSweep(c);
         assertEqual(c.live,colours(latest,80),[pair,index,mode].join('/'));
         c.out.stop();
     }

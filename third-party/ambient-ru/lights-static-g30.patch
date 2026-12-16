@@ -4,107 +4,113 @@
          /* ---------- the car: speed, locked and left ---------- */
          let left = !!headless, ignition = null, shown = false, vstate = null;      // ignition: null until the car says it
 -        let zeroAt = null, speedWatch = null, speedAsked = -Infinity, doorsClosed = false, doorWatch = null, lights = null;
-+        let zeroAt = null, drivingAt = null, speedWatch = null, speedAsked = -Infinity, doorsClosed = false, doorWatch = null, lights = null;
++        let speedAt = null, speedWatch = null, speedAsked = -Infinity, doorsClosed = false, doorWatch = null, lights = null;
          const still = STILL.gate(now);       // the speed, with its age: an old 0 is no standing still (F342)
          // Refresh on wake/selection even if the speed did not change.
-@@ -94,4 +94,6 @@
+@@ -93,6 +93,7 @@
+             statusCarSpeed2: (v) => {
                  still.take(v);
-                 zeroAt = v && v.speedVehicleCentreOfGravity === 0 ? now() : null;
+-                zeroAt = v && v.speedVehicleCentreOfGravity === 0 ? now() : null;
+-                if (zeroAt === null) interruptStart();
 +                const speed = v && v.speedVehicleCentreOfGravity;
-+                drivingAt = Number.isInteger(speed) && speed > 0 && speed < 65535 ? now() : null;
-                 if (zeroAt === null) interruptStart();
++                speedAt = Number.isInteger(speed) && speed >= 0 && speed < 65535 ? now() : null;
++                if (speedAt === null) interruptStart();
              },
-@@ -105,5 +107,5 @@
+         }, log, { pollMs: 2000 }).then(w => { speedWatch = w; }, () => {});
+@@ -105,5 +106,5 @@
              const ignitionOn = !changed && ignition === false && n >= 7;
              left = n <= 3; ignition = n >= 7; vstate = n;
 -            if (left) zeroAt = null;
-+            if (left) zeroAt = drivingAt = null;
++            if (left) speedAt = null;
              if (changed) {
                  if (left && lights) syncPresence();
-@@ -169,15 +171,21 @@
-         // Never use the light show's 3 km/h threshold to darken the cabin.
-         const doorsReady = () => !!(doorsClosed && doorWatch && doorWatch.available && !openDoors.length);
--        const startGate = () => {
-+        const freshSpeed = at => at !== null && now() >= at && now() - at <= 6500 &&
-+            !(speedWatch && speedWatch.available === false);
-+        const ambientGate = () => {
-             if (!armed() || bmw || left || comfort || (lamps && lamps.running) || V.run ||
-                 !V.ours || !V.sceneSent || Object.keys(V.regionColours).length) return 'Управление подсветкой недоступно.';
-             if (!shown && vstate === null) return 'Ждём данных от автомобиля…';
-             if (diag && !diag.available) return 'Ждём подключения к блоку подсветки…';
--            const fresh = at => at !== null && now() >= at && now() - at <= 6500;
--            if (!fresh(zeroAt) || (speedWatch && speedWatch.available === false)) {
-+            if (!doorsReady()) return 'Закройте все двери и дождитесь данных от автомобиля.';
-+            return null;
-+        };
-+        const startGate = () => {
-+            const reason = ambientGate();
-+            if (reason) return reason;
-+            if (!freshSpeed(zeroAt)) {
-                 requestSpeed();
--                return 'Остановите автомобиль и дождитесь данных о скорости.';
--            }
--            if (!doorsReady()) return 'Закройте все двери и дождитесь данных от автомобиля.';
-+                return freshSpeed(drivingAt) ? 'Общий старт доступен на стоянке.' : 'Ждём данных о скорости…';
-+            }
+@@ -166,16 +167,17 @@
              return null;
          };
-@@ -384,9 +392,16 @@
-         // A stored G30 look, or a new selection, can precede both door
-         // notifications and speed. Leave the old look alone until ready.
--        // Never time out into a visible sweep of the cabin. Only V.scene
-+        // A timeout never authorises a change of mode. Only V.scene
-         // is used on resumption, so a newer selection or Stop always wins.
-         const applyAmbient = () => {
-             if (V.scene.g30 && V.sceneSent && !Object.keys(V.regionColours).length) {
-                 if (!g30Ready()) { restorePending = true; return; }
-+                // Ordinary steady cabin colour only. Never invoke the dark
-+                // start or a group command for an in-motion selection.
-+                if (freshSpeed(drivingAt) && V.scene.kind === 'solid' && !V.scene.own && !ambientGate()) {
-+                    restorePending = false;
-+                    lights.show(V.scene, true);
-+                    return;
-+                }
-                 const reason = startGate();
+-        // Require an explicit, fresh zero and a live four-door subscription.
+-        // Never use the light show's 3 km/h threshold to darken the cabin.
++        // One path for static G30 pairs at every valid speed. Shows and
++        // exterior lighting retain their separate stationary checks.
+         const doorsReady = () => !!(doorsClosed && doorWatch && doorWatch.available && !openDoors.length);
+         const startGate = () => {
+             if (!armed() || bmw || left || comfort || (lamps && lamps.running) || V.run ||
+-                !V.ours || !V.sceneSent || Object.keys(V.regionColours).length) return 'Управление подсветкой недоступно.';
++                !V.ours || !V.sceneSent || !V.scene.g30 || V.scene.kind !== 'solid' || V.scene.own ||
++                Object.keys(V.regionColours).length) return 'Управление подсветкой недоступно.';
+             if (!shown && vstate === null) return 'Ждём данных от автомобиля…';
+             if (diag && !diag.available) return 'Ждём подключения к блоку подсветки…';
+             const fresh = at => at !== null && now() >= at && now() - at <= 6500;
+-            if (!fresh(zeroAt) || (speedWatch && speedWatch.available === false)) {
++            if (!fresh(speedAt) || (speedWatch && speedWatch.available === false)) {
+                 requestSpeed();
+-                return 'Остановите автомобиль и дождитесь данных о скорости.';
++                return 'Ждём данных о скорости…';
+             }
+             if (!doorsReady()) return 'Закройте все двери и дождитесь данных от автомобиля.';
+@@ -392,5 +394,5 @@
                  if (reason) {
-@@ -1067,5 +1082,5 @@
-                     order: settings.get('g30BmwOrder'), binding: V.bmwBinding, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
-                 fadeSel: V.fadeSel || 0,
--                start: V.schemesOpen ? { verified: !!(lights && lights.startVerified),
-+                start: V.schemesOpen ? { direct: freshSpeed(drivingAt), verified: !!(lights && lights.startVerified),
-                     busy: !!(lights && (lights._starting || lights._startTest)), pending: !!pending, note: note || (lights && lights.startNote) } : null,
-                 schemesOpen: !!V.schemesOpen, schemesMirror: !!V.schemesMirror, schemesReady: !!V.schemesOpen && g30Ready(),
+                     restorePending = true;
+-                    if (zeroAt === null || now() - zeroAt > 4000) requestSpeed();
++                    if (speedAt === null || now() - speedAt > 4000) requestSpeed();
+                     lights.startNote = reason;
+                     return;
+@@ -400,5 +402,5 @@
+             if (V.sceneSent && !V.scene.own && (!V.scene.g30 || g30Ready())) {
+                 if (V.scene.g30) requestSpeed();
+-                lights.show(V.scene);
++                lights.show(V.scene, Object.keys(V.regionColours).length > 0);
+             }
+             Object.keys(V.regionColours).forEach(overRegion);
+@@ -425,5 +427,6 @@
+                 if (V.scene.own) lights.carColour();
+                 else if (V.scene.g30 && !from && !Object.keys(V.regionColours).length) applyAmbient();
+-                else lights.show(from ? Object.assign({}, V.scene, { kind: 'cross', from: from, then: V.scene }) : V.scene);
++                else lights.show(from ? Object.assign({}, V.scene, { kind: 'cross', from: from, then: V.scene }) : V.scene,
++                    Object.keys(V.regionColours).length > 0);
+             });
+         };
 --- lights.js
 +++ lights.js
-@@ -360,5 +360,5 @@
+@@ -360,8 +360,14 @@
      }
 
 -    show(scene) {
-+    show(scene, direct) {
++    show(scene, hasRegions) {
          const start = scene.g30 && !this._doorReturns.size && !this._openDoors.length && !this._starting;
          this._cancelReturn();
-@@ -371,6 +371,6 @@
+         Start.cancel(this);
++        // Never let the frame scheduler paint an uncommitted pair. Keep
++        // the prior steady scene until staging actually changes the bus.
++        if (this.autoStart && scene.g30 && !hasRegions && scene.kind === 'solid' && !scene.own) {
++            this._groupChange = {scene, previous: this.scene && this.scene.kind === 'solid' ? this.scene : null,
++                t0: this.t0, touched: false};
++        }
+         // A measured profile is valid at its tested level only. On cold
+         // restore at another level use the ordinary upper-line start.
+@@ -371,5 +377,5 @@
              scene.upper.bright !== profile.level;
          this.startNote = cold ? 'Общий старт проверен при яркости ' + profile.level + ' %.' : null;
 -        this._startPending = !!((this.autoStart || this.startVerified) && scene.g30 && !cold);
--        this._upperStart = !!(!this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
-+        this._startPending = !!(!direct && (this.autoStart || this.startVerified) && scene.g30 && !cold);
-+        this._upperStart = !!(!direct && !this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
++        this._startPending = !!(this._groupChange || (!this.autoStart && this.startVerified && scene.g30 && !cold));
+         this._upperStart = !!(!this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
          const once = S.lasts(scene);
-         this.scene = scene; this.t0 = this.now(); this._frame = null;
---- pages.js
-+++ pages.js
-@@ -430,5 +430,5 @@
-     const start = v.start || {}, mirrored = !!v.schemesMirror;
-     const tabWidth = Math.min(148, Math.floor((w - 350) / 2)), tabsX = x + w - 30 - 2 * tabWidth;
--    if (ready) UI.fitText(cv, 'Общий старт · Авто', tabsX - 20, T + 33, 17, C.text,
-+    if (ready) UI.fitText(cv, start.direct ? 'Без гашения' : 'Общий старт · Авто', tabsX - 20, T + 33, 17, C.text,
-         { align: 'right', font: 'label' }, tabsX - x - 170);
-     ['Основные', 'Зеркальные'].forEach((label, k) => {
-@@ -464,5 +464,5 @@
-             'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
-     const bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
--    const hint = start.note || (ready ?
-+    const hint = start.note || (ready && start.direct ? 'В движении цвет меняется по зонам.' : ready ?
-         'После короткой паузы все 19 зон загораются вместе.' : note);
-     UI.fitText(cv, hint, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);
+@@ -393,4 +399,7 @@
+
+     carColour() {
++        // Stop all may arrive while the first dark write is in flight.
++        // The group is not in the committed cache until after verification.
++        const staged = this._groupChange && this._groupChange.touched;
+         this._doorReturns.clear();
+         Start.cancel(this);
+@@ -400,4 +409,5 @@
+         this._frame = null;
+         this._giveBack();
++        if (staged && !this._release.length) this._release.push({bus:0, again:true});
+         if (this.lights.length) this.state = 'car';
+         this.emit('change');
+@@ -649,4 +659,5 @@
+                 : { r, lights: this.lights.filter((l) => l.bus === r.bus), frame: releaseFrame(r.bus, ALL), off: true };
+         }
++        if (this._groupChange) return null;
+         const now = this.now(), flashing = !!(this._flash && now < this._flash.until + 50), over = !!(this._overs && this._overs.size);
+         if (!this.scene && !flashing && !over) { this._doorReturns.clear(); return null; }

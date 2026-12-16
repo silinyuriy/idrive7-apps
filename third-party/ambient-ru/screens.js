@@ -322,16 +322,18 @@ async function lights() {
                          {busy:true,note:'Сверяем готовность всех 19 зон…'},
                          {busy:true,note:'Ждём выключения белого света у ног…'},
                          {busy:true,note:'Повторная проверка модулей с кодом 07…'},
-                         {verified:false,note:'Консоль №14. RGB не изменился (255,255,255). Без общего старта.'},
+                         {verified:false,note:'Подготовка. Зона 14. Не совпал цвет (255,0,0). Общий старт отменён.'},
                          {busy:true,note:'Подготовка цветов при нулевой яркости…'}]) {
         v.start = state;
         assert((await draw(state.busy ? 'g30-check' : 'g30-error')).split(' | ').join(' ').includes(state.note));
     }
     v.ambient.scene = g.make(2,80);
-    v.start = {direct:true};
-    const direct = (await draw('g30-driving')).split(' | ').join(' ');
-    assert(direct.includes('Без гашения') && direct.includes('В движении цвет меняется по зонам.'));
-    assert(!direct.includes('Общий старт') && !direct.includes('Остановите автомобиль'));
+    v.moving = true;
+    v.start = {};
+    const driving = (await draw('g30-driving')).split(' | ').join(' ');
+    assert(driving.includes('Общий старт · Авто') && driving.includes('все 19 зон загораются вместе'));
+    assert(!driving.includes('Без гашения') && !driving.includes('Остановите автомобиль'));
+    v.moving = false;
     v.ambient.scene = g.make(1,80);
     v.start = {verified:true,note:'Общий старт. Цвета и яркость проверены во всех 19 зонах.'};
     const sync = (await draw('g30-sync')).split(' | ').join(' ');

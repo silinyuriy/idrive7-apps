@@ -385,23 +385,35 @@ path.join = (...parts) => {
     await tap('lg30|2');
     await sleep(450);
     assert.strictEqual(cabinSeen.length,drivingFrom,'invalid speed never selects a colour mode');
+    const shared = async (index,from) => {
+        await until('G30 shared pair '+index,()=>matches(index) && vals().every(c=>c && c.bright>0) &&
+            drawn.join(' ').includes('Цвета и яркость проверены'),8000);
+        const ws = cabinSeen.slice(from);
+        assert.deepStrictEqual(ws.map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
+        assert(ws.slice(0,8).every(w=>!w.bright));
+        assert(ws[8].bright>0 && ws[8].rgb==='255,255,255');
+        assert(drawn.includes('Общий старт · Авто'));
+    };
     speed(30);
-    await until('queued red/petrol while moving',()=>matches(2) && vals().every(c=>c && c.bright>0),7000);
-    await frame();
-    assert(drawn.includes('Без гашения'));
-    speed(0.015625);
-    await tap('lg30|3');
-    await until('new steady colour at a crawl',()=>matches(3) && vals().every(c=>c && c.bright>0),7000);
+    let sample=0;
+    // Keep changing speed between individual preparation requests.
+    const readings = setInterval(()=>speed(++sample%2 ? 0.015625 : 30),40);
+    try {
+        await shared(2, drivingFrom);
+        for (let i=0;i<G.pairs.length;i++) {
+            if (i===2) continue;
+            if (i===G.pageSize) await switchSchemes(1);
+            const first=cabinSeen.length;
+            await tap('lg30|'+i);
+            await shared(i, first);
+        }
+    } finally { clearInterval(readings); }
     speed(0);
-    await sleep(450);
-    const direct = cabinSeen.slice(drivingFrom);
-    assert(direct.length && direct.every(w=>w.nad>0 && w.bright>0 && w.rgb!=='255,255,255'));
+    await switchSchemes(0);
     const parked = cabinSeen.length;
     await tap('lg30|0');
-    await until('parked after driving',()=>matches(0) && vals().every(c=>c && c.bright>0) &&
-        drawn.join(' ').includes('Цвета и яркость проверены'),8000);
-    assert.deepStrictEqual(cabinSeen.slice(parked).map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
-    ok('G30 static cabin changes while moving, shared start only at zero');
+    await shared(0, parked);
+    ok('G30 all 14 pairs: one shared start at rest and in motion, no visible sweep');
     await tap('p96button|lg30done');
     assert.strictEqual(store.g30DoorV4,true);
     assert.strictEqual(store.doorRed, 'on');
