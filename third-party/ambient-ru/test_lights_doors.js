@@ -15,8 +15,10 @@ const idle = () => new Promise(resolve => setImmediate(resolve));
 const equal = assert.deepStrictEqual;
 const colour = (rgb, level=80) => [level].concat(rgb.map(c=>Math.min(254,c)));
 const red = d => d[5]===254 && !d[6] && !d[7] && (d[4]===0 || d[4]===100);
+const STEP = 450;
 function stock(sent,nad) {
     assert(sent.length);
+    for(let i=1;i<sent.length;i++) assert(sent[i].at-sent[i-1].at>=STEP, 'accelerated pulse on '+nad);
     sent.forEach(({d},i) => equal(d,lin.writeFrame(0,nad,[255,0,0],i%2 ? 0 : 100,5)));
 }
 const saved = i => LK.clean(JSON.parse(JSON.stringify([LK.of('Test', G.make(i,80), {}, {})])))[0].scene;
@@ -58,7 +60,15 @@ function bench() {
     b.advance = async ms => {
         const end = b.now + ms;
         await b.wait();
-        while (b.now < end) await b.tick(Math.min(100, end-b.now));
+        while (b.now < end) await b.tick(Math.min(100, Math.max(1,out._doorWait()), end-b.now));
+    };
+    b.untilWrite = async n => {
+        for(let i=0; b.writes.length<n && i<n+5; i++) {
+            const wait=out._doorWait();
+            assert(isFinite(wait), 'lost the timer');
+            await b.tick(Math.max(1,wait));
+        }
+        assert(b.writes.length>=n, 'stalled door warning');
     };
     b.reset = () => { b.writes=[]; };
     b.start = async scene => { out.show(scene); await b.wait(); await b.tick(850); b.reset(); };
@@ -87,6 +97,7 @@ async function run() {
         if (signal) {
             assert(open.length>=25);
             stock(open,ids[0]);
+            open.forEach((w,i)=>equal(w.at-open[0].at,i*STEP,'uneven warning on '+ids[0]));
         } else {
             equal(open, [], 'disabled signal must keep the active colour without a release');
         }
@@ -111,8 +122,8 @@ async function run() {
         out.stop();
         checked++;
     }
-    // Paget96 advances when the previous frame has been written, whatever
-    // the response time. Toggling with a door open takes effect now.
+    // Keep the original warning, but schedule from dispatch. Neither redraw
+    // nor repeated door reports may accelerate it. A long stall has no catch-up.
     {
         const b=bench(), out=b.out;
         await b.start(saved(1));
@@ -120,11 +131,16 @@ async function run() {
         b.latency = i => [12,47,190,20,1150,80,40][i%7];
         out.doors([front],true,false);
         await b.wait();
-        for (let i=1;i<30;i++) await b.tick(0);
+        for(let i=0;i<30;i++) {
+            out.doors([front],true,false);
+            await b.tick(0);
+        }
+        equal(b.writes.length,1);
+        await b.untilWrite(30);
         equal(b.writes.length,30);
         stock(b.writes,9);
         b.writes.forEach(({at},i)=>{
-            if (i) equal(at-b.writes[i-1].at,b.latency(first+i-1));
+            if (i) equal(at-b.writes[i-1].at,Math.max(STEP,b.latency(first+i-1)+1));
         });
         b.reset();
         out.doors([front],false,false);
@@ -148,7 +164,7 @@ async function run() {
         const before=Object.assign({},b.live);
         assert(out._checkAt>b.now);
         b.reset(); out.doors([key],true,false); await b.wait();
-        for(let j=0;j<28;j++) await b.tick(0);
+        await b.untilWrite(29);
         stock(b.writes,nad);
         assert(!out._checkAt && b.writes.length>=28);
         b.reset(); b.displace(); out.doors([],true,false); await b.wait();
@@ -166,24 +182,22 @@ async function run() {
             b.reject=()=>b.writes.length===edge ? failure : null;
             out.doors([key],true,false);
             await b.wait();
-            for(let j=0;j<18;j++) await b.tick(0);
+            await b.untilWrite(19);
             const accepted=b.writes.filter((_,i)=>i!==edge-1);
             assert(accepted.length>=17);
             // The first refusal leaves the cabin colour in the cache.
             // Thereafter a refused phase is retried when it next comes due.
             stock(b.writes.slice(0,edge),nad);
-            if (edge===1) stock(b.writes,nad);
-            else {
-                stock(accepted,nad);
-                equal(b.writes[edge].d,b.writes[edge-1].d);
-            }
+            stock(accepted,nad);
+            equal(b.writes[edge].d,b.writes[edge-1].d);
+            equal(b.writes[edge].at-b.writes[edge-1].at,STEP);
             out.doors([],true,false); await b.wait();
             equal(b.live,before);
             out.stop();
         }
     }
-    // A round has exactly one command per active door. All strips share
-    // the same phase even when the response time changes between writes.
+    // Each strip has its own deadline. A busy link may delay an edge,
+    // but no door may speed up or lose a phase when another one opens.
     for (const latency of [null, 22, 100, 340]) for(let n=1;n<=4;n++) {
         const b=bench(), out=b.out;
         await b.start(saved(1));
@@ -192,7 +206,7 @@ async function run() {
         const active=doors.slice(0,n);
         out.doors(active.map(d=>d[0]),true,false);
         await b.wait();
-        for (let j=1;j<=20;j++) await b.tick(0);
+        await b.untilWrite(21*n);
         equal(b.writes.length,21*n);
         for (const [,id] of active) {
             const sent=b.writes.filter(w=>w.d[2]===id);
@@ -452,7 +466,7 @@ async function stress() {
             };
             out.doors([key],true,false);
             await b.wait();
-            for (let i=1;i<edge;i++) await b.tick(0);
+            await b.untilWrite(edge);
             assert(closed>=0 && !out._openDoors.length);
             stock(b.writes.slice(0,edge),nad);
             const after=b.writes.slice(edge);

@@ -343,7 +343,86 @@ async function automaticG30() {
     console.log('Lights RU G30: automatic start on both recorded entry maps, faults and reselect OK');
 }
 
+// The welcome channel may be the last one to go out on any of the
+// 19 modules. A single clear reply between two bright ones is not enough.
+async function welcomeG30() {
+    for (let i=0;i<G.pairs.length;i++) for (let n=1;n<=19;n++) {
+        const c = bench({autoStart:true});
+        const choice = G.make(i,80);
+        let attempts=0, before=0;
+        c.out.on('entryWait',s=>{assert.strictEqual(s,choice);attempts++;});
+        const white = m=>{m[8+(n-1)*10]=25;return m;};
+        c.read=(_,m)=>white(m);
+        c.out.show(choice,false);
+        await c.wait();
+        assertEqual(attempts,1);
+        assertEqual(c.writes,[]);
+        assert(!c.out._groupChange && !c.out.scene);
+        c.reset();
+        c.read=(k,m)=>k===2 ? white(m) : m;
+        c.out.show(choice,false,true);
+        await c.wait();
+        assertEqual(attempts,2);
+        assertEqual(c.writes,[]);
+        c.reset();
+        c.read=null;
+        c.refuse=(_,k)=>{if(k===1)before=c.reads;};
+        c.out.show(choice,false,true);
+        await c.wait();
+        assertEqual(before,2);
+        oneStart(c,i);
+        assertEqual(c.writes.map(d=>d[2]),[0,...G.accents,0]);
+        c.out.stop();
+    }
+    for (const mode of ['fault','white-fault','partial','stop','late','bad-release','refused','obsolete','after-reveal']) {
+        const c=bench({autoStart:true});
+        const choice=G.make(1,80);
+        let resumed=0;
+        c.out.on('entryWait',(scene,released)=>{
+            assertEqual(mode,'late');
+            assert.strictEqual(scene,choice);
+            assert(released);
+            assertEqual(c.writes.length,9);
+            assert(!c.writes[8][3]);
+            resumed++;
+        });
+        c.refuse=d=>{
+            if (d[3]) return;
+            if (mode==='obsolete') c.out.cancelStart();
+            if (mode==='bad-release') return [110,218,95];
+            if (mode==='refused') return [127,46,34];
+        };
+        c.read=(k,m)=>{
+            if (mode==='after-reveal' ? c.writes.some(reveal) : c.writes.length) m[8]=25;
+            if (mode==='white-fault') m[8]=25;
+            if (mode.includes('fault')) m[9]=1;
+            if (mode==='stop' && k===2) c.out.stop();
+            return m;
+        };
+        c.out.show(choice,false,true,mode==='partial');
+        await c.wait();
+        assertEqual(resumed,mode==='late' ? 1 : 0);
+        if (mode==='after-reveal') assertEqual(c.writes.filter(reveal).length,1);
+        else if (mode.includes('fault') || mode==='stop') assertEqual(c.writes,[]);
+        else assert(c.writes.length && c.writes.every(d=>dark(d) || !d[3]));
+        c.out.stop();
+    }
+    // The two captured paired maps already require two matching white-free
+    // scans before zero-output staging, then two clean dark scans.
+    for (const rec of records) for (let i=0;i<G.pairs.length;i++) {
+        const c=bench({autoStart:true});
+        c.read=(_,m)=>c.writes.length ? m : capture(rec,m,false);
+        c.out.show(G.make(i,80),false,true);
+        await c.wait();
+        oneStart(c,i);
+        assertEqual(c.writes.length,19);
+        assertEqual(c.reads,5);
+        c.out.stop();
+    }
+}
+
 async function run() {
+    await welcomeG30();
     await automaticG30();
     await petrolReadback();
     await recoverG30();

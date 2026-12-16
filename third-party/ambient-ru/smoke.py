@@ -62,12 +62,17 @@ path.join = (...parts) => {
     g30 = once(g30, 'store.lightsKnown.length === 10', 'store.lightsKnown.length === 19')
     # Respond from the in-memory LED state. FF is a simulation of
     # supported hardware, not evidence from the owner's BDC.
-    g30 = once(g30, 'const fnSeen = [], cabinSeen = [];', 'const fnSeen = [], cabinSeen = []; let footFlags = 0;')
+    g30 = once(g30, 'const fnSeen = [], cabinSeen = [];', 'const fnSeen = [], cabinSeen = []; let footFlags = 0, entryWhite = 0, cleanAfterWhite = 0;')
     g30 = once(g30, "for (let i = 0; i < 26; i++) out.push.apply(out, i < b.locs.length ? [b.locs[i], carRgb[2], carRgb[1], carRgb[0], 50, 0, 0, 0, 0, 0] : [0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0]);", """
             for (let i = 0; i < 26; i++) {
                 const c = cabin[BUS.indexOf(b) + '/' + (i+1)] || {rgb:carRgb,bright:50};
                 out.push(i < b.locs.length ? b.locs[i] : 255, c.rgb[2], c.rgb[1], c.rgb[0], c.bright, 0,0,0,0,0);
             }
+            if (process.argv[2]==='entry-stage' && cabinSeen.length===8) entryWhite=1;
+            if (b === BUS[0] && entryWhite > 0) {
+                out[entryWhite*10-5]=35;
+                cleanAfterWhite=0;
+            } else if (b === BUS[0]) cleanAfterWhite++;
             if (b === BUS[0] && footFlags > 0) {
                 --footFlags;
                 out[186] = out[188] = 7; // simulated NAD 19 warning in the two LIN fields
@@ -98,7 +103,7 @@ path.join = (...parts) => {
     await impl.background(bg);
     assert.deepStrictEqual(Object.keys(watchers), [], 'never start for installation');
     bg.app.startReason = 'AUTOSTART';
-    if (mode === 'headless' || mode === 'parkbg') {
+    if (mode === 'headless' || mode === 'parkbg' || mode === 'entry-bg') {
         store.bmwOnly=true;
         await impl.background(bg);
         delete store.bmwOnly;
@@ -140,6 +145,75 @@ path.join = (...parts) => {
         assert.strictEqual(cabinSeen.length,0);
     }
     const awakened = Date.now();
+    if (mode.startsWith('entry-')) {
+        const panel = watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus;
+        const closed={statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0};
+        const before = JSON.stringify(store.ambientKept);
+        const snapshot = () => {
+            assert.strictEqual(JSON.stringify(store.ambientKept),before);
+            assert.deepStrictEqual(refused,[]);
+        };
+        state(2);
+        panel({statusCentralLockingSystem:2});
+        panel({statusCentralLockingSystem:1});
+        state(5); speed(0);
+        if (mode==='entry-bg') stop(false);
+        const lateWhite = mode==='entry-stage';
+        entryWhite = lateWhite ? 0 : mode==='entry-lock' ? 1 : 19;
+        panel(closed);
+        if (lateWhite) {
+            await until('return control after a white reading during staging',()=>cabinSeen.length>=9,5500);
+            await sleep(1100);
+            assert.strictEqual(cabinSeen.length,9);
+            assert(cabinSeen.slice(0,8).every(x=>x.on && !x.bright));
+            assert(!cabinSeen[8].on && !cabinSeen[8].nad);
+        } else {
+            await until('white entry lights',()=>lightReads>0,3500);
+            await sleep(5200);
+            assert.strictEqual(cabinSeen.length,0,'no writes while white is on');
+        }
+        const reads = lightReads;
+        if (mode==='entry-lock') {
+            panel({statusCentralLockingSystem:2});
+            state(2);
+            entryWhite=0;
+            const count=sent.length;
+            await sleep(4200);
+            assert.strictEqual(sent.length,count,'retry after locking');
+            snapshot();
+            ok('G30 lock cancelled pending white-light retry');
+            process.exit(0);
+        }
+        if (mode!=='entry-bg') { state(7); state(8); state(10); }
+        entryWhite=0;
+        await until('automatic recovery after white',()=>cabinSeen.length>=(lateWhite?18:9),5500);
+        assert(lightReads>=reads+2 && cleanAfterWhite>=2,'two clean readings before resuming');
+        await sleep(600);
+        const check = offset => {
+            const w=cabinSeen.slice(offset);
+            assert.deepStrictEqual(w.map(x=>x.nad),[0,3,6,9,12,15,16,18,0]);
+            assert(w.slice(0,8).every(x=>x.on && !x.bright));
+            assert(w[8].rgb==='255,255,255' && w[8].bright===70);
+            for (let n=1;n<=19;n++) {
+                const c=cabin['0/'+n];
+                assert(c && c.bright===70 && is(c,G.pairs[2][G.accents.includes(n)?1:2]));
+            }
+            snapshot();
+        };
+        check(lateWhite ? 9 : 0);
+        if (mode==='entry-bg') {
+            state(7);
+            await sleep(900);
+            state(8); state(10);
+            await sleep(450);
+            for (const k of Object.keys(cabin)) cabin[k]={rgb:carRgb,bright:35,secs:0};
+            await until('late displacement after engine start',()=>cabinSeen.length>=18,6000);
+            await sleep(400);
+            check(9);
+        }
+        ok('G30 '+mode+' grouped start without manual selection');
+        process.exit(0);
+    }
     state(mode==='engine' ? 5 : 7);
     if (!grouped) {
         watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({statusDoorSwitchPSD:1});
@@ -240,6 +314,7 @@ path.join = (...parts) => {
             // the rest from the active scheme without a new selection.
             const base=cabinSeen.length;
             await until('repair while open',()=>vals().every((c,i)=>i===2 || (c && c.bright===70)),4500);
+            await until('two more door phases after repair',()=>cabinSeen.slice(base).filter(w=>w.nad===3).length>=2,1800);
             const open=cabinSeen.slice(base);
             assert(open.every(w=>w.nad!==0 && (w.nad===3 ? w.rgb==='254,0,0' : w.bright===70)));
             assert(open.some(w=>w.nad===3 && !w.bright) && open.some(w=>w.nad===3 && w.bright===100));
@@ -356,7 +431,7 @@ path.join = (...parts) => {
     boot = once(boot, 'call(p, method, req) {', """call(p, method, req) {
         if (process.argv[2]==='provider' && !this.up) return Promise.resolve('APP_REQUEST_TEMPORARILY_NOT_ACCEPTED');""")
     (Path(root) / 'boot-g30.js').write_text(boot)
-    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'cached-empty', 'wake', 'provider', 'headless', 'engine', 'park', 'parkbg', 'parkearly'):
+    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'cached-empty', 'wake', 'provider', 'headless', 'engine', 'park', 'parkbg', 'parkearly', 'entry-wake', 'entry-bg', 'entry-lock', 'entry-stage'):
         subprocess.run([node, Path(root) / 'boot-g30.js', mode], check=True, timeout=25)
     g30 = once(g30, 'return Promise.resolve({ iface: iface, available: true });',
                'return Promise.resolve({ iface: iface, available: true, proxy:{iface} });')
@@ -368,7 +443,13 @@ path.join = (...parts) => {
     store.g30DoorV4 = true;
     store.looks = [LK.of('Янтарный-синий', G.make(1,70), {}, {}), LK.of('Мятный', G.make(0,70), {}, {})];
     const before = JSON.stringify(store.looks);
-    proxyOk = false;
+    const entry = mode.startsWith('entry-');
+    proxyOk = entry;
+    if (entry) {
+        const lin = require(path.join(dir, 'lin'));
+        store.lightsKnown = BUS[0].locs.map((loc,n)=>Object.assign(lin.place(loc),{bus:0,nad:n+1}));
+        entryWhite=1;
+    }
     await global.__p96app.start(ctx);
     visible('MAIN', true);
     watchers['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({statusConditionVehicle:7});
@@ -378,18 +459,24 @@ path.join = (...parts) => {
     await sleep(350);
     await tap(builtin ? 'p96button|lg30' : 'p96button|llooks');
     await tap(builtin ? 'lg30|1' : 'llook|0');
-    await until('pending connection', () => drawn.join(' ').includes('Подключаемся к блоку'), 3000);
+    if (entry) {
+        await until('waiting for white', () => drawn.join(' ').includes('Ждём выключения белого света'), 4000);
+        assert.strictEqual(cabinSeen.length,0);
+        if (mode==='entry-stop') await tap('lstopall');
+        else await tap('llook|1');
+        entryWhite=0;
+    } else await until('pending connection', () => drawn.join(' ').includes('Подключаемся к блоку'), 3000);
     if (mode === 'replace') await tap('llook|1');
     if (mode === 'stop') await tap('lstopall');
     assert.strictEqual(cabinSeen.length, 0);
     assert(!drawn.some(line=>line.includes('Сейчас — ')));
     proxyOk = true;
-    if (mode === 'stop') {
+    if (mode === 'stop' || mode === 'entry-stop') {
         await sleep(3200);
         assert.strictEqual(cabinSeen.length, 0);
         assert(!store.ambientKept);
     } else {
-        const pair = G.pairs[mode === 'replace' ? 0 : 1];
+        const pair = G.pairs[mode.endsWith('replace') ? 0 : 1];
         await until('apply choice after link becomes available', () =>
             vals().every(c=>c && c.bright>0), 9000);
         for (let n=1;n<=19;n++) assert(is(cabin['0/'+n], pair[G.accents.includes(n) ? 1 : 2]));
@@ -402,7 +489,7 @@ path.join = (...parts) => {
 })().catch(e=>{console.error(e);process.exit(1);});
 """
     (Path(root) / 'queue-g30.js').write_text(queue)
-    for mode in ('builtin', 'saved', 'replace', 'stop'):
+    for mode in ('builtin', 'saved', 'replace', 'stop', 'entry-stop', 'entry-replace'):
         subprocess.run([node, Path(root) / 'queue-g30.js', mode], check=True, timeout=20)
     g30 += """
     const G = require(path.join(dir, 'g30'));
@@ -529,6 +616,11 @@ path.join = (...parts) => {
     door({statusDoorSwitchDRD: 1});
     await until('four original door blink cycles', () => cabinSeen.length>=start+8, 5000);
     const wave=cabinSeen.slice(start,start+8);
+    // Real timers on the mock. Allow scheduling jitter on a loaded CI host.
+    for(let i=1;i<wave.length;i++) {
+        const dt=wave[i].at-wave[i-1].at;
+        assert(dt>=410 && dt<800, 'unexpected door interval '+dt);
+    }
     assert(wave.every((w,i)=>w.nad===9 && w.on && w.rgb==='254,0,0' && w.bright===(i%2?0:100)));
     assert(footwells(), 'door open: both footwells must keep the active colour');
     // A partial event must leave the driver warning in effect.

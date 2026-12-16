@@ -86,6 +86,19 @@ const app = {
         const park = new Parking(now, Sleep.GRACE_MS);
         if (!headless) UI.attach(ctx, () => left || park.sealed);
         let restorePending = false, checkAfterStop = null, readingDoor = false;
+        // Belongs to the live selection only. No timer owns a captured RGB
+        // value or can outlive Stop, BMW mode, locking, or a new selection.
+        let entryRetry = null;
+        function waitForEntry(scene, released) {
+            if (left || park.sealed || scene !== V.scene || !savedG30()) return;
+            const prior = entryRetry && entryRetry.scene === scene ? entryRetry : null;
+            const attempt = prior ? prior.attempt + 1 : 0;
+            const recovered = !!(released || (prior && prior.recovered));
+            const wait = [750, 1500, 3000, 5000][attempt] || 10000;
+            const at = now();
+            entryRetry = {scene, attempt, at, due: at + wait, recovered};
+            restorePending = true;
+        }
         const interruptStart = () => {
             if (lights && (lights._starting || lights._startPending)) {
                 restorePending = true;
@@ -107,6 +120,7 @@ const app = {
             const changed = left !== away;
             left = away;
             if (left && !finishing()) {
+                entryRetry = null;
                 park.exitAt = null;
                 speedAt = null;
                 checkAfterStop = null;
@@ -118,11 +132,18 @@ const app = {
         const vehicleState = v => {
             const n = Sleep.stateOf(v);
             if (n === null) return;
+            const starting = (n === 8 || n === 10) && vstate !== 8 && vstate !== 10;
             const ended = park.condition(n);
             const ignitionOn = ignition === false && n >= 7;
             ignition = n >= 7; vstate = n;
             const changed = presence();
-            if (n === 8 || n === 10 || (n === 7 && ignitionOn)) checkAfterStop = null;
+            if (starting || (n === 7 && ignitionOn)) {
+                checkAfterStop = null;
+                if (entryRetry) entryRetry.due = now();
+                // The BDC can restore factory colours just after the earlier
+                // ignition read. Verify once after drive readiness.
+                if (starting && !left && savedG30()) scheduleCheck(2200, true);
+            }
             if (ended) {
                 if ((!left || finishing()) && activePair()) scheduleCheck(150);
             } else if (!changed && ignitionOn) setImmediate(() => {
@@ -287,6 +308,7 @@ const app = {
                         autoStart: true,
                         startProof: settings.get('g30Start'), saveStart: proof => settings.set('g30Start', proof, 'app') });
                     restoreDoorSignal();
+                    lights.on('entryWait', waitForEntry);
                     lights.on('found', () => {
                         restoreDoorSignal();
                         if ((!lights.scene || restorePending) && savedG30() && g30Ready()) applyAmbient();
@@ -429,6 +451,7 @@ const app = {
         // Never time out into a visible sweep of the cabin. Only V.scene
         // is used on resumption, so a newer selection or Stop always wins.
         const applyAmbient = () => {
+            if (entryRetry && entryRetry.scene !== V.scene) entryRetry = null;
             if (V.scene.g30 && V.sceneSent && !Object.keys(V.regionColours).length) {
                 if (!g30Ready()) { restorePending = true; return; }
                 const reason = startGate();
@@ -442,13 +465,13 @@ const app = {
             restorePending = false;
             if (V.sceneSent && !V.scene.own && (!V.scene.g30 || g30Ready())) {
                 if (V.scene.g30) requestSpeed();
-                lights.show(V.scene, Object.keys(V.regionColours).length > 0);
+                lights.show(V.scene, Object.keys(V.regionColours).length > 0, !!entryRetry, entryRetry && entryRetry.recovered);
             }
             Object.keys(V.regionColours).forEach(overRegion);
         };
-        function scheduleCheck(delay) {
+        function scheduleCheck(delay, startup) {
             const t = now();
-            checkAfterStop = { scene: V.scene, at: t, due: t + delay };
+            checkAfterStop = { scene: V.scene, at: t, due: t + delay, startup };
         }
         // Confirm around shutdown, then check for late factory
         // resets while occupied. No new polling loop after leaving.
@@ -456,6 +479,7 @@ const app = {
         async function recheckAfterStop() {
             const job = checkAfterStop, t = now();
             if (!job || readingDoor) return;
+            if (job.startup && (restorePending || (lights && (lights._starting || lights._startPending)))) return;
             const valid = () => job === checkAfterStop && job.scene === V.scene && activePair() &&
                 (!left || finishing()) && !lights.held && !restorePending && diag.available &&
                 !lights._startPending && !lights._starting;
@@ -476,13 +500,20 @@ const app = {
             }
             if (job !== checkAfterStop) return;
             const age = t - job.at;
-            if (age < 3000) job.due = job.at + 3000;
+            if (job.startup) checkAfterStop = null;
+            else if (age < 3000) job.due = job.at + 3000;
             else if (age < 8000) job.due = job.at + 8000;
             else if (left) checkAfterStop = null;
             else job.due = t + 12000;
         }
         setInterval(safe('restore G30', () => {
-            if (restorePending && lights && V.ours && !left && !comfort && g30Ready()) applyAmbient();
+            if (entryRetry && (entryRetry.scene !== V.scene || !savedG30() ||
+                (!restorePending && lights && !lights._starting && !lights._startPending))) entryRetry = null;
+            if (restorePending && lights && V.ours && !left && !comfort && g30Ready()) {
+                if (entryRetry && now() >= entryRetry.at && now() < entryRetry.due) return;
+                if (lights.held || lights.writing || lights._release.length || lights._doorReturns.size) return;
+                applyAmbient();
+            }
             else if (checkAfterStop) return recheckAfterStop();
             // The driver can choose another pair with the engine off.
             // Observe that new look too, but never start a look from here.
@@ -495,6 +526,7 @@ const app = {
         };
         // from ({ rgb, bright }, a change of drive mode with Fade into the new colour on): 1.5 s from it into the scene, then the scene
         const sendScene = (from) => {
+            entryRetry = null;
             restorePending = false;
             if (bmw || (V.scene.g30 && !g30Ready() && !canQueueG30(V.scene, V.regionColours))) return;
             V.sceneSent = V.ours = !V.scene.own;
@@ -658,6 +690,7 @@ const app = {
             stopShow();
             try { if (lights) { lights.lights.forEach((l, i) => lights.overlay('charge|' + i, null)); Object.keys(V.regionColours).forEach((k) => lights.overlay('reg|' + k, null)); lights.carColour(); } } catch (e) { /* stopping */ }
             if (V.modes.on && !keep) { V.modes.on = false; keepModes(); }
+            entryRetry = null;
             restorePending = false;
             V.regionColours = {}; V.scene = Object.assign({}, V.scene, { own: true, g30: false }); V.ours = false; V.sceneSent = false; keepAmbient();
             if (why) log.info('lights: stopped, ' + why);

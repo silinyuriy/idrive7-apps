@@ -20,6 +20,11 @@ const status = (out, message) => {
     out.log.info('lights: G30 ' + message);
 };
 
+function waitForWhite(out, scene, released) {
+    status(out, 'Ждём выключения белого света. Схема включится автоматически.');
+    out.emit('entryWait', scene, released);
+}
+
 // Only the actual 19 lights can participate. An app overlay, BMW-owned
 // region, flash or dimmer change must never leak into a frozen plan.
 function plan(out) {
@@ -91,6 +96,7 @@ function inventory(raw) {
     }
     if (white.length) {
         const e = new Error('Дождитесь выключения белой подсветки.');
+        e.white = true;
         e.entry = white.every(l => l.loc === 1 || l.loc === 3);
         throw e;
     }
@@ -365,6 +371,8 @@ async function attempt(out, hold) {
                             zeroOnly = e;
                             return e.initial;
                         }
+                        // A deferred retry waits outside the shared transport.
+                        if (group && group.afterWhite && !touched && e.white) throw e;
                         if (mode === 'confirm' || !canSettle(e, pending, mode === 'entry' && !touched)) throw e;
                         pending = e;
                         clean = false;
@@ -399,6 +407,13 @@ async function attempt(out, hold) {
             if (id.length < 6 || id[3] !== 15 || id[4] !== 38 || id[5] !== 128) fail('Для этого блока общий старт недоступен.');
             phase = 'Карта зон';
             let reference = await read('entry');
+            if (group && group.afterWhite && !zeroOnly) {
+                // Get two white-free inventories in this attempt. The paired
+                // path already checked two matching white-free maps and
+                // still requires both clean dark reads before revealing.
+                await pause(350);
+                reference = await read('confirm');
+            }
             if (recheck) {
                 const last = out._groupSample;
                 const sample = last && last.level === p.level && exact(last.base,p.base) &&
@@ -610,13 +625,28 @@ async function attempt(out, hold) {
             // Never report an older failure over its status or replay its RGB.
             if (out._groupChange !== group) return true;
             discard(out);
+            if (!interrupted && !touched && e.white && out.listenerCount('entryWait')) {
+                // Never replay an uncertain write. Give the app a chance to
+                // resume this exact choice once the welcome light goes out.
+                waitForWhite(out, scene, false);
+                return true;
+            }
             status(out, (msg && /^[А-ЯЁ]/.test(msg) ? msg : phase + '. Ошибка связи с BDC.') +
                 (revealed ? ' Общий старт не подтверждён.' : ' Общий старт отменён.'));
             // Relinquish a partially staged override as a single unit if the
             // car still permits it. Otherwise its bounded hold expires.
             if (touched && !interrupted && !out._release.length && !out._cmds.length &&
-                !out._openDoors.length && !out._own.size && !out.startGate())
-                out._release.push({bus:0, again:true});
+                !out._openDoors.length && !out._own.size && !out.startGate()) {
+                const release = {bus:0, again:true};
+                // The colour writes were acknowledged, but the welcome
+                // channel came on before the shared reveal. Allow just one
+                // fresh preparation after a verified release, never a loop.
+                if (e.white && !revealed && !group.recovered && out.listenerCount('entryWait')) {
+                    release.entry = scene;
+                    release.token = token;
+                }
+                out._release.push(release);
+            }
             return true;
         }
         status(out, (msg && /^[А-ЯЁ]/.test(msg) ? msg : phase + '. Ошибка связи с BDC.') +
@@ -633,4 +663,4 @@ async function attempt(out, hold) {
     } finally { out._starting = false; }
     return true;
 }
-module.exports = { PROOF, calibration, attempt, cancel, request, plan, inventory, same };
+module.exports = { PROOF, calibration, attempt, cancel, request, plan, inventory, same, waitForWhite };
