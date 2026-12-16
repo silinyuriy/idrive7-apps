@@ -14,15 +14,11 @@ const ordered = xs => xs.slice().sort((a,b)=>a-b);
 const idle = () => new Promise(resolve => setImmediate(resolve));
 const equal = assert.deepStrictEqual;
 const colour = (rgb, level=80) => [level].concat(rgb.map(c=>Math.min(254,c)));
-const red = d => d[5]>=42 && d[5]<=254 && !d[6] && !d[7];
-const lightness = d => {
-    const y = d[4]*d[5]/25400;
-    return y > 0.008856 ? 1.16*Math.cbrt(y)-0.16 : 9.033*y;
-};
-// The former 16-write ramp peaked at 0.1543 in this lightness model.
-const step = (a,b) => Math.abs(lightness(a)-lightness(b)) < 0.106;
-const ramp = [[100,254],[87,239],[74,224],[61,211],[50,193],[39,179],[30,161],[22,145],[16,123],[11,103],[7,85],[4,67],[1,42]];
-const wave = ramp.concat(ramp.slice(1,-1).reverse());
+const red = d => d[5]===254 && !d[6] && !d[7] && (d[4]===0 || d[4]===100);
+function stock(sent,nad) {
+    assert(sent.length);
+    sent.forEach(({d},i) => equal(d,lin.writeFrame(0,nad,[255,0,0],i%2 ? 0 : 100,5)));
+}
 const saved = i => LK.clean(JSON.parse(JSON.stringify([LK.of('Test', G.make(i,80), {}, {})])))[0].scene;
 const log = { info(){}, warn(){} };
 const { turns } = load('turns');
@@ -52,7 +48,9 @@ function bench() {
     }});
     const out = b.out = new Lights({known,diag,now:()=>b.now,log});
     b.wait = async () => {
-        for(let i=0;i<600 && out.writing;i++)await idle();
+        // Freeze the simulated clock at frame completion, before a
+        // real timer can start the next blink on a loaded test host.
+        if (out.writing) await new Promise(resolve=>out._idle.push(resolve));
         clearTimeout(out._timer);
         assert(!out.writing && !b.stuck && !b.invalid && !b.busy, 'overlap or stuck writer');
     };
@@ -87,19 +85,8 @@ async function run() {
         await b.wait();
         const open = b.writes.filter(w=>w.at<close), returned=b.writes.filter(w=>w.at>=close);
         if (signal) {
-            assert(open.length>30 && open.length<=81);
-            const levels = open.map(w=>w.d[4]);
-            assert(levels.includes(1) && new Set(levels).size===13, 'missing intermediate brightness');
-            open.forEach(({at,d},n)=>{
-                assert(d[2]===ids[0] && red(d) && d[8]===5, 'unrelated short refresh');
-                assert(d[4]>=1 && d[4]<=100);
-                if (n) {
-                    assert(at-open[n-1].at>=150);
-                    assert(step(d,open[n-1].d));
-                }
-                equal(d.slice(4,6), wave[n%24]);
-                if (n>=24) assert(at-open[n-24].at>=4800);
-            });
+            assert(open.length>=25);
+            stock(open,ids[0]);
         } else {
             equal(open, [], 'disabled signal must keep the active colour without a release');
         }
@@ -124,22 +111,20 @@ async function run() {
         out.stop();
         checked++;
     }
-    // Slow or fast acknowledgments must not speed up the oscillator or
-    // produce catch-up pulses. Toggling with a door open takes effect now.
+    // Paget96 advances when the previous frame has been written, whatever
+    // the response time. Toggling with a door open takes effect now.
     {
         const b=bench(), out=b.out;
         await b.start(saved(1));
+        const first=b.count+1;
         b.latency = i => [12,47,190,20,1150,80,40][i%7];
         out.doors([front],true,false);
-        await b.advance(9500);
-        assert(b.writes.length>10);
-        b.writes.forEach(({at,d},i)=>{
-            equal(d[2],9);
-            assert(d[4]>=1 && d[4]<=100 && red(d));
-            if(i) {
-                assert(at-b.writes[i-1].at>=80,'catch-up pulse');
-                assert(step(d,b.writes[i-1].d),'skipped brightness');
-            }
+        await b.wait();
+        for (let i=1;i<30;i++) await b.tick(0);
+        equal(b.writes.length,30);
+        stock(b.writes,9);
+        b.writes.forEach(({at},i)=>{
+            if (i) equal(at-b.writes[i-1].at,b.latency(first+i-1));
         });
         b.reset();
         out.doors([front],false,false);
@@ -156,138 +141,68 @@ async function run() {
         out.stop();
     }
     // Open during the grace period before the optional second pass.
-    // A repeat of the already acknowledged cabin must not break up the wave.
+    // A repeat of the already acknowledged cabin must not interrupt the blink.
     for (let i=0;i<G.pairs.length;i++) for(const [key,nad] of doors){
         const b=bench(), out=b.out;
         out.show(saved(i)); await b.wait();
         const before=Object.assign({},b.live);
         assert(out._checkAt>b.now);
         b.reset(); out.doors([key],true,false); await b.wait();
-        const strip=out.lights.find(l=>l.nad===nad);
-        for(let j=0;j<28;j++) await b.tick(Math.max(10,out._pulses.get(strip).next-b.now));
-        assert(b.writes.every(w=>w.d[2]===nad && red(w.d)), 'redundant static pass during pulse');
+        for(let j=0;j<28;j++) await b.tick(0);
+        stock(b.writes,nad);
         assert(!out._checkAt && b.writes.length>=28);
         b.reset(); b.displace(); out.doors([],true,false); await b.wait();
         equal(ordered(b.order()),addresses);
         equal(b.live,before);
         out.stop();
     }
-    // Exercise every brightness and both direction changes, with a bad
-    // echo at each position. The next write must repeat that exact pair.
-    for (const [delay, period, maxStep] of [[16,48,0.050],[75,48,0.050],[76,32,0.068],
-             [125,32,0.068],[126,24,0.088],[null,24,0.088],[400,24,0.088]]) {
-        // A complete sweep per ramp, plus clean runs on both sides of each threshold.
-        const failures = delay === 16 || delay === 125 || delay === null ? period + 1 : 0;
-        for (let missed=0;missed<=failures;missed++) {
+    // Reject a red or dark frame. A wrong echo must not be cached as
+    // a success. Check both recovery and the entire subsequent cycle.
+    for(const [key,nad] of doors) for(const failure of [[110,218,95],[127,46,34]]) {
+        for(let edge=1;edge<=12;edge++) {
             const b=bench(), out=b.out;
             await b.start(saved(1));
-            if (delay) b.latency=()=>delay;
-            const strip=out.lights.find(l=>l.nad===9);
-            b.reject=()=>b.writes.length===missed ? [110,218,95] : null;
-            out.doors([front],true,false);
+            const before=Object.assign({},b.live);
+            b.reject=()=>b.writes.length===edge ? failure : null;
+            out.doors([key],true,false);
             await b.wait();
-            while (b.writes.length<period+2) {
-                const before=b.writes.length;
-                const next=out._pulses.get(strip).next;
-                await b.tick(Math.max(10,next-b.now));
-                equal(b.writes.length,before+1);
+            for(let j=0;j<18;j++) await b.tick(0);
+            const accepted=b.writes.filter((_,i)=>i!==edge-1);
+            assert(accepted.length>=17);
+            // The first refusal leaves the cabin colour in the cache.
+            // Thereafter a refused phase is retried when it next comes due.
+            stock(b.writes.slice(0,edge),nad);
+            if (edge===1) stock(b.writes,nad);
+            else {
+                stock(accepted,nad);
+                equal(b.writes[edge].d,b.writes[edge-1].d);
             }
-            const accepted=b.writes.filter((w,i)=>i+1!==missed);
-            if (missed) {
-                equal(b.writes[missed-1].d,b.writes[missed].d);
-                assert(b.writes[missed].at-b.writes[missed-1].at>=150);
-            }
-            const levels=accepted.map(w=>w.d[4]);
-            equal(levels[0],100); equal(levels[period/2],1); equal(levels[period],100);
-            equal(new Set(levels).size,period/2+1);
-            accepted.forEach(({at,d},i)=>{
-                assert(d[2]===9 && red(d) && d[4]>=1 && d[4]<=100);
-                if (period===24) equal(d.slice(4,6),wave[i%24]);
-                if (!i) return;
-                const prev=accepted[i-1];
-                assert(at-prev.at>=80);
-                assert(Math.abs(lightness(d)-lightness(prev.d))<maxStep);
-                const down=i<=period/2 || i>period;
-                for (const j of [4,5]) assert(down ? prev.d[j]>d[j] : prev.d[j]<d[j]);
-                if(i<=period) equal(d,accepted[period-i].d);
-            });
-            if (!missed && delay) equal(accepted[period].at-accepted[0].at,period*Math.max(80,delay+10));
-            if (!missed && !delay) assert(accepted[period].at-accepted[0].at<=5400);
+            out.doors([],true,false); await b.wait();
+            equal(b.live,before);
             out.stop();
         }
     }
-    // A faster or slower link must never change the sample count mid-slope.
-    // Reverse the latency change during each half-cycle.
-    {
-        const b=bench(), out=b.out;
-        await b.start(saved(1));
-        const strip=out.lights.find(l=>l.nad===9);
-        let latency=35;
-        b.latency=()=>latency;
-        out.doors([front],true,false);
-        await b.wait();
-        async function send(count,ms) {
-            latency=ms;
-            for(let j=0;j<count;j++) await b.tick(Math.max(10,out._pulses.get(strip).next-b.now));
-        }
-        await send(24,240);
-        await send(12,30);
-        await send(24,115);
-        await send(16,190);
-        const levels=b.writes.map(w=>w.d[4]);
-        equal(levels.length,77);
-        equal(levels.map((v,i)=>v===1||v===100?i:-1).filter(i=>i>=0),[0,24,36,60,76]);
-        for(let j=1;j<b.writes.length;j++) assert(step(b.writes[j-1].d,b.writes[j].d));
-        out.stop();
-    }
-    // Even four doors must allow the writer to go idle between rounds.
-    // Close all together and check every intermediate colour.
-    for (const latency of [null, 340]) {
+    // A round has exactly one command per active door. All strips share
+    // the same phase even when the response time changes between writes.
+    for (const latency of [null, 22, 100, 340]) for(let n=1;n<=4;n++) {
         const b=bench(), out=b.out;
         await b.start(saved(1));
         const before=Object.assign({},b.live);
         if (latency) b.latency=()=>latency;
-        for (let n=1;n<=4;n++) {
-            const active=doors.slice(0,n);
-            out.doors(active.map(d=>d[0]),true,false);
-            await b.wait(); b.reset();
-            // Allow one full cycle and time for unrelated cabin renewals.
-            // One redraw tick can add up to 100 ms to a serial round.
-            const roundMs=n*(latency || 210)+100;
-            await b.advance(Math.max(15000, 24*roundMs + 3000));
-            for (const [,id] of active) {
-                const sent=b.writes.filter(w=>w.d[2]===id && red(w.d));
-                assert(sent.some(w=>w.d[4]>=97) && sent.some(w=>w.d[4]===1), 'stalled door '+id);
-                for (let j=1;j<sent.length;j++) {
-                    assert(sent[j].at-sent[j-1].at >= (n===1 ? 80 : 260));
-                    assert(sent[j].d[4]>=1 && step(sent[j].d,sent[j-1].d));
-                }
-            }
-        }
-        b.reset();
-        out.doors([],true,false); await b.wait();
-        equal(ordered(b.order()),addresses);
-        for (const w of b.writes) equal(w.d.slice(4,8),before[w.d[2]]);
-        out.stop();
-    }
-    // When multiple strips share the link, each still receives 20
-    // different points in order. A closing strip is immediately restored.
-    for (let n=2;n<=4;n++) {
-        const b=bench(), out=b.out;
-        await b.start(saved(1));
-        const active=doors.slice(0,n), before=Object.assign({},b.live);
+        const active=doors.slice(0,n);
         out.doors(active.map(d=>d[0]),true,false);
         await b.wait();
-        for (let round=1;round<=20;round++) await b.tick(50);
+        for (let j=1;j<=20;j++) await b.tick(0);
+        equal(b.writes.length,21*n);
         for (const [,id] of active) {
             const sent=b.writes.filter(w=>w.d[2]===id);
             equal(sent.length,21);
-            const values=sent.map(w=>w.d[4]);
-            equal([values[0],values[10],values[20]],[100,1,100]);
-            equal(new Set(values).size,11);
-            for (let i=1;i<sent.length;i++) assert(step(sent[i].d,sent[i-1].d));
+            stock(sent,id);
         }
-        b.reset(); out.doors([],true,false); await b.wait();
+        for(let j=0;j<=20;j++) equal(ordered(b.order().slice(j*n,(j+1)*n)),ordered(active.map(d=>d[1])));
+        b.reset();
+        out.doors([],true,false); await b.wait();
+        equal(ordered(b.order()),addresses);
         equal(b.live,before);
         out.stop();
     }
@@ -525,7 +440,6 @@ async function stress() {
             const b=bench(), out=b.out;
             await b.start(saved(1));
             const original=Object.assign({},b.live);
-            const line=out.lights.find(l=>l.nad===nad);
             if (latency) b.latency=()=>latency;
             b.reject=()=>fail && b.writes.length===edge ? [110,218,95] : null;
             let closed=-1;
@@ -538,8 +452,9 @@ async function stress() {
             };
             out.doors([key],true,false);
             await b.wait();
-            for (let i=1;i<edge;i++) await b.tick(Math.max(10,out._pulses.get(line).next-b.now));
-            assert(closed>=0 && !out._pulses.size);
+            for (let i=1;i<edge;i++) await b.tick(0);
+            assert(closed>=0 && !out._openDoors.length);
+            stock(b.writes.slice(0,edge),nad);
             const after=b.writes.slice(edge);
             equal(after.length,19);
             equal(after[0].at,closed);

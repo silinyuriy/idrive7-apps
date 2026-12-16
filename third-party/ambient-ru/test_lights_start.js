@@ -75,7 +75,9 @@ function bench(options) {
     b.out = new Lights({known:b.known || known,diag:b.diag,now:()=>b.t,log,
         sleep:async ms=>{b.t+=ms;}, startGate:()=>b.denied, startProof:b.proof, autoStart:b.autoStart, saveStart:x=>{b.proof=x;}});
     b.wait = async () => {
-        for(let i=0;i<320 && b.out.writing;i++)await idle();
+        // Freeze the simulated clock at frame completion, before a
+        // real timer can start the next blink on a loaded test host.
+        if (b.out.writing) await new Promise(resolve=>b.out._idle.push(resolve));
         clearTimeout(b.out._timer);
         assert(!b.out.writing && !b.overflow && !b.bad && b.peak<=1, 'hung, concurrent or invalid request');
         count++;
@@ -1153,13 +1155,9 @@ async function run() {
         await busy;await c.wait();
         assert(c.writes.length && c.writes.every(d=>d[2]&&!ff(d)));
         if (reason==='door') {
-            // Red changes with the intensity, including during a staged start cancellation.
-            assertEqual(c.live[8].slice(2),[0,0]);
-            const red = c.writes.filter(d=>d[2]===9).map(d=>d.slice(4,8));
-            // One warning before, between and after the other 18 addresses.
-            assertEqual(red.map(d=>d[0]),[100,87,74,61,50,39,30,22,16,11,7,4,1,4,7,11,16,22,30]);
-            assert(red.every(d=>d[1]>=42 && d[1]<=254 && !d[2] && !d[3]));
-            assertEqual(c.live[8],[30,161,0,0]);
+            // Paget96 sends one warning for the door per frame.
+            assertEqual(c.writes.filter(d=>d[2]===9),[lin.writeFrame(0,9,[255,0,0],100,5)]);
+            assertEqual(c.live[8],[100,254,0,0]);
             c.out.doors([],true,false);await c.wait();
         }
         assertEqual(c.live,colours(1,80));

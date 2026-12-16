@@ -52,7 +52,6 @@ const AGAIN_MS = 700;          // a still colour's (or a give-back's) writes onc
 // Do not finish the only repeat during the entry fade on a fast bus.
 // This is a timing margin, not a measured duration of the BMW fade.
 const DOOR_FADE_MS = 2200;
-const DOOR_HALF_MS = 500;     // legacy on/off signal on other layouts
 const HOLD_WAIT_MS = 3000;     // hold(): the longest it waits for a write (or read-back) of ours under way
 const TRACE_N = 14;            // lines of the search kept for Send a report (trace)
 const BUSY_TRIES = 6, BUSY_MS = 400;   // a read answered "busy": asked again up to 6 times, 0.4 s, 0.8 s, ... apart
@@ -101,7 +100,6 @@ class Lights extends EventEmitter {
         this._startId = 0; this._starting = this._startTest = this._startPending = false;
         this.startNote = null;
         this._openDoors = [];
-        this._pulses = new Map();       // strip -> last requested phase and earliest next edge
         this._doorReturns = new Map();  // light -> { key, line, due }, never an old RGB snapshot
         this.writeFirst = !!o.writeFirst;
         this.blind = this.lights.length > 0 && this.lights.every((l) => l.blind);
@@ -315,13 +313,6 @@ class Lights extends EventEmitter {
         return null;
     }
 
-    _doorPulse(light, now) {
-        const p = this._pulses.get(light);
-        if (p && now < p.next) return p;
-        if (G30.matches(this.lights)) return G30.pulse(p, now, this._openDoors.length);
-        return { level: p && p.level ? 0 : 1, next: now + DOOR_HALF_MS, pause: DOOR_HALF_MS / 2 };
-    }
-
     /** What a light shows now. */
     at(light, scene, t) {
         const now = this.now();
@@ -333,12 +324,8 @@ class Lights extends EventEmitter {
         const ov = overlays && (overlays.find(o => o.door && o.test(light)) || overlays.find(o => o.test(light)));
         // (an overlay, a turn signal's glow or an open door, still shows while the lights are off by day)
         if (ov) {
-            const pulse = ov.door && this._doorPulse(light, now);
-            const level = pulse ? pulse.level : 1;
-            const v = ov.at(now - ov.t0, ov.door ? level > 0 : !!this._phase);
-            const bright = Math.round(v.bright * level * (this._dim || 1));
-            if (pulse && pulse.red != null) return { rgb: [pulse.red, 0, 0], bright: Math.max(1, bright) };
-            return { rgb: v.rgb, bright };
+            const v = ov.at(now - ov.t0, !!this._phase);
+            return { rgb: v.rgb, bright: Math.round(v.bright * (this._dim || 1)) };
         }
         const sc = scene || this.scene;
         if (!sc || (sc.g30 && !G30.matches(this.lights))) return null;
@@ -468,9 +455,8 @@ class Lights extends EventEmitter {
         // A disabled warning leaves the active scene on the door. An open
         // door must still interrupt staging even when there is no red pulse.
         if (open.length && !signal) Start.cancel(this);
-        const strip = l => open.some(k => l.name.startsWith(DR.DOORS[k] + ' ') &&
-            DR.lightsOf(this.lights, k, two).includes(l));
-        for (const l of this._pulses.keys()) if (!signal || !strip(l)) this._pulses.delete(l);
+        // Start on red, keeping the shared phase of any ongoing animation.
+        if (signal && open.length && !this._moving(0)) this._phase = false;
         // Install new warnings before removing old ones so that simultaneous
         // changes never pass through an empty set of overlays.
         if (signal) open.forEach(k => this.overlay('door|' + k,
@@ -669,14 +655,9 @@ class Lights extends EventEmitter {
         // A blinking strip needs a short hold. Applying that timer to all
         // 19 static lights can keep the bus busy longer than the renewal.
         const backgroundMoves = this._moving(50, true);
-        // While one G30 door is pulsing, use the low-slope ends of its
-        // wave for renewing *unchanged* 60 s colours. Start up to 8 s
-        // early. At the usual 40 s deadline every lamp is due as before.
-        const signal = !backgroundMoves && !this._doorReturns.size && this._pulses.size === 1 &&
-            this.scene && this.scene.g30 && G30.matches(this.lights) && this._pulses.values().next().value;
-        const plateau = signal && signal.plateau;
         for (let tries = 0; tries < 2; tries++) {
             if (!this._frame || !this._frame.todo.length) {
+                if (this._frame && this._frame.doorSignal) return null;
                 if (this._frame && this._frame.wrote) this._frames.push(now);
                 this._phase = !this._phase;             // (overlays that blink: on one frame, off the next)
                 this._frame = { t: now - this.t0, todo: this._plan(now - this.t0), wrote: false };
@@ -684,7 +665,7 @@ class Lights extends EventEmitter {
             while (this._frame.todo.length) {
                 const it = this._frame.todo.shift();
                 const moving = backgroundMoves || it.blink;
-                const renew = moving ? MOVE_RENEW_MS : plateau ? RENEW_MS - 8000 : RENEW_MS;
+                const renew = moving ? MOVE_RENEW_MS : RENEW_MS;
                 const hold = moving ? MOVE_HOLD_S : HOLD_S;
                 // renewed in time for its hold, which may be a shorter one than now's (#197: a blink's writes hold 5 s,
                 // and the still colour after it was renewed only after 40 s: the car's own colour in between)
@@ -694,13 +675,8 @@ class Lights extends EventEmitter {
                     // and brightness. An animation's tolerance could stall it.
                     return !(this._startTest ? Start.same(it.want, had) : same(it.want, had)) || now - had.at > Math.min(renew, had.hold * 1000 - 2000);
                 });
-                if (it.blink) {
-                    const light = it.lights[0], pulse = this._pulses.get(light);
-                    if (pulse && now < pulse.next) continue;
-                    // Another strip may have occupied the gateway since planning.
-                    it.want = this.at(light);
-                    if (!it.want) continue;
-                } else if (!due && !it.restore) continue;
+                if (!due && !it.restore) continue;
+                if (it.blink) this._frame.doorSignal = true;
                 this._frame.wrote = true;
                 return Object.assign(it, { hold, frame: writeFrame(it.lights[0].bus, it.nad, it.want.rgb, it.want.bright, hold) });
             }
@@ -788,7 +764,7 @@ class Lights extends EventEmitter {
         // to double the interval between red samples for several seconds.
         // The close edge reasserts the entire scene twice. Keep real hold
         // deadlines and all outstanding colour changes in the normal queue.
-        const signalling = this._pulses.size && this._openDoors.length && this._overs && this.scene && this.scene.g30 &&
+        const signalling = this._openDoors.length && this._overs && this._overs.size && this.scene && this.scene.g30 &&
             !this._moving(50, true) && G30.matches(this.lights) && !this._own.size &&
             Array.from(this._overs.values()).every(o => o.door);
         if (this._checkOff) { this._gave.forEach((bus) => this._release.push({ bus, again: true })); this._gave = []; }
@@ -863,12 +839,12 @@ class Lights extends EventEmitter {
                     // region's own colour ran out after 5 s)
                     const moving = this._moving(0), over = !!(this._overs && this._overs.size);
                     let next = moving ? 40 : this._checkAt ? Math.max(20, this._checkAt - this.now()) : 1000;
-                    if (this._pulses.size && !this._moving(0, true)) {
-                        next = this._checkAt ? Math.max(20, this._checkAt - this.now()) : 1000;
-                        for (const [light,p] of this._pulses) {
-                            if (!this.lights.includes(light) || this.carOwns(light)) this._pulses.delete(light);
-                            else next = Math.min(next, Math.max(10, p.next - this.now()));
-                        }
+                    // Paget96: red on one frame, off on the next. Yield to
+                    // pending door events, then continue without a fixed delay.
+                    if (this._frame && this._frame.doorSignal && !this._frame.todo.length) {
+                        this._frames.push(this.now());
+                        this._frame = null;
+                        next = 0;
                     }
                     for (const r of this._doorReturns.values()) next = Math.min(next, Math.max(20, r.due - this.now()));
                     if (this.scene || moving || over || this._checkAt) this._timer = setTimeout(() => this._kick(), next);
@@ -896,47 +872,11 @@ class Lights extends EventEmitter {
                                 stale = true; return;
                             }
                             if (w.restore) w.restore.sent = this.now();
-                            if (w.blink) {
-                                // Anchor to the actual transport turn, never to the render
-                                // loop. A long reply must not cause catch-up flashes.
-                                const now = this.now(), light = w.lights[0];
-                                w.previous = this._pulses.get(light);
-                                w.pulse = this._doorPulse(light, now);
-                                // The diagnostic queue may have delayed this write.
-                                // Sample again at the actual turn, before advancing.
-                                w.want = this.at(light);
-                                w.frame = writeFrame(light.bus, w.nad, w.want.rgb, w.want.bright, w.hold);
-                                this._pulses.set(light, w.pulse);
-                            }
                             return send(physical);
                         });
                         if (stale) continue;
                     } else reply = await send(this.diag.physical.bind(this.diag));
                 } catch (e) { this.error = String(e && e.message || e); }
-                if (w.pulse) {
-                    const now = this.now();
-                    const p = w.pulse;
-                    p.next = Math.max(p.next, now + p.pause);
-                    // Do not skip a level on a missing or rejected reply.
-                    // Keep the new rate limit, even for a rejected first peak.
-                    if (p.phase != null && !(reply && reply[0] === 0x6e && echo(0x2e, w.frame)(reply))) {
-                        p.phase = w.previous ? w.previous.phase : null;
-                        p.level = w.previous ? w.previous.level : 1;
-                        p.red = w.previous ? w.previous.red : 254;
-                        p.plateau = w.previous ? w.previous.plateau : false;
-                        p.next = Math.max(p.next, p.sent + 150, now + 20);
-                    } else if (p.phase != null) {
-                        G30.ackPulse(p, now, this._openDoors.length);
-                    }
-                    // Three or four serial replies can take longer than a
-                    // half-cycle. Leave a gap after the last strip even
-                    // when the first one would already be due again.
-                    if (this._pulses.size > 1 && this._frame && !this._frame.todo.some(t => t.blink)) {
-                        for (const p of this._pulses.values()) p.next = Math.max(p.next, now + 40);
-                    }
-                }
-                // Between background writes, give due warnings priority.
-                if (this._pulses.size && !w.blink && !w.off) this._frame = null;
                 // Even a lost acknowledgment may have lit a previously
                 // uncached zone while the driver selected BMW control.
                 // No active look: a close in flight returns just the

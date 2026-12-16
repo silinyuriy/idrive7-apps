@@ -28,3 +28,4 @@ Lights RU 0.6.178. Restore saved G30 colours on wake, stage at zero and verify t
 Lights RU 0.6.179. Verify corrected G30 petrol readbacks per module and recover delayed colours before shared brightness.
 Lights RU 0.6.180. Restore two-hue G30 start and direct static cabin colours when moving.
 Lights RU 0.6.181. Require shared reveal for all G30 pairs at rest and in motion. No visible per-lamp fallback.
+Lights RU 0.6.182. Restore the original Paget96 on/off blink on the open door.
