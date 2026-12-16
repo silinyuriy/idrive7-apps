@@ -72,7 +72,7 @@ const app = {
 
         /* ---------- the car: speed, locked and left ---------- */
         let left = !!headless, ignition = null, shown = false, vstate = null;      // ignition: null until the car says it
-        let zeroAt = null, speedWatch = null, speedAsked = -Infinity, doorsClosed = false, doorWatch = null, lights = null;
+        let zeroAt = null, drivingAt = null, speedWatch = null, speedAsked = -Infinity, doorsClosed = false, doorWatch = null, lights = null;
         const still = STILL.gate(now);       // the speed, with its age: an old 0 is no standing still (F342)
         // Refresh on wake/selection even if the speed did not change.
         const requestSpeed = () => {
@@ -93,6 +93,8 @@ const app = {
             statusCarSpeed2: (v) => {
                 still.take(v);
                 zeroAt = v && v.speedVehicleCentreOfGravity === 0 ? now() : null;
+                const speed = v && v.speedVehicleCentreOfGravity;
+                drivingAt = Number.isInteger(speed) && speed > 0 && speed < 65535 ? now() : null;
                 if (zeroAt === null) interruptStart();
             },
         }, log, { pollMs: 2000 }).then(w => { speedWatch = w; }, () => {});
@@ -104,7 +106,7 @@ const app = {
             // Re-read once, without re-darkening a still matching scheme.
             const ignitionOn = !changed && ignition === false && n >= 7;
             left = n <= 3; ignition = n >= 7; vstate = n;
-            if (left) zeroAt = null;
+            if (left) zeroAt = drivingAt = null;
             if (changed) {
                 if (left && lights) syncPresence();
                 else setImmediate(() => syncPresence());
@@ -168,17 +170,23 @@ const app = {
         // Require an explicit, fresh zero and a live four-door subscription.
         // Never use the light show's 3 km/h threshold to darken the cabin.
         const doorsReady = () => !!(doorsClosed && doorWatch && doorWatch.available && !openDoors.length);
-        const startGate = () => {
+        const freshSpeed = at => at !== null && now() >= at && now() - at <= 6500 &&
+            !(speedWatch && speedWatch.available === false);
+        const ambientGate = () => {
             if (!armed() || bmw || left || comfort || (lamps && lamps.running) || V.run ||
                 !V.ours || !V.sceneSent || Object.keys(V.regionColours).length) return 'Управление подсветкой недоступно.';
             if (!shown && vstate === null) return 'Ждём данных от автомобиля…';
             if (diag && !diag.available) return 'Ждём подключения к блоку подсветки…';
-            const fresh = at => at !== null && now() >= at && now() - at <= 6500;
-            if (!fresh(zeroAt) || (speedWatch && speedWatch.available === false)) {
-                requestSpeed();
-                return 'Остановите автомобиль и дождитесь данных о скорости.';
-            }
             if (!doorsReady()) return 'Закройте все двери и дождитесь данных от автомобиля.';
+            return null;
+        };
+        const startGate = () => {
+            const reason = ambientGate();
+            if (reason) return reason;
+            if (!freshSpeed(zeroAt)) {
+                requestSpeed();
+                return freshSpeed(drivingAt) ? 'Общий старт доступен на стоянке.' : 'Ждём данных о скорости…';
+            }
             return null;
         };
         const savedG30 = () => armed() && !bmw && !comfort && V.ours && V.sceneSent && V.scene.g30 && !V.scene.own;
@@ -383,11 +391,18 @@ const app = {
         V.sceneSent = !!(kept && kept.sent);
         // A stored G30 look, or a new selection, can precede both door
         // notifications and speed. Leave the old look alone until ready.
-        // Never time out into a visible sweep of the cabin. Only V.scene
+        // A timeout never authorises a change of mode. Only V.scene
         // is used on resumption, so a newer selection or Stop always wins.
         const applyAmbient = () => {
             if (V.scene.g30 && V.sceneSent && !Object.keys(V.regionColours).length) {
                 if (!g30Ready()) { restorePending = true; return; }
+                // Ordinary steady cabin colour only. Never invoke the dark
+                // start or a group command for an in-motion selection.
+                if (freshSpeed(drivingAt) && V.scene.kind === 'solid' && !V.scene.own && !ambientGate()) {
+                    restorePending = false;
+                    lights.show(V.scene, true);
+                    return;
+                }
                 const reason = startGate();
                 if (reason) {
                     restorePending = true;
@@ -1066,7 +1081,7 @@ const app = {
                     g30: settings.get('g30DoorV4') === true || G30.matches(settings.get('lightsKnown')),
                     order: settings.get('g30BmwOrder'), binding: V.bmwBinding, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
                 fadeSel: V.fadeSel || 0,
-                start: V.schemesOpen ? { verified: !!(lights && lights.startVerified),
+                start: V.schemesOpen ? { direct: freshSpeed(drivingAt), verified: !!(lights && lights.startVerified),
                     busy: !!(lights && (lights._starting || lights._startTest)), pending: !!pending, note: note || (lights && lights.startNote) } : null,
                 schemesOpen: !!V.schemesOpen, schemesMirror: !!V.schemesMirror, schemesReady: !!V.schemesOpen && g30Ready(),
                 schemesQueue: !!V.schemesOpen && queueSchemes(),

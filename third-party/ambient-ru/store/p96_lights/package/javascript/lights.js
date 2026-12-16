@@ -359,7 +359,7 @@ class Lights extends EventEmitter {
         this._doorReturns.clear();
     }
 
-    show(scene) {
+    show(scene, direct) {
         const start = scene.g30 && !this._doorReturns.size && !this._openDoors.length && !this._starting;
         this._cancelReturn();
         Start.cancel(this);
@@ -370,8 +370,8 @@ class Lights extends EventEmitter {
         const cold = !this.autoStart && start && profile && !this.scene && !this._last.size && scene.upper &&
             scene.upper.bright !== profile.level;
         this.startNote = cold ? 'Общий старт проверен при яркости ' + profile.level + ' %.' : null;
-        this._startPending = !!((this.autoStart || this.startVerified) && scene.g30 && !cold);
-        this._upperStart = !!(!this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
+        this._startPending = !!(!direct && (this.autoStart || this.startVerified) && scene.g30 && !cold);
+        this._upperStart = !!(!direct && !this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
         const once = S.lasts(scene);
         this.scene = scene; this.t0 = this.now(); this._frame = null;
         clearTimeout(this._onceTimer);

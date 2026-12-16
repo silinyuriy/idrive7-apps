@@ -1,0 +1,110 @@
+--- garage_app.js
++++ garage_app.js
+@@ -73,5 +73,5 @@
+         /* ---------- the car: speed, locked and left ---------- */
+         let left = !!headless, ignition = null, shown = false, vstate = null;      // ignition: null until the car says it
+-        let zeroAt = null, speedWatch = null, speedAsked = -Infinity, doorsClosed = false, doorWatch = null, lights = null;
++        let zeroAt = null, drivingAt = null, speedWatch = null, speedAsked = -Infinity, doorsClosed = false, doorWatch = null, lights = null;
+         const still = STILL.gate(now);       // the speed, with its age: an old 0 is no standing still (F342)
+         // Refresh on wake/selection even if the speed did not change.
+@@ -94,4 +94,6 @@
+                 still.take(v);
+                 zeroAt = v && v.speedVehicleCentreOfGravity === 0 ? now() : null;
++                const speed = v && v.speedVehicleCentreOfGravity;
++                drivingAt = Number.isInteger(speed) && speed > 0 && speed < 65535 ? now() : null;
+                 if (zeroAt === null) interruptStart();
+             },
+@@ -105,5 +107,5 @@
+             const ignitionOn = !changed && ignition === false && n >= 7;
+             left = n <= 3; ignition = n >= 7; vstate = n;
+-            if (left) zeroAt = null;
++            if (left) zeroAt = drivingAt = null;
+             if (changed) {
+                 if (left && lights) syncPresence();
+@@ -169,15 +171,21 @@
+         // Never use the light show's 3 km/h threshold to darken the cabin.
+         const doorsReady = () => !!(doorsClosed && doorWatch && doorWatch.available && !openDoors.length);
+-        const startGate = () => {
++        const freshSpeed = at => at !== null && now() >= at && now() - at <= 6500 &&
++            !(speedWatch && speedWatch.available === false);
++        const ambientGate = () => {
+             if (!armed() || bmw || left || comfort || (lamps && lamps.running) || V.run ||
+                 !V.ours || !V.sceneSent || Object.keys(V.regionColours).length) return 'Управление подсветкой недоступно.';
+             if (!shown && vstate === null) return 'Ждём данных от автомобиля…';
+             if (diag && !diag.available) return 'Ждём подключения к блоку подсветки…';
+-            const fresh = at => at !== null && now() >= at && now() - at <= 6500;
+-            if (!fresh(zeroAt) || (speedWatch && speedWatch.available === false)) {
++            if (!doorsReady()) return 'Закройте все двери и дождитесь данных от автомобиля.';
++            return null;
++        };
++        const startGate = () => {
++            const reason = ambientGate();
++            if (reason) return reason;
++            if (!freshSpeed(zeroAt)) {
+                 requestSpeed();
+-                return 'Остановите автомобиль и дождитесь данных о скорости.';
+-            }
+-            if (!doorsReady()) return 'Закройте все двери и дождитесь данных от автомобиля.';
++                return freshSpeed(drivingAt) ? 'Общий старт доступен на стоянке.' : 'Ждём данных о скорости…';
++            }
+             return null;
+         };
+@@ -384,9 +392,16 @@
+         // A stored G30 look, or a new selection, can precede both door
+         // notifications and speed. Leave the old look alone until ready.
+-        // Never time out into a visible sweep of the cabin. Only V.scene
++        // A timeout never authorises a change of mode. Only V.scene
+         // is used on resumption, so a newer selection or Stop always wins.
+         const applyAmbient = () => {
+             if (V.scene.g30 && V.sceneSent && !Object.keys(V.regionColours).length) {
+                 if (!g30Ready()) { restorePending = true; return; }
++                // Ordinary steady cabin colour only. Never invoke the dark
++                // start or a group command for an in-motion selection.
++                if (freshSpeed(drivingAt) && V.scene.kind === 'solid' && !V.scene.own && !ambientGate()) {
++                    restorePending = false;
++                    lights.show(V.scene, true);
++                    return;
++                }
+                 const reason = startGate();
+                 if (reason) {
+@@ -1067,5 +1082,5 @@
+                     order: settings.get('g30BmwOrder'), binding: V.bmwBinding, open: !!V.bmwOpen || bmw, slot: slots.slot, before: slots.before, busy: slots.busy, error: slots.error, note: V.bmwNote || null }, modes: V.modes, modesOpen: !!V.modesOpen, mode: modeNow(), modeLast: V.modeLast || null, modeLink: lights ? null : linkWhy,
+                 fadeSel: V.fadeSel || 0,
+-                start: V.schemesOpen ? { verified: !!(lights && lights.startVerified),
++                start: V.schemesOpen ? { direct: freshSpeed(drivingAt), verified: !!(lights && lights.startVerified),
+                     busy: !!(lights && (lights._starting || lights._startTest)), pending: !!pending, note: note || (lights && lights.startNote) } : null,
+                 schemesOpen: !!V.schemesOpen, schemesMirror: !!V.schemesMirror, schemesReady: !!V.schemesOpen && g30Ready(),
+--- lights.js
++++ lights.js
+@@ -360,5 +360,5 @@
+     }
+
+-    show(scene) {
++    show(scene, direct) {
+         const start = scene.g30 && !this._doorReturns.size && !this._openDoors.length && !this._starting;
+         this._cancelReturn();
+@@ -371,6 +371,6 @@
+             scene.upper.bright !== profile.level;
+         this.startNote = cold ? 'Общий старт проверен при яркости ' + profile.level + ' %.' : null;
+-        this._startPending = !!((this.autoStart || this.startVerified) && scene.g30 && !cold);
+-        this._upperStart = !!(!this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
++        this._startPending = !!(!direct && (this.autoStart || this.startVerified) && scene.g30 && !cold);
++        this._upperStart = !!(!direct && !this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
+         const once = S.lasts(scene);
+         this.scene = scene; this.t0 = this.now(); this._frame = null;
+--- pages.js
++++ pages.js
+@@ -430,5 +430,5 @@
+     const start = v.start || {}, mirrored = !!v.schemesMirror;
+     const tabWidth = Math.min(148, Math.floor((w - 350) / 2)), tabsX = x + w - 30 - 2 * tabWidth;
+-    if (ready) UI.fitText(cv, 'Общий старт · Авто', tabsX - 20, T + 33, 17, C.text,
++    if (ready) UI.fitText(cv, start.direct ? 'Без гашения' : 'Общий старт · Авто', tabsX - 20, T + 33, 17, C.text,
+         { align: 'right', font: 'label' }, tabsX - x - 170);
+     ['Основные', 'Зеркальные'].forEach((label, k) => {
+@@ -464,5 +464,5 @@
+             'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
+     const bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
+-    const hint = start.note || (ready ?
++    const hint = start.note || (ready && start.direct ? 'В движении цвет меняется по зонам.' : ready ?
+         'После короткой паузы все 19 зон загораются вместе.' : note);
+     UI.fitText(cv, hint, x + 36 + bw, T + hh - 46, 15, ready ? C.text : C.amber, { font: 'label' }, w - bw - 56);

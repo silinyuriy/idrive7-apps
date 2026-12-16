@@ -327,6 +327,11 @@ async function lights() {
         v.start = state;
         assert((await draw(state.busy ? 'g30-check' : 'g30-error')).split(' | ').join(' ').includes(state.note));
     }
+    v.ambient.scene = g.make(2,80);
+    v.start = {direct:true};
+    const direct = (await draw('g30-driving')).split(' | ').join(' ');
+    assert(direct.includes('Без гашения') && direct.includes('В движении цвет меняется по зонам.'));
+    assert(!direct.includes('Общий старт') && !direct.includes('Остановите автомобиль'));
     v.ambient.scene = g.make(1,80);
     v.start = {verified:true,note:'Общий старт. Цвета и яркость проверены во всех 19 зонах.'};
     const sync = (await draw('g30-sync')).split(' | ').join(' ');
@@ -460,7 +465,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count, 80);
+    assert.strictEqual(count, 81);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

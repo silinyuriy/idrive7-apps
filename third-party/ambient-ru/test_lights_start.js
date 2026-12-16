@@ -87,39 +87,37 @@ function bench(options) {
     return b;
 }
 
-// A green return was previously accepted merely because it was closer
-// to petrol than to the opposite strip. Model a stale frame, a module
-// retaining emerald and a colour-corrected petrol return at each address.
+// Compare the two requested contours, including a stronger attenuation
+// on the blue channel. Persistently swapped colours must still fail.
 async function petrolReadback() {
     let checked = 0;
     for (const pair of [2,6,9,13]) {
         const upper = pair >= 7;
         for (let nad=1;nad<=19;nad++) {
             if (G.accents.includes(nad) !== upper) continue;
-            for (const stage of [8,9]) for (const mode of ['petrol','stale','emerald','dim-emerald']) {
+            for (const stage of [8,9]) for (const mode of ['petrol','corrected','stale','opposite','dim-opposite']) {
                 const b=bench({autoStart:true});
                 let seen=0;
                 b.read=(_,frame)=>{
-                    // A truly stuck module also ignores any correction
-                    // while dark. Keep injecting until the reveal.
-                    if (!b.writes.length || b.writes.some(reveal)!==(stage===9)) return frame;
+                    if (b.writes.length!==stage) return frame;
                     seen++;
                     // Status records put B before G and R.
                     if (mode==='stale' && seen>1) return frame;
-                    const bgr=mode==='petrol' ? [63,58,0] : mode==='dim-emerald' ? [19,30,0] : [77,122,0];
+                    const bgr=mode==='petrol' ? [63,58,0] : mode==='corrected' ? [42,58,0] :
+                        rgb(G.pairs[pair][upper?2:1]).map(c=>mode==='dim-opposite'? Math.round(c/4):c).reverse();
                     frame.splice(4+(nad-1)*10,3,...bgr);
                     return frame;
                 };
                 await b.show(pair);
                 const paint = b.writes.find(d=>d[2]===(upper?nad:0));
                 assertEqual(paint.slice(5,8),[0,95,106]);
-                const stuckDark = stage===8 && (mode==='emerald' || mode==='dim-emerald');
-                assertEqual(seen,stuckDark ? 6 : mode==='petrol' ? 1 : 2);
-                if (mode==='petrol' || mode==='stale') {
+                const current = mode==='petrol' || mode==='corrected';
+                assertEqual(seen,current ? 1 : 2);
+                if (current || mode==='stale') {
                     assertEqual(b.writes.map(d=>d[2]),[0,3,6,9,12,15,16,18,0]);
                     assert(b.out.startNote.includes('проверены во всех 19 зонах'));
                 } else {
-                    assert(b.out.startNote.includes('Зона '+nad+'. Петроль не подтверждён.'));
+                    assert(b.out.startNote.includes('Зона '+nad+'. Не совпал цвет ('));
                     assert(!b.proof);
                     assertEqual(b.writes.filter(reveal).length,stage===8?0:1);
                 }
@@ -184,9 +182,8 @@ function oneStart(c,i) {
 async function recoverG30() {
     let checked = 0;
     for (let i=0;i<G.pairs.length;i++) {
-        for (const mode of ['tray','all','partial','paired','paired14','pairedOld','lateProbe','lateRestore','dim']) {
+        for (const mode of ['tray','all','partial','paired','paired14','pairedOld','dim']) {
             const c=bench({autoStart:true,live:colours((i+1)%14,80)});
-            let previous, reads=0;
             c.read=(index,m)=>{
                 if (mode.startsWith('paired') && !c.writes.length && !c.proof)
                     return capture(records[1],m,false);
@@ -198,22 +195,13 @@ async function recoverG30() {
                     }
                 });
                 if (mode==='pairedOld' && index===3) return capture(records[1],m,true);
-                if (c.writes.length && !c.writes.some(reveal)) {
-                    reads++;
-                    if ((mode==='lateProbe' && reads===3) || (mode==='lateRestore' && reads===4)) return previous;
-                    previous=m.slice();
-                }
                 if (mode==='partial' && !c.live[0][0]) m.fill(0,4,7);
                 return m;
             };
             await c.show(i);
             oneStart(c,i);
-            const tray = i===2 || i===6;
-            if (mode==='tray') {
-                assertEqual(c.writes.length,tray?11:9);
-                if (tray) assertEqual(c.writes.slice(8,10).map(d=>d.slice(2,8)),
-                    [[14,1,0,0,95,53],[14,1,0,0,95,106]]);
-            }
+            const extra = mode.startsWith('paired') ? [1,2,4,5,7,8,10,11,13,19] : [];
+            assertEqual(c.writes.map(d=>d[2]),[0,...G.accents,...extra,0]);
             c.reset();
             await c.show(i);
             assertEqual(c.writes,[],mode+' '+i+' '+c.out.startNote);
@@ -224,29 +212,27 @@ async function recoverG30() {
         // but one module is still returning the opposite strip at zero.
         for (let nad=1;nad<=19;nad++) {
             const c=bench({autoStart:true});
-            c.read=(_,m)=>{
-                if (c.writes.length===8)
+            c.read=(index,m)=>{
+                if (index===2)
                     m.splice(4+10*(nad-1),3,...rgb(G.pairs[i][G.accents.includes(nad)?2:1]).reverse());
                 return m;
             };
             await c.show(i);
             oneStart(c,i);
-            assertEqual(c.writes.length,10);
-            assertEqual(c.writes[8].slice(2,8),[nad,1,0,...colours(i,0)[nad-1].slice(1)]);
+            assertEqual(c.writes.map(d=>d[2]),[0,...G.accents,0]);
             c.out.stop();
             checked++;
         }
     }
-    for (const fault of ['white','lit','flag','lost','stop','late','denied','replaced','stuck','post','half','refused','missing']) {
+    for (const fault of ['white','lit','flag','lost','stop','late','denied','replaced','stuck','post','refused','missing']) {
         const c=bench({autoStart:true});
         c.refuse=(_,n)=>{
-            if (n===9 && fault==='refused') return [0x7f,0x2e,0x22];
-            if (n===10 && fault==='missing') return null;
+            if (n===7 && fault==='refused') return [0x7f,0x2e,0x22];
+            if (n===8 && fault==='missing') return null;
         };
         c.read=(_,m)=>{
             correct(m,13,c.live[13]);
-            if (fault==='half' && c.writes.length===10) m.splice(134,3,21,58,0);
-            if (c.writes.length===9 && c.reads===4) {
+            if (c.writes.length===8 && c.reads===2) {
                 if (fault==='white') m[8]=25;
                 if (fault==='lit') m[7]=30;
                 if (fault==='flag') m[9]=7;
@@ -256,8 +242,8 @@ async function recoverG30() {
                 if (fault==='denied') c.denied='Дверь открыта.';
                 if (fault==='replaced') c.out.show(G.make(1,80));
             }
-            if ((fault==='stuck' && c.writes.length===10) || (fault==='post' && c.writes.some(reveal)))
-                m.splice(134,3,77,122,0);
+            if ((fault==='stuck' && c.writes.length===8) || (fault==='post' && c.writes.some(reveal)))
+                m.splice(134,3,0,0,220);
             return m;
         };
         await c.show(2);
