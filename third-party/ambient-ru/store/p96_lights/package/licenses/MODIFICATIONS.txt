@@ -31,3 +31,4 @@ Lights RU 0.6.181. Require shared reveal for all G30 pairs at rest and in motion
 Lights RU 0.6.182. Restore the original Paget96 on/off blink on the open door.
 Lights RU 0.6.183. Retain the active static G30 pair at drive end. Respect central locking and sleep.
 Lights RU 0.6.184. Pace the original red and dark door warning per strip using monotonic dispatch time. Resume a deferred G30 choice after white entry lighting and check drive readiness.
+Lights RU 0.6.185. Begin dark staging on a confirmed G30 entry with front footwell white, verify two clean maps before one shared reveal and shorten deferred retries.

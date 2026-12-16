@@ -421,7 +421,79 @@ async function welcomeG30() {
     }
 }
 
+// The entry exception authorises only darkness and never substitutes for
+// either clean map. Exercised independently of the transport's clock.
+async function quickG30() {
+    for (let i=0;i<G.pairs.length;i++) for (const feet of [[13],[19],[13,19]]) {
+        for (const lingering of [0,1]) {
+            const c=bench({autoStart:true});
+            const choice=G.make(i,80);
+            let dispatch=0, clean=0;
+            c.read=(k,m)=>{
+                if (k<=1+lingering) for (const n of feet) m[8+(n-1)*10]=n===13 ? 100 : 1;
+                else if (c.writes.length===8) clean++;
+                return m;
+            };
+            c.refuse=(d,n)=>{
+                if (n===1) assertEqual(c.reads,1);
+                if (reveal(d)) assertEqual(clean,2);
+            };
+            c.out.show(choice,false,false,false,()=>{dispatch++;return true;});
+            await c.wait();
+            oneStart(c,i);
+            assertEqual(dispatch,1);
+            assertEqual(c.writes.map(d=>d[2]),[0,...G.accents,0]);
+            c.out.stop();
+        }
+    }
+    for (const mode of ['unconfirmed','another','range','bright','fault','partial','deferred','recovered',
+        'bad-id','white','returned','wrong','lit','fault-dark','lost','stop','lost-release','denied']) {
+        const c=bench({autoStart:true,badId:mode==='bad-id'});
+        const choice=G.make(1,80);
+        let resumes=0;
+        c.out.on('entryWait',(scene,released)=>{
+            assert.strictEqual(scene,choice);
+            if (released) resumes++;
+        });
+        c.read=(k,m)=>{
+            if (!c.writes.length) {
+                m[128]=mode==='range' ? 255 : 40;
+                if (mode==='another') m[8]=25;
+                if (mode==='fault') m[9]=7;
+                if (mode==='bright') m[7]=255;
+                if (mode==='partial') return m.slice(0,123);
+            } else {
+                if (mode==='white' || mode==='lost-release' || (mode==='returned' && k===3)) m[188]=10;
+                if (mode==='lit') m[7]=1;
+                if (mode==='wrong') m.splice(4,3,200,200,200);
+                if (mode==='fault-dark') m[9]=7;
+                if (mode==='stop') c.out.stop();
+                if (mode==='denied') c.denied='Недоступно';
+            }
+            return m;
+        };
+        c.refuse=(d,k)=>{
+            if (mode==='lost' && k===4) return null;
+            if (mode==='lost-release' && !d[3]) return [110,218,95];
+        };
+        c.out.show(choice,false,mode==='deferred',mode==='recovered',()=>mode!=='unconfirmed');
+        await c.wait();
+        assert(!c.writes.some(reveal),mode);
+        if (['unconfirmed','another','range','bright','fault','partial','deferred','recovered','bad-id'].includes(mode))
+            assertEqual(c.writes,[],mode);
+        if (['white','returned','lost-release'].includes(mode)) {
+            assertEqual(c.writes.length,9,mode);
+            assert(!c.writes[8][3] && !c.writes[8][2]);
+        }
+        assertEqual(resumes,['white','returned'].includes(mode) ? 1 : 0,mode);
+        noSweep(c);
+        c.out.stop();
+    }
+    console.log('Lights RU G30: early dark entry, both footwells, 14 pairs and 18 negative cases OK');
+}
+
 async function run() {
+    await quickG30();
     await welcomeG30();
     await automaticG30();
     await petrolReadback();

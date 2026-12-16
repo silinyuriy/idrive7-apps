@@ -89,12 +89,15 @@ const app = {
         // Belongs to the live selection only. No timer owns a captured RGB
         // value or can outlive Stop, BMW mode, locking, or a new selection.
         let entryRetry = null;
+        // An actual unlock while parked can advance dark preparation once.
+        // Never treat a generic white reading as evidence of arrival.
+        let quickUnlock = null, atRest = false, firstPanel = true;
         function waitForEntry(scene, released) {
             if (left || park.sealed || scene !== V.scene || !savedG30()) return;
             const prior = entryRetry && entryRetry.scene === scene ? entryRetry : null;
             const attempt = prior ? prior.attempt + 1 : 0;
             const recovered = !!(released || (prior && prior.recovered));
-            const wait = [750, 1500, 3000, 5000][attempt] || 10000;
+            const wait = [250, 500, 1000, 2000, 4000, 6000][attempt] || 10000;
             const at = now();
             entryRetry = {scene, attempt, at, due: at + wait, recovered};
             restorePending = true;
@@ -110,6 +113,7 @@ const app = {
                 still.take(v);
                 const speed = v && v.speedVehicleCentreOfGravity;
                 speedAt = Number.isInteger(speed) && speed >= 0 && speed < 65535 ? now() : null;
+                atRest = speed === 0;
                 if (speedAt === null) interruptStart();
             },
         }, log, { pollMs: 2000 }).then(w => { speedWatch = w; }, () => {});
@@ -133,6 +137,7 @@ const app = {
             const n = Sleep.stateOf(v);
             if (n === null) return;
             const starting = (n === 8 || n === 10) && vstate !== 8 && vstate !== 10;
+            if (n <= 3 && vstate > 3) quickUnlock = null;
             const ended = park.condition(n);
             const ignitionOn = ignition === false && n >= 7;
             ignition = n >= 7; vstate = n;
@@ -465,7 +470,20 @@ const app = {
             restorePending = false;
             if (V.sceneSent && !V.scene.own && (!V.scene.g30 || g30Ready())) {
                 if (V.scene.g30) requestSpeed();
-                lights.show(V.scene, Object.keys(V.regionColours).length > 0, !!entryRetry, entryRetry && entryRetry.recovered);
+                const wake = quickUnlock;
+                // Consume only on the first reply. Opening the door during
+                // discovery or the first read must not waste the unlock.
+                const early = wake && !entryRetry && wake.scene === V.scene && !lights.scene &&
+                    G30.pairIndex(V.scene, V.regionColours) >= 0 ? () => {
+                        if (quickUnlock !== wake) return false;
+                        quickUnlock = null;
+                        const age = now() - wake.at;
+                        return age >= 0 && age <= 20000 && !left && !park.sealed && park.lock === false &&
+                            [5,7,8,10].includes(vstate) && atRest && V.scene === wake.scene && !startGate();
+                    } : null;
+                if (!early) quickUnlock = null;
+                lights.show(V.scene, Object.keys(V.regionColours).length > 0, !!entryRetry,
+                    entryRetry && entryRetry.recovered, early);
             }
             Object.keys(V.regionColours).forEach(overRegion);
         };
@@ -526,7 +544,7 @@ const app = {
         };
         // from ({ rgb, bright }, a change of drive mode with Fade into the new colour on): 1.5 s from it into the scene, then the scene
         const sendScene = (from) => {
-            entryRetry = null;
+            quickUnlock = entryRetry = null;
             restorePending = false;
             if (bmw || (V.scene.g30 && !g30Ready() && !canQueueG30(V.scene, V.regionColours))) return;
             V.sceneSent = V.ours = !V.scene.own;
@@ -690,7 +708,7 @@ const app = {
             stopShow();
             try { if (lights) { lights.lights.forEach((l, i) => lights.overlay('charge|' + i, null)); Object.keys(V.regionColours).forEach((k) => lights.overlay('reg|' + k, null)); lights.carColour(); } } catch (e) { /* stopping */ }
             if (V.modes.on && !keep) { V.modes.on = false; keepModes(); }
-            entryRetry = null;
+            quickUnlock = entryRetry = null;
             restorePending = false;
             V.regionColours = {}; V.scene = Object.assign({}, V.scene, { own: true, g30: false }); V.ours = false; V.sceneSent = false; keepAmbient();
             if (why) log.info('lights: stopped, ' + why);
@@ -727,7 +745,17 @@ const app = {
         ctx.signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', {
             CentralLockingSystemAndPanelStatus: (v) => {
                 // A lock edge can arrive with no change to any door.
+                const wasLocked = park.sealed || park.lock === true;
+                // The MGU can start after unlocking. Also accept the first
+                // unlocked panel on a screenless AUTOSTART while still waking.
+                const boot = headless && firstPanel && (vstate === null || vstate === 5) &&
+                    now() >= t0 && now() - t0 <= 10000;
+                const waking = park.lock !== false && ((vstate !== null && vstate <= 3) || boot);
                 park.panel(v);
+                if (park.lock !== null) firstPanel = false;
+                if (park.lock !== false) quickUnlock = null;
+                else if ((wasLocked || waking) && (vstate === null || vstate <= 7))
+                    quickUnlock = {at: now(), scene: V.scene};
                 presence();
                 if (v && Object.prototype.hasOwnProperty.call(v, 'statusCentralLockingSystem') &&
                     !Object.keys(DR.DOORS).some(k => k in v)) return;
@@ -749,6 +777,7 @@ const app = {
         // Discard the previous state when the provider goes away.
         setInterval(safe('G30 door state', () => {
             if (doorWatch && !doorWatch.available) {
+                quickUnlock = null;
                 park.disconnected();
                 presence();
                 doorsClosed = false;

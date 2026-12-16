@@ -98,6 +98,11 @@ function inventory(raw) {
         const e = new Error('Дождитесь выключения белой подсветки.');
         e.white = true;
         e.entry = white.every(l => l.loc === 1 || l.loc === 3);
+        // Only the two confirmed front footwell positions, no flags, no
+        // reserved levels. This is NOT a clean inventory or proof of colour.
+        if (e.entry && white.every(l => (l.nad === 13 || l.nad === 19) &&
+            raw[8 + (l.nad - 1) * 10] <= 100) && ls.every(l => l.bright <= 100))
+            e.footlights = ls;
         throw e;
     }
     return ls;
@@ -349,12 +354,17 @@ async function attempt(out, hold) {
             // A lone 07 can outlast the first 650 ms retry. Never mask it or
             // write a colour to clear it. Require TWO clean full inventories
             // in a row before proceeding. No reset of the overall deadline.
-            let extra = 0;
+            let extra = 0, early = false;
             const read = async mode => {
                 let pending = null, clean = false;
                 for (;;) {
+                    let allowEarly = false;
                     try {
-                        const ls = inventory(await exchange(0x22, READ, mode === 'confirm' || !!pending));
+                        const raw = await exchange(0x22, READ, mode === 'confirm' || !!pending);
+                        if (mode === 'entry' && !pending && !touched && !recheck && !test && out.autoStart &&
+                            group && !group.previous && !group.afterWhite && !group.recovered &&
+                            typeof group.quickEntry === 'function') allowEarly = group.quickEntry();
+                        const ls = inventory(raw);
                         if (!pending || clean) return ls;
                         clean = true;
                     } catch (e) {
@@ -371,8 +381,23 @@ async function attempt(out, hold) {
                             zeroOnly = e;
                             return e.initial;
                         }
+                        // An RGB override can displace courtesy white. On a
+                        // fresh unlock start the SAME zero-level group plan,
+                        // never a guessed command for the separate white LED.
+                        if (allowEarly && e.footlights) {
+                            early = true;
+                            return e.footlights;
+                        }
                         // A deferred retry waits outside the shared transport.
-                        if (group && group.afterWhite && !touched && e.white) throw e;
+                        if (group && group.afterWhite && !touched && e.white) {
+                            // A short final look after an acknowledged handback
+                            // can catch the end of the fade without a new ID
+                            // request. Still require the second full map below.
+                            if (mode !== 'entry' || !group.recovered || !e.footlights || extra) throw e;
+                            extra++;
+                            await pause(150);
+                            return read('confirm');
+                        }
                         if (mode === 'confirm' || !canSettle(e, pending, mode === 'entry' && !touched)) throw e;
                         pending = e;
                         clean = false;
@@ -521,14 +546,15 @@ async function attempt(out, hold) {
                 await pause(200);
             }
             let dark;
-            try { dark = await read(zeroOnly ? 'confirm' : null); }
+            try { dark = await read(zeroOnly || early ? 'confirm' : null); }
             catch (e) {
                 // A cached reply can still carry the original paired flags.
                 // Allow one extra read only. Two clean full samples remain
                 // mandatory before applying any shared brightness.
-                if (!zeroOnly || !e.paired || !e.paired.every(n => zeroOnly.paired.includes(n)) ||
-                    out.now() - darkAt + 4600 >= MAX_DARK_MS) throw e;
-                await pause(300);
+                const pairedAgain = zeroOnly && e.paired && e.paired.every(n => zeroOnly.paired.includes(n));
+                const fading = early && e.footlights;
+                if ((!pairedAgain && !fading) || out.now() - darkAt + 4600 >= MAX_DARK_MS) throw e;
+                await pause(fading ? 150 : 300);
                 dark = await read('confirm');
             }
             // A delayed LIN snapshot may still contain the *exact* pre-stage
@@ -548,7 +574,18 @@ async function attempt(out, hold) {
                 const wrong = ls.find(l => !black(l) && !hue(l,p));
                 if (wrong) fail('Подготовка. Зона ' + wrong.nad + '. ' + colourError(wrong));
             };
-            if (zeroOnly || (out.autoStart && !test && partial(dark))) {
+            if (early) {
+                if (staleDark && out.now() - darkAt + 4600 < MAX_DARK_MS) {
+                    await pause(150);
+                    dark = await read('confirm');
+                }
+                // Both snapshots must be white-free, dark and consistent.
+                // A lingering white channel falls back to one acknowledged
+                // handback and the normal deferred path, not a second poke.
+                checkDark(dark);
+                await pause(100);
+                dark = await read('confirm');
+            } else if (zeroOnly || (out.autoStart && !test && partial(dark))) {
                 checkDark(dark);
                 await pause(350);
                 dark = await read('confirm');

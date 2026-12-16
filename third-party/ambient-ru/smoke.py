@@ -69,6 +69,9 @@ path.join = (...parts) => {
                 out.push(i < b.locs.length ? b.locs[i] : 255, c.rgb[2], c.rgb[1], c.rgb[0], c.bright, 0,0,0,0,0);
             }
             if (process.argv[2]==='entry-stage' && cabinSeen.length===8) entryWhite=1;
+            // Simulate each possible response to taking over RGB. On
+            // entry-wake white stays on independently until BMW clears it.
+            if (process.argv[2]==='entry-bg' && cabinSeen.length) entryWhite=0;
             if (b === BUS[0] && entryWhite > 0) {
                 out[entryWhite*10-5]=35;
                 cleanAfterWhite=0;
@@ -153,26 +156,34 @@ path.join = (...parts) => {
             assert.strictEqual(JSON.stringify(store.ambientKept),before);
             assert.deepStrictEqual(refused,[]);
         };
-        state(2);
-        panel({statusCentralLockingSystem:2});
-        panel({statusCentralLockingSystem:1});
-        state(5); speed(0);
+        if (mode!=='entry-bg' && mode!=='entry-unknown') {
+            state(2);
+            panel({statusCentralLockingSystem:2});
+        }
+        if (mode!=='entry-unknown') panel({statusCentralLockingSystem:1});
+        state(5); speed(mode==='entry-moving' ? 8 : 0);
         if (mode==='entry-bg') stop(false);
         const lateWhite = mode==='entry-stage';
         entryWhite = lateWhite ? 0 : mode==='entry-lock' ? 1 : 19;
         panel(closed);
-        if (lateWhite) {
+        const early = mode==='entry-bg';
+        const released = lateWhite || mode==='entry-wake';
+        if (released) {
             await until('return control after a white reading during staging',()=>cabinSeen.length>=9,5500);
             await sleep(1100);
             assert.strictEqual(cabinSeen.length,9);
             assert(cabinSeen.slice(0,8).every(x=>x.on && !x.bright));
             assert(!cabinSeen[8].on && !cabinSeen[8].nad);
+        } else if (early) {
+            await until('zero stage takes over footwell white',()=>cabinSeen.length>0,3500);
+            assert.strictEqual(cabinSeen[0].nad,0);
+            assert.strictEqual(cabinSeen[0].bright,0);
         } else {
             await until('white entry lights',()=>lightReads>0,3500);
             await sleep(5200);
             assert.strictEqual(cabinSeen.length,0,'no writes while white is on');
         }
-        const reads = lightReads;
+        const reads = early ? 0 : lightReads;
         if (mode==='entry-lock') {
             panel({statusCentralLockingSystem:2});
             state(2);
@@ -185,8 +196,8 @@ path.join = (...parts) => {
             process.exit(0);
         }
         if (mode!=='entry-bg') { state(7); state(8); state(10); }
-        entryWhite=0;
-        await until('automatic recovery after white',()=>cabinSeen.length>=(lateWhite?18:9),5500);
+        if (!early) entryWhite=0;
+        await until('automatic recovery after white',()=>cabinSeen.length>=(released?18:9),5500);
         assert(lightReads>=reads+2 && cleanAfterWhite>=2,'two clean readings before resuming');
         await sleep(600);
         const check = offset => {
@@ -200,7 +211,7 @@ path.join = (...parts) => {
             }
             snapshot();
         };
-        check(lateWhite ? 9 : 0);
+        check(released ? 9 : 0);
         if (mode==='entry-bg') {
             state(7);
             await sleep(900);
@@ -431,7 +442,7 @@ path.join = (...parts) => {
     boot = once(boot, 'call(p, method, req) {', """call(p, method, req) {
         if (process.argv[2]==='provider' && !this.up) return Promise.resolve('APP_REQUEST_TEMPORARILY_NOT_ACCEPTED');""")
     (Path(root) / 'boot-g30.js').write_text(boot)
-    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'cached-empty', 'wake', 'provider', 'headless', 'engine', 'park', 'parkbg', 'parkearly', 'entry-wake', 'entry-bg', 'entry-lock', 'entry-stage'):
+    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'cached-empty', 'wake', 'provider', 'headless', 'engine', 'park', 'parkbg', 'parkearly', 'entry-wake', 'entry-bg', 'entry-lock', 'entry-stage', 'entry-moving', 'entry-unknown'):
         subprocess.run([node, Path(root) / 'boot-g30.js', mode], check=True, timeout=25)
     g30 = once(g30, 'return Promise.resolve({ iface: iface, available: true });',
                'return Promise.resolve({ iface: iface, available: true, proxy:{iface} });')

@@ -1,0 +1,16 @@
+--- lights.js
++++ lights.js
+@@ -356,5 +356,5 @@
+     }
+
+-    show(scene, hasRegions, afterWhite, recovered) {
++    show(scene, hasRegions, afterWhite, recovered, quickEntry) {
+         const start = scene.g30 && !this._doorReturns.size && !this._openDoors.length && !this._starting;
+         this._cancelReturn();
+@@ -363,5 +363,5 @@
+         // the prior steady scene until staging actually changes the bus.
+         if (this.autoStart && scene.g30 && !hasRegions && scene.kind === 'solid' && !scene.own) {
+-            this._groupChange = {scene, afterWhite: !!afterWhite, recovered: !!recovered,
++            this._groupChange = {scene, afterWhite: !!afterWhite, recovered: !!recovered, quickEntry,
+                 previous: this.scene && this.scene.kind === 'solid' ? this.scene : null,
+                 t0: this.t0, touched: false};
