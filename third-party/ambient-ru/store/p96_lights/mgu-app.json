@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "p96_lights",
-  "version": "0.6.174",
+  "version": "0.6.175",
   "tree": "package",
   "modules": [
     "link_entry.js"

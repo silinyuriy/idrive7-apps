@@ -266,7 +266,100 @@ async function run() {
         await c.show(2);
         assert(!c.proof);
         assertEqual(c.writes.filter(reveal).length,opts.badFF ? 1 : 0);
-        assertEqual(c.live,colours(2,80));
+        if (opts.badFF) assertEqual(c.live,colours(2,80)); // after an actual write: recover
+        else assertEqual(c.writes,[]); // no sweep on a blocked preflight
+        c.out.stop();
+    }
+    // A cold or slow read must never become a visible chase. Exercise
+    // both the first activation and subsequent colour changes.
+    for (const mode of ['speed','busy','timeout','white','flags','dark','previous']) {
+        for (const cold of [true,false]) {
+            const c=bench({autoStart:true});
+            if (!cold) { await c.show(1); await c.settle(); }
+            const previous=c.map(), old=c.live;
+            c.read=(n,m)=>{
+                if (mode==='speed' && n===1) c.denied='Нет нулевой скорости.';
+                if (mode==='busy' && n<=2) return [127,34,33];
+                if (mode==='timeout' && n<=2) return null;
+                if (mode==='white' && n<=5) m[188]=1;
+                if (mode==='flags' && n<=4) m[189]=7;
+                if (mode==='dark' && n===2) m.fill(0,4,7);
+                if (mode==='previous' && n===2) m.splice(4,3,...previous.slice(4,7));
+                return m;
+            };
+            await c.show(6);
+            if (['busy','timeout','speed'].includes(mode)) {
+                assertEqual(c.writes,[]);
+                assertEqual(c.live,old);
+                assert(c.out._startPending && c.out._group);
+            }
+            c.denied=null;
+            for(let i=0;i<4;i++){ c.t+=4000; c.out.redraw(); await c.wait(); }
+            assertEqual(c.writes.map(d=>d[2]),[0,3,6,9,12,15,16,18,0],mode);
+            assert(c.writes.slice(0,8).every(dark) && reveal(c.writes[8]));
+            assert(c.snapshots.slice(0,8).every(frame=>frame.every(v=>v[0]===0)));
+            assertEqual(c.live,colours(6,80));
+            assert(c.out.startVerified && !c.out._group);
+            c.out.stop();
+        }
+    }
+    // A temporary *transport* refusal means no frame reached the bus.
+    // Retry just that frame. UDS refusals and lost write replies are
+    // deliberately distinct cases exercised below.
+    for (let k=0;k<=9;k++) {
+        const c=bench({autoStart:true});
+        let injected=false;
+        if (k===9) c.read=(n,m)=>{ if(n===2){injected=true;return null;} return m; };
+        else c.before=(n,sid,d)=>{
+            if (sid===0x2e && c.writes.length===k && !injected) {
+                injected=true;
+                throw Error('transport refused: APP_REQUEST_TEMPORARILY_NOT_ACCEPTED');
+            }
+        };
+        await c.show(1);
+        assert(injected && c.out.startVerified);
+        assertEqual(c.writes.map(d=>d[2]),[0,3,6,9,12,15,16,18,0]);
+        assert(c.writes.slice(0,8).every(dark) && reveal(c.writes[8]));
+        assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
+    {
+        const c=bench({autoStart:true});
+        c.read=()=>null;
+        const choice=G.make(1,80);
+        c.out.show(choice); await c.wait();
+        for(let i=0;i<3;i++){ c.t+=3100; c.out.redraw(); await c.wait(); }
+        assert.strictEqual(c.out._waitingLink,choice);
+        assertEqual(c.writes,[]);
+        c.out.carColour();
+        await c.wait();
+        assert(!c.out._waitingLink && !c.out._group && !c.out.scene);
+        c.out.stop();
+    }
+    for (const action of ['persistent','replace','stop','cancel','unsupported']) {
+        const c=bench({autoStart:true});
+        await c.show(1); await c.settle();
+        const previous=c.out.scene;
+        c.badId=action==='unsupported';
+        c.read=()=>null;
+        await c.show(6);
+        assertEqual(c.writes,[]);
+        if (action==='replace') { c.read=null; await c.show(3); }
+        if (action==='stop') c.out.stop();
+        if (action==='cancel') c.out.cancelStart();
+        for (let k=0;k<6;k++) { c.t+=3001; c.out.redraw(); await c.wait(); }
+        assert(!c.out._group && !c.out._startPending);
+        if (action==='replace') {
+            assertEqual(c.live,colours(3,80));
+            assertEqual(c.writes.length,9);
+            assert(reveal(c.writes[8]));
+        } else {
+            assertEqual(c.writes,[]);
+            assertEqual(c.live,colours(1,80));
+            if (action!=='stop') assertEqual(c.out.scene,previous);
+            if (action==='persistent') assertEqual(c.reads,8);
+            else assert(c.reads<=2);
+        }
         c.out.stop();
     }
     for (const rec of records) {
@@ -824,7 +917,7 @@ async function run() {
     assert(!late.writes.some(d=>dark(d)||ff(d)));
     late.out.stop();
     const partial=bench({proof:Start.PROOF});
-    partial.read=(n,m)=>{ if(n===2)m.splice(4,3,0,0,0); return m; };
+    partial.read=(n,m)=>{ if(n===2 || n===3)m.splice(4,3,0,0,0); return m; };
     await partial.show(1);
     assert(!partial.writes.some(reveal));
     assertEqual(partial.live,colours(1,80));
@@ -936,9 +1029,9 @@ async function run() {
             assertEqual(c.live[8].slice(2),[0,0]);
             const red = c.writes.filter(d=>d[2]===9).map(d=>d.slice(4,8));
             // One warning before, between and after the other 18 addresses.
-            assertEqual(red.map(d=>d[0]),[100,87,74,61,50,39,30,22,16,11,7,4,1,4,7,11,16,22,30]);
+            assertEqual(red.map(d=>d[0]),[100,90,80,70,61,52,44,36,29,22,16,11,8,5,3,2,1,2,3]);
             assert(red.every(d=>d[1]>=42 && d[1]<=254 && !d[2] && !d[3]));
-            assertEqual(c.live[8],[30,161,0,0]);
+            assertEqual(c.live[8],[3,67,0,0]);
             c.out.doors([],true,false);await c.wait();
         }
         assertEqual(c.live,colours(1,80));

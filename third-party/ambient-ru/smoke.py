@@ -18,6 +18,9 @@ def run(node, root, source):
     js = once(js, "path.join(dir, 'main.js')", "path.join(dir, 'garage_app.js')")
     # Isolate the simulated controllers. Otherwise two runs both use the same file in /tmp.
     js = once(js, "const path = require('path');", """const path = require('path');
+// Each mock head unit has its own diagnostic queue. Real apps on
+// the same head unit still share claims within the same process group.
+process.env.MGU_LINK_CLAIMS = path.join(__dirname, 'claims-' + process.pid);
 const join = path.join;
 path.join = (...parts) => {
     if (parts[0] === '/tmp' && /^p96-ambient/.test(parts[1])) parts[0] = __dirname;
@@ -74,7 +77,8 @@ path.join = (...parts) => {
     # covers a new search and a warm boot with a cached layout separately.
     boot = g30[:g30.index('    await global.__p96app.start(ctx);')] + """
     const G = require(path.join(dir, 'g30')), lin = require(path.join(dir, 'lin'));
-    proxyOk = true;
+    const mode = process.argv[2];
+    proxyOk = mode !== 'late';
     const grouped = process.argv[2] !== 'unverified';
     if (grouped) store.g30Start = require(path.join(dir, 'g30_start')).PROOF;
     store.g30DoorV2 = true;
@@ -83,14 +87,22 @@ path.join = (...parts) => {
     if (!grouped) store.g30DoorV4 = true;
     if (process.argv[2] === 'cold') store.doorRed = 'on';
     store.ambientKept = {scene:G.make(2,70), regions:{},sent:true};
-    if (process.argv[2] === 'warm') {
+    if (['warm','late','wake','provider'].includes(mode)) {
         store.g30KeepLit = true; // obsolete v166 preference must have no effect
         store.lightsKnown = BUS[0].locs.map((loc,n)=>Object.assign(lin.place(loc),{bus:0,nad:n+1}));
     }
     await global.__p96app.start(ctx);
     await sleep(200);
     assert.strictEqual(cabinSeen.length,0,'wait for fresh signals');
-    watchers['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({statusConditionVehicle:7});
+    const state = n => watchers['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({statusConditionVehicle:n});
+    if (mode==='late') proxyOk = true; // the proxy failed before anyone opened the app
+    if (mode==='wake') {
+        state(2);
+        await sleep(1100);
+        assert.strictEqual(cabinSeen.length,0);
+    }
+    const awakened = Date.now();
+    state(7);
     if (!grouped) {
         watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({statusDoorSwitchPSD:1});
         await sleep(3400);
@@ -102,7 +114,11 @@ path.join = (...parts) => {
     speed(0);
     watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({
         statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
-    await until('automatic start at boot',()=>cabinSeen.some(w=>w.bright>0),7000);
+    await until('automatic start at boot',()=>cabinSeen.some(w=>w.bright>0),mode==='provider'?12000:7000);
+    if (mode==='provider') assert(Date.now()-awakened>=7500);
+    if (mode==='empty') assert(lightReads>=4);
+    if (mode==='late') assert(Date.now()-awakened>=1500);
+    console.log('G30 ' + mode + ' mock, ms until common reveal: ' + (Date.now()-awakened));
     assert.strictEqual(store.g30DoorV4,true);
     assert.strictEqual(store.doorRed,grouped ? 'on' : 'off');
     assert.deepStrictEqual(cabinSeen.map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
@@ -151,8 +167,24 @@ path.join = (...parts) => {
     process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1);});
 """
+    # Keep both app and sleep listener, like separate subscriptions on MGU.
+    boot = once(boot, "watchers[iface] = Object.assign(watchers[iface] || {}, handlers);", """
+        const all = watchers[iface] || (watchers[iface] = {});
+        for (const k of Object.keys(handlers)) {
+            const old = all[k];
+            all[k] = !old ? handlers[k] : v => { old(v); handlers[k](v); };
+        }""")
+    boot = once(boot, 'lightReads++;', """lightReads++;
+            if (process.argv[2]==='empty' && lightReads===1) return echo.concat([255]);""")
+    boot = once(boot, 'onAvailable(p, fn) { fn(true);', """onAvailable(p, fn) {
+        if (process.argv[2]==='provider') {
+            fn(false);
+            setTimeout(()=>{this.up=true;fn(true);},8000);
+        } else fn(true);""")
+    boot = once(boot, 'call(p, method, req) {', """call(p, method, req) {
+        if (process.argv[2]==='provider' && !this.up) return Promise.resolve('APP_REQUEST_TEMPORARILY_NOT_ACCEPTED');""")
     (Path(root) / 'boot-g30.js').write_text(boot)
-    for mode in ('cold', 'warm', 'unverified'):
+    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'wake', 'provider'):
         subprocess.run([node, Path(root) / 'boot-g30.js', mode], check=True, timeout=25)
     g30 = once(g30, 'return Promise.resolve({ iface: iface, available: true });',
                'return Promise.resolve({ iface: iface, available: true, proxy:{iface} });')
@@ -247,9 +279,10 @@ path.join = (...parts) => {
     await until('only the driver door signals', () => red(9), 5000);
     await until('deepest red level', () => red(9) && cabin['0/9'].bright===1, 6000);
     await until('returns to full red', () => red(9) && cabin['0/9'].bright===100, 6000);
-    // The smoke link answers in 20 ms, so both half-cycles use 24 steps.
-    const wave=cabinSeen.slice(start).filter(w=>w.nad===9).slice(0,49);
-    const down=[100,93,87,80,74,67,61,55,50,45,39,35,30,26,22,19,16,13,11,8,7,5,4,2,1];
+    // The smoke link answers in 20 ms, so both half-cycles use 48 steps.
+    const wave=cabinSeen.slice(start).filter(w=>w.nad===9).slice(0,97);
+    const down=[100,96,93,90,87,83,80,77,74,70,67,64,61,58,55,52,50,47,44,41,39,36,34,31,29,
+        26,24,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1];
     assert.deepStrictEqual(wave.map(w=>w.bright),down.concat(down.slice(0,-1).reverse()));
     assert(wave.every(w=>w.on && /^[0-9]+,0,0$/.test(w.rgb)));
     assert(footwells(), 'door open: both footwells must keep the active colour');

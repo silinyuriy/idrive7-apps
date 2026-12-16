@@ -59,18 +59,40 @@ mgu.run({
 
         /* ---------- the car: speed, locked and left ---------- */
         let left = false, ignition = null, shown = false, vstate = null;      // ignition: null until the car says it
-        let zeroAt = null, doorsClosed = false, doorWatch = null, lights = null;
+        let zeroAt = null, speedWatch = null, speedAsked = -Infinity, doorsClosed = false, doorWatch = null, lights = null;
         const still = STILL.gate(now);       // the speed, with its age: an old 0 is no standing still (F342)
+        // Refresh on wake/selection even if the speed did not change.
+        const requestSpeed = () => {
+            const t = now();
+            if (left || !armed() || !speedWatch || !speedWatch.available || !speedWatch.refresh ||
+                (t >= speedAsked && t - speedAsked < 1000)) return;
+            speedAsked = t;
+            speedWatch.refresh();
+        };
+        let restorePending = false;
+        const interruptStart = () => {
+            if (lights && (lights._starting || lights._group)) {
+                if (lights._group) restorePending = true;
+                lights.cancelStart();
+            }
+        };
         ctx.signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
             statusCarSpeed2: (v) => {
                 still.take(v);
                 zeroAt = v && v.speedVehicleCentreOfGravity === 0 ? now() : null;
-                if (zeroAt === null && lights && lights._starting) lights.cancelStart();
+                if (zeroAt === null) interruptStart();
             },
-        }, log, { pollMs: 2000 }).catch(() => {});
+        }, log, { pollMs: 2000 }).then(w => { speedWatch = w; }, () => {});
+        const vehicleState = v => {
+            const n = Sleep.stateOf(v);
+            if (n === null) return;
+            const changed = left !== (n <= 3);
+            left = n <= 3; ignition = n >= 7; vstate = n;
+            if (left) zeroAt = null;
+            if (changed) setImmediate(() => syncPresence());
+        };
         ctx.signals.watch('de.bmw.infrastructure.VehicleCondition', '1', {
-            VehicleCondition: (v) => { const n = Sleep.stateOf(v); if (n !== null) { left = n <= 3; ignition = n >= 7; vstate = n; } },
-            vehicleConditionNoCrc: (v) => { const n = Sleep.stateOf(v); if (n !== null) { left = n <= 3; ignition = n >= 7; vstate = n; } },
+            VehicleCondition: vehicleState, vehicleConditionNoCrc: vehicleState,
         }, log).catch(() => {});
         const moving = () => still.moving();
         // the car's own Ambient light menu: which colour slot it is on (read only, shown on the Ambient page)
@@ -123,9 +145,42 @@ mgu.run({
             if (!armed() || bmw || left || comfort || (lamps && lamps.running) || V.run ||
                 !V.ours || !V.sceneSent || Object.keys(V.regionColours).length) return 'Управление подсветкой недоступно.';
             const fresh = at => at !== null && now() >= at && now() - at <= 6500;
-            if (!fresh(zeroAt)) return 'Остановите автомобиль и дождитесь данных о скорости.';
+            if (!fresh(zeroAt) || (speedWatch && speedWatch.available === false)) {
+                requestSpeed();
+                return 'Остановите автомобиль и дождитесь данных о скорости.';
+            }
             if (!doorsReady()) return 'Закройте все двери и дождитесь данных от автомобиля.';
             return null;
+        };
+        const savedG30 = () => armed() && !bmw && !comfort && V.ours && V.sceneSent && V.scene.g30 && !V.scene.own;
+        let wakeDue = 0, wakeFails = 0;
+        // The general search waits 120 s after an empty result. For a saved
+        // G30 use a bounded, read-only first-bus query and short backoff.
+        const scan = async () => {
+            if (!search || search.busy || left || !armed() || comfort) return;
+            if (!savedG30()) return search.tick();
+            if (G30.matches(lights.lights)) {
+                // A full discovery can tie up the single transport for tens
+                // of seconds. The grouped start reads the actual layout.
+                if (restorePending || lights._group || lights._starting || !lights.scene) return;
+                if (search.due !== null) search.due = null;
+                return;
+            }
+            const ready = () => savedG30() && !left && !lights.held && search.may() && !G30.matches(lights.lights);
+            if (now() < wakeDue || !ready()) return;
+            search.busy = true;
+            try {
+                if (await lights.wakeG30(ready)) {
+                    wakeFails = wakeDue = 0;
+                    search.due = null;
+                    if (openDoors.length) syncDoorSignal();
+                    return;
+                }
+            } catch (e) { log.warn('lights: G30 wake read ' + e); }
+            finally { search.busy = false; }
+            const wait = [2000,4000,8000][wakeFails++] || 30000;
+            wakeDue = now() + wait;
+            log.info('lights: G30 waiting for layout, retry in ' + wait + ' ms');
         };
         async function link() {
             if (lamps || linking || !armed()) return linking;
@@ -136,8 +191,23 @@ mgu.run({
                     const { Lamps } = require('./lamps');
                     const d = await new Diag(ctx.signals, log).init();
                     // init() never throws: without its link everything after it failed for good, and said nothing
-                    if (!d.p) throw new Error(d.error || 'no diagnostic link');
+                    if (!d.p || d.error) throw new Error(d.error || 'no diagnostic link');
                     diag = turns(d); linkWhy = null;
+                    // The proxy can be constructed long before its provider
+                    // accepts calls. Resume only the same unstarted choice.
+                    let online = d.available;
+                    d.on('available', ready => {
+                        const connected = ready && !online;
+                        online = ready;
+                        if (!connected || diag !== d || !lights || lights.held || left || !savedG30()) return;
+                        wakeDue = wakeFails = 0;
+                        requestSpeed();
+                        if (!G30.matches(lights.lights)) scan().catch(e => log.warn('lights: reconnect ' + e));
+                        else if (lights._waitingLink === V.scene && !Object.keys(V.regionColours).length) {
+                            lights._waitingLink = null;
+                            applyAmbient();
+                        }
+                    });
                     lights = new Lights({ diag, log, known: settings.get('lightsKnown'), startGate, doorsReady,
                         autoStart: true,
                         startProof: settings.get('g30Start'), saveStart: proof => settings.set('g30Start', proof, 'app') });
@@ -159,16 +229,24 @@ mgu.run({
                     if (V.ours) applyAmbient();
                     if (openDoors.length) syncDoorSignal();
                     lamps.on('beat', (b) => { if (V.playAt != null && V.run) V.playAt = now() - ((b + V.run.from) % PF.BEATS) * V.run.ms; });
-                    findLamps();
-                    search.tick();
+                    if (!savedG30()) findLamps();
+                    else requestSpeed();
+                    scan().catch(e => log.warn('lights: ' + e));
                 } catch (e) { linkWhy = String((e && e.message) || e).slice(0, 80); log.warn('body controller: ' + e); diag = null; lights = null; lamps = null; search = null; }
                 linking = null;
             })();
             return linking;
         }
 
-        setInterval(safe('search', () => { if (search) search.tick(); }), 1000);
-        setInterval(safe('link', () => { if (!lamps && shown && armed()) return link(); }), 10000);      // a link that did not open: tried again
+        setInterval(safe('search', scan), 1000);
+        // Initial proxy setup can run before the service starts. A saved
+        // scene must reconnect even if nobody opens the app.
+        setInterval(safe('link', () => {
+            if (!lamps && !left && savedG30()) return link();
+        }), 2500);
+        setInterval(safe('foreground link', () => {
+            if (!lamps && shown && armed() && !left && !savedG30()) return link();
+        }), 10000);
         // another tool colouring the same lights (comfort.js): ours writes nothing meanwhile, and says so on the page
         const lookComfort = () => {
             const on = CO.colouring(require('fs'));
@@ -183,12 +261,23 @@ mgu.run({
         lookComfort();
         // locked and left: no colour is written; someone back in the car: the colours chosen go on again
         let wasLeft = false;
-        setInterval(safe('left', () => {
-            if (!lights || left === wasLeft) return;
+        function syncPresence() {
+            if (left === wasLeft) return;
             wasLeft = left;
-            if (!left) { lights._last.clear(); if (V.ours && V.scene.g30) { lights.scene = lights._frame = null; applyAmbient(); } else lights.redraw(); }
-            lights.hold('left', left);
-        }), 1000);
+            if (left) {
+                if (lights) lights.hold('left', true);
+                return;
+            }
+            wakeDue = wakeFails = 0;
+            if (savedG30()) requestSpeed();
+            if (!lights) { if (savedG30()) link(); return; }
+            lights._last.clear();
+            if (V.ours && V.scene.g30) { lights.scene = lights._frame = null; applyAmbient(); }
+            else lights.redraw();
+            lights.hold('left', false);
+            if (savedG30()) scan().catch(e => log.warn('lights: ' + e));
+        }
+        setInterval(safe('left', syncPresence), 1000);
         setInterval(safe('comfort', lookComfort), 10000);
         // the colour Lights puts on the front of the cabin, for every Garage app (lib/ambient.js); the car's own: null
         tellColour = () => {
@@ -259,18 +348,21 @@ mgu.run({
         // notifications and speed. Leave the old look alone until ready.
         // Never time out into a visible sweep of the cabin. Only V.scene
         // is used on resumption, so a newer selection or Stop always wins.
-        let restorePending = false;
         const applyAmbient = () => {
             if (V.scene.g30 && V.sceneSent && !Object.keys(V.regionColours).length && g30Ready()) {
                 const reason = startGate();
                 if (reason) {
                     restorePending = true;
+                    if (zeroAt === null || now() - zeroAt > 4000) requestSpeed();
                     lights.startNote = reason;
                     return;
                 }
             }
             restorePending = false;
-            if (V.sceneSent && !V.scene.own && (!V.scene.g30 || g30Ready())) lights.show(V.scene);
+            if (V.sceneSent && !V.scene.own && (!V.scene.g30 || g30Ready())) {
+                if (V.scene.g30) requestSpeed();
+                lights.show(V.scene);
+            }
             Object.keys(V.regionColours).forEach(overRegion);
         };
         setInterval(safe('restore G30', () => {
@@ -462,7 +554,7 @@ mgu.run({
                 // A missing switch in a partial notification is not a close.
                 const shut = k => v && (v[k] === 0 || /^(?:[A-Z0-9_]+_)?(?:GESCHLOSSEN|ZU)$/.test(String(v[k])));
                 doorsClosed = Object.keys(DR.DOORS).every(shut);
-                if (!doorsClosed && lights && lights._starting) lights.cancelStart();
+                if (!doorsClosed) interruptStart();
                 const now2 = Object.keys(DR.DOORS).filter(k => !shut(k) && (openDoors.includes(k) ||
                     (v && (v[k] === 1 || /^(?:[A-Z0-9_]+_)?OFFEN$/.test(String(v[k]))))));
                 if (now2.join() === openDoors.join()) return;
@@ -477,7 +569,7 @@ mgu.run({
         setInterval(safe('G30 door state', () => {
             if (doorWatch && !doorWatch.available) {
                 doorsClosed = false;
-                if (lights && lights._starting) lights.cancelStart();
+                interruptStart();
             }
         }), 500);
 
@@ -850,7 +942,11 @@ mgu.run({
             shown = !!on;
             if (!shown) V.bmwBinding = null;
             if (on && vstate === null) { silent.use(now()); silentLeft(false); }
-            if (on) { frontSoon(500); if (armed()) link(); }
+            if (on) {
+                frontSoon(500);
+                if (armed()) link();
+                if (savedG30() && !left) requestSpeed();
+            }
             if (!on) stopShow('the app left the screen');
         });
         // a show started standing still stops when the car moves, and when its speed stops coming (F342)
