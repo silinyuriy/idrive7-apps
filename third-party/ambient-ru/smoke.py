@@ -98,7 +98,7 @@ path.join = (...parts) => {
     await impl.background(bg);
     assert.deepStrictEqual(Object.keys(watchers), [], 'never start for installation');
     bg.app.startReason = 'AUTOSTART';
-    if (mode === 'headless') {
+    if (mode === 'headless' || mode === 'parkbg') {
         store.bmwOnly=true;
         await impl.background(bg);
         delete store.bmwOnly;
@@ -119,6 +119,20 @@ path.join = (...parts) => {
     await sleep(200);
     assert.strictEqual(cabinSeen.length,0,'wait for fresh signals');
     const state = n => watchers['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({statusConditionVehicle:n});
+    if (mode==='parkearly') {
+        // Vehicle already asleep before the UI's six-second paint lookup.
+        state(5);
+        const panel = watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus;
+        panel({statusCentralLockingSystem:1});
+        state(3);
+        panel({statusCentralLockingSystem:2});
+        state(1);
+        const last=sent.length;
+        await sleep(6900);
+        assert.strictEqual(sent.length,last,'no late requests after early lock, including paint reads');
+        ok('G30 early lock before delayed UI reads');
+        process.exit(0);
+    }
     if (mode==='late') proxyOk = true; // the proxy failed before anyone opened the app
     if (mode==='wake') {
         state(2);
@@ -138,7 +152,7 @@ path.join = (...parts) => {
     speed(0);
     watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({
         statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
-    if (mode==='headless') {
+    if (mode==='headless' || mode==='parkbg') {
         await sleep(1200);
         assert.strictEqual(sent.length,0,'global stop respected at startup');
         stop(false);
@@ -162,6 +176,92 @@ path.join = (...parts) => {
     assert.strictEqual(cabinSeen.length,9, 'no second wave on refresh');
     assert(store.g30Start,'automatic readback without Check start');
     if (mode==='cached-empty') assert(lightReads>=6,'live readback after the common start');
+    if (mode==='park' || mode==='parkbg') {
+        const panel = watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus;
+        const closed = {statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0};
+        const lock = s => panel({statusCentralLockingSystem:s});
+        const displace = () => {
+            for (const k of Object.keys(cabin)) cabin[k] = {rgb:carRgb,bright:35,secs:0};
+        };
+        const before = JSON.stringify(store.ambientKept);
+        const intact = () => {
+            assert.strictEqual(JSON.stringify(store.ambientKept),before);
+            for (let n=1;n<=19;n++) {
+                const c=cabin['0/'+n];
+                assert(c && c.bright===70 && is(c,G.pairs[2][G.accents.includes(n)?1:2]), 'wrong zone '+n);
+            }
+        };
+        const revealed = async from => {
+            await until('common start at shutdown',()=>cabinSeen.length>=from+9,7100);
+            await sleep(450);
+            const w=cabinSeen.slice(from);
+            assert.deepStrictEqual(w.map(x=>x.nad),[0,3,6,9,12,15,16,18,0]);
+            assert(w.slice(0,8).every(x=>x.on && !x.bright));
+            assert.strictEqual(w[8].rgb,'255,255,255');
+            intact();
+        };
+        state(10);
+        lock(1);
+        lock(2); // driving auto-lock
+        const reads=lightReads;
+        if (mode==='park') {
+            state(12); state(5); state(5);
+            lock(2); // same state, not a new parking lock
+            await until('read while stopped',()=>lightReads>reads,2500);
+            await sleep(300);
+            intact();
+            assert.strictEqual(cabinSeen.length,9,'no blackout of an intact cabin');
+            lock('ZV_ENTRIEGELT');
+            await until('second read during factory fade',()=>lightReads>reads+1,4300);
+            await sleep(350);
+            assert.strictEqual(cabinSeen.length,9,'no redundant writes on a good readback');
+            displace(); // delayed factory reset after both initial reads
+            await revealed(9);
+            state(10);
+            state(7);
+            displace();
+            await revealed(18);
+            state(5);
+            lock('ZV_VERRIEGELT'); // no accompanying door changes
+            const last=sent.length;
+            state(5); state(3); state(2);
+            await sleep(3400);
+            assert.strictEqual(sent.length,last,'lock cancelled the deferred recheck');
+        } else {
+            lock(1);
+            displace();
+            state(5);
+            await revealed(9);
+            panel(Object.assign({},closed,{statusDoorSwitchPSD:1}));
+            state(3); // driver out, still explicitly unlocked
+            await until('original door warning during exit',()=>cabinSeen.length>18,1800);
+            displace();
+            // Preserve the original warning on the open door and restore
+            // the rest from the active scheme without a new selection.
+            const base=cabinSeen.length;
+            await until('repair while open',()=>vals().every((c,i)=>i===2 || (c && c.bright===70)),4500);
+            const open=cabinSeen.slice(base);
+            assert(open.every(w=>w.nad!==0 && (w.nad===3 ? w.rgb==='254,0,0' : w.bright===70)));
+            assert(open.some(w=>w.nad===3 && !w.bright) && open.some(w=>w.nad===3 && w.bright===100));
+            displace();
+            panel(closed);
+            await until('restore all on closing while unlocked',()=>vals().every(c=>c && c.bright===70),3000);
+            intact();
+            lock(2);
+            const last=sent.length;
+            state(3); panel(closed);
+            await sleep(3400);
+            assert.strictEqual(sent.length,last,'no late door writes or checks while locked');
+            lock(1);
+            await sleep(400);
+            assert.strictEqual(sent.length,last,'no wake on unlock alone while parked');
+            state(5); speed(0);
+            await revealed(cabinSeen.length);
+        }
+        assert.deepStrictEqual(refused,[]);
+        ok('G30 '+mode+', drive end, lock and original door signal');
+        process.exit(0);
+    }
     if (mode==='engine' || mode==='headless') {
         assert(sent.every(x=>/^40 (22 (DA 5F|F1 50)|2E DA 5E)/.test(x)),JSON.stringify(sent));
         // Ignition without reset: keep brightness and do not refresh TTL.
@@ -256,7 +356,7 @@ path.join = (...parts) => {
     boot = once(boot, 'call(p, method, req) {', """call(p, method, req) {
         if (process.argv[2]==='provider' && !this.up) return Promise.resolve('APP_REQUEST_TEMPORARILY_NOT_ACCEPTED');""")
     (Path(root) / 'boot-g30.js').write_text(boot)
-    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'cached-empty', 'wake', 'provider', 'headless', 'engine'):
+    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'cached-empty', 'wake', 'provider', 'headless', 'engine', 'park', 'parkbg', 'parkearly'):
         subprocess.run([node, Path(root) / 'boot-g30.js', mode], check=True, timeout=25)
     g30 = once(g30, 'return Promise.resolve({ iface: iface, available: true });',
                'return Promise.resolve({ iface: iface, available: true, proxy:{iface} });')

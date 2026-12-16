@@ -38,6 +38,8 @@ const { Silent } = require('./silent');
 const SL = require('./slots');
 const LK = require('./looks');
 const G30 = require('./g30');
+const Lin = require('./lin');
+const { Parking, checkOpen } = require('./g30_park');
 
 
 const app = {
@@ -60,7 +62,6 @@ const app = {
             const bad = (e) => { const t = name + ': ' + (e && e.message ? e.message : e); if (warned[name] !== t) { warned[name] = t; log.warn(t); } };
             try { const r = fn(); if (r && typeof r.catch === 'function') r.catch(bad); } catch (e) { bad(e); }
         };
-        if (!headless) UI.attach(ctx);
         let paused = false;
         const CV = { read: null, codes: null, page: 0, saved: null, list: [] };
         const val = (k) => { const v = settings.get(k); return v !== undefined && v !== null ? v : P.DEFAULTS[k]; };
@@ -82,7 +83,9 @@ const app = {
             speedAsked = t;
             speedWatch.refresh();
         };
-        let restorePending = false;
+        const park = new Parking(now, Sleep.GRACE_MS);
+        if (!headless) UI.attach(ctx, () => left || park.sealed);
+        let restorePending = false, checkAfterStop = null, readingDoor = false;
         const interruptStart = () => {
             if (lights && (lights._starting || lights._startPending)) {
                 restorePending = true;
@@ -97,19 +100,32 @@ const app = {
                 if (speedAt === null) interruptStart();
             },
         }, log, { pollMs: 2000 }).then(w => { speedWatch = w; }, () => {});
+        // Leave the non-cabin gates closed once the occupants leave.
+        // Only a previously active static pair can finish its exit cycle.
+        function presence() {
+            const away = park.sealed || (vstate === null ? left : vstate <= 3);
+            const changed = left !== away;
+            left = away;
+            if (left && !finishing()) {
+                park.exitAt = null;
+                speedAt = null;
+                checkAfterStop = null;
+            }
+            if (left && lights) syncPresence();
+            else if (changed) setImmediate(() => syncPresence());
+            return changed;
+        }
         const vehicleState = v => {
             const n = Sleep.stateOf(v);
             if (n === null) return;
-            const changed = left !== (n <= 3);
-            // Ignition may reset the cabin without a full sleep cycle.
-            // Re-read once, without re-darkening a still matching scheme.
-            const ignitionOn = !changed && ignition === false && n >= 7;
-            left = n <= 3; ignition = n >= 7; vstate = n;
-            if (left) speedAt = null;
-            if (changed) {
-                if (left && lights) syncPresence();
-                else setImmediate(() => syncPresence());
-            } else if (ignitionOn) setImmediate(() => {
+            const ended = park.condition(n);
+            const ignitionOn = ignition === false && n >= 7;
+            ignition = n >= 7; vstate = n;
+            const changed = presence();
+            if (n === 8 || n === 10 || (n === 7 && ignitionOn)) checkAfterStop = null;
+            if (ended) {
+                if ((!left || finishing()) && activePair()) scheduleCheck(150);
+            } else if (!changed && ignitionOn) setImmediate(() => {
                 if (left || !ignition || !savedG30()) return;
                 wakeDue = wakeFails = 0;
                 requestSpeed();
@@ -170,7 +186,7 @@ const app = {
         // exterior lighting retain their separate stationary checks.
         const doorsReady = () => !!(doorsClosed && doorWatch && doorWatch.available && !openDoors.length);
         const startGate = () => {
-            if (!armed() || bmw || left || comfort || (lamps && lamps.running) || V.run ||
+            if (!armed() || bmw || (left && !finishing()) || comfort || (lamps && lamps.running) || V.run ||
                 !V.ours || !V.sceneSent || !V.scene.g30 || V.scene.kind !== 'solid' || V.scene.own ||
                 Object.keys(V.regionColours).length) return 'Управление подсветкой недоступно.';
             if (!shown && vstate === null) return 'Ждём данных от автомобиля…';
@@ -184,6 +200,15 @@ const app = {
             return null;
         };
         const savedG30 = () => armed() && !bmw && !comfort && V.ours && V.sceneSent && V.scene.g30 && !V.scene.own;
+        function activePair() {
+            return lights && lights.scene === V.scene && savedG30() && V.scene.kind === 'solid' &&
+                !V.run && !(lamps && lamps.running) && !Object.keys(V.regionColours).length &&
+                !lights.blind && G30.matches(lights.lights);
+        }
+        function finishing() {
+            return park.finishing() && lights && !wasLeft && doorWatch && doorWatch.available && diag && diag.available &&
+                !diag.sleep.held() && activePair();
+        }
         let wakeDue = 0, wakeFails = 0;
         // The general search waits 120 s after an empty result. For a saved
         // G30 use a bounded, read-only first-bus query and short backoff.
@@ -224,6 +249,21 @@ const app = {
                     const d = await new Diag(ctx.signals, log).init();
                     // init() never throws: without its link everything after it failed for good, and said nothing
                     if (!d.p || d.error) throw new Error(d.error || 'no diagnostic link');
+                    // A request can still be waiting for a retry inside Diag
+                    // when the car locks. Check again at the actual transport.
+                    // Keep the original shared signals and sleep guard intact.
+                    const signals = d.signals;
+                    d.signals = Object.create(signals, { call: { value: (p, method, req, ms) => {
+                        if (method === 'sendTasuRequest' && (left || park.sealed)) {
+                            const data = req.udsData, bus = Lin.BUSES[0];
+                            const field = id => data && data[0] === id[0] && data[1] === id[1];
+                            const cabin = req.targetAddress === Lin.BDC &&
+                                ((req.serviceID === 0x22 && (field(bus.read) || field([0xf1,0x50]))) ||
+                                (req.serviceID === 0x2e && field(bus.write)));
+                            if (!cabin || !finishing()) return Promise.resolve('CAR_PARKED');
+                        }
+                        return signals.call(p, method, req, ms);
+                    } } });
                     diag = turns(d); linkWhy = null;
                     // The proxy can be constructed long before its provider
                     // accepts calls. Resume only the same unstarted choice.
@@ -301,9 +341,10 @@ const app = {
         // locked and left: no colour is written; someone back in the car: the colours chosen go on again
         let wasLeft = left;
         function syncPresence() {
-            if (left === wasLeft) return;
-            wasLeft = left;
-            if (left) {
+            const held = left && !finishing();
+            if (held === wasLeft) return;
+            wasLeft = held;
+            if (held) {
                 if (lights) lights.hold('left', true);
                 return;
             }
@@ -405,8 +446,48 @@ const app = {
             }
             Object.keys(V.regionColours).forEach(overRegion);
         };
+        function scheduleCheck(delay) {
+            const t = now();
+            checkAfterStop = { scene: V.scene, at: t, due: t + delay };
+        }
+        // Confirm around shutdown, then check for late factory
+        // resets while occupied. No new polling loop after leaving.
+        // On a matching read the ordinary grouped path sends no writes.
+        async function recheckAfterStop() {
+            const job = checkAfterStop, t = now();
+            if (!job || readingDoor) return;
+            const valid = () => job === checkAfterStop && job.scene === V.scene && activePair() &&
+                (!left || finishing()) && !lights.held && !restorePending && diag.available &&
+                !lights._startPending && !lights._starting;
+            if (job.scene !== V.scene || !activePair() || (left && !finishing()) || t < job.at) {
+                checkAfterStop = null;
+                return;
+            }
+            if (t < job.due || !valid() || lights._doorReturns.size) return;
+            const open = openDoors;
+            if (open.length) {
+                if (!doorWatch || !doorWatch.available) return;
+                readingDoor = true;
+                try { await checkOpen(lights, () => valid() && open === openDoors && doorWatch.available); }
+                finally { readingDoor = false; }
+            } else {
+                if (lights.writing || startGate()) return;
+                lights.show(V.scene, false);
+            }
+            if (job !== checkAfterStop) return;
+            const age = t - job.at;
+            if (age < 3000) job.due = job.at + 3000;
+            else if (age < 8000) job.due = job.at + 8000;
+            else if (left) checkAfterStop = null;
+            else job.due = t + 12000;
+        }
         setInterval(safe('restore G30', () => {
             if (restorePending && lights && V.ours && !left && !comfort && g30Ready()) applyAmbient();
+            else if (checkAfterStop) return recheckAfterStop();
+            // The driver can choose another pair with the engine off.
+            // Observe that new look too, but never start a look from here.
+            else if (!left && (vstate === 5 || vstate === 12) && activePair() && !lights.held &&
+                !lights._starting && !lights._startPending) scheduleCheck(12000);
         }), 250);
         const overRegion = (key) => {
             const c = V.regionColours[key];
@@ -604,7 +685,7 @@ const app = {
             if (!lights) return;
             // The BDC can reset cabin colours on closing, even with the
             // signal off. Track all doors without releasing an active strip.
-            const restore = V.ours && !bmw && !comfort && !allowed('ambient');
+            const restore = V.ours && !bmw && !comfort && (!allowed('ambient') || finishing());
             lights.doors(openDoors, doorSignalOn(), val('doorTwo') === 'on', restore, doorsClosed);
         }
         settings.onChange((k) => {
@@ -612,6 +693,11 @@ const app = {
         });
         ctx.signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', {
             CentralLockingSystemAndPanelStatus: (v) => {
+                // A lock edge can arrive with no change to any door.
+                park.panel(v);
+                presence();
+                if (v && Object.prototype.hasOwnProperty.call(v, 'statusCentralLockingSystem') &&
+                    !Object.keys(DR.DOORS).some(k => k in v)) return;
                 // A missing switch in a partial notification is not a close.
                 const shut = k => v && (v[k] === 0 || /^(?:[A-Z0-9_]+_)?(?:GESCHLOSSEN|ZU)$/.test(String(v[k])));
                 doorsClosed = Object.keys(DR.DOORS).every(shut);
@@ -620,6 +706,7 @@ const app = {
                     (v && (v[k] === 1 || /^(?:[A-Z0-9_]+_)?OFFEN$/.test(String(v[k]))))));
                 if (now2.join() === openDoors.join()) return;
                 openDoors = now2;
+                if (checkAfterStop && openDoors.length) checkAfterStop.due = now() + 150;
                 if (lights) syncDoorSignal();
                 else if (openDoors.length && doorSignalOn()) link();
             },
@@ -629,6 +716,8 @@ const app = {
         // Discard the previous state when the provider goes away.
         setInterval(safe('G30 door state', () => {
             if (doorWatch && !doorWatch.available) {
+                park.disconnected();
+                presence();
                 doorsClosed = false;
                 interruptStart();
             }
@@ -1009,6 +1098,7 @@ const app = {
         // a car that never says its state (F316): left after 15 minutes without driving or anyone using the app
         const silent = new Silent(now());
         const silentLeft = (l) => {
+            if (park.sealed) l = true;
             if (l === left) return;
             left = l;
             log.info(l ? 'lights: the car says no vehicle state and was not driven or used for 15 minutes: counted as left' : 'lights: in use again');

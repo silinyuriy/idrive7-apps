@@ -4482,7 +4482,7 @@ const BRIDGE = 1000;     // "tab" numbers from here on are the page's own target
  * answer (F, Company projects/garage/docs/FINDINGS.md). attach() gives the kit each target of the frame as a tab
  * numbered from 1000 and runs it when that tab is tapped; the app's own ctx.onTab(fn) still gets its real tabs.
  */
-function attach(ctx) {
+function attach(ctx, stopPaint) {
     look.live = true;       // an app on the screen: the car's pictures are made beside the frames (lib/car3d.js bake)
     const s = ctx.settings;
     // always the whole screen (owner 2026-11-26 21:20: the page jumped between the car's frame and full screen when the
@@ -4561,30 +4561,28 @@ function attach(ctx) {
     const declared = ctx.spec && ctx.spec.signals;
     const mayAsk = !declared || Object.keys(declared).some((k) => /\.InternalTasu$/.test(k));
     if (mayAsk && ctx.signals && s && s.get && !s.get('carPaintCode') && val('carColour') === 'auto') {
-        // read once, a few seconds after the app opened (read only: UDS 22, the vehicle order), then kept in Settings
-        // and never once the car is locked and left (VehicleCondition 1 to 3): the read stops there, so the car can
-        // sleep (F82). Where the app does not declare VehicleCondition the watch fails and the read runs as before.
-        const LEFT = { PARKEN_BN_NIO: 1, PARKEN_BN_IO: 2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG: 3, WOHNEN: 5, PRUEFEN_ANALYSE_DIAGNOSE: 7,
-            FAHRBEREITSCHAFT_HERSTELLEN: 8, FAHREN: 10, FAHRBEREITSCHAFT_BEENDEN: 12 };
-        let left = false;
+        // Lights subscribes at launch. A new subscription after six seconds
+        // misses an earlier lock or sleep edge when the service sends changes only.
+        const parked = stopPaint || (() => false);
         setTimeout(async () => {
-            if (typeof ctx.signals.watch === 'function') {
-                try {
-                    await ctx.signals.watch('de.bmw.infrastructure.VehicleCondition', '1', { VehicleCondition: (v) => {
-                        const raw = v && v.statusConditionVehicle, n = typeof raw === 'number' ? raw : LEFT[raw];
-                        if (n >= 1 && n <= 12) left = n <= 3;
-                    } });                                   // (no log: in an app without it, that is expected)
-                } catch (e) { /* no VehicleCondition in this app: read as before */ }
-            }
+            if (parked()) return;
             try {
                 const RD = (function () { try { return require('./kit/readonly-diag'); } catch (e) { return require('../kit/runtime/readonly-diag'); } })();
-                const link = new RD.ReadOnlyDiag(ctx.signals, ctx.log);
+                // Recheck even if a read was waiting for a turn or a busy retry.
+                const bus = ctx.signals;
+                const link = new RD.ReadOnlyDiag({
+                    watch: (...args) => bus.watch(...args),
+                    proxy: (...args) => bus.proxy(...args),
+                    on: (...args) => bus.on(...args),
+                    onAvailable: (...args) => bus.onAvailable(...args),
+                    call: (...args) => parked() ? Promise.resolve('CAR_PARKED') : bus.call(...args),
+                }, ctx.log);
                 await link.init();
-                const car = await PAINT.detect(link, ctx.log, () => left);
+                const car = await PAINT.detect(link, ctx.log, parked);
                 if (car.paint && s.set) s.set('carPaintCode', car.paint);
                 if (car.model && s.set) s.set('carModel', car.model);
             } catch (e) { if (ctx.log && ctx.log.warn) ctx.log.warn('paint: ' + (e && e.message ? e.message : e)); }
-            if (!left) look.carPaintTried = true;           // stopped because the car was left: asked again next time
+            if (!parked()) look.carPaintTried = true;           // stopped because the car was left: asked again next time
             paint();
         }, 6000);
     }
