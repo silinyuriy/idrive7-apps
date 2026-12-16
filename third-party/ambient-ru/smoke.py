@@ -188,6 +188,50 @@ path.join = (...parts) => {
         subprocess.run([node, Path(root) / 'boot-g30.js', mode], check=True, timeout=25)
     g30 = once(g30, 'return Promise.resolve({ iface: iface, available: true });',
                'return Promise.resolve({ iface: iface, available: true, proxy:{iface} });')
+    # Press the real buttons while the provider is still offline. Check
+    # built-in and saved pairs, cancellation and last-choice precedence.
+    queue = g30[:g30.index('    await global.__p96app.start(ctx);')] + """
+    const G = require(path.join(dir, 'g30')), LK = require(path.join(dir, 'looks'));
+    const mode = process.argv[2], builtin = mode === 'builtin';
+    store.g30DoorV4 = true;
+    store.looks = [LK.of('Янтарный-синий', G.make(1,70), {}, {}), LK.of('Мятный', G.make(0,70), {}, {})];
+    const before = JSON.stringify(store.looks);
+    proxyOk = false;
+    await global.__p96app.start(ctx);
+    visible('MAIN', true);
+    watchers['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({statusConditionVehicle:7});
+    watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({
+        statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
+    speed(0);
+    await sleep(350);
+    await tap(builtin ? 'p96button|lg30' : 'p96button|llooks');
+    await tap(builtin ? 'lg30|1' : 'llook|0');
+    await until('pending connection', () => drawn.join(' ').includes('Подключаемся к блоку'), 3000);
+    if (mode === 'replace') await tap('llook|1');
+    if (mode === 'stop') await tap('lstopall');
+    assert.strictEqual(cabinSeen.length, 0);
+    assert(!drawn.some(line=>line.includes('Сейчас — ')));
+    proxyOk = true;
+    if (mode === 'stop') {
+        await sleep(3200);
+        assert.strictEqual(cabinSeen.length, 0);
+        assert(!store.ambientKept);
+    } else {
+        const pair = G.pairs[mode === 'replace' ? 0 : 1];
+        await until('apply choice after link becomes available', () =>
+            vals().every(c=>c && c.bright>0), 9000);
+        for (let n=1;n<=19;n++) assert(is(cabin['0/'+n], pair[G.accents.includes(n) ? 1 : 2]));
+        assert.deepStrictEqual(cabinSeen.map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
+        assert(cabinSeen.slice(0,8).every(w=>!w.bright));
+    }
+    assert.strictEqual(JSON.stringify(store.looks), before);
+    ok('G30 offline favourite, ' + mode);
+    process.exit(0);
+})().catch(e=>{console.error(e);process.exit(1);});
+"""
+    (Path(root) / 'queue-g30.js').write_text(queue)
+    for mode in ('builtin', 'saved', 'replace', 'stop'):
+        subprocess.run([node, Path(root) / 'queue-g30.js', mode], check=True, timeout=20)
     g30 += """
     const G = require(path.join(dir, 'g30'));
     await tap('p96step|lzone|+');
@@ -323,6 +367,32 @@ path.join = (...parts) => {
     assert.strictEqual(JSON.stringify(store.ambientKept), saved);
     assert.strictEqual(JSON.stringify([store.looks, store.modeColours]),old);
     ok('G30 doors, saved scheme, all 19 modules after a late factory fade');
+    // Use real saved-look targets and keep both the selected slot and the
+    // already stored one. A blocked request cannot be shown as active.
+    await tap('p96button|llooks');
+    await tap('p96button|llookssave');
+    const mine=store.looks.findIndex(l=>l && l.scene.g30);
+    assert(mine>0);
+    const allSaved=JSON.stringify(store.looks);
+    const restoreAt=cabinSeen.length;
+    displaced();
+    speed(0); door({});
+    await tap('llook|'+mine);
+    await until('missing switch shown in saved looks',()=>drawn.join(' ').includes('Закройте все двери'),3000);
+    assert(!drawn.some(line=>line.includes('Сейчас — ')));
+    assert.strictEqual(cabinSeen.length,restoreAt);
+    door(closed);
+    await until('saved favourite restored after BMW',()=>matches(0) && vals().every(c=>c && c.bright>0) &&
+        drawn.some(line=>line.includes('Сейчас — ')),8000);
+    assert.deepStrictEqual(cabinSeen.slice(restoreAt).map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
+    const readsBefore=lightReads;
+    await tap('llook|'+mine);
+    await until('already selected favourite checked',()=>lightReads>readsBefore &&
+        drawn.some(line=>line.includes('Сейчас — ')),4000);
+    assert.strictEqual(cabinSeen.length,restoreAt+9);
+    assert.strictEqual(JSON.stringify(store.looks),allSaved);
+    await tap('p96button|llooksdone');
+    ok('G30 favourites: blocked notice, resume, BMW displacement and repeated tap without a flash');
     await tap('lcol|0');
     const ordinary = () => vals().every(c => is(c, P.COLOURS[0][1]));
     await until('ordinary colour after scheme', ordinary);

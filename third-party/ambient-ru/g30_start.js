@@ -183,16 +183,28 @@ function rollback(out) {
 function defer(out, why, permanent, noReply) {
     const pending = out._group;
     if (!pending) return false;
-    const wait = [600, 1500, 3000][pending.retries++];
-    if (permanent || !wait || out.now() - pending.since > 30000) {
+    // A provider can stay "available" throughout wake-up, including the
+    // white welcome light. Retry only preflight reads, releasing the bus
+    // between attempts. Bound the number of polls and the elapsed time.
+    const wait = [600,1500,3000,3500,4000,5000,6500,8000,10000,12000,15000,15000][pending.retries++];
+    const age = out.now() - pending.since;
+    if (permanent || !wait || age < 0 || age + wait > 90000) {
         const choice = out.scene;
         cancel(out);
+        // A long wait can outlive the 60 s hold of the OLD pair. Do not
+        // let the normal renewal loop repaint that expired look by zone.
+        if (out.scene && out.scene.g30 && !out.lit(out.now())) {
+            out.scene = null;
+            out.state = 'car';
+            out._last.clear();
+        }
         if (!permanent && noReply) out._waitingLink = choice;
         status(out, why + ' Схема не применена.');
     } else {
         out._startPending = true;
+        pending.noReply = !!noReply;
         pending.retryAt = out.now() + wait;
-        status(out, why + ' Повторим общий старт.');
+        status(out, why + ' Повторим проверку.');
     }
     return true;
 }
@@ -261,7 +273,10 @@ async function attempt(out, hold) {
     const now = out.now();
     const expired = current.every(v => !v || (v.at !== -Infinity && now - v.at >= v.hold * 1000));
     const differentLevel = out.startCalibration && out.startCalibration.level !== p.level;
-    if (!test && !(out.autoStart ? changed || expired : out.startVerified && changed)) {
+    // _last records our commands, not what the car is displaying. An
+    // explicit repeat must work even before the previous hold expires.
+    const recheck = !test && out.autoStart && out._group && complete;
+    if (!test && !(out.autoStart ? changed || expired || recheck : out.startVerified && changed)) {
         out._group = null;
         return false;
     }
@@ -277,6 +292,7 @@ async function attempt(out, hold) {
     }
     const learn = !test && out.autoStart && (!out.startVerified || differentLevel);
     const token = out._startId, scene = out.scene, start = out.now();
+    let intact = false, verified = null;
     let noReply = false, touched = false, trayOnly = true, darkAt = null, revealed = false;
     let profile = test || learn ? null : out.startCalibration, phase = 'Блок';
     const valid = () => {
@@ -349,7 +365,12 @@ async function attempt(out, hold) {
                         settling = true;
                         continue;
                     }
-                    if (probe && !r) noReply = true;
+                    if (!write && !touched && !r) noReply = true;
+                    if (!write && !touched && nrc && nrc !== 0x21 && nrc !== 0x78) {
+                        const err = new Error(phase + '. Отказ BDC ' + nrc.toString(16).toUpperCase() + '.');
+                        err.incompatible = true;
+                        throw err;
+                    }
                     const label = write ? (data[2] ? 'Запись №' + data[2] : 'Общая запись') : phase;
                     fail(label + (nrc ? '. Отказ BDC ' + nrc.toString(16).toUpperCase() + '.' :
                         r ? '. Неверный ответ BDC.' : '. Нет ответа BDC.'));
@@ -372,6 +393,13 @@ async function attempt(out, hold) {
                             out.log.info('lights: G30 ' + phase + ' NAD ' + e.nad + ', ' +
                                 e.flags.join('/') + ', ' + e.level + ' %');
                             e.message = phase + '. ' + e.message;
+                        }
+                        if (!touched && out._group && (e.entry || e.flags)) {
+                            // Even across two attempts a single clear snapshot
+                            // after a flag is insufficient. While the warning
+                            // persists use spaced polls, not a burst of reads.
+                            if (out._group.confirm && !pending) throw e;
+                            out._group.confirm = true;
                         }
                         if (mode === 'confirm' || !canSettle(e, pending, mode === 'entry' && !touched)) throw e;
                         pending = e;
@@ -413,6 +441,21 @@ async function attempt(out, hold) {
             }
             phase = 'Карта зон';
             let reference = await read('entry');
+            if (out._group && out._group.confirm && !extra) {
+                await pause(350);
+                reference = await read('confirm');
+            }
+            if (recheck) {
+                const last = out._groupSample;
+                const sample = last && last.level === p.level && exact(last.base,p.base) &&
+                    exact(last.accent,p.accent) ? last.zones : null;
+                const matches = ls => !discrepancy(ls,p,profile && profile.levels,sample);
+                if (!matches(reference)) {
+                    await pause(350);
+                    reference = await read('confirm');
+                }
+                if (matches(reference)) { intact = true; return; }
+            }
             if (test) {
                 // A stale acknowledgment or factory fade can leave one or
                 // more LEDs behind. Directly restore only those LEDs once,
@@ -527,6 +570,7 @@ async function attempt(out, hold) {
             phase = 'После старта';
             const check = ls => discrepancy(ls,p,profile && profile.levels,test && reference);
             const first = await read();
+            verified = first;
             let mismatch = check(first);
             // One module may report its previous green for one sample.
             // Reuse the bounded re-read. Do not learn levels from that frame.
@@ -539,6 +583,7 @@ async function attempt(out, hold) {
                 out.log.info('lights: G30 после старта. ' + mismatch);
                 await pause(450);
                 const second = await read();
+                verified = second;
                 mismatch = check(second);
                 // First automatic start or a new slider level. Learn only
                 // from two live frames after the reveal. Never use an old
@@ -549,6 +594,7 @@ async function attempt(out, hold) {
                     const issue = unstable(sample, previousFrame ? second : first, p);
                     if (issue) fail('После старта. ' + issue);
                     profile = {model:PROOF,level:p.level,levels:sample.map(l=>l.bright)};
+                    verified = sample;
                     mismatch = check(sample);
                 }
             }
@@ -556,6 +602,16 @@ async function attempt(out, hold) {
             valid();
         });
         valid();
+        out._unconfirmed = null;
+        if (intact) {
+            // A read does not renew the physical hold. Keep original times.
+            out._group = null;
+            out._checkAt = out._checks = 0;
+            out._fails = 0; out.error = null;
+            status(out, 'Схема уже включена. Проверены все 19 зон.');
+            return true;
+        }
+        out._groupSample = {base:p.base,accent:p.accent,level:p.level,zones:verified};
         if (test || learn) saved(out, true, profile);
         // Refresh the short calibration hold individually, once. For a
         // verified start, schedule ordinary renewals from the send time.
@@ -570,7 +626,7 @@ async function attempt(out, hold) {
         const msg = e && e.message;
         if (!test && !touched && !interrupted && defer(out,
             msg && /^[А-ЯЁ]/.test(msg) ? msg : 'Нет связи с блоком подсветки.',
-            e && e.incompatible, noReply)) return true;
+            e && (e.incompatible || (e.flags && !e.paired && !e.foot07)), noReply)) return true;
         if (interrupted && out.scene !== scene && !touched) return true;
         status(out, (msg && /^[А-ЯЁ]/.test(msg) ? msg : phase + '. Ошибка связи с BDC.') +
             (interrupted ? '' : ' Без общего старта.'));
@@ -578,6 +634,7 @@ async function attempt(out, hold) {
         // only the *current* scene or hands back to BMW. A hold/stop means
         // no writes at all; the short override then expires in the module.
         if (touched) {
+            if (!interrupted && !test) out._unconfirmed = scene;
             if (trayOnly) out._last.delete(p.all[TRAY - 1]);
             else out._last.clear();
             out._frame = null;

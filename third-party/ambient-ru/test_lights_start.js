@@ -156,8 +156,86 @@ async function petrolReadback() {
     console.log('Lights RU G30: '+checked+' petrol readbacks and original gold/emerald favourite OK');
 }
 
+async function drainPreflight(c) {
+    for (let i=0;i<13 && c.out._group;i++) {
+        const due=c.out._group.retryAt;
+        assert(due>=c.t && due-c.out._group.since<=90000);
+        c.t=due;
+        c.out.redraw(); await c.wait();
+    }
+    assert(!c.out._group);
+}
+
+async function favourites() {
+    const order=[0,3,6,9,12,15,16,18,0];
+    // Tapping the same tile must read the car. Avoid a flash if the
+    // lighting is still correct, even if a single stale frame arrives.
+    for(let i=0;i<G.pairs.length;i++) {
+        const c=bench({autoStart:true});
+        await c.show(i); await c.settle();
+        const at=Array.from(c.out._last.values()).map(l=>l.at);
+        await c.show(i);
+        assertEqual(c.writes,[]); assertEqual(c.reads,1);
+        assertEqual(Array.from(c.out._last.values()).map(l=>l.at),at);
+        c.reset();
+        c.read=(n,m)=>{ if(n===1)m[7]=0; return m; };
+        await c.show(i);
+        assertEqual(c.writes,[]); assertEqual(c.reads,2);
+        // Same requested brightness. A car colour closer to one of the
+        // two target hues is still different from the last readback.
+        c.reset(); c.read=null;
+        c.live[0]=[80,100,77,31];
+        await c.show(i);
+        assertEqual(c.writes.map(d=>d[2]),order);
+        assert(c.writes.slice(0,8).every(dark) && reveal(c.writes[8]));
+        assertEqual(c.live,colours(i,80)); c.out.stop();
+    }
+    for (const mode of ['welcome','foot','paired','busy','timeout','persistent','hot','nrc','change','stop']) {
+        const c=bench({autoStart:true});
+        const start=c.t;
+        let clean=0;
+        c.read=(n,m)=>{
+            if(c.writes.length) return m;
+            if(mode==='hot') { m[10]=1; return m; }
+            if(mode==='nrc') return [127,34,49];
+            if(c.t-start>=41000 && mode!=='persistent') { clean++; return m; }
+            if(mode==='timeout') return null;
+            if(mode==='busy') return [127,34,33];
+            if(mode==='paired') for(let j=0;j<10;j++) m[9+j*10]=m[11+j*10]=7;
+            else if(mode==='foot'||mode==='persistent') m[189]=m[191]=7;
+            else m[188]=1;
+            return m;
+        };
+        await c.show(1);
+        assertEqual(c.writes,[]);
+        if(mode==='change'||mode==='stop') {
+            c.read=null;
+            if(mode==='stop') c.out.carColour();
+            else await c.show(5);
+            await c.wait(); c.t+=3000; c.out.redraw(); await c.wait();
+            assertEqual(c.writes.map(d=>d[2]),mode==='stop'?[]:order);
+            if(mode==='change') assertEqual(c.live,colours(5,80));
+        } else {
+            await drainPreflight(c);
+            if(['persistent','hot','nrc'].includes(mode)) {
+                assertEqual(c.writes,[]);
+                if(mode!=='persistent') assertEqual(c.reads,1);
+                assert(!c.out.scene && c.out.startNote.includes('Схема не применена.'));
+            } else {
+                assert(clean>= (['welcome','foot','paired'].includes(mode)?2:1),mode);
+                assertEqual(c.writes.map(d=>d[2]),order,mode);
+                assert(c.writes.slice(0,8).every(dark) && reveal(c.writes[8]));
+                assertEqual(c.live,colours(1,80));
+            }
+        }
+        c.out.stop();
+    }
+    console.log('Lights RU G30: 14 repeated favourites, 41s wake delays, faults, cancellation and replacement OK');
+}
+
 async function run() {
     await petrolReadback();
+    await favourites();
     // On first use restore the previously working seven lines in one
     // normal write. No second broadcast when refreshing the twelve others.
     for(let i=0;i<G.pairs.length;i++) {
@@ -328,7 +406,7 @@ async function run() {
         c.read=()=>null;
         const choice=G.make(1,80);
         c.out.show(choice); await c.wait();
-        for(let i=0;i<3;i++){ c.t+=3100; c.out.redraw(); await c.wait(); }
+        await drainPreflight(c);
         assert.strictEqual(c.out._waitingLink,choice);
         assertEqual(c.writes,[]);
         c.out.carColour();
@@ -347,6 +425,7 @@ async function run() {
         if (action==='replace') { c.read=null; await c.show(3); }
         if (action==='stop') c.out.stop();
         if (action==='cancel') c.out.cancelStart();
+        await drainPreflight(c);
         for (let k=0;k<6;k++) { c.t+=3001; c.out.redraw(); await c.wait(); }
         assert(!c.out._group && !c.out._startPending);
         if (action==='replace') {
@@ -356,9 +435,14 @@ async function run() {
         } else {
             assertEqual(c.writes,[]);
             assertEqual(c.live,colours(1,80));
-            if (action!=='stop') assertEqual(c.out.scene,previous);
-            if (action==='persistent') assertEqual(c.reads,8);
-            else assert(c.reads<=2);
+            if (action==='persistent') {
+                assert(c.reads > 8 && c.reads <= 26);
+                assert(c.t>61000 && !c.out.scene && c.out._waitingLink);
+                assertEqual(c.out._last.size,0);
+            } else {
+                if (action!=='stop') assertEqual(c.out.scene,previous);
+                assert(c.reads<=2);
+            }
         }
         c.out.stop();
     }
