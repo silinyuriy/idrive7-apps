@@ -18,6 +18,9 @@ def run(node, root, source):
     js = once(js, "path.join(dir, 'main.js')", "path.join(dir, 'garage_app.js')")
     # Isolate the simulated controllers. Otherwise two runs both use the same file in /tmp.
     js = once(js, "const path = require('path');", """const path = require('path');
+// Each mock head unit has its own diagnostic queue. Real apps on
+// the same head unit still share claims within the same process group.
+process.env.MGU_LINK_CLAIMS = path.join(__dirname, 'claims-' + process.pid);
 const join = path.join;
 path.join = (...parts) => {
     if (parts[0] === '/tmp' && /^p96-ambient/.test(parts[1])) parts[0] = __dirname;
@@ -74,7 +77,8 @@ path.join = (...parts) => {
     # covers a new search and a warm boot with a cached layout separately.
     boot = g30[:g30.index('    await global.__p96app.start(ctx);')] + """
     const G = require(path.join(dir, 'g30')), lin = require(path.join(dir, 'lin'));
-    proxyOk = true;
+    const mode = process.argv[2];
+    proxyOk = mode !== 'late';
     const grouped = process.argv[2] !== 'unverified';
     if (grouped) store.g30Start = require(path.join(dir, 'g30_start')).PROOF;
     store.g30DoorV2 = true;
@@ -83,14 +87,46 @@ path.join = (...parts) => {
     if (!grouped) store.g30DoorV4 = true;
     if (process.argv[2] === 'cold') store.doorRed = 'on';
     store.ambientKept = {scene:G.make(2,70), regions:{},sent:true};
-    if (process.argv[2] === 'warm') {
+    if (['warm','late','wake','provider','cached-empty'].includes(mode)) {
         store.g30KeepLit = true; // obsolete v166 preference must have no effect
         store.lightsKnown = BUS[0].locs.map((loc,n)=>Object.assign(lin.place(loc),{bus:0,nad:n+1}));
     }
-    await global.__p96app.start(ctx);
+    const impl = global.__p96app;
+    let stop;
+    const bg = {settings, signals, log:ctx.log, dataDir:ctx.dataDir, spec:ctx.spec,
+        app:{startReason:'CONFIG_STATE'}, onPanic:f=>{stop=f;}};
+    await impl.background(bg);
+    assert.deepStrictEqual(Object.keys(watchers), [], 'never start for installation');
+    bg.app.startReason = 'AUTOSTART';
+    if (mode === 'headless') {
+        store.bmwOnly=true;
+        await impl.background(bg);
+        delete store.bmwOnly;
+        store.demo='on';
+        await impl.background(bg);
+        delete store.demo;
+        assert.deepStrictEqual(Object.keys(watchers), [], 'BMW and demo');
+        await impl.background(bg);
+        assert.strictEqual(renderFn,null);
+        renderFn = async () => {};
+        stop(true);
+    } else {
+        bg.app.rhmiApplication = {};
+        await impl.background(bg);
+        assert.deepStrictEqual(Object.keys(watchers), [], 'no duplicate for normal start');
+        await impl.start(ctx);
+    }
     await sleep(200);
     assert.strictEqual(cabinSeen.length,0,'wait for fresh signals');
-    watchers['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({statusConditionVehicle:7});
+    const state = n => watchers['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({statusConditionVehicle:n});
+    if (mode==='late') proxyOk = true; // the proxy failed before anyone opened the app
+    if (mode==='wake') {
+        state(2);
+        await sleep(1100);
+        assert.strictEqual(cabinSeen.length,0);
+    }
+    const awakened = Date.now();
+    state(mode==='engine' ? 5 : 7);
     if (!grouped) {
         watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({statusDoorSwitchPSD:1});
         await sleep(3400);
@@ -102,7 +138,17 @@ path.join = (...parts) => {
     speed(0);
     watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({
         statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
-    await until('automatic start at boot',()=>cabinSeen.some(w=>w.bright>0),7000);
+    if (mode==='headless') {
+        await sleep(1200);
+        assert.strictEqual(sent.length,0,'global stop respected at startup');
+        stop(false);
+    }
+    await until('automatic start at boot',()=>cabinSeen.some(w=>w.bright>0),mode==='provider'?12000:7000);
+    if (mode==='provider') assert(Date.now()-awakened>=7500);
+    if (mode==='empty') assert(lightReads>=4);
+    if (mode==='cached-empty') assert(lightReads>=5 && Date.now()-awakened>=3500);
+    if (mode==='late') assert(Date.now()-awakened>=1500);
+    console.log('G30 ' + mode + ' mock, ms until common reveal: ' + (Date.now()-awakened));
     assert.strictEqual(store.g30DoorV4,true);
     assert.strictEqual(store.doorRed,grouped ? 'on' : 'off');
     assert.deepStrictEqual(cabinSeen.map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
@@ -115,6 +161,41 @@ path.join = (...parts) => {
     await sleep(950);
     assert.strictEqual(cabinSeen.length,9, 'no second wave on refresh');
     assert(store.g30Start,'automatic readback without Check start');
+    if (mode==='cached-empty') assert(lightReads>=6,'live readback after the common start');
+    if (mode==='engine' || mode==='headless') {
+        assert(sent.every(x=>/^40 (22 (DA 5F|F1 50)|2E DA 5E)/.test(x)),JSON.stringify(sent));
+        // Ignition without reset: keep brightness and do not refresh TTL.
+        if (mode==='engine') {
+            const reads=lightReads;
+            state(7);
+            await until('ignition readback',()=>lightReads>reads,3500);
+            await sleep(450);
+            state(8); state(10);
+            assert.strictEqual(lightReads,reads+1);
+            assert.strictEqual(cabinSeen.length,9);
+            state(5);
+        } else {
+            state(2);
+            await sleep(400);
+            assert.strictEqual(cabinSeen.length,9);
+        }
+        // Replace the previous valid scene as the body module might on
+        // engine start or unlock. No user action and no cache expiry.
+        for (const k of Object.keys(cabin)) cabin[k] = {rgb:carRgb,bright:35,secs:0};
+        state(7);
+        speed(0);
+        await until('new reveal after displacement',()=>cabinSeen.length>=18,5000);
+        await sleep(500);
+        const extra=cabinSeen.slice(9);
+        assert.deepStrictEqual(extra.map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
+        assert(extra.slice(0,8).every(w=>!w.bright));
+        for (let n=1;n<=19;n++) {
+            const c=cabin['0/'+n];
+            assert(c && c.bright===70 && is(c,G.pairs[2][G.accents.includes(n)?1:2]));
+        }
+        ok('G30 '+mode+', one restore per genuine reset');
+        process.exit(0);
+    }
     // Reproduce an entry cycle with the app in the background. Even with
     // verified startup enabled a door close must not stage a dark frame.
     const door = watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus;
@@ -151,11 +232,78 @@ path.join = (...parts) => {
     process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1);});
 """
+    # Keep both app and sleep listener, like separate subscriptions on MGU.
+    boot = once(boot, "watchers[iface] = Object.assign(watchers[iface] || {}, handlers);", """
+        const all = watchers[iface] || (watchers[iface] = {});
+        for (const k of Object.keys(handlers)) {
+            const old = all[k];
+            all[k] = !old ? handlers[k] : v => { old(v); handlers[k](v); };
+        }""")
+    boot = once(boot, 'lightReads++;', """lightReads++;
+            if (process.argv[2]==='empty' && lightReads===1) return echo.concat([255]);
+            if (process.argv[2]==='cached-empty' && lightReads<=3) {
+                assert.strictEqual(cabinSeen.length,0,'no visible fallback on an incomplete boot map');
+                if (lightReads===1) return echo.concat([255]);
+                const data = Array(260).fill(0);
+                for (let n=0;n<26;n++) data[10*n]=n<((lightReads-2)*12) ? b.locs[n] : 255;
+                return echo.concat(data);
+            }""")
+    boot = once(boot, 'onAvailable(p, fn) { fn(true);', """onAvailable(p, fn) {
+        if (process.argv[2]==='provider') {
+            fn(false);
+            setTimeout(()=>{this.up=true;fn(true);},8000);
+        } else fn(true);""")
+    boot = once(boot, 'call(p, method, req) {', """call(p, method, req) {
+        if (process.argv[2]==='provider' && !this.up) return Promise.resolve('APP_REQUEST_TEMPORARILY_NOT_ACCEPTED');""")
     (Path(root) / 'boot-g30.js').write_text(boot)
-    for mode in ('cold', 'warm', 'unverified'):
+    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'cached-empty', 'wake', 'provider', 'headless', 'engine'):
         subprocess.run([node, Path(root) / 'boot-g30.js', mode], check=True, timeout=25)
     g30 = once(g30, 'return Promise.resolve({ iface: iface, available: true });',
                'return Promise.resolve({ iface: iface, available: true, proxy:{iface} });')
+    # Press the real buttons while the provider is still offline. Check
+    # built-in and saved pairs, cancellation and last-choice precedence.
+    queue = g30[:g30.index('    await global.__p96app.start(ctx);')] + """
+    const G = require(path.join(dir, 'g30')), LK = require(path.join(dir, 'looks'));
+    const mode = process.argv[2], builtin = mode === 'builtin';
+    store.g30DoorV4 = true;
+    store.looks = [LK.of('Янтарный-синий', G.make(1,70), {}, {}), LK.of('Мятный', G.make(0,70), {}, {})];
+    const before = JSON.stringify(store.looks);
+    proxyOk = false;
+    await global.__p96app.start(ctx);
+    visible('MAIN', true);
+    watchers['de.bmw.infrastructure.VehicleCondition'].VehicleCondition({statusConditionVehicle:7});
+    watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({
+        statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
+    speed(0);
+    await sleep(350);
+    await tap(builtin ? 'p96button|lg30' : 'p96button|llooks');
+    await tap(builtin ? 'lg30|1' : 'llook|0');
+    await until('pending connection', () => drawn.join(' ').includes('Подключаемся к блоку'), 3000);
+    if (mode === 'replace') await tap('llook|1');
+    if (mode === 'stop') await tap('lstopall');
+    assert.strictEqual(cabinSeen.length, 0);
+    assert(!drawn.some(line=>line.includes('Сейчас — ')));
+    proxyOk = true;
+    if (mode === 'stop') {
+        await sleep(3200);
+        assert.strictEqual(cabinSeen.length, 0);
+        assert(!store.ambientKept);
+    } else {
+        const pair = G.pairs[mode === 'replace' ? 0 : 1];
+        await until('apply choice after link becomes available', () =>
+            vals().every(c=>c && c.bright>0), 9000);
+        for (let n=1;n<=19;n++) assert(is(cabin['0/'+n], pair[G.accents.includes(n) ? 1 : 2]));
+        assert.deepStrictEqual(cabinSeen.map(w=>w.nad),[0,3,6,9,12,15,16,18,0]);
+        assert(cabinSeen.slice(0,8).every(w=>!w.bright));
+    }
+    assert.strictEqual(JSON.stringify(store.looks), before);
+    ok('G30 offline favourite, ' + mode);
+    process.exit(0);
+})().catch(e=>{console.error(e);process.exit(1);});
+"""
+    (Path(root) / 'queue-g30.js').write_text(queue)
+    for mode in ('builtin', 'saved', 'replace', 'stop'):
+        subprocess.run([node, Path(root) / 'queue-g30.js', mode], check=True, timeout=20)
     g30 += """
     const G = require(path.join(dir, 'g30'));
     await tap('p96step|lzone|+');

@@ -24,3 +24,4 @@ Lights RU 0.6.171. Increase G30 red door pulse resolution and adjust the ramp to
 Lights RU 0.6.172. Update G30 colours and provide seven mirrored schemes on a second tab.
 Lights RU 0.6.173. Name G30 pairs by strip colour and distinguish Petrol from the previous Emerald on readback.
 Lights RU 0.6.174. Use Petrol #005F6A for both G30 pairs and their mirrors. Preserve saved RGB values.
+Lights RU 0.6.178. Restore saved G30 colours on wake, stage at zero and verify the shared brightness command.

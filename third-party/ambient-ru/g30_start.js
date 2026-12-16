@@ -37,6 +37,17 @@ function plan(out) {
     return { all, wants, level, accent: s.upper.rgb.slice(), base: s.lower.rgb.slice() };
 }
 
+// During wake a valid positive response may contain just a header,
+// empty slots or a subset of the expected positions. Never use those
+// partial data to write. A different layout or any fault is not empty.
+function waking(data, r, all) {
+    if (data === ID) return r.length < 6;
+    if (data !== READ || r.length > 264) return false;
+    const ls = Lin.parseStatus(0,r);
+    return ls && ls.length < all.length && ls.every(l => !l.fault && all[l.nad - 1] &&
+        l.loc === all[l.nad - 1].loc && !r[3 + (l.nad - 1) * 10 + 5]);
+}
+
 // Read the actual DID, never the discovery cache (which can retain a silent
 // bus). The 07/00/07/00 records in the owner's captures are not all-clear.
 function inventory(raw) {
@@ -67,7 +78,15 @@ function inventory(raw) {
         if (!white.length && faults.every(l => {
             const i = 3 + (l.nad - 1) * 10;
             return raw[i+6] === 7 && raw[i+7] === 0 && raw[i+8] === 7 && raw[i+9] === 0;
-        })) problem.paired = faults.map(l => l.nad);
+        })) {
+            problem.paired = faults.map(l => l.nad);
+            // Keep the two recorded initial states separate from healthy
+            // maps. Neither a count nor the first nonzero byte is enough.
+            if (ls.every(l => l.bright <= 100) && [
+                [1,2,3,4,5,6,7,8,9,10,11,13,19],
+                [1,2,4,5,7,8,10,11,13,19]
+            ].some(ids => exact(ids, problem.paired))) problem.initial = ls;
+        }
         throw problem;
     }
     if (white.length) {
@@ -226,7 +245,10 @@ async function attempt(out, hold) {
     const now = out.now();
     const expired = current.every(v => !v || (v.at !== -Infinity && now - v.at >= v.hold * 1000));
     const differentLevel = out.startCalibration && out.startCalibration.level !== p.level;
-    if (!test && !(out.autoStart ? changed || expired : out.startVerified && changed)) return false;
+    // BMW can reclaim the LEDs on ignition without stopping the app.
+    // Our last accepted writes are not evidence of the current output.
+    const recheck = !test && out.autoStart && complete;
+    if (!test && !(out.autoStart ? changed || expired || recheck : out.startVerified && changed)) return false;
     if (!test && !out.autoStart && differentLevel) {
         status(out, 'Общий старт проверен при яркости ' + out.startCalibration.level + ' %.');
         return false;
@@ -235,6 +257,7 @@ async function attempt(out, hold) {
     if (denied) { status(out, denied); return false; }
     const learn = !test && out.autoStart && (!out.startVerified || differentLevel);
     const token = out._startId, scene = out.scene, start = out.now();
+    let intact = false, verified = null, zeroOnly = null;
     let touched = false, trayOnly = true, darkAt = null, revealed = false;
     let profile = test || learn ? null : out.startCalibration, phase = 'Блок';
     const valid = () => {
@@ -262,10 +285,12 @@ async function attempt(out, hold) {
             };
             const exchange = async (sid, data, settling) => {
                 const write = sid === 0x2e;
-                // The gateway can keep a LIN inventory pending for several
-                // seconds. One retry for a missing/busy preflight READ only.
+                // A cached layout still needs a fresh inventory. The first
+                // successful read can be empty before all modules wake up.
                 // Never replay an ambiguous write or stretch a dark interval.
                 const probe = !write && !touched && !settling;
+                const wakingUp = probe && out.autoStart && !test;
+                const waits = wakingUp ? [500,1000,2000] : [500];
                 for (let pass = 0; ; pass++) {
                     valid();
                     const budget = Math.min(start + 45000,
@@ -282,15 +307,18 @@ async function attempt(out, hold) {
                         r = null;
                     }
                     valid();
-                    if (ok(r, sid, data)) {
+                    const positive = ok(r, sid, data);
+                    const incomplete = positive && wakingUp && waking(data, r, p.all);
+                    const nrc = r && r[0] === 0x7f && r[1] === sid && r[2];
+                    if (probe && pass < waits.length && (!r || incomplete || nrc === 0x21 || nrc === 0x78) &&
+                        out.now() - start + waits[pass] < 30000) {
+                        status(out, phase + '. Повторное чтение…');
+                        await pause(waits[pass]);
+                        continue;
+                    }
+                    if (positive) {
                         if (write) { out.writes++; out._times.push(out.now()); }
                         return r;
-                    }
-                    const nrc = r && r[0] === 0x7f && r[1] === sid && r[2];
-                    if (probe && !pass && (!r || nrc === 0x21 || nrc === 0x78)) {
-                        status(out, phase + '. Повторное чтение…');
-                        await pause(500);
-                        continue;
                     }
                     const label = write ? (data[2] ? 'Запись №' + data[2] : 'Общая запись') : phase;
                     fail(label + (nrc ? '. Отказ BDC ' + nrc.toString(16).toUpperCase() + '.' :
@@ -314,6 +342,14 @@ async function attempt(out, hold) {
                             out.log.info('lights: G30 ' + phase + ' NAD ' + e.nad + ', ' +
                                 e.flags.join('/') + ', ' + e.level + ' %');
                             e.message = phase + '. ' + e.message;
+                        }
+                        // Only the two captured, unchanged *paired* maps
+                        // qualify for a zero-output preparation. Do not mark
+                        // these faults clean or re-use this as a proof.
+                        if (mode === 'entry' && out.autoStart && !test && !touched && !clean &&
+                            e.initial && pending && pending.initial && exact(e.paired, pending.paired)) {
+                            zeroOnly = e;
+                            return e.initial;
                         }
                         if (mode === 'confirm' || !canSettle(e, pending, mode === 'entry' && !touched)) throw e;
                         pending = e;
@@ -348,6 +384,20 @@ async function attempt(out, hold) {
             if (id.length < 6 || id[3] !== 15 || id[4] !== 38 || id[5] !== 128) fail('Для этого блока общий старт недоступен.');
             phase = 'Карта зон';
             let reference = await read('entry');
+            if (recheck) {
+                const last = out._groupSample;
+                const sample = last && last.level === p.level && exact(last.base,p.base) &&
+                    exact(last.accent,p.accent) ? last.zones : null;
+                const matches = ls => !discrepancy(ls,p,profile && profile.levels,sample);
+                if (!zeroOnly && !matches(reference)) {
+                    await pause(350);
+                    reference = await read('confirm');
+                }
+                if (!zeroOnly && matches(reference)) { intact = true; return; }
+                // A failed read or a displaced cached look must not suppress
+                // the ordinary addressed recovery if staging then fails.
+                out._last.clear();
+            }
             if (test) {
                 // A stale acknowledgment or factory fade can leave one or
                 // more LEDs behind. Directly restore only those LEDs once,
@@ -429,7 +479,28 @@ async function attempt(out, hold) {
             darkAt = out.now();
             await put(Lin.writeFrame(0, 0, p.base, 0, STAGE_S));
             for (const nad of G.accents) await put(Lin.writeFrame(0, nad, p.accent, 0, STAGE_S));
-            let dark = await read();
+            // The original manual check followed individual writes. If
+            // the same recorded 07 pairs persist, give only those modules
+            // their own addressed frame at ZERO, under the same deadline.
+            // Never energise the group based on a faulted inventory.
+            if (zeroOnly) {
+                for (const nad of zeroOnly.paired) {
+                    if (!G.accents.includes(nad))
+                        await put(Lin.writeFrame(0,nad,p.base,0,STAGE_S));
+                }
+                await pause(200);
+            }
+            let dark;
+            try { dark = await read(zeroOnly ? 'confirm' : null); }
+            catch (e) {
+                // A cached reply can still carry the original paired flags.
+                // Allow one extra read only. Two clean full samples remain
+                // mandatory before applying any shared brightness.
+                if (!zeroOnly || !e.paired || !e.paired.every(n => zeroOnly.paired.includes(n)) ||
+                    out.now() - darkAt + 4600 >= MAX_DARK_MS) throw e;
+                await pause(300);
+                dark = await read('confirm');
+            }
             // A delayed LIN snapshot may still contain the *exact* pre-stage
             // readings on a subset of addresses. Do not retry a write, accept
             // nonzero brightness or extend the dark deadline. One bounded
@@ -437,19 +508,28 @@ async function attempt(out, hold) {
             const staleDark = dark.some(l => l.bright) ? dark.every((l,i) => !l.bright ||
                 (l.bright === reference[i].bright && exact(l.rgb,reference[i].rgb))) :
                 dark.some(l => oldGreen(l,p));
-            if (staleDark && out.now() - darkAt + 4000 < MAX_DARK_MS) {
+            const black = l => l.rgb.every(c => c === 0);
+            const partial = ls => ls.some(black) && !ls.every(black);
+            const checkDark = ls => {
+                const glowing = ls.find(l => l.bright !== 0);
+                if (glowing) fail('Зона ' + glowing.nad + '. Яркость ' + glowing.bright + ' вместо 0.');
+                // Some modules report actual output (black) when off.
+                // A reported non-black hue must independently match.
+                const wrong = ls.find(l => !black(l) && !hue(l,p));
+                if (wrong) fail('Подготовка. Зона ' + wrong.nad + '. ' + colourError(wrong,p));
+            };
+            if (zeroOnly || (out.autoStart && !test && partial(dark))) {
+                checkDark(dark);
+                await pause(350);
+                dark = await read('confirm');
+            } else if (staleDark && out.now() - darkAt + 4000 < MAX_DARK_MS) {
                 status(out, 'Сверяем готовность всех 19 зон…');
                 await pause(350);
                 dark = await read('confirm');
             }
-            const glowing = dark.find(l => l.bright !== 0);
-            if (glowing) fail('Зона ' + glowing.nad + '. Яркость ' + glowing.bright + ' вместо 0.');
-            // Some modules report zero output while dark. If colour is
-            // available then reject a collapsed palette before turning on.
-            if (!dark.every(l => l.rgb.every(c => c === 0))) {
-                const mismatch = discrepancy(dark,p,dark.map(() => 0));
-                if (mismatch) fail('Подготовка. ' + mismatch);
-            }
+            checkDark(dark);
+            if ((!out.autoStart || test) && partial(dark))
+                fail('Подготовка. Не все модули сообщили цвет.');
             // The one and only visible group command. Only the initial
             // test uses a short hold here. Never shorten a verified scene.
             await put(brightness(0));
@@ -457,6 +537,7 @@ async function attempt(out, hold) {
             phase = 'После старта';
             const check = ls => discrepancy(ls,p,profile && profile.levels,test && reference);
             const first = await read();
+            verified = first;
             let mismatch = check(first);
             // One module may report its previous green for one sample.
             // Reuse the bounded re-read. Do not learn levels from that frame.
@@ -469,6 +550,7 @@ async function attempt(out, hold) {
                 out.log.info('lights: G30 после старта. ' + mismatch);
                 await pause(450);
                 const second = await read();
+                verified = second;
                 mismatch = check(second);
                 // First automatic start or a new slider level. Learn only
                 // from two live frames after the reveal. Never use an old
@@ -479,6 +561,7 @@ async function attempt(out, hold) {
                     const issue = unstable(sample, previousFrame ? second : first, p);
                     if (issue) fail('После старта. ' + issue);
                     profile = {model:PROOF,level:p.level,levels:sample.map(l=>l.bright)};
+                    verified = sample;
                     mismatch = check(sample);
                 }
             }
@@ -486,6 +569,14 @@ async function attempt(out, hold) {
             valid();
         });
         valid();
+        if (intact) {
+            // A read does not renew the physical hold.
+            out._checkAt = out._checks = 0;
+            out._fails = 0; out.error = null;
+            status(out, 'Схема уже включена. Проверены все 19 зон.');
+            return true;
+        }
+        out._groupSample = {base:p.base,accent:p.accent,level:p.level,zones:verified};
         if (test || learn) saved(out, true, profile);
         // Refresh the short calibration hold individually, once. For a
         // verified start, schedule ordinary renewals from the send time.
@@ -503,8 +594,8 @@ async function attempt(out, hold) {
         // Do not resurrect an old selection. The regular loop reconciles
         // only the *current* scene or hands back to BMW. A hold/stop means
         // no writes at all; the short override then expires in the module.
-        if (touched) {
-            if (trayOnly) out._last.delete(p.all[TRAY - 1]);
+        if (touched || (recheck && !interrupted)) {
+            if (touched && trayOnly) out._last.delete(p.all[TRAY - 1]);
             else out._last.clear();
             out._frame = null;
             if (!out.scene && !out._release.length && !out._stopped) out._release.push({bus: 0});

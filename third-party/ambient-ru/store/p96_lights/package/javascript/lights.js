@@ -176,6 +176,30 @@ class Lights extends EventEmitter {
         this.log.info('lights: body module ' + (this.kind ? this.kind + (this.kind === BDC_G11 ? ' (BDC_G11: its light names)' : '') : 'index not read'));
     }
 
+    // A saved G30 scheme has exactly one supported layout. On wake read
+    // just that map. No search on a second bus, write probe or blind mode.
+    // The full ID, lamp status and safety checks still run before staging.
+    async wakeG30(allowed) {
+        const did = BUSES[0].read;
+        const frame = await exclusive(this.diag, physical => {
+            if (!allowed() || this._stopped || this.held || this.bdc !== BDC) return null;
+            return physical(BDC, 0x22, did, 4000, echo(0x22, did),
+                {maxRetries:0, pendingTimeoutMs:4000, callTimeoutMs:4000, hardTimeoutMs:4000});
+        });
+        if (!frame || (frame.length !== 263 && frame.length !== 264) ||
+            !allowed() || this._stopped || this.held) return false;
+        const found = parseStatus(0, frame);
+        if (!G30.matches(found)) return false;
+        this.lights = found;
+        this.blind = this.readFail = false;
+        this.error = null;
+        this.state = this.scene ? 'ours' : 'car';
+        this._frame = null;
+        this.emit('found', found.map(l => Object.assign({}, l)));
+        this.emit('change');
+        return true;
+    }
+
     /** Reads which lights the car has (the ones known so far stay while it reads, and when nothing answers). */
     async find(opts) {
         const force = !!(opts && opts.force);
@@ -814,6 +838,9 @@ class Lights extends EventEmitter {
                 if (this._checkAt && this.now() >= this._checkAt && !this._release.length) { this._checkAt = 0; this._again(); continue; }
                 if ((this._startPending || this._startTest) && !this._doorReturns.size) {
                     if (await Start.attempt(this, HOLD_S)) continue;
+                    // A second selection can arrive at the await even when
+                    // attempt returned false for the first one.
+                    if (this._startPending && !this._release.length) continue;
                     if (this._stopped || this.held) return;
                 }
                 const w = this._next();

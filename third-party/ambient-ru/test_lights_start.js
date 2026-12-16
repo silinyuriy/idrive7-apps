@@ -156,7 +156,80 @@ async function petrolReadback() {
     console.log('Lights RU G30: '+checked+' petrol readbacks and original gold/emerald favourite OK');
 }
 
+// Replay the two observed entry inventories verbatim. What happens after
+// zero-output preparation is simulated, including stale and adverse replies.
+async function automaticG30() {
+    const capture = (rec,m,flagsOnly) => {
+        const offset = flagsOnly ? 6 : 0;
+        rec.records.forEach(([nad,row])=>m.splice(3+(nad-1)*10+offset,
+            10-offset,...Buffer.from(row,'hex').slice(offset)));
+    };
+    for (const rec of records) for (let i=0;i<G.pairs.length;i++) {
+        const c = bench({autoStart:true});
+        c.read=(n,m)=>{
+            if (!c.writes.length) capture(rec,m,false);
+            if (n===3 && i%2) capture(rec,m,true);
+            return m;
+        };
+        await c.show(i);
+        assertEqual(c.writes.length,19,c.out.startNote);
+        assertEqual(c.reads,5+i%2);
+        assert(c.writes.slice(0,-1).every(dark) && reveal(c.writes[18]));
+        assert(c.snapshots.slice(0,-1).every(ls=>ls.every(v=>v[0]===0)));
+        assertEqual(c.live,colours(i,80));
+        assert(c.proof);
+        c.out.stop();
+    }
+    for (const mode of ['persistent','again','new','white','other','unpaired','mixed','failed','stop']) {
+        const c = bench({autoStart:true});
+        c.read=(n,m)=>{
+            if (n<=2) {
+                capture(records[1],m,false);
+                if (mode==='white') m[8+18*10]=25;
+                if (mode==='other') m[9]=9;
+                if (mode==='unpaired') m[11]=0;
+                if (mode==='mixed' && n===2) capture(records[0],m,false);
+            }
+            if (mode==='persistent' || (mode==='again' && n===4)) capture(records[1],m,true);
+            if (n===3) {
+                if (mode==='new') m[9+11*10]=m[11+11*10]=7;
+                if (mode==='failed') return null;
+                if (mode==='stop') c.out.stop();
+            }
+            return m;
+        };
+        await c.show(1);
+        assert(!c.proof && !c.writes.some(reveal),mode+' '+c.out.startNote);
+        if (mode==='stop') assert(c.writes.every(dark));
+        else assertEqual(c.live,colours(1,80));
+        if (['white','other','unpaired','mixed'].includes(mode)) assert(!c.writes.some(dark));
+        c.out.stop();
+    }
+    for (const partial of [false,true]) {
+        const c=bench({autoStart:true});
+        c.read=(n,m)=>{
+            if (partial && c.writes.length===8) m[4]=m[5]=m[6]=0;
+            return m;
+        };
+        await c.show(1);
+        assertEqual(c.writes.filter(reveal).length,1);
+        assertEqual(c.live,colours(1,80));
+        c.read=null;
+        c.reset();
+        await c.show(1);
+        assertEqual(c.writes,[]);
+        c.live=colours(3,80);
+        c.reset();
+        await c.show(1);
+        assertEqual(c.writes.filter(reveal).length,1,c.out.startNote);
+        assertEqual(c.live,colours(1,80));
+        c.out.stop();
+    }
+    console.log('Lights RU G30: automatic start on both recorded entry maps, faults and reselect OK');
+}
+
 async function run() {
+    await automaticG30();
     await petrolReadback();
     // On first use restore the previously working seven lines in one
     // normal write. No second broadcast when refreshing the twelve others.
