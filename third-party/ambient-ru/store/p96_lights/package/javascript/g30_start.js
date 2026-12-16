@@ -117,9 +117,29 @@ const scale = rgb => rgb.map(c => c / Math.max(1, ...rgb));
 // amber or red. Use the same normalised comparison for that third hue.
 // A saved look that actually requests emerald still has its own target.
 const previousEmerald = [0, 122, 77];
+// A module may attenuate blue more than green. Measure the effect
+// of changing only blue on that address, while everything is dark.
+// Never use a coefficient from a different LED or a previous scene.
+const halfBlue = [0, G.petrol[1], G.petrol[2] / 2];
+const teal = ([r,g,b]) => g >= 8 && g < 255 && b >= 4 && b < 255 &&
+    r <= Math.min(3, Math.floor(Math.min(g,b)/5));
+function blueChanged(full, half) {
+    // At fixed green, halving blue must cause a clear drop. Allow for
+    // nonlinear drive and integer rounding, never just a 1-3 count wobble.
+    return teal(full) && teal(half) && Math.abs(full[1]-half[1]) <= Math.min(3,full[1]/8) &&
+        full[2]-half[2] > 3 && half[2]*5 <= full[2]*3+2 && half[2]*4+2 >= full[2];
+}
+function matchesPetrol(rgb, ref) {
+    if (!ref || !teal(rgb)) return false;
+    // The reported level can change on reveal. Compare B/G at the
+    // smaller green value, allowing rounding on the dimmer sample.
+    const delta = Math.abs(rgb[2]*ref[1] - ref[2]*rgb[1]) / Math.max(rgb[1],ref[1]);
+    return delta <= Math.max(1, Math.min(3,Math.min(rgb[2],ref[2])/12));
+}
 function oldGreen(l, p) {
     const target = G.accents.includes(l.nad) ? p.accent : p.base;
-    return exact(target, G.petrol) && closer(l.rgb, previousEmerald, target);
+    return exact(target, G.petrol) && closer(l.rgb, previousEmerald, target) &&
+        !matchesPetrol(l.rgb, p.petrol && p.petrol[l.nad]);
 }
 function hue(l, p) {
     const upper = G.accents.includes(l.nad);
@@ -127,13 +147,54 @@ function hue(l, p) {
     return closer(l.rgb, target, other) && !oldGreen(l, p);
 }
 function colourError(l, p) {
-    return oldGreen(l, p) ? 'Петроль не подтверждён.' : 'Не совпал цвет (' + l.rgb.join(',') + ').';
+    return oldGreen(l, p) ? 'Петроль не подтверждён. RGB ' + l.rgb.join('/') + '.' :
+        'Не совпал цвет (' + l.rgb.join(',') + ').';
 }
 function closer(rgb, target, other) {
     const sample = scale(rgb);
     const distance = rgb => scale(rgb).reduce((sum,c,i) => sum + (c - sample[i]) ** 2, 0);
     return rgb.some(c => c > 0) && rgb.every((c,i) => c !== 255 || target[i] >= 254) &&
         distance(target) < distance(other);
+}
+const black = l => l.rgb.every(c => c === 0);
+const partial = ls => ls.some(black) && !ls.every(black);
+function checkOff(ls) {
+    const glowing = ls.find(l => l.bright !== 0);
+    if (glowing) fail('Зона ' + glowing.nad + '. Яркость ' + glowing.bright + ' вместо 0.');
+}
+
+// Only after successful writes and a complete unlit inventory. One repair
+// pass within the original deadline. A lost acknowledgement is never retried.
+async function recoverColours(p, lag, stage, stageBoth, readOff, log) {
+    const ambiguous = lag.filter(l => oldGreen(l,p) && teal(l.rgb));
+    // With many ambiguous modules, a single dark reference followed
+    // by the original two-colour preparation costs fewer frames.
+    const together = ambiguous.length > 0 && ambiguous.length + lag.length > G.accents.length + 2;
+    let sample;
+    if (ambiguous.length) {
+        if (together) await stage(0,halfBlue);
+        else for (const l of ambiguous) await stage(l.nad,halfBlue);
+        sample = await readOff(false);
+        if (ambiguous.some(l => exact(l.rgb,sample[l.nad-1].rgb)))
+            sample = await readOff(true);
+    }
+    if (together) await stageBoth();
+    else for (const l of lag) await stage(l.nad,p.wants[l.nad-1].rgb);
+    let restored = await readOff(false);
+    if (ambiguous.length) {
+        // A stale half-blue reply must never be treated as confirmation.
+        if (ambiguous.some(l => exact(restored[l.nad-1].rgb,sample[l.nad-1].rgb)))
+            restored = await readOff(true);
+        p.petrol = {};
+        for (const l of ambiguous) {
+            const i = l.nad-1, half = sample[i].rgb, full = restored[i].rgb;
+            log.info('lights: G30 №' + l.nad + ' RGB ' + l.rgb.join() +
+                ', B/2 ' + half.join() + ', RGB ' + full.join());
+            if (blueChanged(l.rgb,half) && blueChanged(full,half) && matchesPetrol(full,l.rgb))
+                p.petrol[l.nad] = full;
+        }
+    }
+    return restored;
 }
 // The two saved LIN maps show up to three counts of RGB variation at
 // identical reported brightness. Bound that allowance further on dim
@@ -388,12 +449,16 @@ async function attempt(out, hold) {
                 const last = out._groupSample;
                 const sample = last && last.level === p.level && exact(last.base,p.base) &&
                     exact(last.accent,p.accent) ? last.zones : null;
+                // Only reuse a measurement to check the very same live
+                // scene. Discard it before any new staging, even on wake.
+                if (sample) p.petrol = last.petrol;
                 const matches = ls => !discrepancy(ls,p,profile && profile.levels,sample);
                 if (!zeroOnly && !matches(reference)) {
                     await pause(350);
                     reference = await read('confirm');
                 }
                 if (!zeroOnly && matches(reference)) { intact = true; return; }
+                p.petrol = null;
                 // A failed read or a displaced cached look must not suppress
                 // the ordinary addressed recovery if staging then fails.
                 out._last.clear();
@@ -477,8 +542,12 @@ async function attempt(out, hold) {
             phase = 'Подготовка зон';
             status(out, 'Подготовка цветов при нулевой яркости…');
             darkAt = out.now();
-            await put(Lin.writeFrame(0, 0, p.base, 0, STAGE_S));
-            for (const nad of G.accents) await put(Lin.writeFrame(0, nad, p.accent, 0, STAGE_S));
+            const stage = (nad, rgb) => put(Lin.writeFrame(0, nad, rgb, 0, STAGE_S));
+            const stageBoth = async () => {
+                await stage(0, p.base);
+                for (const nad of G.accents) await stage(nad, p.accent);
+            };
+            await stageBoth();
             // The original manual check followed individual writes. If
             // the same recorded 07 pairs persist, give only those modules
             // their own addressed frame at ZERO, under the same deadline.
@@ -486,7 +555,7 @@ async function attempt(out, hold) {
             if (zeroOnly) {
                 for (const nad of zeroOnly.paired) {
                     if (!G.accents.includes(nad))
-                        await put(Lin.writeFrame(0,nad,p.base,0,STAGE_S));
+                        await stage(nad,p.base);
                 }
                 await pause(200);
             }
@@ -501,34 +570,51 @@ async function attempt(out, hold) {
                 await pause(300);
                 dark = await read('confirm');
             }
-            // A delayed LIN snapshot may still contain the *exact* pre-stage
-            // readings on a subset of addresses. Do not retry a write, accept
-            // nonzero brightness or extend the dark deadline. One bounded
-            // read can disambiguate a cached reply from a lamp still on.
-            const staleDark = dark.some(l => l.bright) ? dark.every((l,i) => !l.bright ||
-                (l.bright === reference[i].bright && exact(l.rgb,reference[i].rgb))) :
-                dark.some(l => oldGreen(l,p));
-            const black = l => l.rgb.every(c => c === 0);
-            const partial = ls => ls.some(black) && !ls.every(black);
-            const checkDark = ls => {
-                const glowing = ls.find(l => l.bright !== 0);
-                if (glowing) fail('Зона ' + glowing.nad + '. Яркость ' + glowing.bright + ' вместо 0.');
-                // Some modules report actual output (black) when off.
-                // A reported non-black hue must independently match.
-                const wrong = ls.find(l => !black(l) && !hue(l,p));
-                if (wrong) fail('Подготовка. Зона ' + wrong.nad + '. ' + colourError(wrong,p));
+            const auto = out.autoStart && !test;
+            const wrong = l => !black(l) && !hue(l,p);
+            const confirm = async () => {
+                await pause(350);
+                return read('confirm');
             };
-            if (zeroOnly || (out.autoStart && !test && partial(dark))) {
-                checkDark(dark);
-                await pause(350);
-                dark = await read('confirm');
-            } else if (staleDark && out.now() - darkAt + 4000 < MAX_DARK_MS) {
+            // A cached reply can still show the exact pre-stage frame.
+            // Never write a correction if any zone is still lit.
+            const lit = dark.some(l => l.bright);
+            const stale = lit ? dark.every((l,i) => !l.bright ||
+                (l.bright === reference[i].bright && exact(l.rgb,reference[i].rgb))) :
+                dark.some(l => auto ? wrong(l) : oldGreen(l,p));
+            let doubleCheck = !!zeroOnly || (auto && partial(dark));
+            if (doubleCheck) checkOff(dark);
+            // After a slow paired wake, reserve time for two final clean
+            // maps. Do not spend another read confirming a wrong hue first.
+            const slow = zeroOnly && stale && out.now() - darkAt > 4000;
+            if (!slow && (doubleCheck || (stale && out.now() - darkAt + 4000 < MAX_DARK_MS))) {
+                const clean = !dark.some(wrong);
                 status(out, 'Сверяем готовность всех 19 зон…');
-                await pause(350);
-                dark = await read('confirm');
+                dark = await confirm();
+                doubleCheck = doubleCheck && !clean;
             }
+            checkOff(dark);
+            const lag = dark.filter(wrong);
+            if (auto && lag.length) {
+                status(out, 'Повторная проверка цвета. Зон — ' + lag.length + '.');
+                dark = await recoverColours(p,lag,stage,stageBoth,async retry => {
+                    const ls = retry ? await confirm() : await read('confirm');
+                    checkOff(ls);
+                    return ls;
+                },out.log);
+                doubleCheck = !!zeroOnly || partial(dark);
+            }
+            const checkDark = ls => {
+                checkOff(ls);
+                const bad = ls.find(wrong);
+                if (bad) fail('Подготовка. Зона ' + bad.nad + '. ' + colourError(bad,p));
+            };
             checkDark(dark);
-            if ((!out.autoStart || test) && partial(dark))
+            if (doubleCheck) {
+                dark = await confirm();
+                checkDark(dark);
+            }
+            if (!auto && partial(dark))
                 fail('Подготовка. Не все модули сообщили цвет.');
             // The one and only visible group command. Only the initial
             // test uses a short hold here. Never shorten a verified scene.
@@ -576,7 +662,7 @@ async function attempt(out, hold) {
             status(out, 'Схема уже включена. Проверены все 19 зон.');
             return true;
         }
-        out._groupSample = {base:p.base,accent:p.accent,level:p.level,zones:verified};
+        out._groupSample = {base:p.base,accent:p.accent,level:p.level,zones:verified,petrol:p.petrol};
         if (test || learn) saved(out, true, profile);
         // Refresh the short calibration hold individually, once. For a
         // verified start, schedule ordinary renewals from the send time.

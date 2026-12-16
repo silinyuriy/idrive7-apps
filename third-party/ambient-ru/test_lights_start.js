@@ -100,7 +100,9 @@ async function petrolReadback() {
                 const b=bench({autoStart:true});
                 let seen=0;
                 b.read=(_,frame)=>{
-                    if (b.writes.length!==stage) return frame;
+                    // A truly stuck module also ignores any correction
+                    // while dark. Keep injecting until the reveal.
+                    if (!b.writes.length || b.writes.some(reveal)!==(stage===9)) return frame;
                     seen++;
                     // Status records put B before G and R.
                     if (mode==='stale' && seen>1) return frame;
@@ -111,7 +113,8 @@ async function petrolReadback() {
                 await b.show(pair);
                 const paint = b.writes.find(d=>d[2]===(upper?nad:0));
                 assertEqual(paint.slice(5,8),[0,95,106]);
-                assertEqual(seen,mode==='petrol' ? 1 : 2);
+                const stuckDark = stage===8 && (mode==='emerald' || mode==='dim-emerald');
+                assertEqual(seen,stuckDark ? 6 : mode==='petrol' ? 1 : 2);
                 if (mode==='petrol' || mode==='stale') {
                     assertEqual(b.writes.map(d=>d[2]),[0,3,6,9,12,15,16,18,0]);
                     assert(b.out.startNote.includes('проверены во всех 19 зонах'));
@@ -156,14 +159,123 @@ async function petrolReadback() {
     console.log('Lights RU G30: '+checked+' petrol readbacks and original gold/emerald favourite OK');
 }
 
+const capture = (rec,m,flagsOnly) => {
+    const offset = flagsOnly ? 6 : 0;
+    rec.records.forEach(([nad,row])=>m.splice(3+(nad-1)*10+offset,
+        10-offset,...Buffer.from(row,'hex').slice(offset)));
+    return m;
+};
+
+// The captured NAD14 probe was a different colour. Use its unequal
+// channel gains to simulate a possible response, not as calibration.
+const probe = require('../../kit/tools/fixtures/ambient_sync_probe_20261209.json');
+const row = Buffer.from(probe.probe,'hex');
+const gains = probe.writes[0].rgb.map((v,i)=>row[3-i]/v);
+function correct(m,i,v) {
+    const rgb = v.slice(1).map((x,k)=>Math.round(x*gains[k]));
+    m.splice(4+i*10,3,...rgb.reverse());
+}
+function oneStart(c,i) {
+    assert(c.proof && /проверены во всех 19 зонах/.test(c.out.startNote),i+' '+c.out.startNote);
+    assert(c.writes.slice(0,-1).every(dark) && reveal(c.writes[c.writes.length-1]));
+    assert(c.snapshots.slice(0,-1).every(ls=>ls.every(v=>v[0]===0)));
+    assertEqual(c.live,colours(i,80));
+}
+async function recoverG30() {
+    let checked = 0;
+    for (let i=0;i<G.pairs.length;i++) {
+        for (const mode of ['tray','all','partial','paired','paired14','pairedOld','lateProbe','lateRestore','dim']) {
+            const c=bench({autoStart:true,live:colours((i+1)%14,80)});
+            let previous, reads=0;
+            c.read=(index,m)=>{
+                if (mode.startsWith('paired') && !c.writes.length && !c.proof)
+                    return capture(records[1],m,false);
+                c.live.forEach((v,n)=>{
+                    if (n===13 || !['tray','partial','paired14'].includes(mode)) correct(m,n,v);
+                    if (mode==='dim' && v[0]) {
+                        const pos = 4+10*n;
+                        for (let k=pos;k<=pos+3;k++) m[k]=Math.round(m[k]*0.7);
+                    }
+                });
+                if (mode==='pairedOld' && index===3) return capture(records[1],m,true);
+                if (c.writes.length && !c.writes.some(reveal)) {
+                    reads++;
+                    if ((mode==='lateProbe' && reads===3) || (mode==='lateRestore' && reads===4)) return previous;
+                    previous=m.slice();
+                }
+                if (mode==='partial' && !c.live[0][0]) m.fill(0,4,7);
+                return m;
+            };
+            await c.show(i);
+            oneStart(c,i);
+            const tray = i===2 || i===6;
+            if (mode==='tray') {
+                assertEqual(c.writes.length,tray?11:9);
+                if (tray) assertEqual(c.writes.slice(8,10).map(d=>d.slice(2,8)),
+                    [[14,1,0,0,95,53],[14,1,0,0,95,106]]);
+            }
+            c.reset();
+            await c.show(i);
+            assertEqual(c.writes,[],mode+' '+i+' '+c.out.startNote);
+            c.out.stop();
+            checked++;
+        }
+        // Every combination and address. The command was acknowledged
+        // but one module is still returning the opposite strip at zero.
+        for (let nad=1;nad<=19;nad++) {
+            const c=bench({autoStart:true});
+            c.read=(_,m)=>{
+                if (c.writes.length===8)
+                    m.splice(4+10*(nad-1),3,...rgb(G.pairs[i][G.accents.includes(nad)?2:1]).reverse());
+                return m;
+            };
+            await c.show(i);
+            oneStart(c,i);
+            assertEqual(c.writes.length,10);
+            assertEqual(c.writes[8].slice(2,8),[nad,1,0,...colours(i,0)[nad-1].slice(1)]);
+            c.out.stop();
+            checked++;
+        }
+    }
+    for (const fault of ['white','lit','flag','lost','stop','late','denied','replaced','stuck','post','half','refused','missing']) {
+        const c=bench({autoStart:true});
+        c.refuse=(_,n)=>{
+            if (n===9 && fault==='refused') return [0x7f,0x2e,0x22];
+            if (n===10 && fault==='missing') return null;
+        };
+        c.read=(_,m)=>{
+            correct(m,13,c.live[13]);
+            if (fault==='half' && c.writes.length===10) m.splice(134,3,21,58,0);
+            if (c.writes.length===9 && c.reads===4) {
+                if (fault==='white') m[8]=25;
+                if (fault==='lit') m[7]=30;
+                if (fault==='flag') m[9]=7;
+                if (fault==='lost') return null;
+                if (fault==='late') c.t+=10000;
+                if (fault==='stop') c.out.stop();
+                if (fault==='denied') c.denied='Дверь открыта.';
+                if (fault==='replaced') c.out.show(G.make(1,80));
+            }
+            if ((fault==='stuck' && c.writes.length===10) || (fault==='post' && c.writes.some(reveal)))
+                m.splice(134,3,77,122,0);
+            return m;
+        };
+        await c.show(2);
+        if (fault==='replaced') oneStart(c,1);
+        else {
+            assert(!c.proof && c.writes.filter(reveal).length===(fault==='post'?1:0),fault);
+            if (fault==='stop') assert(c.writes.every(dark));
+            else assertEqual(c.live,colours(2,80),fault);
+        }
+        c.out.stop();
+        checked++;
+    }
+    console.log('Lights RU G30: '+checked+' unequal RGB gains, reselect, delayed colours and recovery faults OK');
+}
+
 // Replay the two observed entry inventories verbatim. What happens after
 // zero-output preparation is simulated, including stale and adverse replies.
 async function automaticG30() {
-    const capture = (rec,m,flagsOnly) => {
-        const offset = flagsOnly ? 6 : 0;
-        rec.records.forEach(([nad,row])=>m.splice(3+(nad-1)*10+offset,
-            10-offset,...Buffer.from(row,'hex').slice(offset)));
-    };
     for (const rec of records) for (let i=0;i<G.pairs.length;i++) {
         const c = bench({autoStart:true});
         c.read=(n,m)=>{
@@ -231,6 +343,7 @@ async function automaticG30() {
 async function run() {
     await automaticG30();
     await petrolReadback();
+    await recoverG30();
     // On first use restore the previously working seven lines in one
     // normal write. No second broadcast when refreshing the twelve others.
     for(let i=0;i<G.pairs.length;i++) {

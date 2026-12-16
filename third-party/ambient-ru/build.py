@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.5', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.13', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.178', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке приложение готовит цвета при нулевой яркости и проверяет все 19 зон перед общим включением. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
+    'p96_lights': ('0.6.179', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке приложение готовит цвета при нулевой яркости и проверяет все 19 зон перед общим включением. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -166,6 +166,7 @@ def translate(app, tree):
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.173. Name G30 pairs by strip colour and distinguish Petrol from the previous Emerald on readback.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.174. Use Petrol #005F6A for both G30 pairs and their mirrors. Preserve saved RGB values.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.178. Restore saved G30 colours on wake, stage at zero and verify the shared brightness command.\n'
+        tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.179. Verify corrected G30 petrol readbacks per module and recover delayed colours before shared brightness.\n'
         tree[JS + 'g30_start.js'] = (HERE / 'g30_start.js').read_bytes()
         tree[JS + 'g30.js'] = (HERE / 'g30.js').read_bytes()
         with tempfile.TemporaryDirectory() as d:
