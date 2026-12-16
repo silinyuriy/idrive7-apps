@@ -97,32 +97,24 @@ function colour(scene, light) {
 // including near 1% where brightness alone has very coarse resolution.
 // Ease lightly at the ends to reduce the biggest mid-fade contrast jump.
 function ramp(half) {
-    let previous = 0, lastRed = 0;
     return Array.from({ length: half + 1 }, (_, i) => {
-        // The largest visible jump was the first one above minimum.
-        // Put more samples there while keeping the peak and floor fixed.
-        const t = i / half;
-        const x = half < 16 ? t : t - 0.96 * t * Math.pow(1-t,5);
+        const x = i / half;
         const lightness = 0.015 + 0.985 * (0.89 * x + 0.11 * (1 - Math.cos(Math.PI * x)) / 2);
         const y = lightness <= 0.08 ? lightness / 9.033 : Math.pow((lightness + 0.16) / 1.16, 3);
         const base = Math.round(254 * Math.pow(y, 0.28));
-        // Resolve integer ties on the dense curves without dwelling at
-        // the floor or making either channel go backwards. Keep the two
-        // endpoints identical when the link changes speed.
-        const percent = Math.max(previous + 1, Math.round(25400 * y / base));
-        const red = i === 0 ? 42 : Math.max(lastRed + 1, Math.round(25400 * y / percent));
-        previous = percent;
-        lastRed = red;
+        const percent = Math.max(1, Math.round(25400 * y / base));
+        // Correct for the integer percent without reversing the red channel.
+        const red = Math.min(base + 3, Math.max(base - 3, Math.round(25400 * y / percent)));
         return { red, level: percent / 100 };
     });
 }
-const ramps = { 10: ramp(10), 12: ramp(12), 16: ramp(16), 24: ramp(24), 32: ramp(32), 48: ramp(48) };
+const ramps = { 10: ramp(10), 12: ramp(12), 16: ramp(16), 24: ramp(24) };
 
 function pulse(previous, now, doors) {
-    const half = previous && previous.half || 16;
+    const half = previous && previous.half || 12;
     const phase = previous && previous.phase != null ? (previous.phase + 1) % (half * 2) : 0;
     const point = ramps[half][Math.abs(half - phase)];
-    return { phase, half, sent: now, next: now + (doors > 1 ? 260 : 40), pause: 10,
+    return { phase, half, sent: now, next: now + (doors > 1 ? 260 : 80), pause: 10,
         latency: previous && previous.latency, level: point.level, red: point.red,
         plateau: phase === 0 || phase === half };
 }
@@ -134,8 +126,7 @@ function ackPulse(p, now, doors) {
     const ms = Math.max(0, now - p.sent);
     p.latency = p.latency == null ? ms : (3 * p.latency + ms) / 4;
     if (!p.plateau) return;
-    const half = doors > 1 ? 10 : p.latency <= 40 ? 48 : p.latency <= 75 ? 32 :
-        p.latency <= 125 ? 24 : p.latency <= 260 ? 16 : 12;
+    const half = doors > 1 ? 10 : p.latency <= 75 ? 24 : p.latency <= 125 ? 16 : 12;
     if (p.phase) p.phase = half;
     p.half = half;
 }

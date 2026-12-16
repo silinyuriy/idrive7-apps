@@ -438,7 +438,7 @@ function pageG30(cv, v, x, w, act) {
             { font: 'label', verbatim: true, align: 'center' }, tabWidth - 16);
         if (cv.target) cv.target(tx, T + 4, tabWidth, 46, () => act.schemesMirror(!!k), 'lg30tab|' + k, 8);
     });
-    const selected = start.pending ? -1 : G30.pairIndex(s, v.regionColours), offset = mirrored ? G30.pageSize : 0;
+    const selected = G30.pairIndex(s, v.regionColours), offset = mirrored ? G30.pageSize : 0;
     const gap = 12, ch = Math.floor((hh - 164) / 2), firstRow = Math.ceil(G30.pageSize / 2);
     G30.pairs.slice(offset, offset + G30.pageSize).forEach((p, pos) => {
         const i = offset + pos, top = pos < firstRow, cols = top ? firstRow : G30.pageSize - firstRow;
@@ -456,11 +456,10 @@ function pageG30(cv, v, x, w, act) {
         cv.roundRect(cx + 10, sy, cw - 20, band, 5, [12, 16, 24, 255]);
         cv.roundRect(cx + 12, sy + 2, cw - 24, strip, 3, p[1].concat(255));
         cv.roundRect(cx + 12, sy + strip + 4, cw - 24, strip, 3, p[2].concat(255));
-        if ((ready || v.schemesQueue) && cv.target) cv.target(cx, cy, cw, ch, () => act.schemePick(i), 'lg30|' + i, 8);
+        if (ready && cv.target) cv.target(cx, cy, cw, ch, () => act.schemePick(i), 'lg30|' + i, 8);
     });
     const note = ready ? 'Первый цвет — контуры ' + G30.accents.join(', ') + '. Второй — остальные.'
-        : v.schemesQueue ? 'Выберите схему. Она включится после проверки 19 зон.' :
-        !v.armed ? 'В деморежиме доступен только просмотр.' : !G30.matches(am.lights) || am.blind ?
+        : !v.armed ? 'В деморежиме доступен только просмотр.' : !G30.matches(am.lights) || am.blind ?
             'Для этих схем нужно распознать 19 модулей подсветки G30.' : 'Управление подсветкой сейчас недоступно.';
     const bw = UI.button(cv, x + 20, T + hh - 64, 'Done', () => act.schemesOpen(false), { key: 'lg30done' });
     const hint = start.note || (ready ?

@@ -168,49 +168,7 @@ function saved(out, yes, profile) {
         catch (e) { out.log.warn('lights: не удалось сохранить результат проверки G30'); }
     }
 }
-// Keep the last scene until a closed, stationary G30 has passed preflight.
-// A pending read, including one delayed by other clients, must not fall
-// through into _next() and paint a new pair one lit strip at a time.
-function rollback(out) {
-    const pending = out._group;
-    if (!pending) return;
-    out._group = null;
-    out.scene = pending.previous;
-    out._frame = null;
-    out._checks = out._checkAt = 0;
-    if (!out.scene) out.state = 'car';
-}
-function defer(out, why, permanent, noReply) {
-    const pending = out._group;
-    if (!pending) return false;
-    // A provider can stay "available" throughout wake-up, including the
-    // white welcome light. Retry only preflight reads, releasing the bus
-    // between attempts. Bound the number of polls and the elapsed time.
-    const wait = [600,1500,3000,3500,4000,5000,6500,8000,10000,12000,15000,15000][pending.retries++];
-    const age = out.now() - pending.since;
-    if (permanent || !wait || age < 0 || age + wait > 90000) {
-        const choice = out.scene;
-        cancel(out);
-        // A long wait can outlive the 60 s hold of the OLD pair. Do not
-        // let the normal renewal loop repaint that expired look by zone.
-        if (out.scene && out.scene.g30 && !out.lit(out.now())) {
-            out.scene = null;
-            out.state = 'car';
-            out._last.clear();
-        }
-        if (!permanent && noReply) out._waitingLink = choice;
-        status(out, why + ' Схема не применена.');
-    } else {
-        out._startPending = true;
-        pending.noReply = !!noReply;
-        pending.retryAt = out.now() + wait;
-        status(out, why + ' Повторим проверку.');
-    }
-    return true;
-}
 function cancel(out) {
-    out._waitingLink = null;
-    rollback(out);
     out._upperStart = false;
     out._startId++;
     out._startTest = false;
@@ -243,11 +201,6 @@ async function attempt(out, hold) {
     if (!out._startTest && !out._startPending) return false;
     const test = out._startTest, p = plan(out);
     if (!p || !out.startGate || out._cmds.length || out._release.length) {
-        if (!test && out._group && p && out.startGate && (out._cmds.length || out._release.length)) {
-            // Complete the release before starting a new group.
-            return false;
-        }
-        if (!test && defer(out, 'Проверьте 19 зон G30.', true)) return true;
         cancel(out);
         if (test) status(out, 'Проверка отменена. Выберите схему G30.');
         return false;
@@ -273,27 +226,16 @@ async function attempt(out, hold) {
     const now = out.now();
     const expired = current.every(v => !v || (v.at !== -Infinity && now - v.at >= v.hold * 1000));
     const differentLevel = out.startCalibration && out.startCalibration.level !== p.level;
-    // _last records our commands, not what the car is displaying. An
-    // explicit repeat must work even before the previous hold expires.
-    const recheck = !test && out.autoStart && out._group && complete;
-    if (!test && !(out.autoStart ? changed || expired || recheck : out.startVerified && changed)) {
-        out._group = null;
-        return false;
-    }
+    if (!test && !(out.autoStart ? changed || expired : out.startVerified && changed)) return false;
     if (!test && !out.autoStart && differentLevel) {
         status(out, 'Общий старт проверен при яркости ' + out.startCalibration.level + ' %.');
         return false;
     }
     const denied = out.startGate();
-    if (denied) {
-        if (!test && defer(out, denied)) return true;
-        status(out, denied);
-        return false;
-    }
+    if (denied) { status(out, denied); return false; }
     const learn = !test && out.autoStart && (!out.startVerified || differentLevel);
     const token = out._startId, scene = out.scene, start = out.now();
-    let intact = false, verified = null;
-    let noReply = false, touched = false, trayOnly = true, darkAt = null, revealed = false;
+    let touched = false, trayOnly = true, darkAt = null, revealed = false;
     let profile = test || learn ? null : out.startCalibration, phase = 'Блок';
     const valid = () => {
         if (out._stopped || out.held || out._startId !== token || out.scene !== scene ||
@@ -330,24 +272,16 @@ async function attempt(out, hold) {
                         darkAt !== null && !revealed ? darkAt + MAX_DARK_MS : Infinity) - out.now();
                     if (budget < 100) fail(phase + '. Истекло время проверки.');
                     const timeout = Math.min(budget, write ? 1500 : settling && touched ? 1800 : probe ? 12000 : 6000);
-                    let r, refused = false;
+                    let r;
                     try {
                         r = await physical(Lin.BDC, sid, data, timeout,
                             u => ok(u, sid, data) || (u[0] === 0x7f && u[1] === sid),
                             { urgent:true, maxRetries:0, pendingTimeoutMs:timeout, callTimeoutMs:timeout, hardTimeoutMs:timeout });
                     } catch (e) {
                         out.log.warn('lights: G30 ' + phase + ' ' + String(e && e.message || e).slice(0,100));
-                        // Explicit refusal by our local transport: it did
-                        // not enqueue this command. Never repeat a lost ACK.
-                        refused = write && out.autoStart && !test &&
-                            /^transport refused: (APP_REQUEST_TEMPORARILY_NOT_ACCEPTED|BUSY)$/.test(String(e && e.message));
                         r = null;
                     }
                     valid();
-                    if (refused && pass < 2 && budget > 1750) {
-                        await pause(60 * (pass + 1));
-                        continue;
-                    }
                     if (ok(r, sid, data)) {
                         if (write) { out.writes++; out._times.push(out.now()); }
                         return r;
@@ -357,19 +291,6 @@ async function attempt(out, hold) {
                         status(out, phase + '. Повторное чтение…');
                         await pause(500);
                         continue;
-                    }
-                    if (!write && out.autoStart && !test && touched && darkAt !== null && !revealed &&
-                        !pass && !settling && (!r || nrc === 0x21 || nrc === 0x78) &&
-                        out.now() - darkAt + 4000 < MAX_DARK_MS) {
-                        await pause(150);
-                        settling = true;
-                        continue;
-                    }
-                    if (!write && !touched && !r) noReply = true;
-                    if (!write && !touched && nrc && nrc !== 0x21 && nrc !== 0x78) {
-                        const err = new Error(phase + '. Отказ BDC ' + nrc.toString(16).toUpperCase() + '.');
-                        err.incompatible = true;
-                        throw err;
                     }
                     const label = write ? (data[2] ? 'Запись №' + data[2] : 'Общая запись') : phase;
                     fail(label + (nrc ? '. Отказ BDC ' + nrc.toString(16).toUpperCase() + '.' :
@@ -394,13 +315,6 @@ async function attempt(out, hold) {
                                 e.flags.join('/') + ', ' + e.level + ' %');
                             e.message = phase + '. ' + e.message;
                         }
-                        if (!touched && out._group && (e.entry || e.flags)) {
-                            // Even across two attempts a single clear snapshot
-                            // after a flag is insufficient. While the warning
-                            // persists use spaced polls, not a burst of reads.
-                            if (out._group.confirm && !pending) throw e;
-                            out._group.confirm = true;
-                        }
                         if (mode === 'confirm' || !canSettle(e, pending, mode === 'entry' && !touched)) throw e;
                         pending = e;
                         clean = false;
@@ -422,9 +336,6 @@ async function attempt(out, hold) {
             };
             const put = async data => {
                 valid();
-                // From the first possible write onward the previous display
-                // is no longer guaranteed. Never retry an ambiguous write.
-                out._group = null;
                 touched = true;
                 trayOnly = trayOnly && data[2] === TRAY && darkAt === null;
                 await exchange(0x2e, data);
@@ -434,28 +345,9 @@ async function attempt(out, hold) {
             const brightness = nad => WRITE.concat([nad, 1, p.level, 255, 255, 255, nad || test ? STAGE_S : hold]);
             status(out, 'Проверка блока и 19 модулей…');
             const id = await exchange(0x22, ID);
-            if (id.length < 6 || id[3] !== 15 || id[4] !== 38 || id[5] !== 128) {
-                const e = new Error('Для этого блока общий старт недоступен.');
-                e.incompatible = true;
-                throw e;
-            }
+            if (id.length < 6 || id[3] !== 15 || id[4] !== 38 || id[5] !== 128) fail('Для этого блока общий старт недоступен.');
             phase = 'Карта зон';
             let reference = await read('entry');
-            if (out._group && out._group.confirm && !extra) {
-                await pause(350);
-                reference = await read('confirm');
-            }
-            if (recheck) {
-                const last = out._groupSample;
-                const sample = last && last.level === p.level && exact(last.base,p.base) &&
-                    exact(last.accent,p.accent) ? last.zones : null;
-                const matches = ls => !discrepancy(ls,p,profile && profile.levels,sample);
-                if (!matches(reference)) {
-                    await pause(350);
-                    reference = await read('confirm');
-                }
-                if (matches(reference)) { intact = true; return; }
-            }
             if (test) {
                 // A stale acknowledgment or factory fade can leave one or
                 // more LEDs behind. Directly restore only those LEDs once,
@@ -542,14 +434,9 @@ async function attempt(out, hold) {
             // readings on a subset of addresses. Do not retry a write, accept
             // nonzero brightness or extend the dark deadline. One bounded
             // read can disambiguate a cached reply from a lamp still on.
-            // The input can contain dark LEDs reporting zero RGB mixed
-            // with fresh values. Also catch a single previous colour from
-            // the preflight sample. Validate the entire next frame as usual.
-            const off = l => !l.rgb.some(Boolean);
-            const oldSample = (l,i) => !hue(l,p) && exact(l.rgb,reference[i].rgb);
             const staleDark = dark.some(l => l.bright) ? dark.every((l,i) => !l.bright ||
                 (l.bright === reference[i].bright && exact(l.rgb,reference[i].rgb))) :
-                !dark.every(off) && dark.some((l,i) => off(l) || oldGreen(l,p) || oldSample(l,i));
+                dark.some(l => oldGreen(l,p));
             if (staleDark && out.now() - darkAt + 4000 < MAX_DARK_MS) {
                 status(out, 'Сверяем готовность всех 19 зон…');
                 await pause(350);
@@ -570,7 +457,6 @@ async function attempt(out, hold) {
             phase = 'После старта';
             const check = ls => discrepancy(ls,p,profile && profile.levels,test && reference);
             const first = await read();
-            verified = first;
             let mismatch = check(first);
             // One module may report its previous green for one sample.
             // Reuse the bounded re-read. Do not learn levels from that frame.
@@ -583,7 +469,6 @@ async function attempt(out, hold) {
                 out.log.info('lights: G30 после старта. ' + mismatch);
                 await pause(450);
                 const second = await read();
-                verified = second;
                 mismatch = check(second);
                 // First automatic start or a new slider level. Learn only
                 // from two live frames after the reveal. Never use an old
@@ -594,7 +479,6 @@ async function attempt(out, hold) {
                     const issue = unstable(sample, previousFrame ? second : first, p);
                     if (issue) fail('После старта. ' + issue);
                     profile = {model:PROOF,level:p.level,levels:sample.map(l=>l.bright)};
-                    verified = sample;
                     mismatch = check(sample);
                 }
             }
@@ -602,16 +486,6 @@ async function attempt(out, hold) {
             valid();
         });
         valid();
-        out._unconfirmed = null;
-        if (intact) {
-            // A read does not renew the physical hold. Keep original times.
-            out._group = null;
-            out._checkAt = out._checks = 0;
-            out._fails = 0; out.error = null;
-            status(out, 'Схема уже включена. Проверены все 19 зон.');
-            return true;
-        }
-        out._groupSample = {base:p.base,accent:p.accent,level:p.level,zones:verified};
         if (test || learn) saved(out, true, profile);
         // Refresh the short calibration hold individually, once. For a
         // verified start, schedule ordinary renewals from the send time.
@@ -624,17 +498,12 @@ async function attempt(out, hold) {
         const interrupted = token !== out._startId || out.held || out._stopped;
         if (!interrupted && revealed && out.startVerified) saved(out, false);
         const msg = e && e.message;
-        if (!test && !touched && !interrupted && defer(out,
-            msg && /^[А-ЯЁ]/.test(msg) ? msg : 'Нет связи с блоком подсветки.',
-            e && (e.incompatible || (e.flags && !e.paired && !e.foot07)), noReply)) return true;
-        if (interrupted && out.scene !== scene && !touched) return true;
         status(out, (msg && /^[А-ЯЁ]/.test(msg) ? msg : phase + '. Ошибка связи с BDC.') +
             (interrupted ? '' : ' Без общего старта.'));
         // Do not resurrect an old selection. The regular loop reconciles
         // only the *current* scene or hands back to BMW. A hold/stop means
         // no writes at all; the short override then expires in the module.
         if (touched) {
-            if (!interrupted && !test) out._unconfirmed = scene;
             if (trayOnly) out._last.delete(p.all[TRAY - 1]);
             else out._last.clear();
             out._frame = null;

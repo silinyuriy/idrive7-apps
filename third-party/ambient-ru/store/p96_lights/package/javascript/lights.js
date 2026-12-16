@@ -176,30 +176,6 @@ class Lights extends EventEmitter {
         this.log.info('lights: body module ' + (this.kind ? this.kind + (this.kind === BDC_G11 ? ' (BDC_G11: its light names)' : '') : 'index not read'));
     }
 
-    // A saved G30 scheme has exactly one supported layout. On wake read
-    // just that map. No search on a second bus, write probe or blind mode.
-    // The full ID, lamp status and safety checks still run before staging.
-    async wakeG30(allowed) {
-        const did = BUSES[0].read;
-        const frame = await exclusive(this.diag, physical => {
-            if (!allowed() || this._stopped || this.held || this.bdc !== BDC) return null;
-            return physical(BDC, 0x22, did, 4000, echo(0x22, did),
-                {maxRetries:0, pendingTimeoutMs:4000, callTimeoutMs:4000, hardTimeoutMs:4000});
-        });
-        if (!frame || (frame.length !== 263 && frame.length !== 264) ||
-            !allowed() || this._stopped || this.held) return false;
-        const found = parseStatus(0, frame);
-        if (!G30.matches(found)) return false;
-        this.lights = found;
-        this.blind = this.readFail = false;
-        this.error = null;
-        this.state = this.scene ? 'ours' : 'car';
-        this._frame = null;
-        this.emit('found', found.map(l => Object.assign({}, l)));
-        this.emit('change');
-        return true;
-    }
-
     /** Reads which lights the car has (the ones known so far stay while it reads, and when nothing answers). */
     async find(opts) {
         const force = !!(opts && opts.force);
@@ -373,12 +349,6 @@ class Lights extends EventEmitter {
         this._startPending = !!((this.autoStart || this.startVerified) && scene.g30 && !cold);
         this._upperStart = !!(!this.autoStart && start && (!this.startVerified || cold) && this.doorsReady());
         const once = S.lasts(scene);
-        // The pending choice is separate from the last displayed scene
-        // until the first dark command. Door repair and effects stay live.
-        if (this.autoStart && scene.g30 && scene.kind === 'solid' && !scene.own &&
-            !this._openDoors.length && !this._own.size && !(this._overs && this._overs.size)) {
-            this._group = { previous:this.scene, since:this.now(), retries:0, retryAt:0 };
-        }
         this.scene = scene; this.t0 = this.now(); this._frame = null;
         clearTimeout(this._onceTimer);
         // a once-only scene (welcome, pulse) runs, then its "then" (null: the car's colour), else its still colour
@@ -843,14 +813,7 @@ class Lights extends EventEmitter {
                 }
                 if (this._checkAt && this.now() >= this._checkAt && !this._release.length) { this._checkAt = 0; this._again(); continue; }
                 if ((this._startPending || this._startTest) && !this._doorReturns.size) {
-                    const retry = this._group && this._group.retryAt - this.now();
-                    if (retry > 0) {
-                        this._timer = setTimeout(() => this._kick(), retry);
-                        return;
-                    }
                     if (await Start.attempt(this, HOLD_S)) continue;
-                    // A scene can change while a resolved Promise yields.
-                    if (this._group && this._startPending && !this._release.length) continue;
                     if (this._stopped || this.held) return;
                 }
                 const w = this._next();
