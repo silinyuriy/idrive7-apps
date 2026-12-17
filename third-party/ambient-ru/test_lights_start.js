@@ -225,8 +225,7 @@ async function recoverG30() {
             };
             await c.show(i);
             oneStart(c,i);
-            const extra = mode.startsWith('paired') ? [1,2,4,5,7,8,10,11,13,19] : [];
-            assertEqual(c.writes.map(d=>d[2]),[0,...G.accents,...extra,0]);
+            assertEqual(c.writes.map(d=>d[2]),[0,...G.accents,0]);
             c.reset();
             await c.show(i);
             assertEqual(c.writes,[],mode+' '+i+' '+c.out.startNote);
@@ -397,6 +396,113 @@ async function persistentG30() {
         ' starts, '+invalid.length*2+' rejected memory checks and live changes OK');
 }
 
+// The two photos show address 1 and 12 paired reports, not the other
+// addresses. Simulate all lower strips, changes from both recorded maps
+// and 1.006/1.104 s map latencies from the earlier diagnostic recordings.
+async function darkLatencyG30() {
+    const lower = known.map(l=>l.nad).reverse().filter(n=>!G.accents.includes(n));
+    const mark = (m,ids) => {
+        for (const n of ids) m[9+(n-1)*10] = m[11+(n-1)*10] = 7;
+        return m;
+    };
+    const physical = [0,...G.accents,0];
+    const modes = ['persistent','lost-flags','reduced','new','stale','old-rgb','fewer','before-lit',
+        'returned','early','post-cache','post-fewer','slow'];
+    for (const mode of modes) for (let i=0;i<G.pairs.length;i++) {
+        const c = bench({autoStart:true,live:colours((i+1)%G.pairs.length,80)});
+        const previous = c.map();
+        const delay = mode==='slow' ? 1700 : i%2 ? 1104 : 1006;
+        let begin, elapsed, darkReads=0, liveReads=0, memory=[];
+        c.before = (_,sid) => { if (!begin && sid===46) begin=c.t; };
+        c.after = d => { if (reveal(d)) elapsed=c.t-begin; };
+        c.memory = () => {
+            memory.push([darkReads,liveReads]);
+            c.t+=450;
+            return [89,2,255];
+        };
+        c.read = (_,m) => {
+            c.t+=delay-500;
+            if (!c.writes.length) {
+                if (mode==='new') return m;
+                if (mode==='early') {m[188]=35;return m;}
+                if (mode==='before-lit') return capture(records[1],m,false);
+                if (mode==='reduced') return capture(records[0],m,false);
+                return mark(m,lower);
+            }
+            if (!c.writes.some(reveal)) {
+                darkReads++;
+                if (mode==='stale' && darkReads===1) return mark(previous.slice(),lower);
+                if (mode==='old-rgb' && darkReads===1) {
+                    const p=4+(i%19)*10;
+                    m.splice(p,3,...previous.slice(p,p+3));
+                }
+                if (mode==='returned' && darkReads===1) return m;
+            } else {
+                liveReads++;
+                if (mode==='post-cache' && liveReads===1) for (let n=0;n<19;n++) m[7+n*10]=0;
+            }
+            if (mode==='lost-flags' && darkReads>1) return m;
+            if (mode==='reduced') return mark(m,[1,2,3,4,5,6,7,8,10,11,13,19]);
+            if (mode==='fewer' && darkReads>1 || mode==='post-fewer' && liveReads) return mark(m,lower.slice(1));
+            return mark(m,lower);
+        };
+        c.out.show(G.make(i,80),false,false,false,()=>mode==='early');
+        await c.wait();
+        assert(c.proof, mode+' '+i+' '+c.out.startNote);
+        oneStart(c,i);
+        assertEqual(c.writes.map(d=>d[2]),physical,mode);
+        assert(darkReads>=2 && darkReads<=3 && elapsed>0 && elapsed<9500,mode);
+        if (mode==='lost-flags') assertEqual(memory,[]);
+        else {
+            assert(liveReads>=2);
+            assertEqual(memory,[[darkReads,0],[darkReads,liveReads]],mode);
+        }
+        c.out.stop();
+    }
+    const blocked = ['new-black','new-dark','unstable','stale-forever','stale-changed','late',
+        'missing-second','extra-white','mixed','lone','empty','dtc-timeout','no-car','door','overheat'];
+    for (const mode of blocked) {
+        const c = bench({autoStart:true,live:colours(0,80),memory:()=>[89,2,255]});
+        const previous = c.map();
+        let k=0;
+        c.read = (n,m) => {
+            c.t+=604;
+            if (!c.writes.length) {
+                if (mode==='new-black') return m;
+                if (mode==='new-dark') {m[7]=0;return m;}
+                if (mode==='extra-white') m[188]=20;
+                return mark(m,lower);
+            }
+            k++;
+            if (mode==='stale-forever') return mark(previous.slice(),lower);
+            if (mode==='stale-changed' && k===1) {previous[7]--;return mark(previous,lower);}
+            if (mode==='new-black') m.fill(0,4,7);
+            if (mode==='lone') return mark(m,[1]);
+            if (mode==='unstable' && k===2) return mark(m,lower.slice(0,-1).concat(18));
+            if (mode==='empty') return mark(m,lower).slice(0,233);
+            if (mode==='late' && k===2) c.t+=6000;
+            if (mode==='missing-second' && k===2) return null;
+            if (mode==='mixed') m[29]=7;
+            if (mode==='overheat' && k===2) m[10]=1;
+            return mark(m,lower);
+        };
+        c.memory = () => {
+            if (mode==='dtc-timeout') c.t+=9501;
+            if (mode==='no-car') c.denied='Автомобиль заперт.';
+            if (mode==='door') c.denied='Открыта дверь.';
+            return [89,2,255];
+        };
+        await c.show(1);
+        assert(!c.proof && !c.writes.some(reveal),mode+' '+c.out.startNote);
+        if (mode==='extra-white') assert(!c.writes.length && c.out.startNote.includes('Белый свет'));
+        if (mode==='unstable') assert(c.out.startNote.includes('изменился список'));
+        if (mode==='late') assert(c.out.startNote.includes('Истекло время'));
+        await failedStart(c);
+        c.out.stop();
+    }
+    console.log('Lights RU G30: '+modes.length*G.pairs.length+' delayed shared starts, '+blocked.length+' blocked faults OK');
+}
+
 // The earlier photo gives only the first nonzero byte and a count. Model
 // different address sets, including 12/19, with the *full* captured codes.
 async function variablePairedG30() {
@@ -419,7 +525,7 @@ async function variablePairedG30() {
         };
         await c.show(i);
         oneStart(c,i);
-        assertEqual(c.writes.map(d=>d[2]),[0,...G.accents,...ids.filter(n=>!G.accents.includes(n)),0]);
+        assertEqual(c.writes.map(d=>d[2]),[0,...G.accents,0]);
         assertEqual(c.reads,5+stale);
         c.out.stop();
     }
@@ -442,7 +548,7 @@ async function variablePairedG30() {
                 if (mode==='open') m[end]=0;
             }
             if (mode==='slow' && n===3) {
-                c.t+=1200;
+                c.t+=8200;
                 return flagged(m,ids);
             }
             if (mode==='stuck' || (mode==='second' && n===4) || (mode==='return' && n===3)) flagged(m,ids);
@@ -459,8 +565,8 @@ async function variablePairedG30() {
         if (mode==='slow') assertEqual(c.reads,3);
         if (mode==='stuck' || mode==='slow' || mode.startsWith('second')) assert(c.writes.some(dark),mode);
         else assertEqual(c.writes,[],mode);
-        if (mode==='move') assert(c.out.startNote.includes('№1, код 07/00/07/00. Флаги у 12 из 19.'));
-        if (mode==='hot') assert(c.out.startNote.includes('№19, код 07/01/07/00. Разные флаги у 12 из 19.'));
+        if (mode==='move') assert(c.out.startNote.includes('Зона 1, код 07/00/07/00. Флаги у 12 из 19.'));
+        if (mode==='hot') assert(c.out.startNote.includes('Зона 19, код 07/01/07/00. Разные флаги у 12 из 19.'));
         await failedStart(c);
         c.out.stop();
     }
@@ -478,9 +584,9 @@ async function automaticG30() {
             return m;
         };
         await c.show(i);
-        assertEqual(c.writes.length,19,c.out.startNote);
+        assertEqual(c.writes.length,9,c.out.startNote);
         assertEqual(c.reads,5+i%2);
-        assert(c.writes.slice(0,-1).every(dark) && reveal(c.writes[18]));
+        assert(c.writes.slice(0,-1).every(dark) && reveal(c.writes[8]));
         assert(c.snapshots.slice(0,-1).every(ls=>ls.every(v=>v[0]===0)));
         assertEqual(c.live,colours(i,80));
         assert(c.proof);
@@ -606,7 +712,7 @@ async function welcomeG30() {
         c.out.show(G.make(i,80),false,true);
         await c.wait();
         oneStart(c,i);
-        assertEqual(c.writes.length,19);
+        assertEqual(c.writes.map(d=>d[2]),[0,...G.accents,0]);
         assertEqual(c.reads,5);
         c.out.stop();
     }
@@ -689,6 +795,7 @@ async function run() {
     await automaticG30();
     await persistentG30();
     await variablePairedG30();
+    await darkLatencyG30();
     await petrolReadback();
     await recoverG30();
     // On first use restore the previously working seven lines in one
@@ -1582,4 +1689,95 @@ async function stress() {
     }
     console.log('Lights RU G30 stress: '+(n*91*6)+' starts with repeat, '+(9*n*failures.length)+' interruptions OK');
 }
-(process.argv[3]==='--stress' ? stress : run)().catch(e=>{console.error(e);process.exit(1);});
+// Insert a single bad status in either inventory at entry, while dark,
+// or after the group command. Never renew a rejected frame. Loss of
+// the very first reply is recoverable before any output was changed.
+async function statusFaults() {
+    const ids=known.map(l=>l.nad);
+    const lower=ids.filter(n=>!G.accents.includes(n));
+    const faults=['thermal','internal','short','missing','length','lost','reserved','white'];
+    let passed=0;
+    for (const n of ids) for (let position=1;position<=6;position++) for (const type of faults) {
+        const c=bench({autoStart:true,memory:()=>[89,2,255],live:colours(0,80)});
+        c.read=(k,m)=>{
+            c.t+=604;
+            for (const x of lower) m[9+(x-1)*10]=m[11+(x-1)*10]=7;
+            if (k!==position) return m;
+            const from=3+(n-1)*10;
+            switch (type) {
+            case 'thermal': m[from+7]=1; break;
+            case 'internal': m[from+9]=1; break;
+            case 'short': m[from+6]=1; break;
+            case 'missing': m[from]=255; break;
+            case 'length': return m.slice(0,192);
+            case 'lost': return null;
+            case 'reserved': m[from+4]=101; break;
+            case 'white': m[from+5]=50; break;
+            }
+            return m;
+        };
+        const i=(n+position)%G.pairs.length;
+        await c.show(i);
+        const msg=[n,position,type,c.reads,c.out.startNote].join(' ');
+        if (type==='lost' && position===1) {
+            assert(c.reads===7 && c.memoryCalls===2,msg);
+            oneStart(c,i);
+        } else {
+            assert(!c.proof,msg);
+            assertEqual(c.writes.filter(reveal).length,position>=5?1:0,msg);
+            await failedStart(c);
+        }
+        c.out.stop();
+        passed++;
+    }
+    assert.strictEqual(passed,912);
+    console.log('Lights RU G30: '+passed+' injected status errors OK');
+}
+
+// Optional exhaustive check of every 12-of-19 status layout. The photo
+// only gives a count and the first address. Rotate schemes, use 1104 ms
+// per DA5F and 500 ms per memory reply, and keep the original deadline.
+async function pairedMaps() {
+    const byScheme = G.pairs.map(()=>0);
+    const expected = [0,...G.accents,0];
+    let matched=0, worst=0;
+    for (let bits=(1<<12)-1;bits<(1<<19);bits++) {
+        let n=0;
+        for (let mask=bits;mask;mask&=mask-1) n++;
+        if (n!==12) continue;
+        const i=matched%byScheme.length;
+        const c=bench({autoStart:true});
+        let start=0, end=0;
+        c.memory = () => { c.t+=350; return [89,2,255]; };
+        c.read = (_,m) => {
+            c.t+=604;
+            for (let j=0;j<19;j++) if (bits & (1<<j)) m[9+j*10]=m[11+j*10]=7;
+            return m;
+        };
+        c.before = (_,sid) => { if (!start && sid===0x2e) start=c.t; };
+        c.after = (d,k) => {
+            if (k===1) assert.strictEqual(c.reads,2);
+            if (reveal(d)) { assert.strictEqual(c.reads,4); end=c.t; }
+        };
+        try {
+            await c.show(i);
+            oneStart(c,i);
+            assertEqual(c.writes.map(d=>d[2]),expected);
+            assert.strictEqual(c.reads,6);
+            assert.strictEqual(c.memoryCalls,2);
+            assert(end>start && end-start<=9500);
+        } catch (e) {
+            console.error('G30 status mask',bits.toString(16),'scheme',i,c.out.startNote);
+            throw e;
+        } finally { c.out.stop(); }
+        worst=Math.max(worst,end-start);
+        matched++;
+        byScheme[i]++;
+    }
+    assert.strictEqual(matched,50388);
+    assert(byScheme.length===14 && byScheme.every(n=>n>=3599));
+    console.log('Lights RU G30: '+matched+' paired status layouts OK, longest simulated dark interval '+worst+' ms');
+}
+const suite = process.argv[3]==='--maps' ? pairedMaps :
+    process.argv[3]==='--faults' ? statusFaults : process.argv[3]==='--stress' ? stress : run;
+suite().catch(e=>{console.error(e);process.exit(1);});

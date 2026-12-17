@@ -95,7 +95,7 @@ path.join = (...parts) => {
     if (!grouped) store.g30DoorV4 = true;
     if (process.argv[2] === 'cold') store.doorRed = 'on';
     store.ambientKept = {scene:G.make(2,70), regions:{},sent:true};
-    if (['warm','late','wake','provider','cached-empty'].includes(mode)) {
+    if (['warm','late','wake','provider','cached-empty','slow-paired'].includes(mode)) {
         store.g30KeepLit = true; // obsolete v166 preference must have no effect
         store.lightsKnown = BUS[0].locs.map((loc,n)=>Object.assign(lin.place(loc),{bus:0,nad:n+1}));
     }
@@ -242,7 +242,7 @@ path.join = (...parts) => {
         assert.strictEqual(sent.length,0,'global stop respected at startup');
         stop(false);
     }
-    await until('automatic start at boot',()=>cabinSeen.some(w=>w.bright>0),mode==='provider'?12000:7000);
+    await until('automatic start at boot',()=>cabinSeen.some(w=>w.bright>0),mode==='slow-paired'?15500:mode==='provider'?12000:7000);
     if (mode==='provider') assert(Date.now()-awakened>=7500);
     if (mode==='empty') assert(lightReads>=4);
     if (mode==='cached-empty') assert(lightReads>=5 && Date.now()-awakened>=3500);
@@ -257,9 +257,20 @@ path.join = (...parts) => {
         const c = cabin['0/'+n];
         assert(c && c.bright===70 && is(c,G.pairs[2][[3,6,9,12,15,16,18].includes(n)?1:2]));
     }
+    if (mode==='slow-paired') {
+        assert(cabinSeen[8].at-cabinSeen[0].at<9500);
+        await until('two fault memory replies',()=>memoryReads===2,6000);
+        assert.deepStrictEqual(refused,[]);
+        assert(lightReads>=6);
+    }
     await sleep(950);
     assert.strictEqual(cabinSeen.length,9, 'no second wave on refresh');
     assert(store.g30Start,'automatic readback without Check start');
+    if (mode==='slow-paired') {
+        assert.strictEqual(memoryReads,2);
+        ok('G30 12/19, 1104 ms per map, one shared reveal at boot');
+        process.exit(0);
+    }
     if (mode==='cached-empty') assert(lightReads>=6,'live readback after the common start');
     if (mode==='park' || mode==='parkbg') {
         const panel = watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus;
@@ -441,8 +452,26 @@ path.join = (...parts) => {
         } else fn(true);""")
     boot = once(boot, 'call(p, method, req) {', """call(p, method, req) {
         if (process.argv[2]==='provider' && !this.up) return Promise.resolve('APP_REQUEST_TEMPORARILY_NOT_ACCEPTED');""")
+    # Full application and actual kit queue. Model the photo with all 12
+    # lower addresses, the recorded map latency, and independent DTC replies.
+    boot = once(boot, "    if (sid === 0x10)", """    if (process.argv[2]==='slow-paired' && target===0x40 && sid===0x19) {
+        assert.strictEqual(d.join(), '2,13');
+        assert.strictEqual(cabinSeen.length, memoryReads ? 9 : 8);
+        memoryReads++;
+        return [89,2,255];
+    }
+    if (sid === 0x10)""")
+    boot = once(boot, 'let footFlags = 0,', 'let memoryReads = 0, footFlags = 0,')
+    boot = once(boot, 'if (b === BUS[0] && footFlags > 0) {', """if (process.argv[2]==='slow-paired' && b === BUS[0]) {
+                for (const n of [1,2,4,5,7,8,10,11,13,14,17,19]) out[6+10*(n-1)]=out[8+10*(n-1)]=7;
+            }
+            if (b === BUS[0] && footFlags > 0) {""")
+    boot = once(boot, 'const REQ_MS = 20;', 'const DEFAULT_MS = 20;')
+    boot = once(boot, 'if (Date.now() < busyUntil)', """const REQ_MS = process.argv[2]!=='slow-paired' ? DEFAULT_MS :
+            what==='40 22 DA 5F' ? 1104 : req.serviceID===25 ? 500 : 200;
+        if (Date.now() < busyUntil)""")
     (Path(root) / 'boot-g30.js').write_text(boot)
-    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'cached-empty', 'wake', 'provider', 'headless', 'engine', 'park', 'parkbg', 'parkearly', 'entry-wake', 'entry-bg', 'entry-lock', 'entry-stage', 'entry-moving', 'entry-unknown'):
+    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'cached-empty', 'wake', 'provider', 'headless', 'engine', 'park', 'parkbg', 'parkearly', 'entry-wake', 'entry-bg', 'entry-lock', 'entry-stage', 'entry-moving', 'entry-unknown', 'slow-paired'):
         subprocess.run([node, Path(root) / 'boot-g30.js', mode], check=True, timeout=25)
     g30 = once(g30, 'return Promise.resolve({ iface: iface, available: true });',
                'return Promise.resolve({ iface: iface, available: true, proxy:{iface} });')

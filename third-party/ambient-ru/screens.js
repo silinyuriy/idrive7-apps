@@ -314,8 +314,8 @@ async function lights() {
     assert(g30.includes('Сигнал открытой двери') && !g30.includes('Мигание Lights RU'));
     assert(g30.includes('Общий старт · Авто') && !g30.includes('Штатный ритм') && !g30.includes('Lights RU'));
     assert(!g30.includes('Проверить старт') && !g30.includes('Смена без гашения'));
-    for (const state of [{verified:true,note:'Карта зон. №1, код 07/00/07/00. Флаги у 12 из 19. Общий старт отменён.'},
-                         {verified:false,note:'Подготовка зон. №19, код 07/01/07/00. Разные флаги у 12 из 19. Общий старт отменён.'},
+    for (const state of [{verified:true,note:'Карта зон. Зона 1, код 07/00/07/00. Флаги у 12 из 19. Общий старт отменён.'},
+                         {verified:false,note:'Подготовка зон. Зона 19, код 07/01/07/00. Разные флаги у 12 из 19. Общий старт отменён.'},
                          {verified:true,note:'Подготовка зон. Ноги пассажира №19. Флаги 07/00/07/00. Без общего старта.'},
                          {verified:false,note:'Карта зон. Ноги пассажира №19. Флаги 07/00/07/00. Без общего старта.'},
                          {busy:true,note:'№19. Повторно проверяем подсветку ног пассажира…'},
@@ -324,6 +324,10 @@ async function lights() {
                          {busy:true,note:'Ждём выключения белого света у ног…'},
                          {busy:true,note:'Повторная проверка модулей с кодом 07…'},
                          {verified:false,note:'Подготовка. Зона 14. Не совпал цвет (255,0,0). Общий старт отменён.'},
+                         {verified:false,note:'При подготовке изменился список зон со статусом 07. Общий старт отменён.'},
+                         {verified:false,note:'Подготовка зон. Истекло время проверки. Общий старт отменён.'},
+                         {verified:false,note:'После старта изменился список зон со статусом 07. Общий старт не подтверждён.'},
+                         {verified:false,note:'Подготовка зон. Белый свет в зоне 19. Статус 07 у 12 зон. Общий старт отменён.'},
                          {busy:true,note:'Проверяем ошибки блока BDC…'},
                          {verified:false,note:'Проверьте свет салона и шину LIN. Код BDC 8044BC. Общий старт отменён.'},
                          {verified:false,note:'Не удалось проверить ошибки блока BDC. Общий старт отменён.'},
@@ -472,7 +476,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count, 86);
+    assert.strictEqual(count, 90);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});
