@@ -33,3 +33,4 @@ Lights RU 0.6.183. Retain the active static G30 pair at drive end. Respect centr
 Lights RU 0.6.184. Pace the original red and dark door warning per strip using monotonic dispatch time. Resume a deferred G30 choice after white entry lighting and check drive readiness.
 Lights RU 0.6.185. Begin dark staging on a confirmed G30 entry with front footwell white, verify two clean maps before one shared reveal and shorten deferred retries.
 Lights RU 0.6.186. Check repeated multi-zone 07/00/07/00 status by actual addresses before zero-output preparation. Require two clean dark maps before the shared start. Report complete flag bytes.
+Lights RU 0.6.187. Cross-check persistent paired G30 status against fresh BDC fault memory and dark and live colour and brightness readings. No sequential fallback.

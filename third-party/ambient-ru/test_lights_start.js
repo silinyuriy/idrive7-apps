@@ -43,6 +43,14 @@ function bench(options) {
             if (n>130) { b.overflow=true; b.out.stop(); return null; }
             if (b.before) await b.before(n,sid,d);
             if (target !== 0x40) { b.extra=n; return null; }
+            if (sid === 0x19) {
+                if (d.join() !== '2,13' || !accept([89,2,255]) || accept([89,6,255]) ||
+                    accept([98,2,13]) || !accept([127,25,34]) || opts.maxRetries !== 0 ||
+                    timeout > 1800 || opts.hardTimeoutMs !== timeout) b.bad = true;
+                b.t += 150;
+                b.memoryCalls = (b.memoryCalls || 0) + 1;
+                return b.memory ? b.memory(b.memoryCalls) : null;
+            }
             if (sid === 0x22) {
                 b.t+=500;
                 if (d.join() === '241,80') return [0x62,0xf1,0x50,15,38,b.badId ? 127 : 128];
@@ -276,7 +284,120 @@ async function recoverG30() {
     console.log('Lights RU G30: '+checked+' unequal RGB gains, reselect, delayed colours and recovery faults OK');
 }
 
-// The new photo gives only the first nonzero byte and a count. Model
+// The second report is *after* zero-level preparation. Replay the two
+// captured entry maps plus a model matching the 12/19 photo. The photo
+// doesn't show all addresses, subsequent RGB data or BDC fault memory.
+async function persistentG30() {
+    const ids = [1,2,3,4,5,6,7,8,9,10,11,19];
+    const mark = (m, addresses) => {
+        for (const n of addresses) m[9+(n-1)*10] = m[11+(n-1)*10] = 7;
+        return m;
+    };
+    const healthy = [89,2,255];
+    const dtc = (code, state) => healthy.concat([code>>16,(code>>8)&255,code&255,state]);
+    const maps = records.map(rec=>rec.records.filter(([,row])=>row.endsWith('07000700')).map(([n])=>n));
+    maps.push(ids);
+    for (const [j,set] of maps.entries()) for (let i=0;i<G.pairs.length;i++) {
+        const c = bench({autoStart:true,live:colours((i+1)%14,80)});
+        c.read = (n,m) => {
+            if (n<=2 && j<2) return capture(records[j],m,false);
+            if (j===0 && (n===3 || n===4)) {
+                for (let k=0;k<19;k++) m.splice(4+k*10,3,0,0,0);
+            }
+            if (j===1 && n>=5) for (let k=0;k<19;k++) m[7+k*10]=25+k;
+            return mark(m,set);
+        };
+        const steps=[];
+        c.memory = () => {
+            steps.push([c.reads,c.writes.filter(reveal).length]);
+            // Supported mask may differ from request. Unrelated codes
+            // must not be reported as a cabin lighting failure.
+            return j===0 ? Buffer.from([89,2,12]) : j===1 ? dtc(0x8044a4,9) : healthy;
+        };
+        await c.show(i);
+        oneStart(c,i);
+        assertEqual(c.writes.filter(reveal).length,1);
+        assertEqual(steps,[[4,0],[j===1 ? 7 : 6,1]]);
+        assert(c.out.startNote.includes('Статус 07 у '+set.length));
+        c.reset();
+        if (j===2) {
+            await c.show(i);
+            assertEqual(c.writes,[]);
+            assertEqual(c.memoryCalls,3);
+            assert(c.out.startNote.includes('уже включена'));
+            c.memory=()=>i%2 ? dtc(0x8044bc,1) : null;
+            await c.show(i);
+            assert(!c.proof && c.memoryCalls===4 && !c.out._last.size);
+            assert(c.writes.length && c.writes.every(d=>!d[2] && !d[3]));
+            await failedStart(c);
+        }
+        c.out.stop();
+    }
+    const invalid = [null,[],[127,25,34],[89,6,255],[89,2],[89,2,1],[89,2,4],[89,2,8],
+        [89,2,255,1,1,1],dtc(0,8),dtc(0xffffff,8),dtc(0x8044a4,0),dtc(0x8044a4,256),
+        [89,2,12,128,68,164,1], [89,2,12,128,68,164,9]];
+    for (const code of [0x8040af,0x8042dc,0x8044bc,0x8044ce,0x8044d6,0x8044d7,
+        0x8044e1,0x8044fc,0xd90c00,0xd90c30,0xd90d37,0xd90d63]) {
+        for (const st of [1,4,8]) invalid.push(dtc(0x8044a4,9).concat(dtc(code,st).slice(3)));
+    }
+    for (const response of invalid) for (const when of [1,2]) {
+        const c=bench({autoStart:true,memory:n=>n===when?response:healthy,read:(_,m)=>mark(m,ids)});
+        await c.show(1);
+        assert(!c.proof && c.memoryCalls===when);
+        if (response && response.length===11) assert(c.out.startNote.includes('Код BDC '));
+        assertEqual(c.writes.filter(reveal).length,when-1);
+        assert(!c.writes[c.writes.length-1][3], 'whole bus handback');
+        await failedStart(c);
+        c.out.stop();
+    }
+    for (const mode of ['changed','alone','hot','white','new','old','glow','mixed','black',
+        'missing','level','after','return','swapped','cancel','late','lock','wait','door','cleared']) {
+        const c=bench({autoStart:true});
+        c.read=(n,m)=>{
+            if ((mode==='new' && n===1) || (mode==='return' && n===5) || (mode==='cleared' && n>=5)) return m;
+            mark(m,ids);
+            if (n===4) {
+                if (mode==='changed') {m[9]=m[11]=0; mark(m,[12]);}
+                if (mode==='alone') {m[9]=0;}
+                if (mode==='hot') m[10]=1;
+                if (mode==='white') m[8]=30;
+                if (mode==='level') m[7]=101;
+                if (mode==='glow') m[7]=1;
+                if (mode==='mixed') m[9+12*10]=1;
+                if (mode==='missing') m[3+11*10]=255;
+            }
+            if (mode==='black' && n>=3) m.splice(4,3,0,0,0);
+            if (mode==='old' && n===3) m.splice(4,3,0,179,254);
+            if (mode==='after' && n===6) mark(m,[12]);
+            if (mode==='swapped' && n>=5) m.splice(4,3,0,179,254);
+            return m;
+        };
+        c.memory = n=>{
+            if (mode==='cancel') c.out.stop();
+            if (mode==='late' && n===2) c.out.stop();
+            if (mode==='wait') c.t+=10000;
+            if (mode==='lock') c.denied='Автомобиль заперт.';
+            if (mode==='door') c.denied='Дверь открыта.';
+            return healthy;
+        };
+        await c.show(1);
+        if (mode==='cleared') {
+            oneStart(c,1);
+            assert(!c.out.startNote.includes('Статус 07'));
+        } else {
+            const post = ['after','return','swapped','late'].includes(mode);
+            assert(!c.proof,mode+' '+c.out.startNote);
+            assertEqual(c.writes.filter(reveal).length,post?1:0,mode);
+            noSweep(c);
+            if (!['cancel','late'].includes(mode)) await failedStart(c);
+        }
+        c.out.stop();
+    }
+    console.log('Lights RU G30: persistent 07/00/07/00, '+maps.length*G.pairs.length+
+        ' starts, '+invalid.length*2+' rejected memory checks and live changes OK');
+}
+
+// The earlier photo gives only the first nonzero byte and a count. Model
 // different address sets, including 12/19, with the *full* captured codes.
 async function variablePairedG30() {
     const flagged = (m,ids) => {
@@ -566,6 +687,7 @@ async function run() {
     await quickG30();
     await welcomeG30();
     await automaticG30();
+    await persistentG30();
     await variablePairedG30();
     await petrolReadback();
     await recoverG30();

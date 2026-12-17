@@ -324,6 +324,10 @@ async function lights() {
                          {busy:true,note:'Ждём выключения белого света у ног…'},
                          {busy:true,note:'Повторная проверка модулей с кодом 07…'},
                          {verified:false,note:'Подготовка. Зона 14. Не совпал цвет (255,0,0). Общий старт отменён.'},
+                         {busy:true,note:'Проверяем ошибки блока BDC…'},
+                         {verified:false,note:'Проверьте свет салона и шину LIN. Код BDC 8044BC. Общий старт отменён.'},
+                         {verified:false,note:'Не удалось проверить ошибки блока BDC. Общий старт отменён.'},
+                         {verified:true,note:'Общий старт. Цвета и яркость проверены во всех 19 зонах. Статус 07 у 12 зон.'},
                          {busy:true,note:'Подготовка цветов при нулевой яркости…'}]) {
         v.start = state;
         assert((await draw(state.busy ? 'g30-check' : 'g30-error')).split(' | ').join(' ').includes(state.note));
@@ -468,7 +472,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count, 82);
+    assert.strictEqual(count, 86);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});
