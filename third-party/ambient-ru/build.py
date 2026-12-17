@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.5', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.13', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.185', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке и в движении все схемы G30 используют общий старт. Приложение готовит цвета при нулевой яркости и включает 19 зон одной командой. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
+    'p96_lights': ('0.6.186', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке и в движении все схемы G30 используют общий старт. Приложение готовит цвета при нулевой яркости и включает 19 зон одной командой. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -174,6 +174,7 @@ def translate(app, tree):
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.183. Retain the active static G30 pair at drive end. Respect central locking and sleep.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.184. Pace the original red and dark door warning per strip using monotonic dispatch time. Resume a deferred G30 choice after white entry lighting and check drive readiness.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.185. Begin dark staging on a confirmed G30 entry with front footwell white, verify two clean maps before one shared reveal and shorten deferred retries.\n'
+        tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.186. Check repeated multi-zone 07/00/07/00 status by actual addresses before zero-output preparation. Require two clean dark maps before the shared start. Report complete flag bytes.\n'
         tree[JS + 'g30_park.js'] = (HERE / 'g30_park.js').read_bytes()
         tree[JS + 'g30_start.js'] = (HERE / 'g30_start.js').read_bytes()
         tree[JS + 'g30.js'] = (HERE / 'g30.js').read_bytes()

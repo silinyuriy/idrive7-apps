@@ -314,7 +314,8 @@ async function lights() {
     assert(g30.includes('Сигнал открытой двери') && !g30.includes('Мигание Lights RU'));
     assert(g30.includes('Общий старт · Авто') && !g30.includes('Штатный ритм') && !g30.includes('Lights RU'));
     assert(!g30.includes('Проверить старт') && !g30.includes('Смена без гашения'));
-    for (const state of [{verified:true,note:'Карта зон. Модуль 1 — код 07. Флаги у 13 из 19. Без общего старта.'},
+    for (const state of [{verified:true,note:'Карта зон. №1, код 07/00/07/00. Флаги у 12 из 19. Общий старт отменён.'},
+                         {verified:false,note:'Подготовка зон. №19, код 07/01/07/00. Разные флаги у 12 из 19. Общий старт отменён.'},
                          {verified:true,note:'Подготовка зон. Ноги пассажира №19. Флаги 07/00/07/00. Без общего старта.'},
                          {verified:false,note:'Карта зон. Ноги пассажира №19. Флаги 07/00/07/00. Без общего старта.'},
                          {busy:true,note:'№19. Повторно проверяем подсветку ног пассажира…'},
@@ -467,7 +468,7 @@ async function lights() {
     zones();
     await lights();
     if(shots) fs.writeFileSync(path.join(shots,'labels.json'),JSON.stringify(byPage));
-    assert.strictEqual(count, 81);
+    assert.strictEqual(count, 82);
     console.log('Offline Russian screens:',count, process.version);
     process.exit(0);
 })().catch(err=>{console.error(err.stack);process.exit(1);});

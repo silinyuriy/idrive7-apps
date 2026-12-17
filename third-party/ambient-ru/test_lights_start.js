@@ -276,6 +276,76 @@ async function recoverG30() {
     console.log('Lights RU G30: '+checked+' unequal RGB gains, reselect, delayed colours and recovery faults OK');
 }
 
+// The new photo gives only the first nonzero byte and a count. Model
+// different address sets, including 12/19, with the *full* captured codes.
+async function variablePairedG30() {
+    const flagged = (m,ids) => {
+        for (const nad of ids) m[9+(nad-1)*10] = m[11+(nad-1)*10] = 7;
+        return m;
+    };
+    const seen = records[0].records.filter(([,row])=>row.endsWith('07000700')).map(([n])=>n);
+    assertEqual(seen.length,13);
+    const all = Array.from({length:19},(_,i)=>i+1);
+    const maps = seen.slice(1).map(omit=>seen.filter(n=>n!==omit));
+    maps.push(all.slice(7), [3,14], all);
+    for (const ids of maps) for (let i=0;i<G.pairs.length;i++) {
+        const c = bench({autoStart:true});
+        const stale = i%2;
+        c.read=(n,m)=>n<=2+stale ? flagged(m,ids) : m;
+        c.after=(d,n)=>{
+            if (n===1) assertEqual(c.reads,2);
+            if (reveal(d)) assertEqual(c.reads,4+stale);
+        };
+        await c.show(i);
+        oneStart(c,i);
+        assertEqual(c.writes.map(d=>d[2]),[0,...G.accents,...ids.filter(n=>!G.accents.includes(n)),0]);
+        assertEqual(c.reads,5+stale);
+        c.out.stop();
+    }
+    const ids = maps[0];
+    assertEqual(ids.length,12);
+    for (const mode of ['move','single','white','hot','internal','short','open','level','missing',
+        'return','stuck','slow','second','second-lit','second-white','second-fault','second-colour']) {
+        const c=bench({autoStart:true});
+        c.read=(n,m)=>{
+            if (n<=2) {
+                if (mode==='return' && n===2) return m;
+                flagged(m,mode==='single' ? [1] : mode==='move' && n===2 ? maps[1] : ids);
+                if (mode==='level' && n===1) m[7]=101;
+                if (mode==='missing') m[3+11*10]=255;
+                if (mode==='white') m[8+12*10]=30;
+                const end=9+18*10;
+                if (mode==='hot') m[end+1]=1;
+                if (mode==='internal') m[end+3]=1;
+                if (mode==='short') m[end+2]=0;
+                if (mode==='open') m[end]=0;
+            }
+            if (mode==='slow' && n===3) {
+                c.t+=1200;
+                return flagged(m,ids);
+            }
+            if (mode==='stuck' || (mode==='second' && n===4) || (mode==='return' && n===3)) flagged(m,ids);
+            if (n===4) {
+                if (mode==='second-lit') m[7]=1;
+                if (mode==='second-white') m[8]=30;
+                if (mode==='second-fault') m[10]=1;
+                if (mode==='second-colour') m.splice(4,3,0,0,200);
+            }
+            return m;
+        };
+        await c.show(2);
+        assert(!c.proof && !c.writes.some(reveal),mode+' '+c.out.startNote);
+        if (mode==='slow') assertEqual(c.reads,3);
+        if (mode==='stuck' || mode==='slow' || mode.startsWith('second')) assert(c.writes.some(dark),mode);
+        else assertEqual(c.writes,[],mode);
+        if (mode==='move') assert(c.out.startNote.includes('№1, код 07/00/07/00. Флаги у 12 из 19.'));
+        if (mode==='hot') assert(c.out.startNote.includes('№19, код 07/01/07/00. Разные флаги у 12 из 19.'));
+        await failedStart(c);
+        c.out.stop();
+    }
+    console.log('Lights RU G30: variable paired flags, '+maps.length*G.pairs.length+' group starts and adverse maps OK');
+}
+
 // Replay the two observed entry inventories verbatim. What happens after
 // zero-output preparation is simulated, including stale and adverse replies.
 async function automaticG30() {
@@ -496,6 +566,7 @@ async function run() {
     await quickG30();
     await welcomeG30();
     await automaticG30();
+    await variablePairedG30();
     await petrolReadback();
     await recoverG30();
     // On first use restore the previously working seven lines in one

@@ -64,33 +64,34 @@ function inventory(raw) {
     const white = ls.filter(l => raw[3 + (l.nad - 1) * 10 + 5] !== 0);
     const faults = ls.filter(l => l.fault);
     if (faults.length) {
-        const first = faults[0].nad, off = 3 + (first - 1) * 10;
-        const flags = Array.prototype.slice.call(raw, off + 6, off + 10);
         const hex = n => ('0' + n.toString(16)).slice(-2).toUpperCase();
-        const foot = first === 19 && faults.length === 1;
-        const problem = new Error(foot ? 'Ноги пассажира №19. Флаги ' + flags.map(hex).join('/') + '.' :
-            'Модуль ' + first + ' — код ' + hex(flags.find(n => n)) + '. Флаги у ' + faults.length + ' из 19.');
+        const pair = [7,0,7,0];
+        const codes = faults.map(l => {
+            const i = 9 + (l.nad - 1) * 10;
+            return {nad:l.nad, flags:Array.prototype.slice.call(raw,i,i+4)};
+        });
+        // A single short/open/temperature indication must not be hidden
+        // behind a common paired status on the first module.
+        const other = codes.find(c => !exact(c.flags,pair));
+        const {nad,flags} = other || codes[0];
+        const mixed = codes.some(c => !exact(c.flags,flags));
+        const foot = nad === 19 && codes.length === 1;
+        const code = flags.map(hex).join('/');
+        const problem = new Error(foot ? 'Ноги пассажира №19. Флаги ' + code + '.' :
+            '№' + nad + ', код ' + code + '. ' + (mixed ? 'Разные флаги у ' : 'Флаги у ') + codes.length + ' из 19.');
         problem.flags = flags;
-        problem.nad = first;
-        problem.level = raw[off+4];
-        // The dashboard used to show only the first nonzero byte. The
-        // photo cannot distinguish a paired 07 from an isolated short/open
-        // indication. Only take more *readings* in this narrow case.
+        problem.nad = nad;
+        problem.level = raw[7 + (nad - 1) * 10];
+        problem.details = codes.map(c => c.nad + '=' + c.flags.map(hex).join('/')).join(' ');
+        // Only take more readings for an isolated passenger footwell flag.
         problem.foot07 = !white.length && foot && flags[1] === 0 && flags[3] === 0 &&
             flags.every(x => x === 0 || x === 7);
-        // Paired 07 appeared on different subsets in two real captures.
-        // Never accept a remaining flag, even if the set is shrinking.
-        if (!white.length && faults.every(l => {
-            const i = 3 + (l.nad - 1) * 10;
-            return raw[i+6] === 7 && raw[i+7] === 0 && raw[i+8] === 7 && raw[i+9] === 0;
-        })) {
-            problem.paired = faults.map(l => l.nad);
-            // Keep the two recorded initial states separate from healthy
-            // maps. Neither a count nor the first nonzero byte is enough.
-            if (ls.every(l => l.bright <= 100) && [
-                [1,2,3,4,5,6,7,8,9,10,11,13,19],
-                [1,2,4,5,7,8,10,11,13,19]
-            ].some(ids => exact(ids, problem.paired))) problem.initial = ls;
+        if (!white.length && !other) {
+            problem.paired = codes.map(c => c.nad);
+            // The set can differ between wake-ups. Only a repeated multi-
+            // module pattern can qualify for zero-output staging. Neither
+            // this map nor a matching count proves readiness to light up.
+            if (codes.length > 1 && ls.every(l => l.bright <= 100)) problem.darkCandidate = ls;
         }
         throw problem;
     }
@@ -370,16 +371,16 @@ async function attempt(out, hold) {
                     } catch (e) {
                         if (e.flags) {
                             out.log.info('lights: G30 ' + phase + ' NAD ' + e.nad + ', ' +
-                                e.flags.join('/') + ', ' + e.level + ' %');
+                                e.level + ' %, ' + e.details);
                             e.message = phase + '. ' + e.message;
                         }
-                        // Only the two captured, unchanged *paired* maps
-                        // qualify for a zero-output preparation. Do not mark
-                        // these faults clean or re-use this as a proof.
+                        // Compare addresses within this attempt, never to a
+                        // fixed list from an earlier vehicle capture. Both
+                        // samples must pass the full four-byte check.
                         if (mode === 'entry' && out.autoStart && !test && !touched && !clean &&
-                            e.initial && pending && pending.initial && exact(e.paired, pending.paired)) {
+                            e.darkCandidate && pending && pending.darkCandidate && exact(e.paired, pending.paired)) {
                             zeroOnly = e;
-                            return e.initial;
+                            return e.darkCandidate;
                         }
                         // An RGB override can displace courtesy white. On a
                         // fresh unlock start the SAME zero-level group plan,
@@ -535,7 +536,7 @@ async function attempt(out, hold) {
             await put(Lin.writeFrame(0, 0, p.base, 0, STAGE_S));
             for (const nad of G.accents) await put(Lin.writeFrame(0, nad, p.accent, 0, STAGE_S));
             // The original manual check followed individual writes. If
-            // the same recorded 07 pairs persist, give only those modules
+            // the same 07 pairs persist, give only those modules
             // their own addressed frame at ZERO, under the same deadline.
             // Never energise the group based on a faulted inventory.
             if (zeroOnly) {
@@ -546,6 +547,7 @@ async function attempt(out, hold) {
                 await pause(200);
             }
             let dark;
+            const firstReadAt = out.now();
             try { dark = await read(zeroOnly || early ? 'confirm' : null); }
             catch (e) {
                 // A cached reply can still carry the original paired flags.
@@ -553,7 +555,13 @@ async function attempt(out, hold) {
                 // mandatory before applying any shared brightness.
                 const pairedAgain = zeroOnly && e.paired && e.paired.every(n => zeroOnly.paired.includes(n));
                 const fading = early && e.footlights;
-                if ((!pairedAgain && !fading) || out.now() - darkAt + 4600 >= MAX_DARK_MS) throw e;
+                // With all 12 lower modules flagged we may have staged 20
+                // frames. Budget both reads at the observed latency (at
+                // least 1 s each), both pauses and the final write. Every
+                // exchange is still limited by the same hard dark deadline.
+                const readMs = Math.max(1000, out.now() - firstReadAt);
+                const reserve = pairedAgain ? 300 + 350 + 2 * readMs + 1500 : 4600;
+                if ((!pairedAgain && !fading) || out.now() - darkAt + reserve >= MAX_DARK_MS) throw e;
                 await pause(fading ? 150 : 300);
                 dark = await read('confirm');
             }
