@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.5', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.13', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.190', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке и в движении все схемы G30 используют общий старт. Приложение готовит цвета при нулевой яркости и включает 19 зон одной командой. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
+    'p96_lights': ('0.6.191', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке и в движении все схемы G30 используют общий старт. Приложение готовит цвета при нулевой яркости и включает 19 зон одной командой. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -179,6 +179,7 @@ def translate(app, tree):
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.188. Bound G30 staging to eight zero-output commands. Confirm stable dark maps under the actual deadline before a single shared reveal.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.189. Recheck a single paired LIN indication with independent BDC checks. Resume interrupted read-only G30 wake probes.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.190. Keep retrying temporary G30 startup reads and missing signal subscriptions with capped backoff until success or parking. Preserve the single shared reveal.\n'
+        tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.191. Keep the saved G30 shared start pending across a driving lock when ignition is reported but drive readiness is missing.\n'
         tree[JS + 'g30_park.js'] = (HERE / 'g30_park.js').read_bytes()
         tree[JS + 'g30_start.js'] = (HERE / 'g30_start.js').read_bytes()
         tree[JS + 'g30.js'] = (HERE / 'g30.js').read_bytes()

@@ -75,6 +75,13 @@ const app = {
         let left = !!headless, ignition = null, shown = false, vstate = null;      // ignition: null until the car says it
         let speedAt = null, speedWatch = null, speedAsked = -Infinity, doorsClosed = false, doorWatch = null, lights = null;
         const still = STILL.gate(now);       // the speed, with its age: an old 0 is no standing still (F342)
+        // The lock edge can precede status 8/10. Use a recent, valid
+        // Vehicle2 reading from a live provider only for that decision.
+        const drivingAtLock = () => {
+            const age = speedAt === null ? -1 : now() - speedAt;
+            return age >= 0 && age <= 3000 && speedWatch && speedWatch.available === true &&
+                still.moving() === true;
+        };
         // Refresh on wake/selection even if the speed did not change.
         const requestSpeed = () => {
             const t = now();
@@ -799,7 +806,7 @@ const app = {
                 const boot = headless && firstPanel && (vstate === null || vstate === 5) &&
                     now() >= t0 && now() - t0 <= 10000;
                 const waking = park.lock !== false && ((vstate !== null && vstate <= 3) || boot);
-                park.panel(v);
+                park.panel(v, drivingAtLock());
                 if (park.lock !== null) firstPanel = false;
                 if (park.lock !== false) quickUnlock = null;
                 else if ((wasLocked || waking) && (vstate === null || vstate <= 7))

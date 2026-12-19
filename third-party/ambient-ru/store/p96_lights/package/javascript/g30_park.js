@@ -42,7 +42,7 @@ class Parking {
             (n === 7 && (old === 8 || old === 10 || old === 12)) || this.exitAt !== null);
     }
 
-    panel(v) {
+    panel(v, moving) {
         if (!v || !Object.prototype.hasOwnProperty.call(v, 'statusCentralLockingSystem')) return;
         const old = this.lock;
         this.lock = lockOf(v.statusCentralLockingSystem);
@@ -50,8 +50,11 @@ class Parking {
         if (this.lock === false) this.sealed = false;
         // Automatic locking while driving is not a new parking lock
         // when the same panel is repeated after the engine stops.
-        if (this.lock === true && old !== true && this.state !== 8 && this.state !== 10)
-            this.sealed = true;
+        // Some drives report ignition (7) throughout. Motion can classify
+        // a new lock, never clear a parking lock or override a drive end.
+        const autoLock = this.state === 8 || this.state === 10 ||
+            (this.state === 7 && moving === true);
+        if (this.lock === true && old !== true && !autoLock) this.sealed = true;
     }
 
     disconnected() {

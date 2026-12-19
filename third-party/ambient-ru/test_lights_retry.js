@@ -42,7 +42,7 @@ async function advance(duration) {
     }
 }
 
-async function run(scenario, pair, lockDuringWait) {
+async function run(scenario, pair, lockDuringWait, drive) {
     timers.clear();
     ms = 0;
     const saved = {scene:G.make(pair,70), regions:{}, sent:true};
@@ -50,7 +50,8 @@ async function run(scenario, pair, lockDuringWait) {
         lightsKnown:locs.map((loc,i) => Object.assign(lin.place(loc), {bus:0,nad:i+1}))};
     const settings = {get:k=>store[k], set:(k,v)=>{store[k]=v;}, onChange(){}};
     const listeners = {}, ids = [], writes = [], watches = [];
-    let recv, ready = false, calls = 0, confirmed = 0;
+    let recv, ready = false, calls = 0, confirmed = 0, rawSpeed = 0;
+    const speedSource = {available:true, proxy:{}};
     const live = locs.map(() => [50,30,20,10]);
     const signals = {
         async watch(iface, instance, handlers) {
@@ -59,7 +60,7 @@ async function run(scenario, pair, lockDuringWait) {
                 if (!ready) return {error:'unavailable'};
             }
             for (const k of Object.keys(handlers)) (listeners[k] || (listeners[k]=[])).push(handlers[k]);
-            return {available:true, proxy:{}};
+            return handlers.statusCarSpeed2 ? speedSource : {available:true, proxy:{}};
         },
         async proxy() { return {}; },
         async on(p, name, fn) { recv = fn; },
@@ -90,24 +91,53 @@ async function run(scenario, pair, lockDuringWait) {
     };
     const emit = (key,v) => (listeners[key] || []).forEach(fn=>fn(v));
     const lock = n => emit('CentralLockingSystemAndPanelStatus',{statusCentralLockingSystem:n});
-    const speed = () => emit('statusCarSpeed2',{speedVehicleCentreOfGravity:0});
+    const speed = () => emit('statusCarSpeed2',{speedVehicleCentreOfGravity:rawSpeed});
     const log = {warn(){}, info(s){ if (s.includes('проверены во всех 19 зонах')) confirmed++; }};
+    const existing = new Set(process.listeners('exit'));
     await app.background({app:{startReason:'AUTOSTART'}, dataDir:__dirname, settings, signals, log});
+    for (const fn of process.listeners('exit')) if (!existing.has(fn)) process.removeListener('exit',fn);
     await advance(100);
     lock(1);
     emit('VehicleCondition',{statusConditionVehicle:5});
     emit('CentralLockingSystemAndPanelStatus',{statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,
         statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
     speed();
-    setInterval(speed,2000);
-    await advance(120000);
+    const poll = setInterval(speed,2000);
+    if (drive) {
+        // The car is driving, but VehicleCondition stays at ignition (7).
+        emit('VehicleCondition',{statusConditionVehicle:7});
+        await advance(5000);
+        rawSpeed = 22*64;
+        speed();
+        if (drive === 'stale') clearInterval(poll);
+        await advance(4900);
+        if (drive === 'invalid') { rawSpeed = 65535; speed(); }
+        if (drive === 'stopped') { rawSpeed = 0; speed(); }
+        if (drive === 'offline') speedSource.available = false;
+        lock(2);
+        if (drive !== 'moving' && drive !== 'late') {
+            // A later speed report cannot reopen a sealed parking session.
+            const locked = calls;
+            ready = true;
+            speedSource.available = true;
+            rawSpeed = 22*64;
+            speed();
+            await advance(25000);
+            assert.strictEqual(calls,locked,drive);
+            assert.deepStrictEqual(writes,[]);
+            return;
+        }
+        const probes = ids.length;
+        await advance(75000);
+        assert(ids.length > probes + 4,'no BDC retries after auto-lock, pair ' + pair);
+    } else await advance(120000);
     assert.deepStrictEqual(writes, [], 'no write before readiness');
     if (scenario === 'watch') {
         assert(watches.length > 10 && !ids.length);
         assert.deepStrictEqual(watches.slice(0,7),[0,500,2000,5000,11000,21000,31000]);
     } else if (scenario === 'map') {
         assert(ids.length > 8, 'retry unstable maps beyond five attempts');
-    } else {
+    } else if (!drive) {
         assert(ids.length > 30, 'retry busy BDC without another event');
         // Four reads per busy attempt. Back off outside the diagnostic turn.
         for (let i=4; i<ids.length; i+=4) {
@@ -131,6 +161,11 @@ async function run(scenario, pair, lockDuringWait) {
     }
     await advance(20000);
     assert.strictEqual(confirmed,1);
+    if (drive === 'late') {
+        emit('VehicleCondition',{statusConditionVehicle:8});
+        await advance(20000);
+        assert.strictEqual(confirmed,1,'no second start when readiness arrives late');
+    }
     assert.deepStrictEqual(writes.map(w => w[2]), [0,3,6,9,12,15,16,18,0]);
     assert(writes.slice(0,8).every(w => w[3] === 1 && w[4] === 0));
     assert.deepStrictEqual(writes[8].slice(3,8),[1,70,255,255,255]);
@@ -145,5 +180,11 @@ async function run(scenario, pair, lockDuringWait) {
         await run(kind,2,false);
         await run(kind,9,true);
     }
-    console.log('G30 late readiness, lock cancellation and one common reveal OK');
+    assert.strictEqual(G.pairs.length,14);
+    for (let i=0; i<G.pairs.length; i++) {
+        await run('busy',i,false,'moving');
+        await run('busy',i,false,'late');
+    }
+    for (const drive of ['stale','invalid','stopped','offline']) await run('busy',2,false,drive);
+    console.log('G30 late readiness, auto-lock with ignition only, parking and one common reveal for all 14 pairs OK');
 })().catch(err=>{console.error(err); process.exitCode=1;});

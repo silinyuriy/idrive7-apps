@@ -37,6 +37,25 @@ for (const drive of [8,10]) for (const end of [12,7,5]) {
     panel(p,1);
     assert(!p.finishing(),'unlock never extends the exit window');
 }
+{
+    const p=create();
+    p.condition(7); panel(p,1);
+    p.panel({statusCentralLockingSystem:2},true);
+    assert(!p.sealed,'auto-lock before drive readiness');
+    panel(p,2);
+    assert(!p.sealed,'repeat at a stop');
+    p.condition(3);
+    assert(p.sealed,'parking ends the drive');
+    p.condition(7);
+    p.panel({statusCentralLockingSystem:2},true);
+    assert(p.sealed,'motion alone never clears a parking lock');
+}
+for (const n of [1,2,3,5,12]) {
+    const p=create();
+    p.condition(n); panel(p,1);
+    p.panel({statusCentralLockingSystem:2},true);
+    assert(p.sealed,'no auto-lock override outside ignition or drive readiness');
+}
 for (const end of [3,5,7,12]) {
     const p=create();
     p.condition(10); panel(p,1); p.condition(end);
