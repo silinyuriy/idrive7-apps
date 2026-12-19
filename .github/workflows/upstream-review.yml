@@ -1,0 +1,43 @@
+name: Review candidate
+on:
+  push:
+    branches: [updates/daily]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 tools/upstream_review.py --check
+      - run: python3 tools/test_upstream_review.py
+      - run: python3 tools/check_store_archive.py
+  lights:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['8.16.2', '22']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Test the actual RU packages and every G30 pair
+        run: |
+          python3 third-party/ambient-ru/verify.py
+          python3 third-party/ambient-ru/repo_tree.py
+      - name: Exercise packaged background startup and late readiness
+        run: |
+          node kit/tools/test_diag_sleep_guard.js
+          node third-party/ambient-ru/test_lights_retry.js third-party/ambient-ru/store/p96_lights/package/javascript
+          node third-party/ambient-ru/test_lights_start.js third-party/ambient-ru/store/p96_lights/package/javascript
