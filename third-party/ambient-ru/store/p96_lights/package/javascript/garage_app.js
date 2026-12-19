@@ -99,8 +99,40 @@ const app = {
             const recovered = !!(released || (prior && prior.recovered));
             const wait = [250, 500, 1000, 2000, 4000, 6000][attempt] || 10000;
             const at = now();
-            entryRetry = {scene, attempt, at, due: at + wait, recovered};
+            entryRetry = {scene, attempt, at, due: at + wait, recovered, confirm:true, probes:prior && prior.probes};
             restorePending = true;
+        }
+        // A saved look can precede the BDC provider. Back off outside the
+        // shared diagnostic turn. Never hold a second copy of the colours.
+        function waitForStart(scene, reason) {
+            if (left || park.sealed || scene !== V.scene || !savedG30() || V.run ||
+                (lamps && lamps.running) || Object.keys(V.regionColours).length) return;
+            const prior = entryRetry && entryRetry.scene === scene ? entryRetry : null;
+            const probes = (prior && prior.probes) || 0;
+            const wait = [500, 1500, 3000, 6000, 10000][probes];
+            if (wait === undefined) {
+                // No polling after the budget runs out. Keep the intent
+                // only until a genuine ignition or provider edge.
+                if (prior) prior.suspended = true;
+                return;
+            }
+            const at = now();
+            entryRetry = Object.assign({scene, attempt:-1}, prior, {at, due:at+wait, probes:probes+1});
+            // Discard any previous sample after an interrupted inventory.
+            if (reason === 'map') entryRetry.confirm = true;
+            restorePending = true;
+            lights.startNote = reason === 'map' ? 'Проверяем состояние подсветки ещё раз…' :
+                'Ждём ответа автомобиля. Схема включится автоматически.';
+            requestSpeed();
+        }
+        function resumeStart() {
+            if (!entryRetry || entryRetry.scene !== V.scene || left || park.sealed || !savedG30()) return;
+            entryRetry.due = now();
+            if (entryRetry.suspended) {
+                entryRetry.suspended = false;
+                entryRetry.probes = 0;
+                restorePending = true;
+            }
         }
         const interruptStart = () => {
             if (lights && (lights._starting || lights._startPending)) {
@@ -108,7 +140,20 @@ const app = {
                 lights.cancelStart();
             }
         };
-        ctx.signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
+        // A provider with an installed proxy reconnects on its own. Retry
+        // only failed setup, never duplicate a live subscription or invent
+        // a vehicle, speed or door reading while the MGU is waking.
+        async function watchStart(iface, handlers, opts) {
+            for (const delay of [0,500,1500,3000,6000,10000]) {
+                if (delay) await new Promise(resolve => setTimeout(resolve,delay));
+                try {
+                    const sub = await ctx.signals.watch(iface, '1', handlers, log, opts);
+                    if (sub && (!sub.error || sub.proxy)) return sub;
+                } catch (e) { log.warn('lights: ' + iface + ' ' + e); }
+            }
+            return null;
+        }
+        watchStart('de.bmw.infotainment.vehicle.Vehicle2', {
             statusCarSpeed2: (v) => {
                 still.take(v);
                 const speed = v && v.speedVehicleCentreOfGravity;
@@ -116,7 +161,7 @@ const app = {
                 atRest = speed === 0;
                 if (speedAt === null) interruptStart();
             },
-        }, log, { pollMs: 2000 }).then(w => { speedWatch = w; }, () => {});
+        }, { pollMs: 2000 }).then(w => { speedWatch = w; });
         // Leave the non-cabin gates closed once the occupants leave.
         // Only a previously active static pair can finish its exit cycle.
         function presence() {
@@ -144,7 +189,7 @@ const app = {
             const changed = presence();
             if (starting || (n === 7 && ignitionOn)) {
                 checkAfterStop = null;
-                if (entryRetry) entryRetry.due = now();
+                resumeStart();
                 // The BDC can restore factory colours just after the earlier
                 // ignition read. Verify once after drive readiness.
                 if (starting && !left && savedG30()) scheduleCheck(2200, true);
@@ -161,9 +206,9 @@ const app = {
                     applyAmbient();
             });
         };
-        ctx.signals.watch('de.bmw.infrastructure.VehicleCondition', '1', {
+        watchStart('de.bmw.infrastructure.VehicleCondition', {
             VehicleCondition: vehicleState, vehicleConditionNoCrc: vehicleState,
-        }, log).catch(() => {});
+        });
         const moving = () => still.moving();
         // the car's own Ambient light menu: which colour slot it is on (read only, shown on the Ambient page)
         let carAmbient = null, iuk = null, bmw = settings.get('bmwOnly') === true;
@@ -303,6 +348,7 @@ const app = {
                             return;
                         }
                         if (!connected) return;
+                        resumeStart();
                         wakeDue = wakeFails = 0;
                         requestSpeed();
                         if (!G30.matches(lights.lights)) scan().catch(e => log.warn('lights: reconnect ' + e));
@@ -314,6 +360,7 @@ const app = {
                         startProof: settings.get('g30Start'), saveStart: proof => settings.set('g30Start', proof, 'app') });
                     restoreDoorSignal();
                     lights.on('entryWait', waitForEntry);
+                    lights.on('startWait', waitForStart);
                     lights.on('found', () => {
                         restoreDoorSignal();
                         if ((!lights.scene || restorePending) && savedG30() && g30Ready()) applyAmbient();
@@ -482,7 +529,7 @@ const app = {
                             [5,7,8,10].includes(vstate) && atRest && V.scene === wake.scene && !startGate();
                     } : null;
                 if (!early) quickUnlock = null;
-                lights.show(V.scene, Object.keys(V.regionColours).length > 0, !!entryRetry,
+                lights.show(V.scene, Object.keys(V.regionColours).length > 0, entryRetry && entryRetry.confirm,
                     entryRetry && entryRetry.recovered, early);
             }
             Object.keys(V.regionColours).forEach(overRegion);
@@ -526,7 +573,7 @@ const app = {
         }
         setInterval(safe('restore G30', () => {
             if (entryRetry && (entryRetry.scene !== V.scene || !savedG30() ||
-                (!restorePending && lights && !lights._starting && !lights._startPending))) entryRetry = null;
+                (!restorePending && !entryRetry.suspended && lights && !lights._starting && !lights._startPending))) entryRetry = null;
             if (restorePending && lights && V.ours && !left && !comfort && g30Ready()) {
                 if (entryRetry && now() >= entryRetry.at && now() < entryRetry.due) return;
                 if (lights.held || lights.writing || lights._release.length || lights._doorReturns.size) return;
@@ -742,7 +789,7 @@ const app = {
         settings.onChange((k) => {
             if (openDoors.length && (k === 'doorRed' || k === 'doorTwo' || k === 'demo')) syncDoorSignal();
         });
-        ctx.signals.watch('de.bmw.body.DoorsWindowsRoofMirrors', '1', {
+        watchStart('de.bmw.body.DoorsWindowsRoofMirrors', {
             CentralLockingSystemAndPanelStatus: (v) => {
                 // A lock edge can arrive with no change to any door.
                 const wasLocked = park.sealed || park.lock === true;
@@ -771,7 +818,7 @@ const app = {
                 if (lights) syncDoorSignal();
                 else if (openDoors.length && doorSignalOn()) link();
             },
-        }, log).then(w => { doorWatch = w; }, () => {});
+        }).then(w => { doorWatch = w; });
         // This attribute is subscription-only ("s" in the installed
         // manifest). A closed door need not change every few seconds.
         // Discard the previous state when the provider goes away.

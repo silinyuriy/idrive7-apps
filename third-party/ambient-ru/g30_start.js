@@ -24,6 +24,8 @@ const status = (out, message) => {
     out.log.info('lights: G30 ' + message);
 };
 
+const flagCount = n => ' Статус 07 у ' + n + (n === 1 ? ' зоны.' : ' зон.');
+
 function waitForWhite(out, scene, released) {
     status(out, 'Ждём выключения белого света. Схема включится автоматически.');
     out.emit('entryWait', scene, released);
@@ -92,17 +94,19 @@ function inventory(raw) {
             flags.every(x => x === 0 || x === 7);
         // White plus the recurring pattern must never be treated as
         // a white-free map or as permission to displace welcome lights.
-        if (white.length && !other && codes.length > 1 && ls.every(l => l.bright <= 100) &&
+        if (white.length && !other && ls.every(l => l.bright <= 100) &&
             white.every(l => (l.nad === 13 || l.nad === 19) && raw[8 + (l.nad - 1) * 10] <= 100)) {
             problem.white = true;
-            problem.message = 'Белый свет в зоне ' + white[0].nad + '. Статус 07 у ' + codes.length + ' зон.';
+            problem.message = 'Белый свет в зоне ' + white[0].nad + '.' + flagCount(codes.length);
         }
         if (!white.length && !other) {
             problem.paired = codes.map(c => c.nad);
-            // The set can differ between wake-ups. Only a repeated multi-
-            // module pattern can qualify for zero-output staging. Neither
-            // this map nor a matching count proves readiness to light up.
-            if (codes.length > 1 && ls.every(l => l.bright <= 100)) problem.darkCandidate = ls;
+            // An isolated indication needs additional independent evidence.
+            // Neither the number nor the address establishes readiness.
+            if (ls.every(l => l.bright <= 100)) {
+                if (codes.length === 1) problem.single = ls;
+                else problem.darkCandidate = ls;
+            }
         }
         throw problem;
     }
@@ -177,10 +181,20 @@ function closer(rgb, target, other) {
 function sameSample(l, a, p, scaled) {
     if (exact(l.rgb,a.rgb)) return true;
     if (!scaled || !hue(l,p) || !hue(a,p)) return false;
-    const limit = Math.min(3, Math.floor(Math.min(Math.max(...a.rgb),Math.max(...l.rgb)) / 10));
-    return l.rgb.every((v,i) => Math.abs(v - a.rgb[i]) <= limit);
+    return closeRgb(l,a);
 }
-// Only identical, multi-address 07/00/07/00 reports can reach this
+// A single module must already be responding at a stable, positive
+// level before we even consult fault memory. Never infer this from a
+// previous drive, a cached scene or an unlit module.
+function sameLit(a,b) {
+    if (!a.bright || a.bright !== b.bright || !a.rgb.some(Boolean) || !b.rgb.some(Boolean)) return false;
+    return closeRgb(a,b);
+}
+function closeRgb(a,b) {
+    const limit = Math.min(3, Math.floor(Math.min(Math.max(...a.rgb),Math.max(...b.rgb)) / 10));
+    return a.rgb.every((v,i) => Math.abs(v - b.rgb[i]) <= limit);
+}
+// Only identical, paired 07/00/07/00 reports can reach this
 // check. Both full maps have already passed the zero and hue checks.
 function confirmDark(ls, first, reference, entry, p, mayReread) {
     let repeated = false;
@@ -199,7 +213,7 @@ function confirmDark(ls, first, reference, entry, p, mayReread) {
         const rgb = l.rgb.some(Boolean);
         // Existing pairs need a transition from lit to dark or a
         // positive colour reading. For a new pair require both.
-        const ready = known ? lit || rgb : lit && rgb;
+        const ready = known && !entry.single ? lit || rgb : lit && rgb;
         if (!ready)
             fail('Зона ' + l.nad + '. Блок не подтвердил подготовку цвета.');
     }
@@ -334,7 +348,12 @@ async function attempt(out, hold) {
         return false;
     }
     const denied = out.startGate();
-    if (denied) { discard(out); status(out, denied); return false; }
+    if (denied) {
+        discard(out);
+        status(out, denied);
+        if (group && !test) out.emit('startWait', group.scene, 'gate');
+        return false;
+    }
     const learn = !test && out.autoStart && (!out.startVerified || differentLevel);
     const token = out._startId, scene = out.scene, start = out.now();
     let intact = false, verified = null, zeroOnly = null, pairedLive = null;
@@ -347,7 +366,7 @@ async function attempt(out, hold) {
             out.blind || !G.matches(out.lights) || p.all.some((l, i) => !out.lights.includes(l) ||
                 l.nad !== i + 1 || !same(out.at(l), p.wants[i]))) fail('Общий старт прерван.');
         const reason = out.startGate();
-        if (reason) fail(reason);
+        if (reason) throw Object.assign(new Error(reason), {wait:'gate'});
         const t = out.now();
         if (t < start || t - start > 45000 || (darkAt !== null && !revealed && t - darkAt > MAX_DARK_MS))
             fail(phase + '. Истекло время проверки.');
@@ -391,7 +410,8 @@ async function attempt(out, hold) {
                     }
                     valid();
                     const positive = ok(r, sid, data);
-                    const incomplete = positive && wakingUp && waking(data, r, p.all);
+                    const preflight = !touched && sid === 0x22 && group && out.autoStart && !test;
+                    const incomplete = positive && (wakingUp || preflight) && waking(data, r, p.all);
                     const nrc = r && r[0] === 0x7f && r[1] === sid && r[2];
                     if (probe && pass < waits.length && (!r || incomplete || nrc === 0x21 || nrc === 0x78) &&
                         out.now() - start + waits[pass] < 30000) {
@@ -399,6 +419,10 @@ async function attempt(out, hold) {
                         await pause(waits[pass]);
                         continue;
                     }
+                    // Only read-only wake probes may restart outside the bus
+                    // turn. Never enqueue on a write or a failed DTC check.
+                    if (preflight && (!r || incomplete || nrc === 0x21 || nrc === 0x78))
+                        throw Object.assign(new Error(phase + '. Блок BDC не готов.'), {wait:'probe'});
                     if (positive) {
                         if (write) { out.writes++; out._times.push(out.now()); }
                         return r;
@@ -415,13 +439,12 @@ async function attempt(out, hold) {
                 checkMemory(await exchange(0x19, DTC, true));
                 phase = prior;
             };
-            // NAD 19 is the front passenger footwell on this exact layout.
-            // A lone 07 can outlast the first 650 ms retry. Never mask it or
-            // write a colour to clear it. Require TWO clean full inventories
-            // in a row before proceeding. No reset of the overall deadline.
+            // Require two complete clean maps after a transient indication.
+            // Persistent paired reports take a separate verification path.
+            // No read or retry resets the overall deadline.
             let extra = 0, early = false;
             const read = async mode => {
-                let pending = null, clean = false;
+                let pending = null, clean = false, anchor = null;
                 for (;;) {
                     let allowEarly = false;
                     try {
@@ -442,13 +465,30 @@ async function attempt(out, hold) {
                         }
                         // A verified set can only shrink. Never let a
                         // new or returning address join the live set.
-                        if (revealed && pairedLive && e.darkCandidate) {
+                        if (revealed && pairedLive && (e.darkCandidate || e.single)) {
                             if (e.paired.every(n => pairedLive.includes(n))) {
                                 pairedLive = e.paired;
-                                return e.darkCandidate;
+                                return e.darkCandidate || e.single;
                             }
                             fail('После старта изменился список зон со статусом 07.');
                         }
+                        // A single paired report can outlast the first wake
+                        // read. Allow it to clear, or require THREE consecutive
+                        // lit samples at this address plus a clean BDC check
+                        // before the first dark command. Never count a gap.
+                        const solo = group && !test && out.autoStart && !touched && e.single;
+                        const repeat = solo && mode === 'entry' && pending && pending.single &&
+                            e.nad === pending.nad && !clean;
+                        if (repeat && sameLit(e.single[e.nad-1], pending.single[e.nad-1])) {
+                            if (anchor && sameLit(e.single[e.nad-1], anchor[e.nad-1])) {
+                                zeroOnly = e;
+                                zeroOnly.first = anchor;
+                                return e.single;
+                            }
+                            anchor = pending.single;
+                        } else anchor = null;
+                        if (solo && (mode === 'confirm' || (clean && pending.single && pending.nad === e.nad)))
+                            e.wait = 'map';
                         // Compare addresses within this attempt, never to a
                         // fixed list from an earlier vehicle capture. Both
                         // samples must pass the full four-byte check.
@@ -475,14 +515,18 @@ async function attempt(out, hold) {
                             await pause(150);
                             return read('confirm');
                         }
-                        if (mode === 'confirm' || !canSettle(e, pending, mode === 'entry' && !touched)) throw e;
+                        if (mode === 'confirm' || (solo && clean) ||
+                            (!repeat && !canSettle(e, pending, mode === 'entry' && !touched))) throw e;
                         pending = e;
                         clean = false;
                     }
                     // Bound the extra reads across the entire attempt. Once
                     // staging has begun there is room for a single recovery.
                     const limit = touched ? 2 : 4;
-                    if (extra + (clean ? 1 : 2) > limit) throw pending;
+                    if (extra + (clean ? 1 : 2) > limit) {
+                        if (!touched && pending.single) pending.wait = 'map';
+                        throw pending;
+                    }
                     const wait = clean ? 350 : touched ? 300 : [650,1250,1800][extra];
                     if (darkAt !== null && !revealed &&
                         out.now() - darkAt + wait + (clean ? 2100 : 4250) > MAX_DARK_MS) throw pending;
@@ -516,6 +560,14 @@ async function attempt(out, hold) {
                 await pause(350);
                 reference = await read('confirm');
             }
+            const solitary = !!(zeroOnly && zeroOnly.single);
+            if (solitary) {
+                // With no earlier override there's nothing to release if
+                // the car has an active DTC. Keep that cold path read-only.
+                checkingLive = !!group.previous;
+                await memory();
+                checkingLive = false;
+            }
             if (recheck) {
                 const last = out._groupSample;
                 const sample = last && last.level === p.level && exact(last.base,p.base) &&
@@ -525,9 +577,11 @@ async function attempt(out, hold) {
                 // without another blackout. The sample lives only in RAM.
                 if (zeroOnly && sample && last.paired && exact(zeroOnly.paired,last.paired) &&
                     matches(reference) && matches(zeroOnly.first)) {
-                    checkingLive = true;
-                    await memory();
-                    checkingLive = false;
+                    if (!solitary) {
+                        checkingLive = true;
+                        await memory();
+                        checkingLive = false;
+                    }
                     intact = true;
                     return;
                 }
@@ -639,16 +693,19 @@ async function attempt(out, hold) {
             const darkRead = async mode => {
                 try { return {zones:await read(mode), ids:[]}; }
                 catch (e) {
-                    if (!out.autoStart || test || !e.darkCandidate) throw e;
+                    if (!out.autoStart || test) throw e;
+                    if (solitary && e.single && zeroOnly.nad === e.nad)
+                        return {zones:e.single, ids:e.paired};
+                    if (!e.darkCandidate) throw e;
                     return {zones:e.darkCandidate, ids:e.paired};
                 }
             };
             let sample;
             try { sample = await darkRead(zeroOnly || early ? 'confirm' : null); }
             catch (e) {
-                // A lone residual flag must actually clear, as must the
-                // white footwell channel on a fresh unlock.
-                const last = zeroOnly && e.paired && e.paired.length === 1 && zeroOnly.paired.includes(e.nad);
+                // A lone residual during a multi-zone start did not have
+                // the independent pre-check. It must clear before reveal.
+                const last = zeroOnly && !solitary && e.single && zeroOnly.paired.includes(e.nad);
                 if (!last && !(early && e.footlights)) throw e;
                 await pause(last ? 300 : 150);
                 sample = last ? {zones:await read('confirm'), ids:[]} : await darkRead('confirm');
@@ -683,9 +740,9 @@ async function attempt(out, hold) {
                     if (exact(sample.ids,previous.ids)) {
                         if (sample.ids.length) {
                             if (!confirmDark(sample.zones, previous.zones, reference, zeroOnly, p, !pass)) continue;
-                            await memory();
                             pairedLive = sample.ids;
                         }
+                        if (solitary || pairedLive) await memory();
                         break;
                     }
                     // If the first clean reply was stale, the only set
@@ -704,7 +761,7 @@ async function attempt(out, hold) {
             revealed = true;
             phase = 'После старта';
             const check = ls => discrepancy(ls,p,profile && profile.levels,test && reference);
-            const pairedStage = !!pairedLive;
+            const pairedStage = solitary || !!pairedLive;
             const first = await read();
             verified = first;
             let mismatch = check(first);
@@ -766,7 +823,7 @@ async function attempt(out, hold) {
         out._fails = 0; out.error = null; out._frame = null;
         status(out, test ? 'Проверка пройдена. Цвета совпали во всех 19 зонах.' :
             'Общий старт. Цвета и яркость проверены во всех 19 зонах.' +
-            (pairedLive ? ' Статус 07 у ' + pairedLive.length + ' зон.' : ''));
+            (pairedLive ? flagCount(pairedLive.length) : ''));
     } catch (e) {
         const interrupted = token !== out._startId || out.held || out._stopped;
         if (!interrupted && revealed && out.startVerified) saved(out, false);
@@ -790,6 +847,8 @@ async function attempt(out, hold) {
             }
             status(out, (msg && /^[А-ЯЁ]/.test(msg) ? msg : phase + '. Ошибка связи с BDC.') +
                 (revealed ? ' Общий старт не подтверждён.' : ' Общий старт отменён.'));
+            if (!interrupted && !touched && !checkingLive && !test && e.wait)
+                out.emit('startWait', scene, e.wait);
             // Relinquish a partially staged override as a single unit if the
             // car still permits it. Otherwise its bounded hold expires.
             if ((touched || checkingLive) && !interrupted && !out._release.length && !out._cmds.length &&

@@ -535,7 +535,7 @@ async function variablePairedG30() {
         'return','stuck','slow','second','second-lit','second-white','second-fault','second-colour']) {
         const c=bench({autoStart:true});
         c.read=(n,m)=>{
-            if (n<=2) {
+            if (n<=2 || mode==='single') {
                 if (mode==='return' && n===2) return m;
                 flagged(m,mode==='single' ? [1] : mode==='move' && n===2 ? maps[1] : ids);
                 if (mode==='level' && n===1) m[7]=101;
@@ -789,7 +789,92 @@ async function quickG30() {
     console.log('Lights RU G30: early dark entry, both footwells, 14 pairs and 18 negative cases OK');
 }
 
+// The owner's 1/19 photo shows NAD 9 on the driver's door. Use the
+// recorded entry RGB/brightness with the flags isolated on one address.
+// Status changes, subsequent colours and DTC replies are simulated.
+async function isolatedG30() {
+    const ok = [89,2,255], fault = ok.concat([0x80,0x44,0xc4,4]);
+    const mark = (m,nad) => { m[9+(nad-1)*10]=m[11+(nad-1)*10]=7;return m; };
+    let starts=0;
+    for (let nad=1;nad<=19;nad++) for (let i=0;i<G.pairs.length;i++) {
+        const c=bench({autoStart:true});
+        const checks=[];
+        c.memory=()=>{checks.push([c.reads,c.writes.length]);return ok;};
+        c.read=(k,m)=>{
+            c.t+=604;
+            if (!c.writes.length) {
+                capture(records[0],m,false);
+                for (let x=9;x<199;x+=10) m.fill(0,x,x+4);
+            }
+            return mark(m,nad);
+        };
+        await c.show(i);
+        oneStart(c,i);
+        assertEqual(c.writes.map(d=>d[2]),[0,...G.accents,0]);
+        assertEqual(checks,[[3,0],[5,8],[7,9]]);
+        assert(c.out.startNote.includes('у 1 зоны.'));
+        c.out.stop();
+        starts++;
+    }
+    for (const kind of ['clear','shrink','stable','vanish','live-subset','white','gap','drift','unlit',
+        'busy','missing','rejected','hot','replaced','short','open','black','new','unstable','no-memory',
+        'before','dark','live','stop','lost-write']) {
+        const c=bench({autoStart:true,live:colours(0,80)});
+        const events=[], checks=[];
+        const choice=G.make(2,80);
+        c.out.on('startWait',(s,why)=>events.push([s===choice,why]));
+        c.out.on('entryWait',s=>events.push([s===choice,'white']));
+        c.read=(k,m)=>{
+            const before=!c.writes.length, lit=c.writes.some(reveal);
+            if (kind==='clear' && k>2 || kind==='vanish' && !before || kind==='gap' && k===2) return m;
+            if (kind==='busy' && k===2) return [127,34,33];
+            if (kind==='missing' && k===2) return null;
+            if (kind==='rejected' && k===2) return [127,34,49];
+            if (kind==='shrink' && k===1 || kind==='live-subset' && !lit) mark(m,1);
+            if (kind==='replaced' && k===2 || kind==='new' && !before) return mark(m,1);
+            mark(m,9);
+            if (kind==='white') m[188]=35;
+            if (kind==='hot') m[90]=1;
+            if (kind==='short') m[91]=0;
+            if (kind==='open') m[89]=0;
+            if (kind==='drift') m[86]=30+k*3;
+            if (kind==='unlit') m[87]=0;
+            if (kind==='black' && !before) m.fill(0,84,87);
+            if (kind==='unstable' && k===5) m[87]=1;
+            if (kind==='stop' && k===2) c.out.cancelStart();
+            return m;
+        };
+        c.memory=k=>{
+            checks.push(c.writes.length);
+            if (kind==='no-memory') return null;
+            return kind===['before','dark','live'][k-1] ? fault : ok;
+        };
+        if (kind==='lost-write') c.refuse=(d,n)=>n===2?null:undefined;
+        c.out.show(choice); await c.wait();
+        const why={white:'white',gap:'map',drift:'map',unlit:'map',busy:'probe',missing:'probe'}[kind];
+        assertEqual(events,why?[[true,why]]:[],kind);
+        if (['clear','shrink','stable','vanish','live-subset'].includes(kind)) {
+            oneStart(c,2);
+            if (kind==='clear') { assertEqual(checks,[]); assertEqual(c.reads,6); }
+            else assertEqual(checks,kind==='live-subset'?[8,9]:[0,8,9],kind);
+            if (kind==='stable') {
+                c.reset(); await c.show(2);
+                assertEqual(c.writes,[],'never black out a proven unchanged look');
+            }
+        } else {
+            assert(!c.proof,kind);
+            assertEqual(c.writes.filter(reveal).length,kind==='live'?1:0,kind);
+            if (!['live','dark','black','new','unstable','lost-write'].includes(kind)) assertEqual(c.writes,[],kind);
+            if (['before','dark','live'].includes(kind)) assert(c.out.startNote.includes('8044C4'));
+            await failedStart(c);
+        }
+        c.out.stop();
+    }
+    console.log('Lights RU G30: '+starts+' isolated paired starts and driver-door failure checks OK');
+}
+
 async function run() {
+    await isolatedG30();
     await quickG30();
     await welcomeG30();
     await automaticG30();

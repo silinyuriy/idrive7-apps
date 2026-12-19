@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.5', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.13', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.188', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке и в движении все схемы G30 используют общий старт. Приложение готовит цвета при нулевой яркости и включает 19 зон одной командой. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
+    'p96_lights': ('0.6.189', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке и в движении все схемы G30 используют общий старт. Приложение готовит цвета при нулевой яркости и включает 19 зон одной командой. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -177,6 +177,7 @@ def translate(app, tree):
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.186. Check repeated multi-zone 07/00/07/00 status by actual addresses before zero-output preparation. Require two clean dark maps before the shared start. Report complete flag bytes.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.187. Cross-check persistent paired G30 status against fresh BDC fault memory and dark and live colour and brightness readings. No sequential fallback.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.188. Bound G30 staging to eight zero-output commands. Confirm stable dark maps under the actual deadline before a single shared reveal.\n'
+        tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.189. Recheck a single paired LIN indication with independent BDC checks. Resume interrupted read-only G30 wake probes.\n'
         tree[JS + 'g30_park.js'] = (HERE / 'g30_park.js').read_bytes()
         tree[JS + 'g30_start.js'] = (HERE / 'g30_start.js').read_bytes()
         tree[JS + 'g30.js'] = (HERE / 'g30.js').read_bytes()
@@ -184,7 +185,7 @@ def translate(app, tree):
             names = ('pages.js', 'garage_app.js', 'looks.js', 'scenes.js', 'lights.js', 'turns.js')
             for n in names:
                 (Path(d) / n).write_bytes(tree[JS + n])
-            for patch in ('lights-ru.patch', 'lights-start.patch', 'lights-doors.patch', 'lights-preview.patch', 'lights-level.patch', 'lights-smooth.patch', 'lights-switch.patch', 'lights-auto.patch', 'lights-bmw.patch', 'lights-g30-fix.patch', 'lights-mirrors.patch', 'lights-wake-g30.patch', 'lights-static-g30.patch', 'lights-original-door.patch', 'lights-park-g30.patch', 'lights-door-clock.patch', 'lights-entry-g30.patch', 'lights-quick-g30.patch', 'lights-quick-entry.patch'):
+            for patch in ('lights-ru.patch', 'lights-start.patch', 'lights-doors.patch', 'lights-preview.patch', 'lights-level.patch', 'lights-smooth.patch', 'lights-switch.patch', 'lights-auto.patch', 'lights-bmw.patch', 'lights-g30-fix.patch', 'lights-mirrors.patch', 'lights-wake-g30.patch', 'lights-static-g30.patch', 'lights-original-door.patch', 'lights-park-g30.patch', 'lights-door-clock.patch', 'lights-entry-g30.patch', 'lights-quick-g30.patch', 'lights-quick-entry.patch', 'lights-retry-g30.patch'):
                 subprocess.run(['patch', '-s', '--batch', '--fuzz=0', '-p0', '-i', str(HERE / patch)], cwd=d, check=True)
             for n in names:
                 tree[JS + n] = (Path(d) / n).read_bytes()

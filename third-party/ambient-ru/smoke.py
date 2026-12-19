@@ -95,7 +95,7 @@ path.join = (...parts) => {
     if (!grouped) store.g30DoorV4 = true;
     if (process.argv[2] === 'cold') store.doorRed = 'on';
     store.ambientKept = {scene:G.make(2,70), regions:{},sent:true};
-    if (['warm','late','wake','provider','cached-empty','slow-paired'].includes(mode)) {
+    if (['warm','late','wake','provider','cached-empty','slow-paired','busy-id'].includes(mode)) {
         store.g30KeepLit = true; // obsolete v166 preference must have no effect
         store.lightsKnown = BUS[0].locs.map((loc,n)=>Object.assign(lin.place(loc),{bus:0,nad:n+1}));
     }
@@ -106,7 +106,7 @@ path.join = (...parts) => {
     await impl.background(bg);
     assert.deepStrictEqual(Object.keys(watchers), [], 'never start for installation');
     bg.app.startReason = 'AUTOSTART';
-    if (mode === 'headless' || mode === 'parkbg' || mode === 'entry-bg') {
+    if (mode === 'headless' || mode === 'watch-retry' || mode === 'parkbg' || mode === 'entry-bg') {
         store.bmwOnly=true;
         await impl.background(bg);
         delete store.bmwOnly;
@@ -123,6 +123,12 @@ path.join = (...parts) => {
         await impl.background(bg);
         assert.deepStrictEqual(Object.keys(watchers), [], 'no duplicate for normal start');
         await impl.start(ctx);
+    }
+    if (mode==='watch-retry') {
+        await sleep(950);
+        assert.strictEqual(signals.failed.size,3,'initial setup of all three subscriptions failed');
+        assert.strictEqual(signals.retried,3,'no duplicate subscriptions');
+        assert.strictEqual(sent.length,0,'no work before fresh data');
     }
     await sleep(200);
     assert.strictEqual(cabinSeen.length,0,'wait for fresh signals');
@@ -182,6 +188,7 @@ path.join = (...parts) => {
             await until('white entry lights',()=>lightReads>0,3500);
             await sleep(5200);
             assert.strictEqual(cabinSeen.length,0,'no writes while white is on');
+            if (mode==='entry-unknown') assert.strictEqual(zone9Reads,2,'NAD 9 with footwell white');
         }
         const reads = early ? 0 : lightReads;
         if (mode==='entry-lock') {
@@ -237,7 +244,7 @@ path.join = (...parts) => {
     speed(0);
     watchers['de.bmw.body.DoorsWindowsRoofMirrors'].CentralLockingSystemAndPanelStatus({
         statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
-    if (mode==='headless' || mode==='parkbg') {
+    if (mode==='headless' || mode==='watch-retry' || mode==='parkbg') {
         await sleep(1200);
         assert.strictEqual(sent.length,0,'global stop respected at startup');
         stop(false);
@@ -246,6 +253,8 @@ path.join = (...parts) => {
     if (mode==='provider') assert(Date.now()-awakened>=7500);
     if (mode==='empty') assert(lightReads>=4);
     if (mode==='cached-empty') assert(lightReads>=5 && Date.now()-awakened>=3500);
+    if (mode==='wake') assert.strictEqual(zone9Reads,2,'re-read the isolated NAD 9 status');
+    if (mode==='busy-id') assert.strictEqual(idReads,5,'four busy replies, one accepted ID');
     if (mode==='late') assert(Date.now()-awakened>=1500);
     console.log('G30 ' + mode + ' mock, ms until common reveal: ' + (Date.now()-awakened));
     assert.strictEqual(store.g30DoorV4,true);
@@ -266,6 +275,16 @@ path.join = (...parts) => {
     await sleep(950);
     assert.strictEqual(cabinSeen.length,9, 'no second wave on refresh');
     assert(store.g30Start,'automatic readback without Check start');
+    if (mode==='watch-retry') {
+        assert.deepStrictEqual(refused,[]);
+        ok('G30 restored after a failed subscription setup without UI');
+        process.exit(0);
+    }
+    if (mode==='busy-id') {
+        assert.deepStrictEqual(refused,[]);
+        ok('G30 automatic recovery after four F150 busy replies');
+        process.exit(0);
+    }
     if (mode==='slow-paired') {
         assert.strictEqual(memoryReads,2);
         ok('G30 12/19, 1104 ms per map, one shared reveal at boot');
@@ -431,6 +450,15 @@ path.join = (...parts) => {
 """
     # Keep both app and sleep listener, like separate subscriptions on MGU.
     boot = once(boot, "watchers[iface] = Object.assign(watchers[iface] || {}, handlers);", """
+        if (process.argv[2]==='watch-retry' && !sent.length) {
+            if (!signals.failed) { signals.failed=new Set(); signals.retried=0; }
+            if (!signals.failed.has(iface)) {
+                signals.failed.add(iface);
+                if (handlers.statusCarSpeed2) return Promise.reject(Error('not ready'));
+                return Promise.resolve({error:'not ready', available:false, proxy:null});
+            }
+            signals.retried++;
+        }
         const all = watchers[iface] || (watchers[iface] = {});
         for (const k of Object.keys(handlers)) {
             const old = all[k];
@@ -461,9 +489,30 @@ path.join = (...parts) => {
         return [89,2,255];
     }
     if (sid === 0x10)""")
-    boot = once(boot, 'let footFlags = 0,', 'let memoryReads = 0, footFlags = 0,')
+    # Reproduce an isolated 07/00/07/00 on the driver's door line at
+    # wake, both alone and while the passenger footwell is still white.
+    # Start injecting only after identification, not during discovery.
+    boot = once(boot, 'let footFlags = 0,', 'let memoryReads = 0, idReads = 0, zone9Reads = 0, footFlags = 0,')
+    boot = once(boot, "if (did === 'F150') return echo.concat([0x0F, 0x26, 0x80]);", """if (did === 'F150') {
+            idReads++;
+            if (process.argv[2]==='busy-id' && idReads<=4) return [0x7f,0x22,0x21];
+            return echo.concat([0x0F,0x26,0x80]);
+        }""")
+    boot = once(boot, 'if (bus < 0)', """if (!cabinSeen.length) {
+            if (process.argv[2]==='busy-id') assert.strictEqual(idReads,5,'identify BDC before writing');
+            if (process.argv[2]==='wake' || process.argv[2]==='entry-unknown')
+                assert(zone9Reads===2 && cleanAfterWhite>=2,'two clean maps before any write');
+        }
+        if (bus < 0)""")
     boot = once(boot, 'if (b === BUS[0] && footFlags > 0) {', """if (process.argv[2]==='slow-paired' && b === BUS[0]) {
                 for (const n of [1,2,4,5,7,8,10,11,13,14,17,19]) out[6+10*(n-1)]=out[8+10*(n-1)]=7;
+            }
+            if (b === BUS[0] && idReads && zone9Reads<2 &&
+                (process.argv[2]==='wake' || process.argv[2]==='entry-unknown')) {
+                if (process.argv[2]==='entry-unknown') assert.strictEqual(out[185],35);
+                out[86]=out[88]=7;
+                zone9Reads++;
+                cleanAfterWhite=0;
             }
             if (b === BUS[0] && footFlags > 0) {""")
     boot = once(boot, 'const REQ_MS = 20;', 'const DEFAULT_MS = 20;')
@@ -471,7 +520,7 @@ path.join = (...parts) => {
             what==='40 22 DA 5F' ? 1104 : req.serviceID===25 ? 500 : 200;
         if (Date.now() < busyUntil)""")
     (Path(root) / 'boot-g30.js').write_text(boot)
-    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'cached-empty', 'wake', 'provider', 'headless', 'engine', 'park', 'parkbg', 'parkearly', 'entry-wake', 'entry-bg', 'entry-lock', 'entry-stage', 'entry-moving', 'entry-unknown', 'slow-paired'):
+    for mode in ('cold', 'warm', 'unverified', 'late', 'empty', 'cached-empty', 'wake', 'busy-id', 'watch-retry', 'provider', 'headless', 'engine', 'park', 'parkbg', 'parkearly', 'entry-wake', 'entry-bg', 'entry-lock', 'entry-stage', 'entry-moving', 'entry-unknown', 'slow-paired'):
         subprocess.run([node, Path(root) / 'boot-g30.js', mode], check=True, timeout=25)
     g30 = once(g30, 'return Promise.resolve({ iface: iface, available: true });',
                'return Promise.resolve({ iface: iface, available: true, proxy:{iface} });')

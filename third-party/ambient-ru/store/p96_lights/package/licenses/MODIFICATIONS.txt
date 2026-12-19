@@ -35,3 +35,4 @@ Lights RU 0.6.185. Begin dark staging on a confirmed G30 entry with front footwe
 Lights RU 0.6.186. Check repeated multi-zone 07/00/07/00 status by actual addresses before zero-output preparation. Require two clean dark maps before the shared start. Report complete flag bytes.
 Lights RU 0.6.187. Cross-check persistent paired G30 status against fresh BDC fault memory and dark and live colour and brightness readings. No sequential fallback.
 Lights RU 0.6.188. Bound G30 staging to eight zero-output commands. Confirm stable dark maps under the actual deadline before a single shared reveal.
+Lights RU 0.6.189. Recheck a single paired LIN indication with independent BDC checks. Resume interrupted read-only G30 wake probes.
