@@ -369,17 +369,20 @@ function create(env) {
     }
 
     /** Misfires this driving cycle: the total big, each cylinder below (from OBD service 06). */
+    // a healthy engine counts a few each drive (the engine unit flags misfires at about 1-2 % of revolutions): the total
+    // turns yellow from MIS_WARN and red from MIS_CRIT, a cylinder is marked from MIS_CYL_WARN (upstream #191, 79b616a)
+    const MIS_WARN = 100, MIS_CRIT = 500, MIS_CYL_WARN = 50;
     function misfireTile(cv, t, x, y, w, h, counts) {
         const p = G.panel(cv, t, x, y, w, h, 'Misfires'), yb = p.y + p.h;
         const ok = Array.isArray(counts) && counts.length, big = h > 200 ? 100 : 64;
         const total = ok ? counts.reduce((a, c) => a + (c || 0), 0) : null;
-        const col = !ok ? t.dim : total === 0 ? GO : total < 20 ? t.warn : t.crit;
+        const col = !ok ? t.dim : total === 0 ? GO : total < MIS_WARN ? t.text : total < MIS_CRIT ? t.warn : t.crit;
         const tw = cv.text(ok ? String(total) : '--', x + 18, y + 52 + big * 0.78, big, col, { font: 'num' });
         cv.text(ok ? 'this drive' : '', x + 28 + tw, y + 52 + big * 0.78, 24, t.dim);
         if (!ok) { cv.text(env.usingDemo() ? 'no data' : env.fuelWhy('misfire'), x + 18, yb - G.MARGIN, 22, t.dim); return; }
         const n = counts.length, gap = 8, cw = (w - 36 - gap * (n - 1)) / n, ch = 74, cy = yb - 12 - ch - G.clamp(yb - Math.round(y + h), 0, 16);
         counts.forEach((c, i) => {
-            const cx = x + 18 + i * (cw + gap), hit = isNum(c) && c > 0;
+            const cx = x + 18 + i * (cw + gap), hit = isNum(c) && c >= MIS_CYL_WARN;
             cv.roundRect(cx, cy, cw, ch, 8, withAlpha(hit ? t.warn : t.track, hit ? 0.18 : 0.9));
             cv.text((cw > 84 ? 'Cyl ' : '') + (i + 1), cx + cw / 2, cy + 26, 22, t.dim, { align: 'center', font: 'bold' });
             cv.text(isNum(c) ? String(c) : '-', cx + cw / 2, cy + ch - 10, 34, !isNum(c) ? t.dim : hit ? t.warn : t.text, { align: 'center', font: 'num' });

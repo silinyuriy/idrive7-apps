@@ -7,7 +7,7 @@
       "description": "Управление выпускной заслонкой вручную или по режиму движения. Дополнительные настройки двигателя для BM3 и MHD. Экспериментальная функция xDrive включается отдельно."
     }
   },
-  "version": "0.9.34",
+  "version": "0.9.35",
   "vendor": "custom",
   "loggingId": "OAA0",
   "iconGlyph": "sliders",
@@ -34,7 +34,8 @@
       "DataPowerTrain2": "s"
     },
     "de.bmw.infrastructure.VehicleCondition": {
-      "VehicleCondition": "s"
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
     },
     "de.bmw.infotainment.drivingexcitement.FES": {
       "statusFESVehicleDynamicSwitchHMI": "rs"

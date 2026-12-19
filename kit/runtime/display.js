@@ -215,6 +215,7 @@ class Display {
         G.onLayerDrop((id) => { if (this.gpu) this.gpu.dropLayer(id); });
         gpu.connect();
         if (this.grabbing) gpu.grab(true);
+        if (this.wheeling) gpu.wheel(true);
     }
 
     /**
@@ -256,6 +257,14 @@ class Display {
         }, this.log).then((s) => this.log.info('display: the car\'s controller messages ' + (s && s.error ? 'unavailable: ' + s.error : 'in use (no controller gate)')),
             (e) => this.log.warn('display: the car\'s controller messages: ' + (e && e.message)));
     }
+
+    /** The steering wheel's menu button and roller held from the HMI while on (kit/runtime/wheel.js), shown or not. */
+    wheel(on) {
+        this.wheeling = !!on;
+        if (this.gpu) this.gpu.wheel(this.wheeling);
+    }
+    /** the renderer can hold the wheel (its gate has the wheel part): true / false, null while not known yet */
+    wheelAvailable() { const g = this.gpu; return g && g.native && g.info ? !!g.info.wheel : null; }
 
     /** the iDrive controller to this app alone while on (GPU renderer + mgu-inputgate.so needed) */
     grab(on) {
@@ -949,6 +958,14 @@ class Display {
         if (hx > 0) c.clip(0, 0, hx, HMI.colEnd - pl.y).clear(0).noclip();
         drawCredit(c, W - 18, FULL.headH + 17);
         r.xf(1, 0, 0).append(c).xf();
+    }
+
+    refreshLanguage() {
+        this._btns = null;
+        if (this.screen) {
+            this._scroll();
+            this._repaint();
+        }
     }
 
     /** A bar button's text changed (ui.text): its width, and so the bar's layout, follow. */

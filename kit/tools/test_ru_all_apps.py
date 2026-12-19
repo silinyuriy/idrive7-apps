@@ -83,6 +83,10 @@ PROFILES = {
 # captions containing those names. Keep the raw audit on disk. These exact
 # strings identify programs, not UI labels; no word-wide exception is allowed.
 REVIEWED_IDENTIFIERS = {
+    # Industry standard and names printed on the car's controls.
+    'dyno': {'DIN 70020'},
+    'edrive': {'Sport Plus'},
+    'redline': {'Auto Hold'},
     # The owner chose these exact names for the ambient preset buttons.
     'ambient_config': {'Tiffany/Pink', 'Champagne/Indigo', 'Scarlet/Petrol', 'Amber/Plum'},
     'silin_cabin_diag': {'Кнопка SET', 'Автозапуск · 1CR', 'Автозапуск · FSC 017C'},

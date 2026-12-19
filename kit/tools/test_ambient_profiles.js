@@ -255,7 +255,13 @@ async function main() {
 
     let delayedBroadcast = false;
     const late = rig(fixture(), { defer: (w) => w.on && w.nad === 0 && !delayedBroadcast && (delayedBroadcast = true) });
-    late.lights.show(legacy());
+    // A broadcast now requires identical brightness as well as identical RGB.
+    const split = rig(fixture());
+    split.lights.show(legacy()); await split.idle();
+    ok(split.on().length > 0 && split.on().every(w => w.nad > 0), 'mixed levels never broadcast the wrong brightness');
+    const uniform = legacy();
+    uniform.lower.bright = uniform.upper.bright;
+    late.lights.show(uniform);
     ok(late.pending.length === 1, 'legacy broadcast is in flight');
     late.lights.show(scene);
     eq(late.lights.at(late.lights.lights[0]), null, 'pending restore has no applied profile colour');
@@ -353,8 +359,8 @@ async function main() {
     eq(blocked.on().length,0,'telemetry preserves global readiness gate');
 
     const generic = rig(fixture()), gm = rig(fixture());
-    generic.lights.show(legacy()); await generic.idle();
-    gm.lights.show(legacy(), 'startup'); await gm.idle();
+    generic.lights.show(uniform); await generic.idle();
+    gm.lights.show(uniform, 'startup'); await gm.idle();
     eq(gm.writes(),generic.writes(),'legacy wake measurement never changes command plan');
     ok(gm.log.some(s=>s.includes('wake trace startup none kind=solid')), 'ordinary saved RGB is measured');
     ok(gm.log.some(s=>s.includes('broadcasts=2')&&s.includes('transport only')), 'broadcast ACK separate from individual confirmations');

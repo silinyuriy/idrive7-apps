@@ -500,7 +500,12 @@ async function vitalsMisfires(units, files, opts) {
             ui: { onClick() {}, text() {}, image: async () => {} },
             settings: { get: (k) => S[k], onChange() {} },
             log: { info: (m) => logs.push(m), warn: (m) => logs.push('W ' + m), error: (m) => logs.push('E ' + m) }, spec: SPEC, dataDir: dir,
-            signals: { watch: (iface) => Promise.resolve({ iface }) },
+            // the car's state: the ignition on, standing (diagnosis) unless said; the background round needs it or the engine
+            signals: { watch: (iface, inst, h) => {
+                const st = opts.carState === undefined ? 'PRUEFEN_ANALYSE_DIAGNOSE' : opts.carState;
+                if (iface === 'de.bmw.infrastructure.VehicleCondition' && h && h.VehicleCondition && st) h.VehicleCondition({ statusConditionVehicle: st });
+                return Promise.resolve({ iface });
+            } },
             onTab() {}, hideButton() {}, onScroll() {}, onTap() {}, loop(n, fps, fn) { render = fn; },
             theme: () => themes.theme('m_tricolour'),
             canvas: (w, h) => {
@@ -591,6 +596,13 @@ test('M Vitals: a V8 bank 2 boost from the second unit, next to bank 1 on the En
     assert.ok(!asked13(r.link).some((k) => /F470/.test(k)), 'hidden: ' + asked13(r.link).join());
 });
 
+test('M Vitals: the ignition off, the engine off (someone in the car): no background round, nothing asked', async () => {
+    const units = { 0x12: misUnit(B58, A(6), [0, 0, 0, 0, 0, 0]) };
+    const r = await vitalsMisfires(units, null, { carState: 'WOHNEN', until: /^never$/ });
+    assert.strictEqual(r.counts, null, 'no misfire round');
+    assert.ok(!r.link.asked.some((k) => /:06 /.test(k)), 'no misfire monitor asked: ' + r.link.asked.slice(0, 8));
+});
+
 test('M Vitals: a B58 (one unit) never asks 0x13', async () => {
     const r = await vitalsMisfires({ 0x12: misUnit(B58, A(6), [0, 1, 0, 0, 2, 0]), 0x13: misUnit(V8, A(4), [9, 9, 9, 9]) });
     assert.deepStrictEqual(r.counts, [0, 1, 0, 0, 2, 0]);
@@ -621,7 +633,8 @@ test('Live Data Useful: V8-only and single-unit-only entries, bank 2\'s names, a
     const cat = require(path.join(ROOT, 'apps', 'live_data', 'builtin', 'DME8FF_R.json'));
     const all = (groups) => [].concat.apply([], groups.map((g) => g.items));
     const names = (only) => all(U[0x12]).filter((i) => i.only === only).map((i) => i.name);
-    assert.deepStrictEqual(names('twin'), ['Misfires, cylinder 7', 'Misfires, cylinder 8', 'Rough running, cylinder 7', 'Rough running, cylinder 8']);
+    assert.deepStrictEqual(names('twin'), ['Misfires, cylinder 7', 'Misfires, cylinder 8', 'Misfires this drive, cylinder 7', 'Misfires this drive, cylinder 8',
+        'Rough running, cylinder 7', 'Rough running, cylinder 8']);
     assert.deepStrictEqual(names('single'), ['Ignition angle, cylinder 5', 'Ignition angle, cylinder 6', 'Injector correction, cylinder 5', 'Injector correction, cylinder 6']);
     assert.ok(!all(U[0x12]).some((i) => /cylinder (9|1[0-2])$/.test(i.name)), 'no cylinders 9..12');
     const b4 = all(U.BANK2(4)).map((i) => i.name);
@@ -809,6 +822,27 @@ test('Live Data: an index with a unit at 0x13 that isn\'t a V8 pair: as before t
         assert.deepStrictEqual(asked13(app.link).filter((k) => k !== '13:22 F150'), [], 'nothing asked of 0x13 but its type (a scan)');
         assert.ok(app.logs.some((m) => /engine units: SGBD index 0F1380 -> one/.test(m)));
         assert.ok(app.logs.some((m) => /unit 13: SGBD index 0F1380 -> /.test(m)), 'the scan found the second unit: ' + app.logs.filter((m) => /unit 1[23]:/.test(m)).join(' | '));
+        assert.deepStrictEqual(errorsOf(app), [], 'no errors');
+    } finally { app.stop(); rmTree(app.dir); }
+});
+
+test('Live Data: this drive\'s misfires and knocks, added up from the readings of a gauge screen (#327)', async () => {
+    const vals = Object.assign({}, masterVals, { '4B30': 0, '4A36': [0] });
+    const slot = (name) => ({ k: '18:useful:' + name, fav: { addr: 18, useful: name, name } });
+    const names = ['Misfires, cylinder 4', 'Misfires this drive, cylinder 4', 'Knocks this drive', 'Misfires this drive, all cylinders'];
+    const app = await liveData({ 0x12: ldUnit(B58, vals) }, { 'screens.json': { screens: [{ layout: 'nums4', slots: names.map(slot) }] } });
+    try {
+        // the misfire counter over its moving window: rises, falls back, rises; the knock flag set twice
+        const steps = [[2, 0], [3, 1], [3, 1], [1, 0], [0, 0], [4, 1], [4, 0]];
+        let texts = [];
+        for (const [m, k] of steps) {
+            vals['4B30'] = m; vals['4A36'] = [k];
+            await sleep(500);
+            texts = await app.draw();
+        }
+        // the gauges' numbers in the screen's order (their names are drawn in capitals, fitted)
+        assert.deepStrictEqual(texts.slice(0, 4), ['4', '5', '2', '5'],
+            'the counter itself 4; this drive 2 -> 3, then 0 -> 4: 5; knock set twice: 2; all cylinders this drive 5: ' + texts.join(' | '));
         assert.deepStrictEqual(errorsOf(app), [], 'no errors');
     } finally { app.stop(); rmTree(app.dir); }
 });

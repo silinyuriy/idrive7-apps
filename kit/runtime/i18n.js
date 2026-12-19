@@ -1,9 +1,9 @@
 'use strict';
 // Local display translation only. Never use this on signal names, IDs or stored settings.
 const locale = require('./locale.json');
-const dict = locale.strings || {};
-const language = locale.language || 'en';
-const localizedValues = new Set(Object.values(dict));
+let dict = locale.strings || {};
+let language = locale.language || 'en';
+let localizedValues = new Set(Object.values(dict));
 const cache = new Map();
 function getLanguage() { return language; }
 // Physical-unit labels only. Keep the lookup case-sensitive: selector S and a raw
@@ -33,6 +33,19 @@ const measurements = new RegExp('(^|[\\s([{<>=≤≥~±·×;,])(' + measurementR
 function displayMeasurements(value) {
     return value.replace(measurements, (_, before, number, unit) => before + number + ' ' + displayUnit(unit));
 }
+
+function setHmiLanguage(value) {
+    if (!locale.hmiStrings) return false;
+    const mapped = locale.hmiLanguages[value];
+    const next = Object.prototype.hasOwnProperty.call(locale.hmiStrings, mapped) ? mapped : 'en';
+    if (next === language) return false;
+    language = next;
+    dict = locale.hmiStrings[next];
+    localizedValues = new Set(Object.values(dict));
+    rebuildIndex();
+    cache.clear();
+    return true;
+}
 // Plural forms live in the locale catalogs: "fault|faults<TAB>ошибка|ошибки|ошибок".
 // The key is the English text for 1 and for many, exactly as English shows it (both the same
 // when English does not change, e.g. "items|items"). Without a row the English form is returned
@@ -58,10 +71,8 @@ function plural(n, one, other, lang) {
     const forms = dict[key].split('|'), rule = PLURAL_RULES[lng] || PLURAL_RULES.en;
     return forms[Math.min(rule(n), forms.length - 1)];
 }
-const folded = Object.create(null);
-Object.keys(dict).forEach((key) => { folded[key.toLowerCase()] = dict[key]; });
+let folded, pattern;
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const phrases = Object.keys(dict).filter((s) => s.length >= 4 && s.indexOf('|') < 0 && !/\{\d+\}/.test(s)).sort((a, b) => b.length - a.length);
 // Spanish: a text found only through a key of another case takes the case the English draws it in:
 // "HARDEST STOP" by "Hardest stop" stays uppercase, "Dial" by "dial" starts with a capital, "shifts" in
 // a sentence by "Shifts" starts small (unless the translation starts with an acronym such as HUD).
@@ -73,10 +84,22 @@ function caseLike(word, text) {
     if (/^[a-z]/.test(word) && /^.\p{Ll}/u.test(text)) return text.charAt(0).toLowerCase() + text.slice(1);
     return text;
 }
-const pattern = new RegExp('(^|[^A-Za-z0-9_./])(' + phrases.map(escape).join('|') + ')(?=$|[^A-Za-z0-9_./])', 'gi');
+function rebuildIndex() {
+    folded = Object.create(null);
+    Object.keys(dict).forEach((key) => { folded[key.toLowerCase()] = dict[key]; });
+    const phrases = Object.keys(dict).filter((s) => s.length >= 4 && s.indexOf('|') < 0 && !/\{\d+\}/.test(s)).sort((a, b) => b.length - a.length);
+    pattern = new RegExp('(^|[^A-Za-z0-9_./])(' + phrases.map(escape).join('|') + ')(?=$|[^A-Za-z0-9_./])', 'gi');
+}
+rebuildIndex();
 // Explicit Russian templates keep telemetry and identifiers intact.
 function ruDynamic(s) {
     let m;
+    if ((m = /^BAT (\d+%|--)$/.exec(s))) return 'Бат. ' + m[1];
+    if ((m = /^A sample: the left turn signal and (Auto Hold holding|the time|the snowflake \(3 °C or colder\)|nothing between the arrows)(?:\s*·\s*your car blinks every (\d+) ms)?$/.exec(s))) {
+        const middle = {'Auto Hold holding': 'активен Auto Hold', 'the time': 'часы', 'the snowflake (3 °C or colder)': 'снежинка при 3 °C и ниже', 'nothing between the arrows': 'между стрелками пусто'};
+        return 'Левый поворотник · ' + middle[m[1]] + (m[2] ? ' · период мигания ' + m[2] + ' мс' : '');
+    }
+    if ((m = /^(\d+) ms (early|late)$/.exec(s))) return 'На ' + m[1] + ' мс ' + (m[2] === 'early' ? 'раньше' : 'позже');
     if ((m = /^(.+) \(0x([0-9A-Fa-f]{2})\?\)$/.exec(s)) && Object.prototype.hasOwnProperty.call(dict, m[1])) {
         return format('{0} (0x{1})', m[1], m[2] + '?');
     }
@@ -284,7 +307,8 @@ function t(value) {
         composed = true;
         // Short words need context: "min 70" is a minimum, "12 min" is minutes.
         // Keep numeric battery capacity values/units while removing the English "of".
-        out = language === 'ko' ? s.replace(/(\d+(?:\.\d+)?)\s+of\s+(\d+(?:\.\d+)?)\s+Ah\b/gi, '$1 / $2 Ah') :
+        out = language === 'ko' ? s.replace(/(\d+(?:\.\d+)?)\s+of\s+(\d+(?:\.\d+)?)\s+Ah\b/gi, '$1 / $2 Ah')
+            .replace(/(\d) of (?=\d)/g, '$1 / ') : // "Page 2 of 5" -> "화면 2 / 5"
             (language === 'zh-CN' || language === 'zh-TW') ? s.replace(/\bmin(?=\s+-?\d)/g, '最小').replace(/\bmax(?=\s+-?\d)/g, '最大')
             .replace(/\bAVG(?=\s+[+-]?\d)/g, '平均').replace(/\bACC\b/g, '加速') :
             language === 'ru' ? s.replace(/\bmin(?=\s+-?\d)/g, 'мин.').replace(/\bmax(?=\s+-?\d)/g, 'макс.')
@@ -304,4 +328,4 @@ function t(value) {
     cache.set(s, out);
     return out;
 }
-module.exports = { t, format, plural, PLURAL_RULES, dict, getLanguage, displayUnit, auditDisplay: ruObserve };
+module.exports = { t, format, displayUnit, auditDisplay: ruObserve, plural, PLURAL_RULES, get dict() { return dict; }, getLanguage, setHmiLanguage, followsHmi: !!locale.hmiStrings };

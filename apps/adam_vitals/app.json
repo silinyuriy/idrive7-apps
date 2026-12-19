@@ -7,7 +7,7 @@
       "description": "Наддув, мощность, крутящий момент, передача и температуры двигателя и коробки передач. Подсказки по прогреву и охлаждению турбины."
     }
   },
-  "version": "0.2.4",
+  "version": "0.2.5",
   "vendor": "custom",
   "loggingId": "OAD2",
   "iconGlyph": "gauge",
@@ -53,6 +53,11 @@
     "de.bmw.infrastructure.VehicleInformation": {
       "statusGearboxDrive": "s",
       "DataPowerTrain2": "s"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car locked and left: engine and gearbox reads stop so the car can sleep (without it they stop on the head unit's power mode only)",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
     },
     "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
       "_instances": "SystemFunctionsInternalTasuInst1",

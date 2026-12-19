@@ -228,7 +228,12 @@ mgu.run({
                 }],
                 ['de.bmw.infotainment.vehicle.Vehicle2', Object.assign({ statusCarSpeed2: (v) => put('speed', sc('speed', v.speedVehicleCentreOfGravity)) }, engine.handlers())],
                 ['de.bmw.infotainment.drivingexcitement.FES', {
-                    statusSwitchDriveDynamicSport2: (v) => { logRaw('FES boost', v.displayBoostPressure); put('boostFes', sc('boost', v.displayBoostPressure)); },
+                    statusSwitchDriveDynamicSport2: (v) => {
+                        logRaw('FES boost', v.displayBoostPressure);
+                        // a car set to psi sends 0.1 psi a step, not 0.01 bar (upstream #186, 422957a)
+                        const b = sc('boost', v.displayBoostPressure);
+                        put('boostFes', G.isNum(b) && carUnits.press === 'PSI' ? b * 10 / 14.5038 : b);
+                    },
                     statusVehicleDynamicEngine: (v) => { put('powerPct', sc('sportPct', v.displaySportEnginePower)); put('torquePct', sc('sportPct', v.displaySportEngineTorque)); },
                     statusActualValueTorque2: (v) => { const tq = sc('torque', v.actualValueTorqueCrankshaft); put('torque', tq === null ? null : Math.max(0, tq)); },
                 }],

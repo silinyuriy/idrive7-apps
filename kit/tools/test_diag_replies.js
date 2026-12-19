@@ -18,6 +18,7 @@ for (const f of fs.readdirSync(path.join(root, 'apps/live_adjustments')).filter(
 }
 fs.copyFileSync(path.join(root, 'kit/runtime/diag.js'), path.join(src, 'kit/diag.js'));
 fs.copyFileSync(path.join(root, 'kit/runtime/text-layout.js'), path.join(src, 'kit/text-layout.js'));
+fs.copyFileSync(path.join(root, 'kit/runtime/condition.js'), path.join(src, 'kit/condition.js'));
 const any = 'module.exports = (o) => new Proxy(o, { get: (t, k) => (k in t ? t[k] : () => 0) });\n';
 fs.writeFileSync(path.join(src, 'kit/any.js'), any);
 fs.writeFileSync(path.join(src, 'kit/mgu.js'), 'module.exports = { run(app) { module.exports.app = app; } };\n');
@@ -26,7 +27,13 @@ fs.writeFileSync(path.join(src, 'kit/canvas.js'), 'class Canvas { constructor() 
 fs.writeFileSync(path.join(src, 'kit/car.js'), 'module.exports = class { data() { return { demo: true }; } };\n');
 fs.writeFileSync(path.join(src, 'kit/record.js'), 'module.exports = { OP: {} };\n');           // the silencer picture (muffler_img.js)
 fs.writeFileSync(path.join(src, 'kit/i18n.js'), 'module.exports = { t: (s) => s, getLanguage: () => "en" };\n');
-process.on('exit', () => fs.rmSync(src, { recursive: true, force: true }));
+// The target's Node 8 lacks fs.rmSync. The fixture has just these two directories.
+process.on('exit', () => {
+    for (const dir of [path.join(src, 'kit'), src]) {
+        for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f));
+        fs.rmdirSync(dir);
+    }
+});
 
 const { Diag } = require(path.join(src, 'kit/diag'));
 const { DiagLink } = require(path.join(src, 'diaglink'));

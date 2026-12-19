@@ -31,3 +31,9 @@ Upstream commit: 91456bc411ebd9f7ae52e37428590e367d2e6812 (version 0.2.0).
 Engine Vitals copyright (c) 2026 Adam (pinguinooo), MIT; see LICENSE.
 Russian edition 0.2.1: display translation and layout adaptation to the
 Russian iDrive 7 kit. Original telemetry, safety controls and numeric defaults retained.
+
+
+Modified: 2026-12, 0.2.1: boost from the sport display in the car's pressure unit (from upstream 422957a), the
+misfire colour thresholds (from upstream 79b616a), and the VehicleCondition fields for the kit's sleep guard (from
+upstream 91a8036).
+Russian edition 0.2.5 incorporates these changes from 660d132592dd32afcca9ee9325d7e481bfd39f06.
