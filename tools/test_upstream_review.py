@@ -87,6 +87,25 @@ class ReviewTests(unittest.TestCase):
         product['version'] = base
         self.assertFalse(any(name == 'p96_lights' for _, name, _, _ in review.pending(sources)))
 
+    def test_protect_user_settings_and_store_identity(self):
+        row = dict(key='start', type='choice', default='group', options=[['group', 'Together']])
+        before = dict(id='app', settings=[row])
+        extra = dict(row, options=row['options'] + [['other', 'Another option']])
+        self.assertEqual(review.compare_manifest(before, dict(before, settings=[extra])), 1)
+        for after in (dict(before, id='replaced'), dict(before, settings=[]),
+                      dict(before, settings=[row, row]), dict(before, settings=[dict(row, options=[])]),
+                      dict(before, settings=[dict(row, default='other')]),
+                      dict(before, settings=[dict(row, type='bool')])):
+            with self.assertRaises(ValueError):
+                review.compare_manifest(before, after)
+
+    def test_only_new_translations_allowed_without_review(self):
+        before = {'Light': 'Подсветка'}
+        self.assertEqual(review.compare_translations(before, dict(before, Door='Дверь')), 1)
+        for after in ({}, {'Light': 'Light'}):
+            with self.assertRaisesRegex(ValueError, 'Light'):
+                review.compare_translations(before, after)
+
     def test_bad_catalog_and_bad_asset(self):
         data = json.dumps({'components': [{'id': 'p96_lights', 'version': '1.0.0',
                                           'artifact': {'name': 'demo', 'sha256': 'x'}}]}).encode()

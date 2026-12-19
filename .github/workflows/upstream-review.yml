@@ -15,7 +15,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: python3 tools/upstream_review.py --check
+      - name: Protect current Store identities, settings and Russian translations
+        run: |
+          git fetch --no-tags --depth=1 origin refs/heads/main:refs/remotes/origin/main
+          python3 tools/upstream_review.py --check --base origin/main
       - run: python3 tools/test_upstream_review.py
       - run: python3 tools/check_store_archive.py
   lights:
@@ -29,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: ${{ matrix.node }}
       - name: Test the actual RU packages and every G30 pair

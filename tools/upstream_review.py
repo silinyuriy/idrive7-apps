@@ -227,16 +227,68 @@ def pending(sources):
                 yield repo, name, base, seen
 
 
+def compare_manifest(before, after):
+    name = before['id']
+    for key in ('id', 'autostart', 'vendor', 'title', 'loggingId', 'iconGlyph', 'texts', 'mguHmi'):
+        require(before.get(key) == after.get(key), 'Review app identity or localization: ' + name + '/' + key)
+
+    def settings(app):
+        rows = app.get('settings', [])
+        keys = {row['key']: row for row in rows}
+        require(len(keys) == len(rows), 'Duplicate setting in ' + name)
+        return keys
+
+    def choices(row):
+        return {entry[0] for entry in row.get('options', [])}
+
+    old, new = settings(before), settings(after)
+    for key, row in old.items():
+        current = new.get(key)
+        require(current is not None and current['type'] == row['type']
+                and json.dumps(current.get('default')) == json.dumps(row.get('default'))
+                and choices(row) <= choices(current), 'Review setting: ' + name + '/' + key)
+    return len(old)
+
+
+def compare_translations(before, after):
+    changed = sorted(k for k, v in before.items() if k not in after or after[k] != v)
+    require(not changed, 'Review existing Russian strings: ' + str(changed[:10]))
+    return len(before)
+
+
+def check_base(base):
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=ROOT, text=True)
+
+    sha = git('rev-parse', '--verify', '--end-of-options', base + '^{commit}').strip()
+
+    def previous(path):
+        return json.loads(git('show', sha + ':' + path))
+
+    paths = git('ls-tree', '-r', '--name-only', sha, '--', 'apps').splitlines()
+    apps = [p for p in paths if re.fullmatch('apps/[^/]+/app[.]json', p)]
+    require(apps, 'No application manifests found in ' + sha)
+    count = sum(compare_manifest(previous(p), read(ROOT / p)) for p in apps)
+    locale = 'kit/runtime/locales/ru.json'
+    words = compare_translations(previous(locale), read(ROOT / locale))
+    print('Compared', len(apps), 'apps,', count, 'settings and', words, 'RU strings with', sha)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--check', action='store_true', help='verify local coverage offline')
     modes.add_argument('--snapshot', action='store_true', help='print complete observed JSON on stdout')
+    parser.add_argument('--base', help='also protect existing settings and Russian text against a Git revision')
     args = parser.parse_args()
+    if args.base and not args.check:
+        parser.error('--base requires --check')
     local = local_catalog()
     if args.check:
         record = read(SNAPSHOT)
         validate(record, local)
+        if args.base:
+            check_base(args.base)
     else:
         observed = observe()
         record = {'catalog': local, 'sources': observed}

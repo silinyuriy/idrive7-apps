@@ -30,10 +30,10 @@ Store и внешние проекты, включая IterioDev, отслежи
 
 ## Воспроизведение проверок
 
-В корне репозитория выполнить первые три команды с Python 3 и Git. Остальные повторить на Node 8.16.2 и 22.
+С актуальной веткой `origin/main` в корне репозитория выполнить первые три команды с Python 3 и Git. Сравнение с основной веткой защищает ранее переведённые строки, идентификаторы приложений, типы настроек, их варианты и значения по умолчанию. В контрольной сборке проверены 4 120 строк и 382 настройки. Остальные повторить на Node 8.16.2 и 22.
 
 ```sh
-python3 tools/upstream_review.py --check
+python3 tools/upstream_review.py --check --base origin/main
 python3 tools/test_upstream_review.py
 python3 tools/check_store_archive.py
 python3 third-party/ambient-ru/verify.py
