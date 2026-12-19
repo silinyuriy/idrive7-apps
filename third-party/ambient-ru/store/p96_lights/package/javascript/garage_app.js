@@ -104,20 +104,20 @@ const app = {
         }
         // A saved look can precede the BDC provider. Back off outside the
         // shared diagnostic turn. Never hold a second copy of the colours.
+        // Cap the pause, not the number of attempts. Only an interrupted
+        // read-only start reaches this queue. The 250 ms restore loop owns
+        // the one pending scene, including cancellation and all gate checks.
+        const wakePauses = [500, 1500, 3000, 6000, 10000];
+        const nextProbe = n => Math.min(n + 1, wakePauses.length - 1);
         function waitForStart(scene, reason) {
             if (left || park.sealed || scene !== V.scene || !savedG30() || V.run ||
                 (lamps && lamps.running) || Object.keys(V.regionColours).length) return;
             const prior = entryRetry && entryRetry.scene === scene ? entryRetry : null;
             const probes = (prior && prior.probes) || 0;
-            const wait = [500, 1500, 3000, 6000, 10000][probes];
-            if (wait === undefined) {
-                // No polling after the budget runs out. Keep the intent
-                // only until a genuine ignition or provider edge.
-                if (prior) prior.suspended = true;
-                return;
-            }
             const at = now();
-            entryRetry = Object.assign({scene, attempt:-1}, prior, {at, due:at+wait, probes:probes+1});
+            entryRetry = Object.assign({scene, attempt:-1}, prior, {
+                at, due:at + wakePauses[probes], probes:nextProbe(probes)
+            });
             // Discard any previous sample after an interrupted inventory.
             if (reason === 'map') entryRetry.confirm = true;
             restorePending = true;
@@ -128,11 +128,6 @@ const app = {
         function resumeStart() {
             if (!entryRetry || entryRetry.scene !== V.scene || left || park.sealed || !savedG30()) return;
             entryRetry.due = now();
-            if (entryRetry.suspended) {
-                entryRetry.suspended = false;
-                entryRetry.probes = 0;
-                restorePending = true;
-            }
         }
         const interruptStart = () => {
             if (lights && (lights._starting || lights._startPending)) {
@@ -144,14 +139,19 @@ const app = {
         // only failed setup, never duplicate a live subscription or invent
         // a vehicle, speed or door reading while the MGU is waking.
         async function watchStart(iface, handlers, opts) {
-            for (const delay of [0,500,1500,3000,6000,10000]) {
-                if (delay) await new Promise(resolve => setTimeout(resolve,delay));
-                try {
-                    const sub = await ctx.signals.watch(iface, '1', handlers, log, opts);
-                    if (sub && (!sub.error || sub.proxy)) return sub;
-                } catch (e) { log.warn('lights: ' + iface + ' ' + e); }
+            let step = 0;
+            for (;;) {
+                // An AUTOSTART begins with left=true until the first vehicle
+                // event. Only a known parking state may pause a missing watch.
+                if (!park.sealed && (vstate === null || vstate > 3)) {
+                    try {
+                        const sub = await ctx.signals.watch(iface, '1', handlers, log, opts);
+                        if (sub && (!sub.error || sub.proxy)) return sub;
+                    } catch (e) { log.warn('lights: ' + iface + ' ' + e); }
+                }
+                await new Promise(resolve => setTimeout(resolve, wakePauses[step]));
+                step = nextProbe(step);
             }
-            return null;
         }
         watchStart('de.bmw.infotainment.vehicle.Vehicle2', {
             statusCarSpeed2: (v) => {
@@ -170,6 +170,7 @@ const app = {
             left = away;
             if (left && !finishing()) {
                 entryRetry = null;
+                restorePending = false;
                 park.exitAt = null;
                 speedAt = null;
                 checkAfterStop = null;
@@ -573,7 +574,7 @@ const app = {
         }
         setInterval(safe('restore G30', () => {
             if (entryRetry && (entryRetry.scene !== V.scene || !savedG30() ||
-                (!restorePending && !entryRetry.suspended && lights && !lights._starting && !lights._startPending))) entryRetry = null;
+                (!restorePending && lights && !lights._starting && !lights._startPending))) entryRetry = null;
             if (restorePending && lights && V.ours && !left && !comfort && g30Ready()) {
                 if (entryRetry && now() >= entryRetry.at && now() < entryRetry.due) return;
                 if (lights.held || lights.writing || lights._release.length || lights._doorReturns.size) return;
