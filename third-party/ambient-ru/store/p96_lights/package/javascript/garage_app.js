@@ -554,15 +554,23 @@ const app = {
             }
             Object.keys(V.regionColours).forEach(overRegion);
         };
-        function scheduleCheck(delay, startup) {
+        // At half of a 60 s hold, leave a reserve for a busy controller
+        // during drive end. Never lengthen the hold that survives a lock.
+        function reserveDue(t) {
+            return lights._memoryPending || (lights._groupSample && lights.lights.some(l => {
+                const v = lights._last.get(l);
+                return v && v.hold === 60 && t >= v.at + 30000 && t < v.at + 60000;
+            }));
+        }
+        function scheduleCheck(delay, startup, reserve) {
             const t = now();
             const old = checkAfterStop;
-            if (!startup && !delay && old && old.scene === V.scene && !old.startup &&
+            if (!startup && !delay && old && !old.reserve && old.scene === V.scene && !old.startup &&
                 t >= old.at && t - old.at < 2500) {
                 old.due = Math.min(old.due, t);
                 return;
             }
-            checkAfterStop = { scene: V.scene, at: t, due: t + delay, startup, renew: !startup && !delay };
+            checkAfterStop = { scene: V.scene, at: t, due: t + delay, startup, reserve, renew: !startup && !delay };
         }
         // Protect the drive-end transition with the existing serialized
         // writer. The same cancellation and sleep guards apply at every
@@ -579,8 +587,13 @@ const app = {
                 return;
             }
             if (t < job.due || !valid() || lights._doorReturns.size) return;
+            if (job.reserve && !reserveDue(t)) {
+                checkAfterStop = null;
+                return;
+            }
             const open = openDoors;
             if (open.length) {
+                if (job.reserve || lights._memoryPending) return;
                 if (!doorWatch || !doorWatch.available) return;
                 readingDoor = true;
                 try { await checkOpen(lights, () => valid() && open === openDoors && doorWatch.available); }
@@ -596,6 +609,7 @@ const app = {
             if (job !== checkAfterStop) return;
             const age = t - job.at;
             if (job.startup) checkAfterStop = null;
+            else if (job.reserve) job.due = t + 3000;
             else job.due = t + (age < 3000 ? 750 : age < 10000 ? 1500 :
                 age < 30000 || left ? 3000 : 12000);
         }
@@ -608,6 +622,9 @@ const app = {
                 applyAmbient();
             }
             else if (checkAfterStop) return recheckAfterStop();
+            else if (!left && (vstate === 7 || vstate === 8 || vstate === 10) && activePair() &&
+                !lights.held && !lights._starting && !lights._startPending && reserveDue(now()))
+                scheduleCheck(0, false, true);
             // The driver can choose another pair with the engine off.
             // Observe that new look too, but never start a look from here.
             else if (!left && (vstate === 5 || vstate === 12) && activePair() && !lights.held &&

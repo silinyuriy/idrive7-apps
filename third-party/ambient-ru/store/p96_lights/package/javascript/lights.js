@@ -84,6 +84,7 @@ class Lights extends EventEmitter {
         this.scene = null; this.t0 = 0;
         this._flash = null;
         this._dim = 1;
+        this._memoryPending = false;
         this._last = new Map();        // light -> { rgb, bright, at }
         this._release = [];            // [{ bus } (every light of it) | { light }] to give back to the car
         this._sentNow = new Set();     // the lights written since the scene came on (sent once more)
@@ -403,6 +404,7 @@ class Lights extends EventEmitter {
         this.startNote = null;
         clearTimeout(this._onceTimer);
         this.scene = null;
+        this._memoryPending = false;
         this._frame = null;
         this._giveBack();
         if (staged && !this._release.length) this._release.push({bus:0, again:true});
@@ -660,6 +662,14 @@ class Lights extends EventEmitter {
                 : { r, lights: this.lights.filter((l) => l.bus === r.bus), frame: releaseFrame(r.bus, ALL), off: true };
         }
         if (this._groupChange) return null;
+        // A missing fault-memory reply cannot authorize even the ordinary
+        // 40 s refresh or a door-close sweep. Leave the warning independent
+        // and let the next verified group check handle a changed door.
+        const deferred = this._memoryPending && this.scene && this.scene.g30 && this.scene.kind === 'solid';
+        if (deferred) {
+            this._doorReturns.clear();
+            if (!this._openDoors.length) return null;
+        }
         const now = this.now(), flashing = !!(this._flash && now < this._flash.until + 50), over = !!(this._overs && this._overs.size);
         if (!this.scene && !flashing && !over) { this._doorReturns.clear(); return null; }
         if (this.scene && this.scene.g30 && !over && !flashing && !G30.matches(this.lights)) {
@@ -679,6 +689,7 @@ class Lights extends EventEmitter {
             }
             while (this._frame.todo.length) {
                 const it = this._frame.todo.shift();
+                if (deferred && !it.blink) continue;
                 if (it.blink) {
                     // Ignore redraws, other animations and duplicate panel notifications.
                     // Another strip may have used the link since this frame was built.

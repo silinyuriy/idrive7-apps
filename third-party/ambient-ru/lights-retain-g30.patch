@@ -1,0 +1,86 @@
+--- garage_app.js
++++ garage_app.js
+@@ -555,13 +555,21 @@
+             Object.keys(V.regionColours).forEach(overRegion);
+         };
+-        function scheduleCheck(delay, startup) {
++        // At half of a 60 s hold, leave a reserve for a busy controller
++        // during drive end. Never lengthen the hold that survives a lock.
++        function reserveDue(t) {
++            return lights._memoryPending || (lights._groupSample && lights.lights.some(l => {
++                const v = lights._last.get(l);
++                return v && v.hold === 60 && t >= v.at + 30000 && t < v.at + 60000;
++            }));
++        }
++        function scheduleCheck(delay, startup, reserve) {
+             const t = now();
+             const old = checkAfterStop;
+-            if (!startup && !delay && old && old.scene === V.scene && !old.startup &&
++            if (!startup && !delay && old && !old.reserve && old.scene === V.scene && !old.startup &&
+                 t >= old.at && t - old.at < 2500) {
+                 old.due = Math.min(old.due, t);
+                 return;
+             }
+-            checkAfterStop = { scene: V.scene, at: t, due: t + delay, startup, renew: !startup && !delay };
++            checkAfterStop = { scene: V.scene, at: t, due: t + delay, startup, reserve, renew: !startup && !delay };
+         }
+         // Protect the drive-end transition with the existing serialized
+@@ -580,6 +588,11 @@
+             }
+             if (t < job.due || !valid() || lights._doorReturns.size) return;
++            if (job.reserve && !reserveDue(t)) {
++                checkAfterStop = null;
++                return;
++            }
+             const open = openDoors;
+             if (open.length) {
++                if (job.reserve || lights._memoryPending) return;
+                 if (!doorWatch || !doorWatch.available) return;
+                 readingDoor = true;
+@@ -597,4 +610,5 @@
+             const age = t - job.at;
+             if (job.startup) checkAfterStop = null;
++            else if (job.reserve) job.due = t + 3000;
+             else job.due = t + (age < 3000 ? 750 : age < 10000 ? 1500 :
+                 age < 30000 || left ? 3000 : 12000);
+@@ -609,4 +623,7 @@
+             }
+             else if (checkAfterStop) return recheckAfterStop();
++            else if (!left && (vstate === 7 || vstate === 8 || vstate === 10) && activePair() &&
++                !lights.held && !lights._starting && !lights._startPending && reserveDue(now()))
++                scheduleCheck(0, false, true);
+             // The driver can choose another pair with the engine off.
+             // Observe that new look too, but never start a look from here.
+--- lights.js
++++ lights.js
+@@ -85,4 +85,5 @@
+         this._flash = null;
+         this._dim = 1;
++        this._memoryPending = false;
+         this._last = new Map();        // light -> { rgb, bright, at }
+         this._release = [];            // [{ bus } (every light of it) | { light }] to give back to the car
+@@ -404,4 +405,5 @@
+         clearTimeout(this._onceTimer);
+         this.scene = null;
++        this._memoryPending = false;
+         this._frame = null;
+         this._giveBack();
+@@ -661,4 +663,12 @@
+         }
+         if (this._groupChange) return null;
++        // A missing fault-memory reply cannot authorize even the ordinary
++        // 40 s refresh or a door-close sweep. Leave the warning independent
++        // and let the next verified group check handle a changed door.
++        const deferred = this._memoryPending && this.scene && this.scene.g30 && this.scene.kind === 'solid';
++        if (deferred) {
++            this._doorReturns.clear();
++            if (!this._openDoors.length) return null;
++        }
+         const now = this.now(), flashing = !!(this._flash && now < this._flash.until + 50), over = !!(this._overs && this._overs.size);
+         if (!this.scene && !flashing && !over) { this._doorReturns.clear(); return null; }
+@@ -680,4 +690,5 @@
+             while (this._frame.todo.length) {
+                 const it = this._frame.todo.shift();
++                if (deferred && !it.blink) continue;
+                 if (it.blink) {
+                     // Ignore redraws, other animations and duplicate panel notifications.

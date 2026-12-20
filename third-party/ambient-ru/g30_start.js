@@ -357,7 +357,7 @@ async function attempt(out, hold) {
     const learn = !test && out.autoStart && (!out.startVerified || differentLevel);
     const token = out._startId, scene = out.scene, start = out.now();
     let intact = false, verified = null, zeroOnly = null, pairedLive = null;
-    let checkingLive = false, touched = false, trayOnly = true, darkAt = null, revealed = false;
+    let maintaining = false, checkingLive = false, touched = false, trayOnly = true, darkAt = null, revealed = false;
     let profile = test || learn ? null : out.startCalibration, phase = 'Блок';
     const valid = () => {
         if (out._stopped || out.held || out._startId !== token || out.scene !== scene ||
@@ -419,6 +419,10 @@ async function attempt(out, hold) {
                         await pause(waits[pass]);
                         continue;
                     }
+                    // A temporarily unavailable fault memory is not proof of
+                    // a LIN fault. Only a read-only maintenance pass may wait.
+                    if (sid === 0x19 && checkingLive && !touched && (!r || nrc === 0x21 || nrc === 0x78))
+                        throw Object.assign(new Error(phase + '. Нет ответа BDC.'), {memoryBusy:true});
                     // Only read-only wake probes may restart outside the bus
                     // turn. Never enqueue on a write or a failed DTC check.
                     if (preflight && (!r || incomplete || nrc === 0x21 || nrc === 0x78))
@@ -437,6 +441,7 @@ async function attempt(out, hold) {
                 phase = 'Проверка ошибок BDC';
                 status(out, 'Проверяем ошибки блока BDC…');
                 checkMemory(await exchange(0x19, DTC, true));
+                out._memoryPending = false;
                 phase = prior;
             };
             // Require two complete clean maps after a transient indication.
@@ -561,24 +566,31 @@ async function attempt(out, hold) {
                 reference = await read('confirm');
             }
             const solitary = !!(zeroOnly && zeroOnly.single);
-            if (solitary) {
+            const last = out._groupSample;
+            const heldSample = last && last.level === p.level && exact(last.base,p.base) &&
+                exact(last.accent,p.accent) ? last.zones : null;
+            const matches = ls => !discrepancy(ls,p,profile && profile.levels,heldSample);
+            // Do not mistake a new selection, a changed car output or a
+            // failed staging write for maintenance of a known live scene.
+            maintaining = !!(group && group.renewOnStop && group.previous === scene &&
+                recheck && heldSample && matches(reference) && (!zeroOnly || matches(zeroOnly.first)));
+            // A missing DTC reply must be resolved even if 07 vanishes or
+            // the next request is for a different colour.
+            const checkFirst = solitary || out._memoryPending;
+            if (checkFirst) {
                 // With no earlier override there's nothing to release if
                 // the car has an active DTC. Keep that cold path read-only.
-                checkingLive = !!group.previous;
+                checkingLive = !!(group && group.previous);
                 await memory();
                 checkingLive = false;
             }
             if (recheck) {
-                const last = out._groupSample;
-                const sample = last && last.level === p.level && exact(last.base,p.base) &&
-                    exact(last.accent,p.accent) ? last.zones : null;
-                const matches = ls => !discrepancy(ls,p,profile && profile.levels,sample);
                 // Drive end can consume the rest of a running lease. Renew
                 // the existing brightness once with RGB left untouched. No
                 // new colour, no handback on a lost ACK, no optimistic cache.
                 const keep = async () => {
                     intact = true;
-                    if (!sample || !group || group.previous !== scene || !group.renewOnStop) return;
+                    if (!heldSample || !group || group.previous !== scene || !group.renewOnStop) return;
                     const at = out.now();
                     // Beat the ordinary 40 s per-module renewal even on the
                     // slower 12 s occupied cadence. Never extend a stale hold.
@@ -593,10 +605,10 @@ async function attempt(out, hold) {
                 // At drive end the paired status can differ from the
                 // original start. Require stable live maps, matching output
                 // and a clean fault check even in this case.
-                if (zeroOnly && sample && ((last.paired && exact(zeroOnly.paired,last.paired)) ||
+                if (zeroOnly && heldSample && ((last.paired && exact(zeroOnly.paired,last.paired)) ||
                     (group && group.previous === scene && group.renewOnStop)) &&
                     matches(reference) && matches(zeroOnly.first)) {
-                    if (!solitary) {
+                    if (!checkFirst) {
                         checkingLive = true;
                         await memory();
                         checkingLive = false;
@@ -850,10 +862,20 @@ async function attempt(out, hold) {
             // A newer choice, door, lock or Stop owns the bus once cancelled.
             // Never report an older failure over its status or replay its RGB.
             if (out._groupChange !== group) return true;
+            if (!interrupted && e.memoryBusy && (maintaining ||
+                (out._memoryPending && group.renewOnStop && group.previous === scene))) {
+                // Keep only the unexpired lease. The same scheduler retries
+                // outside this bus turn. No writes or optimistic renewal.
+                out._memoryPending = true;
+                discard(out);
+                status(out, 'Ждём ответа блока BDC. Повторим проверку автоматически.');
+                return true;
+            }
             // Do not renew a previous scene after a failed live DTC
             // check just because this selection needed no new writes.
             if (checkingLive && !interrupted) {
                 group.touched = true;
+                out._memoryPending = false;
                 if (out.startVerified) saved(out, false);
             }
             discard(out);
