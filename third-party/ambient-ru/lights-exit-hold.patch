@@ -1,0 +1,99 @@
+--- garage_app.js
++++ garage_app.js
+@@ -86,5 +86,5 @@
+         const requestSpeed = () => {
+             const t = now();
+-            if (left || !armed() || !speedWatch || !speedWatch.available || !speedWatch.refresh ||
++            if ((left && !finishing()) || !armed() || !speedWatch || !speedWatch.available || !speedWatch.refresh ||
+                 (t >= speedAsked && t - speedAsked < 1000)) return;
+             speedAsked = t;
+@@ -139,5 +139,11 @@
+         const interruptStart = () => {
+             if (lights && (lights._starting || lights._startPending)) {
+-                restorePending = true;
++                const group = lights._groupChange;
++                // A cancelled read-only check already has its own retry
++                // owner. A normal entry retry cannot run during exit.
++                const checking = checkAfterStop && group && !group.touched &&
++                    checkAfterStop.scene === group.scene && group.scene === group.previous &&
++                    group.scene === V.scene && activePair();
++                if (!checking) restorePending = true;
+                 lights.cancelStart();
+             }
+@@ -204,5 +210,10 @@
+             }
+             if (ended) {
+-                if ((!left || finishing()) && activePair()) scheduleCheck(150);
++                if ((!left || finishing()) && activePair()) {
++                    // Run after the current batch of panel/lock events. Do
++                    // not postpone the first check on duplicate stop states.
++                    scheduleCheck(0);
++                    setImmediate(safe('G30 drive end', recheckAfterStop));
++                }
+             } else if (!changed && ignitionOn) setImmediate(() => {
+                 if (left || !ignition || !savedG30()) return;
+@@ -339,4 +350,5 @@
+                             const cabin = req.targetAddress === Lin.BDC &&
+                                 ((req.serviceID === 0x22 && (field(bus.read) || field([0xf1,0x50]))) ||
++                                (req.serviceID === 0x19 && lights && lights._starting && data && data.length === 2 && field([0x02,0x0d])) ||
+                                 (req.serviceID === 0x2e && field(bus.write)));
+                             if (!cabin || !finishing()) return Promise.resolve('CAR_PARKED');
+@@ -545,9 +557,15 @@
+         function scheduleCheck(delay, startup) {
+             const t = now();
+-            checkAfterStop = { scene: V.scene, at: t, due: t + delay, startup };
++            const old = checkAfterStop;
++            if (!startup && !delay && old && old.scene === V.scene && !old.startup &&
++                t >= old.at && t - old.at < 2500) {
++                old.due = Math.min(old.due, t);
++                return;
++            }
++            checkAfterStop = { scene: V.scene, at: t, due: t + delay, startup, renew: !startup && !delay };
+         }
+-        // Confirm around shutdown, then check for late factory
+-        // resets while occupied. No new polling loop after leaving.
+-        // On a matching read the ordinary grouped path sends no writes.
++        // Protect the drive-end transition with the existing serialized
++        // writer. The same cancellation and sleep guards apply at every
++        // send, including a lock received during a pending read.
+         async function recheckAfterStop() {
+             const job = checkAfterStop, t = now();
+@@ -569,14 +587,16 @@
+                 finally { readingDoor = false; }
+             } else {
+-                if (lights.writing || startGate()) return;
+-                lights.show(V.scene, false);
++                if (lights.writing || lights._release.length || lights._cmds.length || startGate()) return;
++                lights.show(V.scene, false, false, false, null, !job.startup ? age => {
++                    if (job !== checkAfterStop || job.scene !== V.scene || (!job.renew && age < 26000)) return false;
++                    job.renew = false;
++                    return true;
++                } : null);
+             }
+             if (job !== checkAfterStop) return;
+             const age = t - job.at;
+             if (job.startup) checkAfterStop = null;
+-            else if (age < 3000) job.due = job.at + 3000;
+-            else if (age < 8000) job.due = job.at + 8000;
+-            else if (left) checkAfterStop = null;
+-            else job.due = t + 12000;
++            else job.due = t + (age < 3000 ? 750 : age < 10000 ? 1500 :
++                age < 30000 || left ? 3000 : 12000);
+         }
+         setInterval(safe('restore G30', () => {
+--- lights.js
++++ lights.js
+@@ -356,5 +356,5 @@
+     }
+
+-    show(scene, hasRegions, afterWhite, recovered, quickEntry) {
++    show(scene, hasRegions, afterWhite, recovered, quickEntry, renewOnStop) {
+         const start = scene.g30 && !this._doorReturns.size && !this._openDoors.length && !this._starting;
+         this._cancelReturn();
+@@ -363,5 +363,5 @@
+         // the prior steady scene until staging actually changes the bus.
+         if (this.autoStart && scene.g30 && !hasRegions && scene.kind === 'solid' && !scene.own) {
+-            this._groupChange = {scene, afterWhite: !!afterWhite, recovered: !!recovered, quickEntry,
++            this._groupChange = {scene, afterWhite: !!afterWhite, recovered: !!recovered, quickEntry, renewOnStop,
+                 previous: this.scene && this.scene.kind === 'solid' ? this.scene : null,
+                 t0: this.t0, touched: false};

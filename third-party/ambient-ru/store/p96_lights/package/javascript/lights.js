@@ -355,14 +355,14 @@ class Lights extends EventEmitter {
         this._doorReturns.clear();
     }
 
-    show(scene, hasRegions, afterWhite, recovered, quickEntry) {
+    show(scene, hasRegions, afterWhite, recovered, quickEntry, renewOnStop) {
         const start = scene.g30 && !this._doorReturns.size && !this._openDoors.length && !this._starting;
         this._cancelReturn();
         Start.cancel(this);
         // Never let the frame scheduler paint an uncommitted pair. Keep
         // the prior steady scene until staging actually changes the bus.
         if (this.autoStart && scene.g30 && !hasRegions && scene.kind === 'solid' && !scene.own) {
-            this._groupChange = {scene, afterWhite: !!afterWhite, recovered: !!recovered, quickEntry,
+            this._groupChange = {scene, afterWhite: !!afterWhite, recovered: !!recovered, quickEntry, renewOnStop,
                 previous: this.scene && this.scene.kind === 'solid' ? this.scene : null,
                 t0: this.t0, touched: false};
         }

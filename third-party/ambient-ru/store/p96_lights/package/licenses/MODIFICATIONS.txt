@@ -38,3 +38,4 @@ Lights RU 0.6.188. Bound G30 staging to eight zero-output commands. Confirm stab
 Lights RU 0.6.189. Recheck a single paired LIN indication with independent BDC checks. Resume interrupted read-only G30 wake probes.
 Lights RU 0.6.190. Keep retrying temporary G30 startup reads and missing signal subscriptions with capped backoff until success or parking. Preserve the single shared reveal.
 Lights RU 0.6.191. Keep the saved G30 shared start pending across a driving lock when ignition is reported but drive readiness is missing.
+Lights RU 0.6.192. Renew the verified group at drive end. Guard late resets until parking lock or sleep.

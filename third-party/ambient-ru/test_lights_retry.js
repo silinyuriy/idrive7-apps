@@ -29,6 +29,13 @@ global.setInterval = (fn, delay) => schedule(fn, delay, delay);
 global.setImmediate = fn => schedule(fn, 0, 0);
 global.clearInterval = global.clearTimeout = global.clearImmediate = t => timers.delete(t);
 Date.now = () => 1700000000000 + ms;
+// The door pulse has its own monotonic clock. Keep it in step with
+// the simulated timers even when a test runs faster than real time.
+process.hrtime = (start = [0,0]) => {
+    const elapsed = ms * 1000000 - start[0] * 1e9 - start[1];
+    const seconds = Math.floor(elapsed / 1e9);
+    return [seconds, elapsed - seconds * 1e9];
+};
 async function advance(duration) {
     const until = ms + duration;
     for (;;) {
@@ -46,11 +53,12 @@ async function run(scenario, pair, lockDuringWait, drive) {
     timers.clear();
     ms = 0;
     const saved = {scene:G.make(pair,70), regions:{}, sent:true};
-    const store = {ambientKept:saved, g30Start:load('g30_start').PROOF, g30DoorV4:true,
+    const store = {ambientKept:saved, g30Start:load('g30_start').PROOF, g30DoorV4:true, doorRed:drive === 'exit-door' ? 'on' : 'off',
         lightsKnown:locs.map((loc,i) => Object.assign(lin.place(loc), {bus:0,nad:i+1}))};
     const settings = {get:k=>store[k], set:(k,v)=>{store[k]=v;}, onChange(){}};
     const listeners = {}, ids = [], writes = [], watches = [];
     let recv, ready = false, calls = 0, confirmed = 0, rawSpeed = 0;
+    let flagged = 0, memoryReads = 0, white = false;
     const speedSource = {available:true, proxy:{}};
     const live = locs.map(() => [50,30,20,10]);
     const signals = {
@@ -69,7 +77,11 @@ async function run(scenario, pair, lockDuringWait, drive) {
             calls++;
             const d = Array.from(req.udsData);
             const response = [req.serviceID + 64, d[0], d[1]];
-            if (req.serviceID === 34 && d[0] === 241) {
+            if (req.serviceID === 0x19) {
+                assert.deepStrictEqual(d,[2,13]);
+                memoryReads++;
+                response.splice(0,3,89,2,255);
+            } else if (req.serviceID === 34 && d[0] === 241) {
                 ids.push(ms);
                 if (!ready && scenario !== 'map') response.splice(0,3,127,34,33);
                 else response.push(15,38,128);
@@ -77,6 +89,8 @@ async function run(scenario, pair, lockDuringWait, drive) {
                 live.forEach(([b,r,g,blue],i) => response.push(locs[i],blue,g,r,b,0,0,0,0,0));
                 while (response.length < 263) response.push(255,0,0,0,0,0,0,0,0,0);
                 if (!ready) { response[87]=0; response[89]=response[91]=7; } // NAD 9
+                if (white) response[128] = response[188] = 60;
+                for (let i=0; i<flagged; i++) response[9+10*i]=response[11+10*i]=7;
             } else {
                 writes.push(d);
                 live.forEach((v,i) => {
@@ -103,6 +117,111 @@ async function run(scenario, pair, lockDuringWait, drive) {
         statusDoorSwitchDRDR:0,statusDoorSwitchPSDR:0});
     speed();
     const poll = setInterval(speed,2000);
+    if (['paired-exit','exit','late-reset','shutdown-lock','interrupted-exit','lease-expiry','exit-door','exit-white','sleep'].includes(drive)) {
+        const state = n => emit('VehicleCondition',{statusConditionVehicle:n});
+        ready = true;
+        state(10);
+        await advance(5000);
+        const first = writes.slice();
+        assert.deepStrictEqual(first.map(w=>w[2]), [0,3,6,9,12,15,16,18,0]);
+        const target = live.map(v=>v.slice());
+        const firstCount = confirmed;
+        // A 60-second lease established on the road must not run down
+        // during the transition. A single keep (FF) preserves BOTH hues.
+        await advance(26000);
+        const atStop = writes.length;
+        state(12); state(5); state(5);
+        emit('vehicleConditionNoCrc',{statusConditionVehicle:5});
+        if (drive === 'shutdown-lock') {
+            await advance(15);
+            lock(2);
+            const stop = calls;
+            await advance(65000);
+            assert.strictEqual(calls, stop, 'no late send from the in-flight check');
+            assert.strictEqual(writes.length, atStop);
+            return;
+        }
+        await advance(1000);
+        if (drive === 'exit') {
+            assert.deepStrictEqual(writes.slice(atStop), [first[8]], 'renew once at drive end without fading or changing RGB');
+            assert.deepStrictEqual(live,target);
+            assert.strictEqual(confirmed,firstCount);
+        }
+        state(3);
+        const before = writes.length;
+        if (drive === 'exit-door' || drive === 'exit-white') {
+            const panel = open => emit('CentralLockingSystemAndPanelStatus',{
+                statusDoorSwitchDRD:open, statusDoorSwitchPSD:0,
+                statusDoorSwitchDRDR:0, statusDoorSwitchPSDR:0
+            });
+            white = true;
+            if (drive === 'exit-door') panel(1);
+            await advance(4800);
+            const during = writes.slice(before);
+            if (drive === 'exit-door') {
+                assert(during.length >= 2, 'driver door signal is active');
+                assert.deepStrictEqual(during.slice(0,2).map(w => w[4]), [100,0]);
+            }
+            assert(during.every(w => w[2] === 9 && w[3] === 1), 'no handback or broadcast over warning/white');
+            assert.deepStrictEqual(live.filter((_,i) => i !== 8),target.filter((_,i) => i !== 8));
+            white = false;
+            if (drive === 'exit-door') panel(0);
+            await advance(6200);
+            assert.deepStrictEqual(live,target,'maintain scene after door and courtesy light');
+            assert(!writes.slice(before).some(w => w[3] === 0 || (!w[2] && !w[4])), 'no release or blackout');
+            lock(2);
+            const count = calls;
+            await advance(61000);
+            assert.strictEqual(calls,count);
+            return;
+        }
+        if (drive === 'sleep') {
+            await advance(61000);
+            const count = calls;
+            await advance(64000);
+            assert.strictEqual(calls,count,'do not wake an unlocked car');
+            return;
+        }
+        if (drive === 'lease-expiry') {
+            // The original 60 s hold runs out before parking lock.
+            await advance(30500);
+            assert.deepStrictEqual(writes.slice(atStop), [first[8],first[8]], 'extend a long stop without a per-zone sweep');
+            assert.deepStrictEqual(live,target);
+            lock(2);
+            return;
+        }
+        if (drive === 'interrupted-exit') {
+            // The first status can be incomplete while the car powers down.
+            await advance(25);
+            emit('statusCarSpeed2',{speedVehicleCentreOfGravity:65535});
+            await advance(250);
+            speed();
+        }
+        if (drive === 'paired-exit') {
+            flagged = pair%2 ? 9 : 1;
+            await advance(5200);
+            assert(memoryReads > 0, 'paired status needs a fault check while leaving');
+            assert.strictEqual(writes.length,before,'verified group must stay lit');
+            assert.deepStrictEqual(live,target);
+            lock(2);
+            const count = calls;
+            await advance(64000);
+            assert.strictEqual(calls,count);
+            return;
+        }
+        await advance(drive === 'exit' ? 1100 : 9200);
+        assert.strictEqual(writes.length, before, 'no repeated refresh of a matching scene');
+        live.forEach(row=>row.splice(0,4,35,127,7,88));
+        await advance(drive === 'exit' ? 2300 : 4100);
+        assert.deepStrictEqual(live,target,'late BDC reset while unlocked, '+drive);
+        assert.deepStrictEqual(writes.slice(before), first,'recover only by a shared reveal');
+        lock(2);
+        const count=calls;
+        await advance(61000);
+        assert.strictEqual(calls,count,'no traffic after parking lock');
+        assert.strictEqual(saved,store.ambientKept);
+        return;
+    }
     if (drive) {
         // The car is driving, but VehicleCondition stays at ignition (7).
         emit('VehicleCondition',{statusConditionVehicle:7});
@@ -176,6 +295,8 @@ async function run(scenario, pair, lockDuringWait, drive) {
 }
 
 (async () => {
+    for (const drive of ['interrupted-exit','lease-expiry','exit-door','exit-white','sleep','paired-exit','late-reset','exit','shutdown-lock'])
+        for (let i=0; i<G.pairs.length; i++) await run('busy',i,false,drive);
     for (const kind of ['busy','map','watch']) {
         await run(kind,2,false);
         await run(kind,9,true);
@@ -186,5 +307,5 @@ async function run(scenario, pair, lockDuringWait, drive) {
         await run('busy',i,false,'late');
     }
     for (const drive of ['stale','invalid','stopped','offline']) await run('busy',2,false,drive);
-    console.log('G30 late readiness, auto-lock with ignition only, parking and one common reveal for all 14 pairs OK');
+    console.log('G30 late readiness, auto-lock with ignition only, drive end, exit, sleep and one common reveal for all 14 pairs OK');
 })().catch(err=>{console.error(err); process.exitCode=1;});

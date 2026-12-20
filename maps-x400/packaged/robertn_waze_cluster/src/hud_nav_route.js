@@ -96,12 +96,23 @@ function decodeNext(reply) {
 }
 
 class NavigationTracker {
-    constructor() { this.active = false; this.warming = false; this.routeEpoch = null; this.sequence = 0; this.current = null; this.at = null; }
+    constructor() {
+        this.probing = false; this.lastTurn = null; this.blockedTurn = null;
+        this.active = false; this.warming = false; this.routeEpoch = null;
+        this.sequence = 0; this.clear();
+    }
     gate(state) {
-        const active = object(state) && state.active === true && finite(state.epoch);
+        const probing = object(state) && state.warming === true && state.probe === true && finite(state.epoch);
+        const active = probing || (object(state) && state.active === true && finite(state.epoch));
         const epoch = object(state) && finite(state.epoch) ? state.epoch : null;
         const warming = !active && epoch !== null && state.warming === true;
-        if (active === this.active && warming === this.warming && epoch === this.routeEpoch) return false;
+        if (active === this.active && warming === this.warming && epoch === this.routeEpoch) {
+            this.probing = probing;
+            return false;
+        }
+        if (this.lastTurn) this.blockedTurn = this.lastTurn;
+        this.lastTurn = null;
+        this.probing = probing;
         this.active = active; this.warming = warming; this.routeEpoch = epoch; this.sequence++;
         this.clear();
         return true;
@@ -109,7 +120,10 @@ class NavigationTracker {
     clear() { this.current = null; this.at = null; }
     receive(reply, now, askedSequence) {
         if (!this.active || askedSequence !== this.sequence) return false;
-        this.current = decodeNext(reply); this.at = this.current ? now : null;
+        const turn = decodeNext(reply), key = turn && JSON.stringify(turn);
+        if (this.probing && key === this.blockedTurn) { this.clear(); return false; }
+        if (turn) { this.lastTurn = key; this.blockedTurn = null; }
+        this.current = turn; this.at = this.current ? now : null;
         return true;
     }
     snapshot(now) {
@@ -139,6 +153,7 @@ class HudNavRoute extends EventEmitter {
         this.tracker = new NavigationTracker(); this.running = false; this.generation = 0;
         this.proxy = null; this.raw = null; this.busy = false; this.due = 0; this.failures = 0; this.warned = false;
         this.timer = null; this.published = 'null'; this.queue = Promise.resolve();
+        this.setupFailures = 0;
         this.onNavigation = (state) => this._gate(state);
     }
     _within(promise, ms) {
@@ -179,6 +194,7 @@ class HudNavRoute extends EventEmitter {
     _setup() {
         if (!this.running || this.busy || this.proxy) return Promise.resolve();
         const gen = this.generation; this.busy = true;
+        let incompatible = false;
         return this._native(() => {
             if (!this._valid(gen)) return null;
             return Promise.resolve(this.builders.buildTypedProxy(SERVICE.iface, SERVICE.instance)).then((p) => {
@@ -196,14 +212,18 @@ class HudNavRoute extends EventEmitter {
             return this._native(() => this._valid(gen) ? p.waitUntilAvailable(3000) : undefined).then(() => {
                 if (!this._valid(gen)) return;
                 this.raw = nativeProxy(p);
-                if (!this.raw) throw new Error('native read method unavailable');
-                this.busy = false; this.failures = 0; this.warned = false;
+                if (!this.raw) { incompatible = true; throw new Error('native read method unavailable'); }
+                this.busy = false; this.setupFailures = this.failures = 0; this.warned = false;
                 return this._read();
             });
         }).catch(() => {
             if (!this._valid(gen)) return;
             this.tracker.clear(); this._publish(); this._warn();
-            this.due = this.now() + 30000;
+            // The first service registration can race CarPlay launch.
+            // Retain long backoff on a permanently incompatible wrapper.
+            const wait = incompatible ? 30000 :
+                [1000, 2000, 4000, 8000, 15000][this.setupFailures++] || 30000;
+            this.due = this.now() + wait;
             return this._drop();
         });
     }
@@ -217,7 +237,10 @@ class HudNavRoute extends EventEmitter {
             return raw.callMethod(SERVICE.method, eventQuery(), 900);
         }, 900).then((reply) => {
             if (!this._valid(gen)) return;
-            this.tracker.receive(reply, this.now(), sequence);
+            const accepted = this.tracker.receive(reply, this.now(), sequence);
+            if (accepted && this.tracker.probing && this.tracker.current &&
+                this.route && typeof this.route.confirmTurn === 'function')
+                this.route.confirmTurn(this.tracker.routeEpoch);
             this.failures = 0; this.warned = false; this.busy = false;
             if (sequence !== this.tracker.sequence) this.due = 0;
             this._publish();
@@ -232,8 +255,8 @@ class HudNavRoute extends EventEmitter {
     }
     _drive() {
         if (!this.running || this.busy || this.now() < this.due) return Promise.resolve();
-        // While CarPlay prepares metadata, only connect the read service.
-        // _read() still requires an active, unambiguous route and fresh epoch.
+        // Plain warmup only connects. The explicit probe also requires
+        // a fresh active CarPlay signal and an unambiguous provider.
         if (!this.proxy && (this.tracker.active || this.tracker.warming)) return this._setup();
         return this._read();
     }

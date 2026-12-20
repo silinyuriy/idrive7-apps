@@ -470,7 +470,7 @@ async function adapterTests() {
     hung.resolve({ shutdown: () => { timedOutClosed++; return Promise.resolve(); } });
     await settle();
     eq(timedOutClosed, 1, 'late timed-out builder is disposed exactly once');
-    c4.advance(15000); await settle();
+    c4.advance(1000); await settle();
     eq(a4.snapshot(), expected, 'service can recover after a builder timeout');
     await a4.stop(); await settle();
     eq(Object.keys(c4.jobs).length, 0, 'recovered service leaves no timers');
@@ -506,7 +506,153 @@ async function adapterTests() {
     eq(Object.keys(c6.jobs).length, 0, 'clock subscriptions and timers released');
 }
 
+
+// Real route and maneuver adapters feeding the actual text compositor.
+// The phone can emit provider, destination and active in any order.
+// Exercise both an already visible map and an asynchronously arriving map.
+async function firstRouteDisplay() {
+    const { Client, status } = require('./renderer_mock');
+    const { HudEtaRuntime } = require('../src/hud_eta_runtime');
+    const N = require('../src/hud_nav_route');
+    const turn = require('./fixtures/recorded-carplay-maneuvers.json').samples[0].reply;
+    for (const order of ['paw','pwa','apw','awp','wap','wpa']) {
+        for (const earlyMap of [false,true]) {
+            const c = new Clock(), b = mockBuilders({clock:c, androidauto:true});
+            const route = new R.HudEtaRoute(b, {}, c.options());
+            let ready = false;
+            const navigation = new N.HudNavRoute({buildTypedProxy() {
+                return {init() {}, waitUntilAvailable() {}, shutdown() {},
+                    callMethod() { return ready ? copy(turn) : null; }};
+            }}, {}, Object.assign(c.options(), {route}));
+            const cr = new Client(), runtime = new HudEtaRuntime({client:cr, route, navigation,
+                settingsFile:false, now:() => c.time, setInterval:() => 1, clearInterval() {}});
+            runtime.start(); cr.emit('ready'); await route.start(); await settle();
+            if (earlyMap) cr.emit('status', status());
+            const provider = b.proxies.guidance.guidingProvider;
+            const cp = b.proxies.carplay, waypoints = b.proxies.projected.waypoints;
+            provider.emit('NONE'); cp.projectedGuidanceMetadataAvailable.emit(false);
+            const events = {p:() => provider.emit('CAR_PLAY'),
+                a:() => cp.projectedGuidanceActive.emit(true), w:() => waypoints.emit(sample())};
+            for (const event of order) { events[event](); await settle(); }
+            eq(cr.visible().length, 0, order + ': no invented content while waiting for the phone');
+            ready = true;
+            c.advance(1000); await settle();
+            if (!earlyMap) eq(cr.visible().length, 0, order + ': wait for confirmed geometry');
+            cr.emit('status', status());
+            const rows = cr.visible().map(l => l.text);
+            eq(rows.length, 3, order + ': all layers on first route');
+            ok(rows[0].includes(N.decodeNext(turn).label), 'recognized maneuver is visible');
+            eq(rows.slice(1), ['Прибытие 18:42', '12 мин · 8,4 км'], 'fresh ETA and distance');
+            cp.projectedGuidanceActive.emit(false);
+            eq(cr.visible().length, 0, order + ': immediate cancellation');
+            runtime.stop(); await settle();
+            eq(Object.keys(c.jobs).length, 0, 'clean shutdown');
+        }
+    }
+}
+
+async function firstRouteTests() {
+    const N = require('../src/hud_nav_route');
+    const turn = require('./fixtures/recorded-carplay-maneuvers.json').samples[0].reply;
+    const c = new Clock(), b = mockBuilders({clock:c, androidauto:true});
+    const route = new R.HudEtaRoute(b, {}, c.options());
+    let queries = 0, builds = 0, next = null;
+    const nav = new N.HudNavRoute({buildTypedProxy(iface) {
+        eq(iface, N.SERVICE.iface, 'use the independent maneuver service');
+        if (++builds === 1) return Promise.reject(new Error('provider is still waking'));
+        return {init() {}, waitUntilAvailable() {}, shutdown() {}, callMethod(method) {
+            eq(method, 'queryContent', 'only query live maneuvers');
+            queries++;
+            return next ? next.promise : copy(turn);
+        }};
+    }}, {}, Object.assign(c.options(), {route}));
+    await route.start(); await nav.start(); await settle();
+    const f = b.proxies.carplay, provider = b.proxies.guidance.guidingProvider;
+    f.projectedGuidanceMetadataAvailable.emit(false);
+    f.projectedGuidanceActive.emit(true);
+    b.values.projected.waypoints = sample();
+    await settle();
+    for (let i=0; i<3; i++) { c.advance(1000); await settle(); }
+    ok(nav.snapshot(), 'first route gets a live maneuver even if the ETA ready flag never rises');
+    eq(route.snapshot(), expected, 'a successful current turn triggers a new waypoint read');
+    eq(builds, 2, 'one transient failure recovers without cancelling the route');
+    const q = queries;
+    c.advance(250); await settle();
+    eq(queries, q, 'no extra maneuver queries between ticks');
+    next = deferred();
+    c.advance(1000); await settle();
+    f.projectedGuidanceActive.emit(false);
+    next.resolve(copy(turn)); await settle();
+    eq(nav.snapshot(), null, 'late maneuver after cancellation discarded');
+    eq(route.snapshot(), null, 'late maneuver cannot revive ETA');
+    next = null;
+    f.projectedGuidanceActive.emit(true); await settle();
+    eq(nav.snapshot(), null, 'unchanged cached turn from last route blocked while warming');
+    eq(route.snapshot(), null, 'old destination is blocked too');
+    provider.emit('ANDROID_AUTO');
+    f.projectedGuidanceMetadataAvailable.emit(true);
+    const before = queries;
+    c.advance(2000); await settle();
+    eq(queries, before, 'conflicting provider blocks early queries');
+    await nav.stop(); await route.stop(); await settle();
+    eq(Object.keys(c.jobs).length, 0, 'all first-route timers released');
+
+    const c2 = new Clock(), b2 = mockBuilders({clock:c2, androidauto:true});
+    const r2 = new R.HudEtaRoute(b2, {}, c2.options());
+    await r2.start(); await settle();
+    b2.proxies.guidance.guidingProvider.emit('NONE');
+    b2.proxies.projected.waypoints.emit(sample());
+    b2.values.carplay.projectedGuidanceActive = true; // missed notification
+    b2.values.guidance.guidingProvider = 'CAR_PLAY';
+    c2.advance(1000); await settle();
+    c2.advance(1000); await settle();
+    eq(r2.navigationState().active, true, 'first waypoint wakes the missed active and provider getters');
+    eq(r2.snapshot(), expected, 'first notification before route flags survives a fresh read');
+    await r2.stop();
+
+    const c3 = new Clock(), b3 = mockBuilders({clock:c3, androidauto:true});
+    const r3 = new R.HudEtaRoute(b3, {}, c3.options());
+    await r3.start(); await settle();
+    b3.values.carplay.projectedGuidanceActive = true;
+    b3.values.carplay.projectedGuidanceMetadataAvailable = false;
+    for (let i=0; i<4; i++) { c3.advance(1000); await settle(); }
+    const state = r3.navigationState();
+    ok(state.probe, 'a completely missed active notification is recovered for CarPlay');
+    const pending = deferred(), wp = b3.proxies.projected.waypoints;
+    wp.next = pending;
+    const projected = r3.records.find(r => r.service.source === 'projected');
+    const read = r3._read(projected);
+    await settle();
+    r3.confirmTurn(state.epoch);
+    await settle();
+    pending.resolve(sample());
+    await read; await settle();
+    eq(r3.snapshot(), null, 'pre-confirmation getter cannot resurrect a stale waypoint');
+    wp.emit(sample()); await settle();
+    eq(r3.snapshot(), expected, 'new waypoint is accepted after confirmation');
+    c3.advance(11000);
+    eq(r3.snapshot(), null, 'stale CarPlay heartbeat clears probe-based guidance');
+    await r3.stop();
+
+    // Warmup can overlap a cached idle getter and a live first destination.
+    const c4 = new Clock(), b4 = mockBuilders({clock:c4, androidauto:true});
+    const r4 = new R.HudEtaRoute(b4, {}, c4.options());
+    await r4.start(); await settle();
+    const old = sample(); old[1].travelTime = 900;
+    b4.values.projected.waypoints = old;
+    const service = r4.records.find(r => r.service.source === 'projected');
+    await r4._read(service);
+    b4.proxies.projected.waypoints.emit(sample());
+    await r4._read(service);
+    b4.values.carplay.projectedGuidanceActive = true;
+    c4.advance(1000); await settle();
+    eq(r4.snapshot(), expected, 'a changed destination survives an idle poll before the first active signal');
+    await r4.stop();
+}
+
 async function main() {
+    await firstRouteTests();
+    await firstRouteDisplay();
     parserTests(); trackerTests(); clockTests(); await startupTests(); await prepareTests(); await adapterTests();
     process.stdout.write('HUD ETA route: ' + assertions + ' assertions passed on ' + process.version + '\n');
 }

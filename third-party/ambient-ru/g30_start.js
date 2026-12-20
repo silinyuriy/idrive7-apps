@@ -573,23 +573,41 @@ async function attempt(out, hold) {
                 const sample = last && last.level === p.level && exact(last.base,p.base) &&
                     exact(last.accent,p.accent) ? last.zones : null;
                 const matches = ls => !discrepancy(ls,p,profile && profile.levels,sample);
+                // Drive end can consume the rest of a running lease. Renew
+                // the existing brightness once with RGB left untouched. No
+                // new colour, no handback on a lost ACK, no optimistic cache.
+                const keep = async () => {
+                    intact = true;
+                    if (!sample || !group || group.previous !== scene || !group.renewOnStop) return;
+                    const at = out.now();
+                    // Beat the ordinary 40 s per-module renewal even on the
+                    // slower 12 s occupied cadence. Never extend a stale hold.
+                    if (current.some(v => at < v.at || at - v.at >= v.hold * 1000)) return;
+                    const oldest = Math.max(...current.map(v => at - v.at));
+                    if (!group.renewOnStop(oldest) || oldest < 5000) return;
+                    await exchange(0x2e, brightness(0));
+                    p.all.forEach((l,i) => out._last.set(l, Object.assign({}, current[i], {at, hold})));
+                };
                 // Only an already verified, unchanged scene may be kept
                 // without another blackout. The sample lives only in RAM.
-                if (zeroOnly && sample && last.paired && exact(zeroOnly.paired,last.paired) &&
+                // At drive end the paired status can differ from the
+                // original start. Require stable live maps, matching output
+                // and a clean fault check even in this case.
+                if (zeroOnly && sample && ((last.paired && exact(zeroOnly.paired,last.paired)) ||
+                    (group && group.previous === scene && group.renewOnStop)) &&
                     matches(reference) && matches(zeroOnly.first)) {
                     if (!solitary) {
                         checkingLive = true;
                         await memory();
                         checkingLive = false;
                     }
-                    intact = true;
-                    return;
+                    return keep();
                 }
                 if (!zeroOnly && !matches(reference)) {
                     await pause(350);
                     reference = await read('confirm');
                 }
-                if (!zeroOnly && matches(reference)) { intact = true; return; }
+                if (!zeroOnly && matches(reference)) return keep();
                 // The old cache is stale. Never renew it after cancellation.
                 if (group) group.previous = null;
                 out._last.clear();
@@ -807,7 +825,7 @@ async function attempt(out, hold) {
         valid();
         out._groupChange = null;
         if (intact) {
-            // A read does not renew the physical hold.
+            // Only a positive reply in keep() refreshed the physical hold.
             out._checkAt = out._checks = 0;
             out._fails = 0; out.error = null;
             status(out, 'Схема уже включена. Проверены все 19 зон.');
