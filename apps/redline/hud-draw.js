@@ -342,7 +342,18 @@ function drawReadouts(cv, x0, x1, y, items, P, layer, clear) {
 function drawChip(cv, x0, x1, y, chip, P) {
     // a chip may carry its own text and colour (the launch time: { text, tone }); the grades go by the verdict
     const c = Theme.chipCol(chip, P), cx = (x0 + x1) / 2;
-    if (!chip.burst) { cv.text(chip.text || chip.verdict, cx, y + 36, 28, c, { align: 'center', font: 'bold', spacing: 2 }); return; }
+    // Fit the translated grade inside the readouts, including the first (largest)
+    // frame of the burst. Fixed tracking must not grow beyond the scaled preview.
+    const caption = (text, size, colour, spacing) => {
+        const opt = { align: 'center', font: 'bold', spacing };
+        const room = x1 - x0 - 8;
+        if (cv.textWidth && cv.textWidth(text, size, opt) > room) {
+            opt.spacing = 0;
+            size = Theme.fitSize(cv, text, size, room, opt);
+        }
+        cv.text(text, cx, y + 36, size, colour, opt);
+    };
+    if (!chip.burst) { caption(chip.text || chip.verdict, 28, c, 2); return; }
     const a = chip.age || 0, k = Theme.burstRing(a);
     const size = a < Theme.BURST.pop ? 34 - 8 * (a / Theme.BURST.pop) : 26, alpha = Theme.burstAlpha(a);
     if (k >= 0) {
@@ -350,7 +361,7 @@ function drawChip(cv, x0, x1, y, chip, P) {
         const rr = Math.min(30 + 36 * k, IH - (y + 26) - 2);
         cv.arc(cx, y + 26, rr - 2, rr, 0, 360, withAlpha(c, 0.8 * (1 - k)));
     }
-    if (alpha > 0) cv.text(chip.text || VERDICT_TEXT[chip.verdict] || chip.verdict, cx, y + 36, size, withAlpha(c, alpha), { align: 'center', font: 'bold', spacing: 1.5 });
+    if (alpha > 0) caption(chip.text || VERDICT_TEXT[chip.verdict] || chip.verdict, size, withAlpha(c, alpha), 1.5);
 }
 
 /** The parts every layout draws the same way. */
@@ -535,11 +546,14 @@ function scaled(r, k, ox, oy) {
  * layouts with one (RO_STYLES) draw under the bar, or the shift grade in its place, in an RW x RH picture.
  * RO_AT: where the row sits in the tach's picture, by layout (the readouts start there before they're moved).
  */
-const RO_STYLES = ['standard', 'vector', 'digital', 'vfd'];
+// (ramp, #325: its first readout under the gear and the list on the right go to that box as one row; the gear stays)
+const RO_STYLES = ['standard', 'vector', 'digital', 'vfd', 'ramp'];
 const RW = IW - TEMP_X, RH = 68;
-const RO_AT = { standard: [TEMP_X, 66], vector: [TEMP_X, 66], digital: [166, 62], vfd: [166, 62] };
+const RO_AT = { standard: [TEMP_X, 66], vector: [TEMP_X, 66], digital: [166, 62], vfd: [166, 62], ramp: [TEMP_X, 66] };
 function drawReadoutsBox(cv, f) {
-    const o = f.opts, P = palette(o.style === 'vfd' ? 'vfd' : o.palette);
+    const o = f.opts, P0 = palette(o.style === 'vfd' ? 'vfd' : o.palette);
+    // Ramp's readouts keep its cream text (its colours are the G80's, not a palette's)
+    const P = o.style === 'ramp' ? Object.assign({}, P0, { text: M.RAMP_TEXT }) : P0;
     if (f.chip) drawChip(cv, 0, RW, 0, f.chip, P); else drawReadouts(cv, 0, RW, 0, f.readouts || [], P, null, o.clearLabels);
 }
 

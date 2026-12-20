@@ -4395,3 +4395,12 @@ The turn-by-turn directions; the tyre widget shows there too	Подсказки 
 Size and place: Place > Indicators	Размер и положение в разделе «Положение → Индикаторы»
 Later	Позже
 BAT	Бат.
+Blind spot	Слепые зоны
+Indicators: blind spot warnings (beside the arrows)	Предупреждения о машинах в слепых зонах рядом со стрелками поворота
+This car has the blind spot warning (found by the app)	Обнаружена система контроля слепых зон
+The turn signals, Auto Hold and the blind spot, under the tach unless moved on Place	Поворотники, автоудержание и слепые зоны. По умолчанию индикаторы находятся под тахометром.
+Roof hub driver side	Панорамная крыша со стороны водителя
+Roof hub passenger side	Панорамная крыша со стороны пассажира
+Narrow gap	Узкий
+Normal gap	Средний
+Wide gap	Широкий

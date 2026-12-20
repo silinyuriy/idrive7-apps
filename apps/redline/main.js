@@ -254,7 +254,7 @@ async function runRedline(ctx) {
         // the phone ringing: the HUD tach steps aside for BMW's call card (issue #181)
         const call = Call.start({ log });
         // the turn signals and Auto Hold for the HUD's indicators strip (issue #323, hud-signals.js)
-        const indicators = HudSignals.start({ log, dataDir: ctx.dataDir });
+        const indicators = HudSignals.start({ log, dataDir: ctx.dataDir, settings });
         const merged = {};
         [{ [Engine.SIGNAL[0]]: engine.handlers() }, gearbox.handlers(), electrical.handlers(), tyres.handlers(), torqueWatch, powerLog.handlers(), call.handlers(), indicators.handlers()].forEach((set) => {
             Object.keys(set).forEach((iface) => { merged[iface] = Object.assign(merged[iface] || {}, set[iface]); });
@@ -1002,7 +1002,7 @@ async function runRedline(ctx) {
                     choiceRow(cv, t, R1, 'With map', 'hudWithMap', wm === 'route' || wm === 'map' ? wm : 'redline', [['redline', 'Redline'], ['route', 'Map on a route'], ['map', 'Map']], false, RX, 150);
                     steps3('hudSize', 'hudX', 'hudY', (v) => (v === 0 ? 'centre' : px0(v)), (v) => (v === 0 ? 'default' : px0(v)), [['hudSize', 100], ['hudX', 0], ['hudY', 0]]);
                 } else if (part === 'readouts') {
-                    // their own place: only on the layouts with a readouts row (the M layouts build theirs in)
+                    // their own place: on the layouts with a readouts row, and Ramp (#325; the other M layouts build theirs in)
                     const apart = P.get('hudRoApart') === true;
                     if (apartOk) switches(cv, t, R1, null, [['Own size and place', apart, () => P.set('hudRoApart', !apart)]], RX);
                     else cv.text('This layout keeps its readouts in the gauge', RX, R1 + 27, 16, t.dim, { font: 'bold' });
@@ -1052,17 +1052,23 @@ async function runRedline(ctx) {
             // the setup being edited (Sport's, Comfort's or Hybrid's own: #323)
             const P = studio.P || settings, st = HudSignals.styleOf(P), on = P.get('hudIndicators') === true;
             const seg = (label, lx, x, w, y, key, cur, options, disabled) => {
-                cv.text(label, lx, y + 27, 18, t.dim, { font: 'bold', spacing: 0.3 });
+                G.boundedText(cv, label, lx, y + 27, 18, t.dim, x - lx - 10, { font: 'bold', spacing: 0.3 });
                 G.segment(cv, t, x, y, w, 40, options.map((op) => ({ label: op[1], run: () => { P.set(key, op[0]); return render(); },
                     on: op[0] === cur, busy: disabled, key: 'studio_' + key + '_' + op[0] })));
             };
             // (Show on HUD: the switch in the preview's corner)
             seg('Middle', 40, 130, 440, R1, 'hudIndMiddle', st.middle, [['hold', 'Auto Hold'], ['clock', 'Time'], ['frost', 'Frost'], ['off', 'Nothing']], !on);
-            seg('Colour', 590, 680, 350, R1, 'hudIndColour', st.colour, [['green', 'Green'], ['white', 'White'], ['amber', 'Amber'], ['blue', 'Blue']], !on);
-            seg('Other arrow', 1050, 1170, 406, R1, 'hudIndIdle', st.idle, [['off', 'Off'], ['grey', 'Grey'], ['white', 'White']], !on);
-            seg('Gap', 40, 130, 330, R2, 'hudIndGap', st.gap, [['close', 'Close'], ['normal', 'Normal'], ['wide', 'Wide']], !on);
+            seg('Colour', 590, 646, 426, R1, 'hudIndColour', st.colour, [['green', 'Green'], ['white', 'White'], ['amber', 'Amber'], ['blue', 'Blue']], !on);
+            seg('Other arrow', 1090, 1226, 350, R1, 'hudIndIdle', st.idle, [['off', 'Off'], ['grey', 'Grey'], ['white', 'White']], !on);
+            seg('Gap', 40, 130, 338, R2, 'hudIndGap', st.gap, [['close', 'Narrow gap'], ['normal', 'Normal gap'], ['wide', 'Wide gap']], !on);
+            // the blind spot bars (#331): on a car that has sent its lane change warning
+            let hintX = 490;
+            if (settings.get('hudBlindSeen') === true) {
+                hintX = switches(cv, t, R2, null, [['Blind spot', P.get('hudIndBlind') !== false,
+                    () => P.set('hudIndBlind', P.get('hudIndBlind') === false)]], 490);
+            }
             // (their size and place: Place > Indicators, with the other parts', #325)
-            cv.text('Size and place: Place > Indicators', 490, R2 + 27, 16, t.dim, { font: 'bold' });
+            G.boundedText(cv, 'Size and place: Place > Indicators', hintX, R2 + 27, 16, t.dim, 1576 - hintX, { font: 'bold' });
         }
         /** READOUTS has two sets of switches: engine and temperatures, or electrical (12 V, hybrid battery). */
         function readoutsPick(cv, t) {
@@ -1074,7 +1080,7 @@ async function runRedline(ctx) {
             gauge: 'The shift lights and their colours (the screen uses them too); tap a part to show or hide it',
             readouts: 'Up to four show, in this order; a cold or hot one keeps its place. Units: Settings',
             alerts: 'After an upshift, on knock, after a standing start; Shake: on the limiter. And the downshift arrows',
-            indicators: 'The turn signals and Auto Hold, under the tach unless moved on Place',
+            indicators: 'The turn signals, Auto Hold and the blind spot, under the tach unless moved on Place',
             tyres: 'Where the directions go, when they have no turn; it moves with them. Shown big here',
             place: 'Each part\'s size and place on the glass, for this setup; the part you edit is outlined',
         };
@@ -1105,9 +1111,11 @@ async function runRedline(ctx) {
          * theme's colour with a faint glow when on, dim when off, so on / off reads at a glance.
          */
         const SWITCH_ON = '#2ee66b';
-        function switches(cv, t, y, label, list, end) {
-            G.boundedText(cv, label, 40, y + 27, 18, t.dim, 148, { font: 'bold', spacing: 0.3 });
-            let x = 200;
+        // Labelled rows specify a right edge. Standalone switches start after their neighbour.
+        function switches(cv, t, y, label, list, edge) {
+            if (label) G.boundedText(cv, label, 40, y + 27, 18, t.dim, 148, { font: 'bold', spacing: 0.3 });
+            let x = label ? 200 : edge;
+            const end = label ? edge : 1576;
             const widths = list.map(c => cv.textWidth(c[0], 18, { font: 'bold' }) + 64);
             const scale = Math.min(1, ((end || 1576) - x - 12 * (list.length - 1)) / widths.reduce((a, b) => a + b, 0));
             list.forEach((c, i) => {

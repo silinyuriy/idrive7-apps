@@ -19,6 +19,12 @@ class ReviewTests(unittest.TestCase):
         self.assertIn('silin_standby', local)
         self.assertNotIn('p96_standby', local)
 
+    def test_missing_standalone_store_fonts_rejects_snapshot(self):
+        snapshot = review.read(review.SNAPSHOT)
+        del snapshot['sources'][review.STORE]['products']['mgu-store-fonts']
+        with self.assertRaisesRegex(ValueError, 'Missing product'):
+            review.validate(snapshot, review.local_catalog())
+
     def test_new_app_is_not_silently_excluded(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

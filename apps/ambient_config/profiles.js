@@ -2,7 +2,6 @@
 /**
  * Named ambient looks. Saved scenes and favourites retain the zone map of their profile version.
  */
-const Lin = require('./lin');
 const ID = 'tiffany-pink-v2';
 const LEGACY_ID = 'tiffany-pink-v1';
 const CHAMPAGNE_ID = 'champagne-indigo-v1';
@@ -19,8 +18,6 @@ const PLUM = Object.freeze([181, 42, 255]);
 // Four upper door lines. On the owner's G30 the dash has a driver-side contour and a long
 // centre-to-passenger-door contour. Location codes select whichever modules the car reports.
 const UPPER = Object.freeze([0x05, 0x09, 0x0c, 0x10, 0x13, 0x15, 0x17]);
-// Every other RGB location in the map uses the second colour when discovered on the car.
-const LOWER = Object.freeze(Object.keys(Lin.PLACES).map(Number).filter((loc) => UPPER.indexOf(loc) < 0));
 const LEGACY_LOWER = Object.freeze([
     0x01, 0x02, 0x03, 0x04,                 // footwells
     0x06, 0x07, 0x08, 0x0a, 0x0b,         // driver's door middle/bottom, decor, pocket
@@ -31,6 +28,14 @@ const LEGACY_LOWER = Object.freeze([
     0x3f, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, // door backlit decor
     0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, // console backlit decor, cupholders
 ]);
+
+// Freeze the reviewed map for saved looks. Adding a new location to Lin.PLACES (e.g.
+// a BCP roof hub) must not make it a lower-contour target in an existing favourite.
+const LOWER = Object.freeze(LEGACY_LOWER.concat([
+    0x19, 0x1a, 0x1b, 0x1c,
+    0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e,
+    0x62, 0x63, 0x64, 0x65,
+]).sort((a, b) => a - b));
 
 const scoped = (scene) => !!scene && Object.prototype.hasOwnProperty.call(scene, 'profile');
 const same = (a, b) => Array.isArray(a) && a.length === b.length && a.every((v, i) => v === b[i]);

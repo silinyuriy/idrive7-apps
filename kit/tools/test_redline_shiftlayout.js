@@ -69,3 +69,23 @@ const foot = pull.find(s => s.y === 470);
 const lastGear = pull.find(s => s.value === '10');
 assert(lastGear && foot && lastGear.y + 4 < foot.top, 'tenth gear overlaps the note');
 console.log('Russian Redline chart geometry passed for cold, warm, coincident events and ten gears');
+
+// Exercise the largest animation frame deterministically. The tab preview can land
+// at any age; the Russian shift grade must stay inside the HUD, off the next tile.
+const hud = require(path.join(stage, 'hud-draw'));
+for (const scale of [1, 2]) {
+    for (const age of [0, 75, 150, 1200, 1400]) {
+        const r = new Recorder(hud.RW * scale, hud.RH * scale);
+        const cv = hud.scaled(r, scale, 0, 0);
+        const seen = [];
+        r.text = (key, x, y, size, colour, options) => {
+            const width = r.textWidth(key, size, options);
+            assert(x - width / 2 >= 0 && x + width / 2 <= hud.RW * scale,
+                'shift grade extends past the preview at age ' + age + ' and scale ' + scale);
+            seen.push(t(key));
+        };
+        hud.drawReadoutsBox(cv, { opts: { style: 'standard' }, chip: { verdict: 'SPOT ON', age, burst: true } });
+        assert.deepStrictEqual(seen, ['ТОЧНОЕ ПЕРЕКЛЮЧЕНИЕ']);
+    }
+}
+console.log('RU HUD grade fits at both scales, including peak size.');

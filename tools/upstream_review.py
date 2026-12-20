@@ -51,7 +51,7 @@ FILES = {
 }
 TAGS = {
     MAPS: {i: i + '@' for i in MAP_IDS},
-    STORE: {i: i + '@' for i in ['robertn_store', 'mgu-updater', 'mgu-deploy', 'mgu-render', 'mgu-uplink']},
+    STORE: {i: i + '@' for i in ['robertn_store', 'mgu-store-fonts', 'mgu-updater', 'mgu-deploy', 'mgu-render', 'mgu-uplink']},
     RGB: {'ambient_rgb': 'v'},
     'freedoom/freedoom': {'freedoom': 'v'},
 }
