@@ -217,6 +217,15 @@ function render({ scene, shaders }) {
             fade.addColorStop(.9,'black'); fade.addColorStop(1,'transparent');
             box(flat,0,0,W,H,0,fade);
             c.drawImage(flat.canvas,rect.x,rect.y);
+        } else if (scene.cutouts) {
+            // The standalone map leaves the factory speed and gear visible.
+            c.save();
+            c.beginPath();
+            c.rect(0,0,1920,720);
+            for (const r of scene.cutouts) c.rect(r.x,r.y,r.w,r.h);
+            c.clip('evenodd');
+            c.drawImage(video,rect.x,rect.y);
+            c.restore();
         } else c.drawImage(video,rect.x,rect.y);
         const white='#f4fbff', cool='#acc4d5', blue='#48d4fa';
         for (const right of [false,true]) {
@@ -241,17 +250,17 @@ function render({ scene, shaders }) {
             }
         }
 
-        if(mode==='standard'){
+        if(mode==='standard' || scene.cutouts){
             label(c,378,380,'72',108,white,600);
             label(c,486,353,'км/ч',24,cool);
         }
-        if(preset==='native') {
+        if(preset==='native' || scene.cutouts) {
             label(c,1560,385,'D',106,white,600);
             label(c,1482,282,'Ø  7,8',30,white,600);
             label(c,1550,543,'л/100 км',23,cool,500);
         }
         label(c,292,657,'417 км',34,white,500);
-        label(c,610,657,'14:26',34,white,500);
+        label(c,610,657,scene.cutouts?'18:30':'14:26',34,white,500);
         label(c,1585,657,'+8,5 °C',34,white,500);
         for (const layer of scene.modes[preset]){
             const {x,y,w,h}=layer.rect, panel=layer.target==='panel';

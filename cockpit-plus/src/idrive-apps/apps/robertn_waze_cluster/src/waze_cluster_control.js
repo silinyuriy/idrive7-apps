@@ -896,7 +896,7 @@ class WazeClusterControl extends EventEmitter {
         case 'starting':
             return t('Starting…');
         case 'showing':
-            return t('Showing {0}', rs.page || t('map')) + (rs.reason ? ` — ${rs.reason}` : '');
+            return t('Showing');
         case 'error':
             return t('Error');
         case 'frozen':
@@ -904,7 +904,7 @@ class WazeClusterControl extends EventEmitter {
         case 'unsupported':
             return t('Unavailable');
         default:
-            return (rs && rs.reason) || t('Waiting for the phone');
+            return rs && rs.reason === 'Stream lost' ? t('Stream lost') : t('Waiting for the phone');
         }
     }
 

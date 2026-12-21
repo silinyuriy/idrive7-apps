@@ -33,6 +33,12 @@ if (!fs.existsSync(entry)) {
         start() { calls.push('profiles-start'); }
         stop() { calls.push('profiles-stop'); }
     }
+    let savedPanel = false;
+    class Panel extends EventEmitter {
+        enabled() { return savedPanel; }
+        start() { calls.push('panel-start'); }
+        stop() { calls.push('panel-stop'); }
+    }
     let savedEtaEnabled = true;
     class Eta extends EventEmitter {
         constructor() { super(); this.onValue = savedEtaEnabled; }
@@ -49,6 +55,7 @@ if (!fs.existsSync(entry)) {
         if (name === './waze_cluster_control.js') return { WazeClusterControl: Control, SHOWN_ON: ['cluster', 'hud', 'both', 'off'] };
         if (name === './logs_control.js') return { LogsControl: Logs, ROWS: 4 };
         if (name === './profile_sync.js') return { ProfileSync: Profiles, sessionReader: () => () => null };
+        if (name === './cluster_fullview.js') return { SharedRoute: class {}, ClusterFullview: Panel };
         if (name === './hud_eta_runtime.js') return { HudEtaRuntime: Eta, PLACES: ['under', 'over'] };
         return require(name);
     }
@@ -96,6 +103,17 @@ if (!fs.existsSync(entry)) {
         ok(calls.includes('eta-start') && calls.includes('initialized'), 'saved-off headless boot still initializes normally');
         ok(!calls.includes('active'), 'saved-off ETA does not hold ACTIVE on headless boot or status-ready event');
         await disabled._handleShutdown({ reason: 'sleep' });
+        calls.length = 0;
+        savedPanel = true;
+        const panel = new App();
+        await panel._appInitialized();
+        panel.emit('appStatusProxyReady');
+        await Promise.resolve();
+        ok(calls.includes('panel-start') && calls.includes('active'), 'panel without HUD survives a headless start');
+        panel._reportVisibilityStatus(false);
+        ok(!calls.includes('inactive'), 'hidden FullView remains active');
+        await panel._handleShutdown({ reason: 'sleep' });
+        ok(calls.includes('panel-stop'), 'FullView stops at shutdown');
         console.log('HUD ETA app wiring: ' + assertions + ' assertions passed');
     }
     run().catch((e) => { console.error(e.stack || e); process.exitCode = 1; });

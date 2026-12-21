@@ -9,7 +9,7 @@
  * header row: General, HUD, CarPlay, Android Auto, then the restart's two
  * rows. General: Show on (a drop-down of Cluster, HUD, both and Off), the Own
  * settings for this driver checkbox (profile_sync.js; greyed while no driver
- * profile is detected), Cluster map (the shared render's map), the Hide
+ * profile is detected), Cluster map, FullView with trip summary, the Hide
  * BMW's turn box checkbox (the render's setting; a press asks the render to
  * flip it), Logs. While any driver has own settings, Show on and the HUD's
  * checkbox, slider and position buttons are greyed until the driver profile
@@ -26,9 +26,7 @@
  * a checkbox. One that cannot act now is greyed, and while patchd runs any
  * operation every operation is. Every row stays on the page but six, the
  * only rows shown and hidden: the line under Own settings while the driver
- * profile cannot be read; the line under the turn card's rows while a
- * cluster setting keeps the card's manoeuvres away (it names the setting to
- * change); CarPlay Wi-Fi while CarPlay runs over Wi-Fi
+ * profile cannot be read; a map issue needing attention; CarPlay Wi-Fi while CarPlay runs over Wi-Fi
  * and patchd knows the band, and its line on 2.4 GHz, CarPlay's last two
  * (only Android Auto's rows move); Restart head unit while a written change
  * waits for the next head-unit start, and the Restart row while it has
@@ -74,6 +72,7 @@ const { WazeClusterControl, ZOOM_STEP, SHOWN_ON } = require('./waze_cluster_cont
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
 /* MAPS_X400_HUD_ETA: drawing has its own lifecycle, independent of the control panel. */
+const { ClusterFullview, SharedRoute } = require('./cluster_fullview.js');
 const { HudEtaRuntime, PLACES: ETA_PLACES } = require('./hud_eta_runtime.js');
 
 let qrPngFn = null;
@@ -88,6 +87,7 @@ const logger = logging.getSDKLogger();
 
 const STATE_NAME = 'ST_OnlineApps_WazeCluster';
 const STATUS_NAME = 'wocStatus';
+const PANEL_NAME = 'wocFullview';
 const MAP_NAME = 'wocMap';
 const ENABLE_NAME = 'wocEnable';
 const DISABLE_NAME = 'wocDisable';
@@ -103,9 +103,6 @@ const AA_ZOOM_OUT_NAME = 'wocAaZoomOut';
 const AA_ZOOM_IN_NAME = 'wocAaZoomIn';
 const AA_CARD_NAME = 'wocAaCard';
 const GUIDE_NAME = 'wocGuide';
-const TURN_CARD_NAME = 'wocTurnCard';
-const TURN_CARD_SHOW_NAME = 'wocTurnCardShow';
-const TURN_CARD_HINT_NAME = 'wocTurnCardHint';
 const HEAD_GENERAL_NAME = 'wocHeadGeneral';
 const HEAD_HUD_NAME = 'wocHeadHud';
 const HUD_NAME = 'wocHud';
@@ -170,14 +167,17 @@ class WazeClusterApp extends OnlineApp {
         this._qr = { url: undefined, file: null, chain: Promise.resolve() };
         this._sawForeground = false;
         this._shutdownPromise = null;
-        this._eta = new HudEtaRuntime({ someipBuilders, log: logger });
+        const route = new SharedRoute(someipBuilders, logger);
+        this._eta = new HudEtaRuntime({ someipBuilders, log: logger, route });
+        this._panel = new ClusterFullview({ route, log: logger, cluster: () => this._control.clusterOn() });
+        this._panel.on('change', () => this._render());
         this._eta.on('change', () => this._render());
         this._eta.on('settings', () => {
             this._reportVisibilityStatus(this._visible);
             this._render();
         });
         this.on('appStatusProxyReady', () => {
-            if (this._eta.enabled()) Promise.resolve().then(() => this.registerActive())
+            if (this._eta.enabled() || this._panel.enabled()) Promise.resolve().then(() => this.registerActive())
                 .catch((err) => logger.warn(`HUD ETA active status: ${err && err.message}`));
         });
         this._control = new WazeClusterControl({ log: logger });
@@ -210,7 +210,8 @@ class WazeClusterApp extends OnlineApp {
         logger.info(`robertn_waze_cluster ${this.getAppId()} v${this._packageJson.version} starting`);
         this._profiles.start();
         this._eta.start();
-        if (this._eta.enabled()) this.registerActive();
+        this._panel.start();
+        if (this._eta.enabled() || this._panel.enabled()) this.registerActive();
         if (!this.rhmiApplication) {
             logger.info('no RhmiApplication for this start reason; initializing without a screen');
             return this.initialized();
@@ -254,8 +255,8 @@ class WazeClusterApp extends OnlineApp {
         if (!this._state || !this._logsState) {
             return Promise.reject(new Error(`uiDescription has no ${STATE_NAME} or ${LOGS_STATE}`));
         }
-        const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
-            AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME, TURN_CARD_NAME, TURN_CARD_SHOW_NAME, TURN_CARD_HINT_NAME,
+        const names = [STATUS_NAME, MAP_NAME, PANEL_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
+            AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
             .concat([ETA_ELEMENT_NAME])
             .concat(Object.values(ETA_MOVE_NAMES), [ETA_HEAD_NAME, ETA_NAME, ETA_PLACE_NAME, ETA_STATUS_NAME, ETA_POS_NAME, ETA_RESET_NAME])
@@ -285,8 +286,6 @@ class WazeClusterApp extends OnlineApp {
             this._control.toggleGuidance();
         });
         /* the turn card over the map: off, below the arrow, at the top, in turn */
-        this._bind(TURN_CARD_NAME, () => this._control.nextTurnCard());
-        this._bind(TURN_CARD_SHOW_NAME, () => this._control.showTurnCardExample());
         this._bind(HUD_KEEP_NAME, () => {
             /* as for the turn box: the render's answer decides the tick */
             delete this._written[`selected:${HUD_KEEP_NAME}`];
@@ -294,6 +293,12 @@ class WazeClusterApp extends OnlineApp {
             this._render();
         });
         this._bind(ETA_ELEMENT_NAME, () => this._eta.selectNext());
+        this._bind(PANEL_NAME, () => {
+            delete this._written['selected:' + PANEL_NAME];
+            this._panel.setEnabled(!this._panel.enabled());
+            this._reportVisibilityStatus(this._visible);
+            this._render();
+        });
         this._bind(ETA_NAME, () => {
             delete this._written[`selected:${ETA_NAME}`];
             this._eta.setEnabled(!this._eta.enabled());
@@ -542,7 +547,7 @@ class WazeClusterApp extends OnlineApp {
         }
         const reports = visible ?
             [this.registerActive(), this.registerHmiVisible()] :
-            [this.unregisterHmiVisible(), this._eta.enabled() ? this.registerActive() : this.registerInactive()];
+            [this.unregisterHmiVisible(), (this._eta.enabled() || this._panel.enabled()) ? this.registerActive() : this.registerInactive()];
         reports.forEach((report) => Promise.resolve(report).catch((err) =>
             logger.warn(`app status report failed: ${err && err.message}`)));
     }
@@ -615,7 +620,16 @@ class WazeClusterApp extends OnlineApp {
             [HUD_MOVE_NAMES.down, t('Move down')], [HUD_CENTRE_NAME, t('Centre')],
             [RESTART_NAME, t('Restart head unit')]].forEach(([name, text]) => this._write(name, text));
         this._write(STATUS_NAME, c.statusText());
-        this._write(MAP_NAME, c.mapText());
+        const ru = i18n.language() === 'ru';
+        this._write(PANEL_NAME, t('Full-screen map with arrival information'));
+        this._setSelected(PANEL_NAME, this._panel.enabled());
+        const panelStatus = ru && this._panel.status();
+        const problem = c.renderStatus && ['error', 'unsupported', 'frozen'].includes(c.renderStatus.state);
+        const attention = ['failed', 'conflict', 'unavailable', 'off'].includes(this._panel.state);
+        this._write(MAP_NAME, panelStatus && (attention || !problem) ? panelStatus : c.mapText());
+        // No permanent status, statistics or extra help column in the wide menu.
+        this._setVisibleComp(MAP_NAME, !!(attention || problem ||
+            (c.renderStatus && c.renderStatus.reason === 'Stream lost')));
         this._write(AA_STATUS_NAME, c.aaStatusText());
         this._write(AA_ZOOM_NAME, c.zoomText());
         this._write(AA_CARD_NAME, c.cardText());
@@ -656,13 +670,6 @@ class WazeClusterApp extends OnlineApp {
         this._setEnabled(GUIDE_NAME, hide !== null && !unavailable && c.clusterOn() !== false);
         this._write(GUIDE_NAME, t("Hide BMW's turn box"));
         this._setSelected(GUIDE_NAME, !!hide && !unavailable);
-        this._write(TURN_CARD_NAME, c.turnCardText());
-        this._setEnabled(TURN_CARD_NAME, c.canSetTurnCard());
-        this._write(TURN_CARD_SHOW_NAME, t('Show an example'));
-        this._setEnabled(TURN_CARD_SHOW_NAME, c.canShowTurnCardExample());
-        const cardHint = c.turnCardHint();
-        this._write(TURN_CARD_HINT_NAME, cardHint);
-        this._setVisibleComp(TURN_CARD_HINT_NAME, cardHint !== '');
         this._write(HUD_NAME, c.hudText());
         this._write(HUD_KEEP_NAME, t("Keep HUD map over BMW's pop-ups"));
         this._setSelected(HUD_KEEP_NAME, c.hudKeepShown() === true);
@@ -790,6 +797,7 @@ class WazeClusterApp extends OnlineApp {
         }
         logger.info(`robertn_waze_cluster shutdown: ${JSON.stringify(reason)}`);
         clearTimeout(this._hideTimer);
+        this._panel.stop();
         this._eta.stop();
         this._control.close();
         this._logs.close();

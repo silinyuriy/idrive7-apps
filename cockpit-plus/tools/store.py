@@ -102,8 +102,10 @@ def main():
             required.update(parts[MAPS]['requires'])
             required.update(parts['waze-on-cluster']['requires'])
         if cid == APP:
-            # Upgrade the Maps controller and its HUD logic together with the services.
-            required[MAPS] = parts[MAPS]['version']
+            # The published overlay still requires its original minimum.
+            # An independent Maps update must not rewrite other Store entries.
+            required[MAPS] = '0.7.1001'
+            check(tuple(map(int, parts[MAPS]['version'].split('.'))) >= (0, 7, 1001), 'Maps minimum')
         fields = {'path': 'cockpit-plus/store/' + cid, 'requires': required}
         if cid == APP:
             fields['build'] = {'node': 'cockpit-plus/store/package.js', 'args': ['{id}'],

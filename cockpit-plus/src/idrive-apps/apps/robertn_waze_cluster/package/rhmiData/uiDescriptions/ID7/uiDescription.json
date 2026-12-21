@@ -148,7 +148,7 @@
           "name": "wocMap",
           "properties": {
             "Visible": {
-              "value": 1,
+              "value": 0,
               "type": "UInt"
             },
             "Focusable": {
@@ -161,6 +161,32 @@
               "Text": {
                 "value": "Cluster map: Off",
                 "type": "Text"
+              }
+            }
+          ]
+        },
+        "75": {
+          "type": "checkBox",
+          "name": "wocFullview",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Full-screen map with arrival information",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
               }
             }
           ]
@@ -187,72 +213,6 @@
               "eParam_RowSelected": {
                 "value": false,
                 "type": "Bool"
-              }
-            }
-          ]
-        },
-        "40": {
-          "type": "button",
-          "name": "wocTurnCard",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Turn card: —",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "41": {
-          "type": "button",
-          "name": "wocTurnCardShow",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Show an example",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "94": {
-          "type": "label",
-          "name": "wocTurnCardHint",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "",
-                "type": "Text"
               }
             }
           ]

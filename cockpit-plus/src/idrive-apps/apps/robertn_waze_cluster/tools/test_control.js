@@ -46,7 +46,7 @@ const assert = require('assert');
 const fs = require('fs');
 const { WazeClusterControl, SIZE, ZOOM_STEP, HUD_SIZE_STEPS } = require('../src/waze_cluster_control.js');
 const { LogsControl } = require('../src/logs_control.js');
-const { FakeRender, FakePatch, FakeLogs, RENDER_PAGE, RENDER_FPS } = require('./fakes.js');
+const { FakeRender, FakePatch, FakeLogs } = require('./fakes.js');
 
 /* short: macOS limits a socket path to 104 bytes */
 const RSOCK = `/tmp/woc-r-${process.pid}.sock`;
@@ -172,7 +172,7 @@ test('the map follows the stream; the app sends the render nothing for it', asyn
     patch.announce('patched', 'high', null);
     await until('patched idle', () => c.statusText() === 'Status: Patched' && c.mapText() === 'Cluster map: Waiting for the phone');
     render.stream(true);
-    await until('showing', () => c.mapText() === `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}`);
+    await until('showing', () => c.mapText() === `Cluster map: Showing`);
     assert(seen.includes('Cluster map: Starting…'), `map lines rendered on change: ${JSON.stringify(seen)}`);
     render.stream(false);
     await until('stream stopped', () => c.statusText() === 'Status: Patched' && c.mapText() === 'Cluster map: Waiting for the phone');
@@ -245,8 +245,8 @@ test('the cluster map: on while CarPlay or Android Auto runs its patch, a change
     await until('Android Auto alone', () => c.aaStatusText() === 'Status: Patched');
     assert.strictEqual(c.mapText(), 'Cluster map: Waiting for the phone');
     render.stream(true);
-    await until('showing', () => c.mapText() === `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}`);
-    const SHOWING = `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}`;
+    await until('showing', () => c.mapText() === `Cluster map: Showing`);
+    const SHOWING = `Cluster map: Showing`;
     /* A Zoom waiting over the running patch: aapd still draws the map. */
     patch.aa = { state: 'unknown', pending: 'apply', aapd: 'deferred', dpi: 170, diskCard: 'shown', density: 170, densities: D, runDpi: 180, runCard: 'shown' };
     patch.announce('original', null, null);
@@ -559,11 +559,11 @@ test('a page opened while the map is up reads it, again after closing', async (r
     await until('fake showing', () => render.state === 'showing');
     const c = control();
     c.open();
-    await until('showing', () => c.mapText() === `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}`);
+    await until('showing', () => c.mapText() === `Cluster map: Showing`);
     c.close();
     await until('closed', () => render._clients.size === 0);
     c.open();
-    await until('showing again', () => c.mapText() === `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}`);
+    await until('showing again', () => c.mapText() === `Cluster map: Showing`);
     c.close();
 });
 
