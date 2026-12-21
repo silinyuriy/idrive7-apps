@@ -1,0 +1,376 @@
+{
+  "repo": "https://github.com/Hyperionism/idrive7-cockpit-plus",
+  "version": "0.9.29",
+  "appJsonBlob": "a72b03a68a84f348136d1d81523e533b7c755fe5",
+  "screens": {
+    "CLUSTER": [
+      "BTN_COCKPIT_NAV",
+      "BTN_LAYOUT_POS",
+      "widgetMedia",
+      "mediaBackdrop",
+      "mediaShowAlbum",
+      "widgetTrip",
+      "widgetTpms",
+      "WIDGET_CHARGING",
+      "belowSpeedLine1",
+      "belowSpeedLine2",
+      "belowSpeedPlate",
+      "gearDisplay",
+      "cabinTempDisplay",
+      "brakeIndicator",
+      "cornerLeftDisplay",
+      "cornerRightDisplay",
+      "hvSocGauge",
+      "iceChargeBar"
+    ],
+    "COCKPIT_NAV": [
+      "mapHostMode",
+      "nativeMapZoom",
+      "mapBezelFeather",
+      "mapBezelFeatherCustomPx",
+      "clusterTurnCard",
+      "turnCardTriggerM",
+      "turnCardAlign",
+      "turnCardScale",
+      "turnCardTextOffsetX",
+      "turnCardPlate",
+      "clusterEtaPill",
+      "etaPillScale",
+      "etaPillPlate",
+      "clusterSpeedOverlay",
+      "speedDisplayOffset",
+      "speedFontStyle",
+      "speedScale",
+      "speedPlate",
+      "BTN_NAV_TO_POS"
+    ],
+    "LAYOUT_POS": [
+      "posTarget",
+      "posStep",
+      "POS_STATUS",
+      "BTN_POS_LEFT",
+      "BTN_POS_RIGHT",
+      "BTN_POS_UP",
+      "BTN_POS_DOWN",
+      "BTN_POS_RESET_ONE",
+      "BTN_POS_RESET_ALL"
+    ]
+  },
+  "settings": {
+    "widgetMedia": {
+      "default": true,
+      "choices": [
+        false,
+        true
+      ]
+    },
+    "mediaBackdrop": {
+      "default": true,
+      "choices": [
+        false,
+        true
+      ]
+    },
+    "mediaShowAlbum": {
+      "default": false,
+      "choices": [
+        false,
+        true
+      ]
+    },
+    "widgetTrip": {
+      "default": true,
+      "choices": [
+        false,
+        true
+      ]
+    },
+    "widgetTpms": {
+      "default": true,
+      "choices": [
+        false,
+        true
+      ]
+    },
+    "belowSpeedLine1": {
+      "default": "off",
+      "choices": [
+        "efficiency",
+        "off"
+      ]
+    },
+    "belowSpeedLine2": {
+      "default": "off",
+      "choices": [
+        "power",
+        "off"
+      ]
+    },
+    "belowSpeedPlate": {
+      "default": "none",
+      "choices": [
+        "none",
+        "glass_light",
+        "glass_frost",
+        "glass",
+        "outline_only"
+      ]
+    },
+    "gearDisplay": {
+      "default": "below_speed",
+      "choices": [
+        "below_speed",
+        "next_to_d",
+        "off"
+      ]
+    },
+    "cabinTempDisplay": {
+      "default": true,
+      "choices": [
+        false,
+        true
+      ]
+    },
+    "brakeIndicator": {
+      "default": "bar_num",
+      "choices": [
+        "bar_num",
+        "bar_only",
+        "off"
+      ]
+    },
+    "cornerLeftDisplay": {
+      "default": "oil_cool",
+      "choices": [
+        "oil_cool",
+        "oil_gbx",
+        "off"
+      ]
+    },
+    "cornerRightDisplay": {
+      "default": "auto",
+      "choices": [
+        "auto",
+        "soc12",
+        "batt",
+        "gbx",
+        "v12",
+        "iat",
+        "soc",
+        "off"
+      ]
+    },
+    "hvSocGauge": {
+      "default": true,
+      "choices": [
+        false,
+        true
+      ]
+    },
+    "iceChargeBar": {
+      "default": true,
+      "choices": [
+        false,
+        true
+      ]
+    },
+    "mapHostMode": {
+      "default": "fullview_dials",
+      "choices": [
+        "fullview_dials",
+        "center_panel",
+        "native"
+      ]
+    },
+    "nativeMapZoom": {
+      "default": "140",
+      "choices": [
+        "100",
+        "110",
+        "120",
+        "130",
+        "140",
+        "150"
+      ]
+    },
+    "mapBezelFeather": {
+      "default": "standard",
+      "choices": [
+        "standard",
+        "tight",
+        "wide",
+        "custom"
+      ]
+    },
+    "mapBezelFeatherCustomPx": {
+      "default": 52,
+      "choices": [
+        28,
+        36,
+        44,
+        52,
+        60,
+        68,
+        76,
+        84,
+        96,
+        108,
+        120,
+        130,
+        145,
+        160
+      ]
+    },
+    "clusterTurnCard": {
+      "default": true,
+      "choices": [
+        false,
+        true
+      ]
+    },
+    "turnCardTriggerM": {
+      "default": "350",
+      "choices": [
+        "200",
+        "350",
+        "500",
+        "800",
+        "always"
+      ]
+    },
+    "turnCardAlign": {
+      "default": "auto_fit",
+      "choices": [
+        "auto_fit",
+        "center",
+        "left"
+      ]
+    },
+    "turnCardScale": {
+      "default": "standard",
+      "choices": [
+        "compact",
+        "standard",
+        "large",
+        "xlarge"
+      ]
+    },
+    "turnCardTextOffsetX": {
+      "default": 0,
+      "choices": [
+        -80,
+        -40,
+        -20,
+        0,
+        20,
+        40,
+        80
+      ]
+    },
+    "turnCardPlate": {
+      "default": "glass_light",
+      "choices": [
+        "glass_light",
+        "glass_frost",
+        "glass",
+        "outline_only",
+        "none"
+      ]
+    },
+    "clusterEtaPill": {
+      "default": true,
+      "choices": [
+        false,
+        true
+      ]
+    },
+    "etaPillScale": {
+      "default": "standard",
+      "choices": [
+        "compact",
+        "standard",
+        "large",
+        "xlarge"
+      ]
+    },
+    "etaPillPlate": {
+      "default": "glass_light",
+      "choices": [
+        "glass_light",
+        "glass_frost",
+        "glass",
+        "outline_only",
+        "none"
+      ]
+    },
+    "clusterSpeedOverlay": {
+      "default": "auto",
+      "choices": [
+        "auto",
+        "on",
+        "off"
+      ]
+    },
+    "speedDisplayOffset": {
+      "default": "0",
+      "choices": [
+        "0",
+        "oem",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "-1",
+        "-2"
+      ]
+    },
+    "speedFontStyle": {
+      "default": "sport",
+      "choices": [
+        "sport",
+        "oem"
+      ]
+    },
+    "speedScale": {
+      "default": "standard",
+      "choices": [
+        "compact",
+        "standard",
+        "large",
+        "xlarge"
+      ]
+    },
+    "speedPlate": {
+      "default": "none",
+      "choices": [
+        "none",
+        "glass_light",
+        "glass_frost",
+        "glass",
+        "outline_only"
+      ]
+    },
+    "posTarget": {
+      "default": "turn_card",
+      "choices": [
+        "turn_card",
+        "turn_card_text",
+        "eta_pill",
+        "speed_overlay",
+        "gear_d",
+        "cluster_all",
+        "hud_all"
+      ]
+    },
+    "posStep": {
+      "default": "10",
+      "choices": [
+        "2",
+        "10",
+        "30"
+      ]
+    }
+  }
+}

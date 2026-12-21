@@ -58,6 +58,7 @@ const STATES = {
     waiting: 'Ожидание карты от телефона…',
     live: 'Расширенная карта на приборной панели',
     center: 'Карта в центре с подсказками',
+    native: 'Штатные приборы с подсказками на карте',
     speed: 'Карта в центре до получения данных о скорости',
     call: 'Приборная панель временно показывает вызов',
     failed: 'Не удалось сохранить режим карты.'
@@ -80,8 +81,8 @@ class ClusterFullview extends EventEmitter {
         let saved;
         try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (_) {}
         this.values = validate(saved && saved.values);
-        this.onPanel = !!saved && saved.enabled === true && this.values.mapHostMode !== 'native';
-        if (this.values.mapHostMode === 'native') this.values.mapHostMode = 'fullview_dials';
+        this.onPanel = !!saved && saved.enabled === true;
+        this.charging = false;
         this.explicitZoom = !!(saved && saved.explicitZoom);
         this.lastStatus = -Infinity;
         this.refresh = () => this._draw();
@@ -96,13 +97,15 @@ class ClusterFullview extends EventEmitter {
     setEnabled(on) { this.configure({}, !!on); }
     configure(delta, enabled) {
         const next = validate(Object.assign({}, this.values, delta));
-        const active = next.mapHostMode !== 'native' && (enabled !== undefined ? enabled : this.enabled());
-        if (next.mapHostMode === 'native') next.mapHostMode = this.values.mapHostMode;
+        const active = enabled !== undefined ? enabled : this.enabled();
         const zoom = this.explicitZoom || delta.nativeMapZoom !== undefined;
         try {
             fs.writeFileSync(this.file + '.tmp', JSON.stringify({ enabled: active, values: next, explicitZoom: zoom }), { mode: 0o600 });
             fs.renameSync(this.file + '.tmp', this.file);
         } catch (_) { this._state('failed'); return; }
+        // A map layer and a panel layer use different coordinate systems.
+        // Retire the old layers before the first draw on the new target.
+        if (this.cr && next.mapHostMode !== this.values.mapHostMode) this._release();
         Object.assign(this.values, next);
         this.explicitZoom = zoom;
         this.onPanel = active;
@@ -191,7 +194,11 @@ class ClusterFullview extends EventEmitter {
             cr.status();
         });
         cr.on('status', text => { if (this.cr === cr) this._update(text); });
-        this.timer = setInterval(() => this._poll(), 500);
+        this.timer = setInterval(() => {
+            this._poll();
+            // The read-only indicator must work even before the phone connects.
+            if (!this.video && this.telemetry) this._charging(this.telemetry.hub.snapshot(Date.now()));
+        }, 500);
         this.paintTimer = setInterval(() => {
             if (this.navigation && this.navigation.readAlternate) this.navigation.readAlternate();
             // While waiting for the first hosted frame shorten the interval
@@ -259,8 +266,14 @@ class ClusterFullview extends EventEmitter {
             /^layer \d+ video of waze-on-cluster\S* on panel, [^\n]*: shown(?:\s|$)/m.test(text) :
             /^layer \d+ video of waze-on-cluster\S* on map, [^\n]*: shown(?:\s|$)/m.test(text);
         this._state(!this.video ? 'waiting' : full ? 'live' :
-            this.values.mapHostMode === 'center_panel' ? 'center' : 'speed');
+            this.values.mapHostMode === 'native' ? 'native' : this.values.mapHostMode === 'center_panel' ? 'center' : 'speed');
         this._draw();
+    }
+    _charging(t) {
+        const active = !!(t && t.charging && t.charging.active);
+        if (this.charging === active) return;
+        this.charging = active;
+        this.emit('change');
     }
     _draw() {
         if (!this.cr || !this.cr.ready || !this.telemetry || !this.supported) return;
@@ -271,12 +284,13 @@ class ClusterFullview extends EventEmitter {
         if (!this.video || this.anchor && !this.live) return this._hide();
         try {
             const now = Date.now(), m = this.telemetry.model(now);
+            this._charging(m.telemetry);
             if (this.anchor && m.telemetry.speedKmh === null) return this._release();
             if (!this.renderer) {
                 this.renderer = new OverlayRenderer({ log: this.log });
                 this.renderer.cr = this.cr;
             }
-            const mode = this.anchor ? 'fullview_dials' : 'center_panel';
+            const mode = this.anchor ? 'fullview_dials' : this.values.mapHostMode === 'native' ? 'native' : 'center_panel';
             const s = Object.assign({}, this.values, { mapHostMode: mode, displayTarget:'cluster', fallbackMapBar:false });
             if (!this.anchor && (s.clusterSpeedOverlay !== 'on' || !this.telemetry.fresh())) s.clusterSpeedOverlay = 'off';
             this.renderer.hostingState = this.anchor ? 'live' : '';
@@ -310,6 +324,7 @@ class ClusterFullview extends EventEmitter {
         this.supported = false;
         this.telemetry.stop();
         this.telemetry = null;
+        this._charging(null);
         old.close();
         this._route(false);
         this._state('');

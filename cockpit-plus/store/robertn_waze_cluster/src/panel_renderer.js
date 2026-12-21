@@ -1585,7 +1585,7 @@ class OverlayRenderer {
 
                 if (gpuTextOn) {
                     if (speedPlate !== 'none' || showSpdUnit) {
-                        const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 11 }, spRect));
+                        const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 16 }, spRect));
                         const spKey = ['GPU', spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h].join('|');
                         if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
                             this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, true);
@@ -1598,7 +1598,7 @@ class OverlayRenderer {
                     }
                 } else {
                     this._setSpeedGpuVisible(false);
-                    const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 12 }, spRect));
+                    const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 16 }, spRect));
                     const spKey = [spdFmt.value, spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h].join('|');
                     if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
                         this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, false);
@@ -1638,7 +1638,7 @@ class OverlayRenderer {
                     h: tcH,
                 };
                 const tcRect = resolveWidgetRect(layoutState, 'guidance_turn_card', tcCustom ? TURN_CARD_BASE : tcScaledBase, cx + tcNx, cy + tcNy, {
-                    minX: 220, maxX: 1740 - tcScaledBase.w, minY: 0, maxY: 540,
+                    minX: 220, maxX: 1740 - tcScaledBase.w, minY: 0, maxY: 616 - tcScaledBase.h,
                 });
                 const lTc = this._ensureOrLocal('guidance_turn_card', Object.assign({ target: 'panel', visible: true, z: 15 }, tcRect));
                 const tk = [hudNavKey(turnCardGuide), turnCardPlate, turnCardAlign, turnCardTextOffsetX, tcRect.w + 'x' + tcRect.h, getLanguage()].join('|');
@@ -1666,7 +1666,7 @@ class OverlayRenderer {
                     h: epH,
                 };
                 const epRect = resolveWidgetRect(layoutState, 'eta_pill', epCustom ? ETA_PILL_BASE : epScaledBase, cx + epNx, cy + epNy, {
-                    minX: 220, maxX: 1740 - epScaledBase.w, minY: 626, maxY: 716 - epScaledBase.h,
+                    minX: 540, maxX: 1378 - epScaledBase.w, minY: 626, maxY: 716 - epScaledBase.h,
                 });
                 // Never allow ETA capsule to enter KOMBI4 GEAR_WIN (x=1380..1460, y=648..720)
                 if (autoSafeBottom) {
@@ -1937,6 +1937,53 @@ class OverlayRenderer {
             PANEL_ALL_LAYERS.forEach((n) => this._setVisible(n, false));
             this._setSpeedGpuVisible(false);
             if (this._lastSpeedCtx) this._lastSpeedCtx.show = false;
+        }
+
+        // 3b. PURE NATIVE MODE (0x100, 1088x480, contend: false) TURN CARD & ETA PILL
+        if (showNativeMapTurnCard) {
+            const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
+            const tcNy = clamp(Number(s.nativeTurnCardNudgeY) || 0, -18, 500);
+            const tcW = Math.min(1080, Math.round(MAP_TURN_CARD_BASE.w * turnCardScale));
+            const tcH = Math.min(220, Math.round(MAP_TURN_CARD_BASE.h * turnCardScale));
+            const tcX = clamp(544 - Math.round(tcW / 2) + cx + tcNx, 4, 1084 - tcW);
+            const tcY = clamp(MAP_TURN_CARD_BASE.y + cy + tcNy, 0, 480 - tcH);
+            const lMtc = this._ensureOrLocal('map_turn_card', {
+                target: 'map', klass: 'overlay', contend: false,
+                x: tcX, y: tcY, w: tcW, h: tcH, visible: true, z: 22,
+            });
+            const mtk = [hudNavKey(turnCardGuide), turnCardPlate, turnCardAlign, turnCardTextOffsetX, tcW + 'x' + tcH, getLanguage()].join('|');
+            if (mtk !== lMtc._renderedKey || (this.cr && !lMtc.prevBuf)) {
+                this._paintClusterTurnCard(lMtc.cv, turnCardGuide, units, turnCardPlate, turnCardScale, turnCardAlign, turnCardTextOffsetX);
+                lMtc._renderedKey = mtk;
+            }
+            this._setVisible('map_turn_card', true);
+            this._upload('map_turn_card');
+        } else {
+            this._setVisible('map_turn_card', false);
+        }
+
+        if (showNativeMapEtaPill) {
+            const epNx = clamp(Number(s.etaPillNudgeX) || 0, -520, 520);
+            const epNy = clamp(Number(s.etaPillNudgeY) || 0, -560, 60);
+            const epW = Math.min(1080, Math.round(MAP_ETA_PILL_BASE.w * etaPillScale));
+            const epH = Math.min(120, Math.round(MAP_ETA_PILL_BASE.h * etaPillScale));
+            const epX = clamp(544 - Math.round(epW / 2) + cx + epNx, 4, 1084 - epW);
+            const epY = clamp(MAP_ETA_PILL_BASE.y - Math.round((epH - MAP_ETA_PILL_BASE.h) / 2) + cy + epNy, 0, 480 - epH);
+            const lMep = this._ensureOrLocal('map_eta_pill', {
+                target: 'map', klass: 'overlay', contend: false,
+                x: epX, y: epY, w: epW, h: epH, visible: true, z: 21,
+            });
+            const remMinKey = typeof clusterEtaObj.remainSec === 'number' ? Math.round(clusterEtaObj.remainSec / 60) : -1;
+            const remKmKey = typeof clusterEtaObj.remainMeters === 'number' ? Math.round(clusterEtaObj.remainMeters / 100) : -1;
+            const mepk = [clusterEtaObj.text || '', clusterEtaObj.duration, clusterEtaObj.distance, remMinKey, remKmKey, units.distUnit, etaPillPlate, epW, epH, getLanguage()].join('|');
+            if (mepk !== lMep._renderedKey || (this.cr && !lMep.prevBuf)) {
+                this._paintClusterEtaPill(lMep.cv, clusterEtaObj, units, etaPillPlate, etaPillScale);
+                lMep._renderedKey = mepk;
+            }
+            this._setVisible('map_eta_pill', true);
+            this._upload('map_eta_pill');
+        } else {
+            this._setVisible('map_eta_pill', false);
         }
         this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
     }
@@ -3128,7 +3175,7 @@ class OverlayRenderer {
         }
         const plateOn = plateStyle !== 'none' && plateStyle !== 'outline_only';
         const isOem = (fontStyleOpt === 'oem' || fontStyleOpt === 'num');
-        const fKey = isOem ? 'num' : 'sport';
+        const fKey = isOem ? 'classic' : 'sport';
         const valStr = String(spd && spd.value !== undefined ? spd.value : '--');
         const unitStr = (showUnit !== false && spd && spd.unit) ? (getLanguage() === 'ru' && spd.unit === 'km/h' ? 'км/ч' : String(spd.unit)) : '';
         const sz = clamp(Number(fontSizeOpt) || 84, 48, 112);
@@ -3230,7 +3277,10 @@ class OverlayRenderer {
             }
             lines.forEach((text, i) => {
                 const f = fitTextLine(cv, text, avail, [px, Math.round(18 * sc), Math.round(15 * sc)], 'bold');
-                drawTxt(cv, f.text, Math.round((mid + halfSlot + cv.w - padX) / 2),
+                const half = Math.ceil(cv.textWidth(f.text, f.size, { font:'bold' }) / 2);
+                const roadX = clamp(Math.round((mid + halfSlot + cv.w - padX) / 2) + txtOff,
+                    mid + halfSlot + half, cv.w - padX - half);
+                drawTxt(cv, f.text, roadX,
                     Math.round(cv.h * (lines.length === 1 ? 0.58 : 0.45 + i * 0.28)), f.size,
                     '#dbe7f5', { font: 'bold', align: 'center' });
             });
@@ -3286,8 +3336,8 @@ class OverlayRenderer {
             const distBlockW = dwEst + unitReserve;
             const distStartX = clamp(
                 Math.round((rxBase + availEnd) / 2 - distBlockW / 2) + txtOff,
-                Math.max(4, boxX + 6),
-                Math.max(4, availEnd - distBlockW)
+                rxBase - 8,
+                Math.max(rxBase - 8, availEnd - distBlockW)
             );
             const dw = drawTxt(cv, dFit.text, distStartX, distY, dFit.size, COL.white, { font: 'bold', align: 'left' });
             if (unitStr) {
@@ -3297,7 +3347,8 @@ class OverlayRenderer {
             const roadCx = clamp(zoneMid, Math.max(4, rxBase - 16) + halfRoad, Math.max(Math.max(4, rxBase - 16) + halfRoad, rightEdge - halfRoad));
             drawTxt(cv, rFit.text, roadCx, roadY, rFit.size, '#dbe7f5', { font: 'bold', align: 'center' });
         } else {
-            const rx = clamp(rxBase + txtOff, Math.max(4, boxX + arrowSlotW + 2), Math.max(Math.max(4, boxX + arrowSlotW + 2), rightEdge - 48));
+            const first = boxX + arrowSlotW + 2;
+            const rx = clamp(rxBase + txtOff, first, Math.max(first, rightEdge - contentTextW));
             const dw = drawTxt(cv, dFit.text, rx, distY, dFit.size, COL.white, { font: 'bold', align: 'left' });
             if (unitStr) {
                 drawTxt(cv, unitStr, rx + dw + unitGap, distY - Math.max(1, Math.round(2 * sc)), unitFont, '#7dc4ff', { font: 'bold', align: 'left' });

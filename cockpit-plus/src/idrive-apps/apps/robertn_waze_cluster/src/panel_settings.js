@@ -4,25 +4,41 @@ const fields = require('./panel_fields.js');
 const state = 'ST_OnlineApps_WazeClusterPanel';
 const targets = {
     turn_card: ['turnCardNudgeX','turnCardNudgeY'],
-    turn_card_text: ['turnCardTextOffsetX'],
+    turn_card_text: ['turnCardTextOffsetX','turnCardNudgeY'],
     eta_pill: ['etaPillNudgeX','etaPillNudgeY'],
     speed_overlay: ['speedOverlayNudgeX','speedOverlayNudgeY'],
     gear_d: ['gearNudgeX','gearNudgeY'],
     cluster_all: ['clusterNudgeX','clusterNudgeY']
 };
-// Never move trip information back onto the map, speed over the central
-// guidance, or bottom trip data over the BMW gear and distance readouts.
+// Original layout editor ranges. The renderer additionally clips to the
+// available surface (e.g. the trip row below the G30 divider).
 const bounds = {
-    turnCardNudgeX: [-140,140], turnCardNudgeY:[-18,204], turnCardTextOffsetX:[-80,80],
-    etaPillNudgeX:[-80,80], etaPillNudgeY:[-2,24], speedOverlayNudgeX:[-58,48],
-    speedOverlayNudgeY:[-76,30], gearNudgeX:[-120,120], gearNudgeY:[-40,60],
+    turnCardNudgeX:[-520,520], turnCardNudgeY:[-18,500], turnCardTextOffsetX:[-80,80],
+    nativeTurnCardNudgeY:[-18,500],
+    etaPillNudgeX:[-520,520], etaPillNudgeY:[-560,60], speedOverlayNudgeX:[-300,960],
+    speedOverlayNudgeY:[-300,220], gearNudgeX:[-300,960], gearNudgeY:[-360,220],
     clusterNudgeX:[-12,12], clusterNudgeY:[-12,12]
 };
+// The 1088x480 stock map starts below the camera housing. Keep its Y
+// adjustment separate so the panel's G30 offset does not move it down twice.
+function axes(v) {
+    const [x,y] = targets[v.posTarget];
+    return [x, v.mapHostMode === 'native' && y === 'turnCardNudgeY' ? 'nativeTurnCardNudgeY' : y];
+}
+function signed(x) { return x > 0 ? '+' + x : String(x); }
+function position(v, key) {
+    const [x,y] = axes(v);
+    if (key === 'limits') {
+        const span = k => bounds[k].map(signed).join('…');
+        return 'Пределы   X ' + span(x) + '     Y ' + span(y);
+    }
+    return 'Смещение   X ' + signed(v[x]) + '     Y ' + signed(v[y]) + ' пикс.';
+}
 function validate(input) {
     const v = input || {}, out = {enabled:true, displayTarget:'cluster', demo:'off'};
     Object.keys(fields).forEach(k => {
         const f = fields[k];
-        if (f.button || k === 'section') return;
+        if (f.button || f.readOnly || k === 'section') return;
         out[k] = (f.options ? f.options.includes(v[k]) : typeof v[k] === 'boolean') ? v[k] : f.value;
     });
     Object.keys(bounds).forEach(k => {
@@ -35,9 +51,16 @@ function feather(v) {
     return {standard:52, wide:84, tight:36, custom:v.mapBezelFeatherCustomPx}[v.mapBezelFeather];
 }
 function move(v, key) {
-    const delta = {}, on = targets[v.posTarget];
-    if (key === 'reset') on.forEach(k => { delta[k] = validate()[k]; });
-    else {
+    const delta = {}, on = axes(v);
+    if (key === 'originalTurn' || key === 'g30Turn') {
+        const g30 = key === 'g30Turn';
+        return { clusterTurnCard:true, turnCardScale:'standard', turnCardTriggerM:g30 ? 'always' : '350',
+            turnCardAlign:g30 ? 'route_center' : 'auto_fit', turnCardPlate:g30 ? 'glass' : 'glass_light',
+            turnCardTextOffsetX:0, turnCardNudgeX:0, nativeTurnCardNudgeY:0, turnCardNudgeY:g30 ? 118 : 0 };
+    }
+    if (key === 'reset' || key === 'resetAll') {
+        (key === 'reset' ? on : Object.keys(bounds)).forEach(k => { delta[k] = 0; });
+    } else if (['up','down','left','right'].includes(key)) {
         const axis = on[key === 'left' || key === 'right' ? 0 : 1];
         if (axis) delta[axis] = v[axis] + (key === 'up' || key === 'left' ? -1 : 1) * Number(v.posStep);
     }
@@ -62,22 +85,26 @@ class PanelMenu {
         Object.keys(fields).forEach(k => {
             const f = fields[k], n = 'panel_' + k;
             const c = app._components[n] = rhmi.getByName(n);
+            if (f.readOnly) return;
             if (f.options) {
                 c.on('action', e => {
                     const row = e && (typeof e.row === 'number' || typeof e.row === 'string' && /^\d+$/.test(e.row)) ? Number(e.row) : -1;
-                    if (!Number.isInteger(row) || row < 0 || row >= f.options.length) return;
                     delete app._written['cell:' + n + ':SelectedItem'];
+                    if (f.group !== -1 && f.group !== this.section) return;
+                    if (f.fine && row === f.options.length) {
+                        this.section = 6;
+                        this.panel.configure({posTarget:'turn_card_text'});
+                        return this.render();
+                    }
+                    if (!Number.isInteger(row) || row < 0 || row >= f.options.length) return this.render();
                     if (k === 'section') this.section = row;
                     else {
                         const delta = { [k]:f.options[row] };
                         if (k === 'mapBezelFeatherCustomPx') delta.mapBezelFeather = 'custom';
                         if (k === 'mapHostMode' && row === 0 && this.panel.values.clusterSpeedOverlay === 'off') delta.clusterSpeedOverlay = 'auto';
-                        if (k === 'clusterSpeedOverlay' && delta[k] === 'off') delta.mapHostMode = 'center_panel';
+                        if (k === 'clusterSpeedOverlay' && delta[k] === 'off' && this.panel.values.mapHostMode === 'fullview_dials') delta.mapHostMode = 'center_panel';
                         if (k === 'mapHostMode') {
-                            // The top-level switch is the shortcut for stock vs last custom
-                            // mode. Keep the last custom layout when returning control to BMW.
-                            if (delta[k] === 'native') this.panel.setEnabled(false);
-                            else this.panel.configure(delta, true);
+                            this.panel.configure(delta, true);
                             app._reportVisibilityStatus(app._visible);
                         } else this.panel.configure(delta);
                     }
@@ -85,7 +112,9 @@ class PanelMenu {
                 });
             } else app._bind(n, () => {
                 delete app._written['selected:' + n];
-                this.panel.configure(f.button ? move(this.panel.values, k) : { [k]:!this.panel.values[k] });
+                if (f.group !== this.section) return;
+                if (f.jump !== undefined) this.section = f.jump;
+                else this.panel.configure(f.button ? move(this.panel.values, k) : { [k]:!this.panel.values[k] });
                 this.render();
             });
         });
@@ -94,15 +123,25 @@ class PanelMenu {
         const app = this.app, v = this.panel.values;
         Object.keys(fields).forEach(k => {
             const f = fields[k], n = 'panel_' + k;
-            const shown = (f.group === -1 || f.group === this.section) &&
-                !(v.posTarget === 'turn_card_text' && (k === 'up' || k === 'down'));
+            const shown = f.group === -1 || f.group === this.section;
             app._setVisibleComp(n, shown);
             if (!shown) return;
             if (f.options) {
                 app._writeCell(n, 'HeaderText', f.label, 'Text');
                 f.labels.forEach((s,i) => app._writeCell(n,'ItemText',s,'Text',i));
-                const value = k === 'mapHostMode' && !this.panel.enabled() ? 'native' : v[k];
-                app._writeCell(n,'SelectedItem', k === 'section' ? this.section : f.options.indexOf(value),'UInt');
+                let index = k === 'section' ? this.section : f.options.indexOf(v[k]);
+                if (f.fine) {
+                    const caption = index < 0 ? signed(v[k]) + ' пикс. · изменить…' : 'Точная настройка…';
+                    app._writeCell(n, 'ItemText', caption, 'Text', f.options.length);
+                    if (index < 0) index = f.options.length;
+                }
+                app._writeCell(n,'SelectedItem', index,'UInt');
+            } else if (f.status) {
+                app._write(n, position(v,k));
+            } else if (f.readOnly) {
+                app._write(n,f.label);
+                app._setEnabled(n,false);
+                app._setSelected(n,!!this.panel.charging);
             } else {
                 app._write(n,f.label);
                 if (!f.button) app._setSelected(n,v[k]);

@@ -3,7 +3,11 @@ idrive7-cockpit-plus 0.9.29, GPL version 3 (see LICENSE).
 https://github.com/Hyperionism/idrive7-cockpit-plus
 Adapted for Maps by the idrive7-apps RU project. The display, local layout,
 navigation descriptions and signal decoders use Maps' renderer connection
-and read-only subscriptions. No separate app, telemetry probe or UDS service.
+and read-only subscriptions. Sport digits and their rasterizer are adapted
+from the embedded subset in Cockpit+ bmw_font.js. Classic speed digits use
+the on-unit regular font when readable, otherwise Ubuntu. No vehicle font
+files are redistributed.
+No separate app, telemetry probe or UDS service.
 Source, including the modifications and build scripts
 https://github.com/silinyuriy/idrive7-apps/tree/main/cockpit-plus/src/idrive-apps
 

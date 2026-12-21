@@ -149,10 +149,37 @@ function layout(){
     const corner=turn(85,'RIGHT');
     corner.intersection.description=street('Приморское шоссе, набережная реки Фонтанки');
     tracker.receive(pair([corner]),clock,tracker.sequence);
+    const hub=panel.hub, bc=hub.mediaTracker;
+    const widgets=validate({widgetMedia:false,widgetTrip:true,widgetTpms:true,smartAlerts:false});
+    paint(widgets);
+    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'trip');
+    bc.feedStalk(0,clock,'isc');
+    bc.feedStalk(64,clock+10,'isc');
+    bc.feedStalk(0,clock+110,'isc');
+    paint(widgets);
+    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'tpms');
+    bc.feedStalk(64,clock+300,'isc');
+    bc.feedStalk(0,clock+1800,'isc');
+    paint(widgets);
+    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'tpms','long press does not change page');
+    hub.chargingRaw.lscStatus='active';
+    hub.chargingRaw.residualMin=45;
+    paint(widgets);
+    assert(!renderer.lastSummary.isCharging,'ignore stale charging signal in D');
+    Object.assign(hub.live,{stage:'P',rpm:0,speedKmh:0});
+    hub.ctx.speed(0);
+    paint(widgets);
+    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'charging');
+    hub.chargingRaw.lscStatus='done';
+    paint(widgets);
+    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'tpms');
+    Object.assign(hub.live,{stage:'D',rpm:1450,speedKmh:72});
+    hub.ctx.speed(72);
+    bc.bcStep=0;
     let choices=0;
     for(const k of Object.keys(fields)){
         const f=fields[k];
-        if(f.button || k==='section')continue;
+        if(f.button || f.readOnly || k==='section')continue;
         if(f.options)assert.strictEqual(f.labels.length,f.options.length,k);
         for(const v of f.options||[true,false]){
             const a=validate({[k]:v});
@@ -167,15 +194,80 @@ function layout(){
         const pill=renderer.layers.eta_pill.rect;
         assert(pill.y>=626 && pill.y+pill.h<=716 && pill.x+pill.w<=1378);
     }
-    for(const target of fields.posTarget.options){
-        const a=validate({posTarget:target});
-        const down=validate(Object.assign({},a,move(a,'down')));
-        assert.deepStrictEqual(validate(Object.assign({},down,move(down,'reset'))),a);
+    // The pure stock dial mode is a real 1088x480 map surface, not OFF.
+    paint(validate({mapHostMode:'native'}));
+    for (const n of ['map_turn_card','map_eta_pill']) {
+        const l=renderer.layers[n],r=l.rect;
+        assert(l.visible && r.x+r.w<=1088 && r.y+r.h<=480,n);
     }
+    assert(!renderer.layers.speed.visible && !renderer.layers.eta_pill.visible);
+    assert.strictEqual(renderer.layers.map_turn_card.rect.y,12);
+    const stock=validate({mapHostMode:'native'});
+    const adjusted=validate(Object.assign({},stock,move(stock,'down')));
+    paint(adjusted);
+    assert.strictEqual(renderer.layers.map_turn_card.rect.y,22);
+    assert.strictEqual(adjusted.turnCardNudgeY,118);
+    assert.deepStrictEqual(validate(Object.assign({},adjusted,move(adjusted,'resetAll'))),
+        validate({mapHostMode:'native',turnCardNudgeY:0}));
+    paint(validate({mapHostMode:'native',clusterTurnCard:false,clusterEtaPill:false}));
+    assert(!renderer.layers.map_turn_card.visible && !renderer.layers.map_eta_pill.visible);
+    paint(cfg);
+    const speedLayer=renderer.layers.speed;
+    const original=Buffer.from(speedLayer.cv.d);
+    paint(validate({speedFontStyle:'oem'}));
+    assert(!original.equals(Buffer.from(speedLayer.cv.d)));
+    for (const k of fields.speedScale.options) for(const font of fields.speedFontStyle.options){
+        panel.hub.ctx.speed(238);
+        paint(validate({speedScale:k,speedFontStyle:font}));
+        assert(renderer.layers.speed.visible);
+    }
+    const zero=Object.assign({},cfg,{turnCardNudgeY:0});
+    for(const target of fields.posTarget.options) {
+        const a=validate(Object.assign({},zero,{posTarget:target}));
+        let v=a;
+        for(const key of ['down','right']) v=validate(Object.assign({},v,move(v,key)));
+        assert.notDeepStrictEqual(v,a);
+        assert.deepStrictEqual(validate(Object.assign({},v,move(v,'reset'))),a);
+    }
+    const all=validate({turnCardNudgeX:105,turnCardNudgeY:225,turnCardTextOffsetX:-6,gearNudgeY:130,
+        gearNudgeX:35,etaPillNudgeY:-32,etaPillNudgeX:41,speedOverlayNudgeX:210,speedOverlayNudgeY:137,
+        clusterNudgeX:10,clusterNudgeY:-11,posTarget:'turn_card_text'});
+    const moved=Object.assign({},all,move(all,'up'),move(all,'left'));
+    assert.strictEqual(moved.turnCardNudgeY,215);
+    assert.strictEqual(moved.turnCardTextOffsetX,-16);
+    assert.strictEqual(moved.turnCardNudgeX,105);
+    assert.deepStrictEqual(validate(Object.assign({},moved,move(moved,'resetAll'))),
+        Object.assign({},zero,{posTarget:'turn_card_text'}));
     assert.strictEqual(feather(validate({mapBezelFeather:'custom',mapBezelFeatherCustomPx:145})),145);
     assert.strictEqual(validate({mapHostMode:'x',clusterTurnCard:'false'}).clusterTurnCard,true);
     assert(uploads>25);
     console.log('PASS panel renderer',seen,choices,'options',uploads,'uploads');
+}
+
+function upstream() {
+    const ref=require('./fixtures/panel-0.9.29.json');
+    const actions={BTN_COCKPIT_NAV:'toMap', BTN_LAYOUT_POS:'toLayout', BTN_NAV_TO_POS:'navToPos',
+        POS_STATUS:'position', WIDGET_CHARGING:'charging', BTN_POS_LEFT:'left', BTN_POS_RIGHT:'right',
+        BTN_POS_UP:'up', BTN_POS_DOWN:'down', BTN_POS_RESET_ONE:'reset', BTN_POS_RESET_ALL:'resetAll'};
+    const original=validate(move(validate(),'originalTurn'));
+    assert.strictEqual(Object.keys(ref.settings).length,35);
+    for(const page of Object.keys(ref.screens)) for(const key of ref.screens[page]) {
+        const f=fields[actions[key]||key];
+        assert(f,page+' '+key);
+        if(actions[key]) {
+            assert(f.button || f.readOnly);
+            assert(!(actions[key] in original));
+            continue;
+        }
+        const spec=ref.settings[key];
+        assert.strictEqual(original[key],spec.default,key);
+        const options=(f.options||[false,true]).filter(x=>x!=='route_center');
+        assert.deepStrictEqual(options,spec.choices.filter(x=>x!=='hud_all'),key);
+    }
+    assert.strictEqual(fields.charging.readOnly,true);
+    assert.strictEqual(fields.limits.status,true);
+    assert.deepStrictEqual(validate(Object.assign({},original,move(original,'g30Turn'))),validate());
+    console.log('PASS 35 panel settings, 11 actions and indicators vs Cockpit+',ref.version);
 }
 
 async function run(){
@@ -188,6 +280,7 @@ async function run(){
     });
     await alternate();
     await speed();
+    upstream();
     layout();
     console.log('PASS panel',process.version,'navigation, stale data, speed, settings and layout');
 }

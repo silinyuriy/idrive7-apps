@@ -38,7 +38,7 @@ function maneuver() {
     navigation.emit('change');
 }
 let speed = null;
-const opts = { navigation, log:console, factory:(...args)=>{
+const opts = { zoomFile:file('zoom'), navigation, log:console, factory:(...args)=>{
     const t = new PanelTelemetry(...args);
     t.now = () => 1;
     t.hub.live = Object.assign(t.hub.live, {stage:'D',rpm:1600,gear:5,tripDistKm:42.1,tripMinutes:50,
@@ -101,6 +101,13 @@ async function run() {
     monitor();
     await until('connection',()=>full.cr.ready);
     assert(!full.anchor && !full.cr.layerHosts.size, 'no takeover before valid speed');
+    const raw=full.telemetry.hub.chargingRaw;
+    Object.assign(full.telemetry.hub.live,{stage:'P',rpm:0});
+    raw.lscStatus='active';
+    await until('charging before first frame',()=>full.charging);
+    raw.lscStatus='done';
+    await until('no charging before first frame',()=>!full.charging);
+    Object.assign(full.telemetry.hub.live,{stage:'D',rpm:1600});
     speed(0);
     await until('host before late phone',()=>full.live);
     const cr = full.cr;
@@ -130,20 +137,21 @@ async function run() {
     assert([...cr.layers.values()].every(l=>l.opts.target==='panel'));
     const bytes = cr.layers.get(row()).image;
     assert(bytes.length === eta.w * eta.h * 4 && bytes.some(b=>b===255));
-    if (process.argv[4]) {
+    const scene = {mapsPanel:true, pin:816, crop:{x:234,y:102,w:1164,h:514}, host:cr.layerHosts.get('map').msg, modes:{}};
+    function capture(mode) {
+        if (!process.argv[4]) return;
         const ls = [];
         for (const key of Object.keys(full.renderer.layers)) {
             const l = full.renderer.layers[key];
             if (!l.visible) continue;
             const layer = cr.layers.get(l.ref);
-            ls.push({target:'panel',rect:l.rect,key,z:layer.opts.z});
-            fs.writeFileSync(path.join(process.argv[4], 'fullview_dials-'+key+'.rgba'),layer.image);
+            ls.push({target:layer.opts.target,rect:l.rect,key,z:layer.opts.z});
+            fs.writeFileSync(path.join(process.argv[4], mode+'-'+key+'.rgba'),layer.image);
         }
-        fs.writeFileSync(path.join(process.argv[4], 'layers.json'), JSON.stringify({
-            mapsPanel:true, pin:816, crop:{x:234,y:102,w:1164,h:514}, host:cr.layerHosts.get('map').msg,
-            modes:{center_panel:[],native:[],fullview_dials:ls.sort((a,b)=>a.z-b.z)}
-        }));
+        scene.modes[mode]=ls.sort((a,b)=>a.z-b.z);
+        fs.writeFileSync(path.join(process.argv[4], 'layers.json'), JSON.stringify(scene));
     }
+    capture('fullview_dials');
     full.configure({turnCardTriggerM:'200'});
     assert(!row('guidance_turn_card'), 'trigger distance applied without waiting for next turn');
     full.configure({turnCardTriggerM:'always'});
@@ -157,8 +165,25 @@ async function run() {
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
     await until('center retains maneuver and trip',()=>full.state==='center' && row() && row('guidance_turn_card'));
     assert(!row('speed') && !cr.layerHosts.size);
+    capture('center_panel');
     full.configure({clusterSpeedOverlay:'on'});
     await until('center explicit speed',()=>row('speed'));
+    assert(!fs.existsSync(opts.zoomFile));
+    full.configure({mapHostMode:'native', nativeMapZoom:'120', turnCardTextOffsetX:12});
+    await until('BMW dials and guidance',()=>full.state==='native' && row('map_turn_card') && row('map_eta_pill'));
+    assert(!host && !full.anchor && !row('speed') && !row('guidance_turn_card') && !row());
+    assert([...cr.layers.values()].every(l=>l.opts.target==='map' && !l.opts.contend));
+    assert.strictEqual(full.renderer.layers.map_turn_card.rect.y,12);
+    capture('native');
+    assert.strictEqual(fs.readFileSync(opts.zoomFile,'utf8').trim(),'120');
+    assert.strictEqual(new ClusterFullview(opts).values.turnCardTextOffsetX,12);
+    full.configure({clusterTurnCard:false, clusterEtaPill:false});
+    assert(!row('map_turn_card') && !row('map_eta_pill') && on);
+    full.configure({clusterTurnCard:true, clusterEtaPill:true, turnCardTextOffsetX:0});
+    assert(row('map_turn_card') && row('map_eta_pill'));
+    full.configure({mapHostMode:'center_panel'});
+    await until('restore panel layers',()=>row() && row('guidance_turn_card') && row('speed'));
+    assert(!row('map_turn_card') && !row('map_eta_pill'));
     clearInterval(frames);
     maps.drop(layer);
     full.configure({mapHostMode:'fullview_dials',clusterSpeedOverlay:'auto'});
@@ -225,8 +250,28 @@ async function run() {
     await until('preference not restored',()=>full.live && host==='panel');
     full.configure({mapHostMode:'native'});
     await until('standard',()=>!host);
+    assert(new ClusterFullview(opts).enabled());
+    assert.strictEqual(new ClusterFullview(opts).values.mapHostMode,'native');
+    full.setEnabled(false);
     assert(!new ClusterFullview(opts).enabled());
     assert(!on && !full.cr);
+    // Round-trip each UI value through the packaged JSON writer, then
+    // construct an entirely new instance as on a cold launch.
+    const {fields}=require(path.join(src,'panel_settings'));
+    let count=0;
+    for(const k of Object.keys(fields)) {
+        const f=fields[k];
+        if (f.readOnly || f.button || k==='section') continue;
+        for (const val of f.options||[true,false]) {
+            full.configure({[k]:val},false);
+            const cold=new ClusterFullview(opts);
+            assert(!cold.enabled() && !cold.cr && !cold.charging);
+            assert.strictEqual(cold.values[k],val,k);
+            count++;
+        }
+    }
+    assert.strictEqual(count,191);
+    console.log('PASS',count,'cold-start preference round trips');
     assert.deepStrictEqual(error,[]);
     console.log('PASS',process.version,'standalone map / early ETA / late phone / first trip / three modes / call / cancel / restart / expiry / freeze / reconnect / HUD only / Cockpit+ conflict / preference');
 }

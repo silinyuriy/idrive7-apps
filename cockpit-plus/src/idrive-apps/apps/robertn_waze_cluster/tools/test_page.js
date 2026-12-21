@@ -371,7 +371,7 @@ async function main() {
             'wocEta', 'wocEtaDown', 'wocEtaElement', 'wocEtaLeft', 'wocEtaReset', 'wocEtaRight', 'wocEtaUp',
             'wocFullview', 'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
             'wocRestart', 'wocPanelSettings'].concat(Object.values(UI.containers['3'].components)
-                .filter(c => c.type === 'checkBox' || c.type === 'button').map(c => c.name)).sort(),
+                .filter(c => c.type === 'checkBox' && c.name !== 'panel_charging' || c.type === 'button').map(c => c.name)).sort(),
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
         assert.strictEqual(rhmi.handles.size, 0, 'no QR PNG generated before the Logs page opens');
@@ -462,17 +462,56 @@ async function main() {
         panel._state('live');
         assert.strictEqual(byName.wocMap.visible, false);
         const panelState = UI.containers['3'];
-        assert.deepStrictEqual(xmlIds('3').map(([id,t]) => id + t),Object.keys(panelState.components).map(id => id + panelState.components[id].type));
+        assert.deepStrictEqual(xmlIds('3').map(([id,t]) => id + t).sort(),Object.keys(panelState.components).map(id => id + panelState.components[id].type).sort());
         byName.wocPanelSettings.press();
         assert.strictEqual(rhmi.opened.pop(), panelState.name);
-        if (process.env.PANEL_MENU_SNAPSHOT) {
+        function capturePanel(suffix) {
+            if (!process.env.PANEL_MENU_SNAPSHOT) return;
             const rows = xmlIds('3').slice(1).map(([id, type]) => {
                 const name = panelState.components[id].name;
                 const c = byName[name];
                 return { type, name, text: c.text, cells: c.cells, visible: c.visible, selected: c.selected };
             }).filter(r => r.visible).slice(0, 6);
-            fs.writeFileSync(process.env.PANEL_MENU_SNAPSHOT, JSON.stringify(rows));
+            fs.writeFileSync(process.env.PANEL_MENU_SNAPSHOT + suffix, JSON.stringify(rows));
         }
+        capturePanel('');
+        byName.panel_originalTurn.press();
+        assert.strictEqual(panel.values.turnCardTriggerM,'350');
+        assert.strictEqual(panel.values.turnCardNudgeY,0);
+        byName.panel_g30Turn.press();
+        byName.panel_turnCardTextOffsetX.pick(5);
+        assert.strictEqual(panel.values.turnCardTextOffsetX,40);
+        byName.panel_turnCardTextOffsetX.pick(91);
+        assert.strictEqual(byName.panel_turnCardTextOffsetX.cells.SelectedItem,5);
+        byName.panel_turnCardTextOffsetX.pick(7);
+        assert.strictEqual(panel.values.posTarget,'turn_card_text');
+        assert(byName.panel_up.visible && byName.panel_down.visible);
+        byName.panel_posStep.pick(0);
+        byName.panel_right.press();
+        assert.strictEqual(panel.values.turnCardTextOffsetX,42);
+        assert(byName.panel_position.text.includes('X +42') && byName.panel_position.text.includes('Y +118'));
+        capturePanel('.pos');
+        byName.panel_section.pick(0);
+        assert.strictEqual(byName.panel_turnCardTextOffsetX.cells.SelectedItem,7);
+        assert(byName.panel_turnCardTextOffsetX.shown().includes('+42'));
+        byName.panel_navToPos.press();
+        byName.panel_posTarget.pick(0);
+        byName.panel_posStep.pick(1);
+        byName.panel_section.pick(3);
+        assert.strictEqual(byName.panel_charging.enabled,false);
+        panel._charging({charging:{active:true}});
+        OnlineApp.instance._panelMenu.render();
+        assert(byName.panel_charging.selected);
+        panel._charging(null);
+        OnlineApp.instance._panelMenu.render();
+        assert(!byName.panel_charging.selected);
+        byName.panel_section.pick(4);
+        byName.panel_toLayout.press();
+        assert(byName.panel_resetAll.visible);
+        byName.panel_section.pick(4);
+        byName.panel_toMap.press();
+        assert(byName.panel_speedScale.visible);
+        byName.panel_section.pick(0);
         assert.strictEqual(byName.panel_turnCardTriggerM.shown(), 'До манёвра: Всегда');
         assert(!byName.panel_speedScale.visible);
         byName.panel_turnCardTriggerM.pick(2);
@@ -480,8 +519,10 @@ async function main() {
         byName.panel_section.pick(1);
         assert(byName.panel_speedScale.visible && !byName.panel_turnCardTriggerM.visible);
         byName.panel_mapHostMode.pick(2);
-        assert(!panel.enabled() && !panel.cr && !byName.wocFullview.selected);
-        assert.strictEqual(byName.panel_mapHostMode.shown(), 'Вид карты: Штатный вид BMW');
+        assert(panel.enabled() && panel.cr && byName.wocFullview.selected);
+        assert.strictEqual(byName.panel_mapHostMode.shown(), 'Вид карты: Штатные приборы с подсказками');
+        byName.panel_clusterSpeedOverlay.pick(2);
+        assert.strictEqual(panel.values.mapHostMode,'native');
         byName.panel_mapHostMode.pick(1);
         assert(panel.enabled() && panel.cr && byName.wocFullview.selected);
         assert.strictEqual(panel.values.mapHostMode, 'center_panel');
@@ -493,12 +534,15 @@ async function main() {
         byName.panel_down.press();
         assert.strictEqual(panel.values.turnCardNudgeY,128);
         byName.panel_reset.press();
-        assert.strictEqual(panel.values.turnCardNudgeY,118);
+        assert.strictEqual(panel.values.turnCardNudgeY,0);
+        assert.strictEqual(panel.values.turnCardTextOffsetX,42);
+        byName.panel_resetAll.press();
+        assert.strictEqual(panel.values.turnCardTextOffsetX,0);
         assert.strictEqual(JSON.parse(fs.readFileSync(panel.file)).values.speedScale, 'large');
         await sleep(450);
         byName.wocFullview.press();
         assert(!panel.enabled() && !panel.cr && !byName.wocFullview.selected);
-        assert.deepStrictEqual(requests, [true, false, true, false]);
+        assert.deepStrictEqual(requests, [true, false]);
         panel.route.usePanel = usePanel;
         fs.unlinkSync(panel.file);
         fs.rmdirSync(temp);

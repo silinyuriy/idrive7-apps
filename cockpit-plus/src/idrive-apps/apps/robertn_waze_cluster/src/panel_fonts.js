@@ -9,6 +9,7 @@
 
 
 const zlib = require('zlib');
+const digits = require('./panel_speed_digits.js');
 
 
 const families = Object.create(null);
@@ -59,6 +60,7 @@ function family(name) {
 /** Smallest baked size >= requested (downscaling looks better), else largest. */
 function get(name, size, text) {
     if (name !== 'cjk' && text && /[\u0400-\u04ff]/.test(text)) name = 'cyrillic';
+    if (name === 'sport' || name === 'classic') return { family:name, size:Math.max(8, Math.min(112, Math.round(size))) };
     const fam = family(name) || family('label');
     if (!fam) return null;
     let best = null;
@@ -73,6 +75,10 @@ function get(name, size, text) {
 /** Resolve glyph for codepoint cp, lazily falling back to unified CJK atlas when primary lacks cp. */
 function resolveGlyph(primaryFont, cp) {
     if (!primaryFont) return null;
+    if (primaryFont.family === 'sport' || primaryFont.family === 'classic') {
+        const resolve = primaryFont.family === 'sport' ? digits.digit : digits.classic;
+        return resolve(cp, primaryFont.size) || resolveGlyph(get('num', primaryFont.size), cp);
+    }
     if (hasGlyph(primaryFont, cp)) return { font: primaryFont, g: primaryFont.glyphs[cp] };
     const plainCp = PLAIN[cp];
     if (plainCp && hasGlyph(primaryFont, plainCp)) return { font: primaryFont, g: primaryFont.glyphs[plainCp] };

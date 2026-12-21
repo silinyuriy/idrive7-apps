@@ -1670,6 +1670,80 @@
             }
           }
         },
+        "161": {
+          "type": "dropDownMenu",
+          "name": "panel_turnCardTextOffsetX",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "-80 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "-40 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "-20 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "0 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "+20 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "+40 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "+80 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Точная настройка…",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Сдвиг текста по горизонтали",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 3,
+              "type": "UInt"
+            }
+          }
+        },
         "115": {
           "type": "dropDownMenu",
           "name": "panel_turnCardPlate",
@@ -1858,6 +1932,72 @@
             }
           }
         },
+        "162": {
+          "type": "button",
+          "name": "panel_navToPos",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Положение элементов",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "163": {
+          "type": "button",
+          "name": "panel_originalTurn",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Вид манёвра как у разработчика",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "164": {
+          "type": "button",
+          "name": "panel_g30Turn",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Вернуть вид манёвра G30",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "119": {
           "type": "dropDownMenu",
           "name": "panel_mapHostMode",
@@ -1880,13 +2020,13 @@
             },
             {
               "ItemText": {
-                "value": "По центру с подсказками",
+                "value": "По центру с виджетами",
                 "type": "Text"
               }
             },
             {
               "ItemText": {
-                "value": "Штатный вид BMW",
+                "value": "Штатные приборы с подсказками",
                 "type": "Text"
               }
             }
@@ -2140,19 +2280,19 @@
           "rows": [
             {
               "ItemText": {
-                "value": "Автоматически",
+                "value": "В полноэкранном режиме",
                 "type": "Text"
               }
             },
             {
               "ItemText": {
-                "value": "Показывать",
+                "value": "Всегда",
                 "type": "Text"
               }
             },
             {
               "ItemText": {
-                "value": "Штатная с картой по центру",
+                "value": "Выкл. · штатная скорость",
                 "type": "Text"
               }
             }
@@ -2774,6 +2914,32 @@
             }
           ]
         },
+        "165": {
+          "type": "checkBox",
+          "name": "panel_charging",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Идёт зарядка · автоматически",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
         "139": {
           "type": "checkBox",
           "name": "panel_smartAlerts",
@@ -3230,6 +3396,50 @@
             }
           }
         },
+        "166": {
+          "type": "button",
+          "name": "panel_toMap",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Карта и скорость",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "167": {
+          "type": "button",
+          "name": "panel_toLayout",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Положение элементов",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "148": {
           "type": "dropDownMenu",
           "name": "panel_vehicle",
@@ -3570,7 +3780,7 @@
             },
             {
               "ItemText": {
-                "value": "Вся панель",
+                "value": "Все показания на приборах",
                 "type": "Text"
               }
             }
@@ -3629,6 +3839,50 @@
               "type": "UInt"
             }
           }
+        },
+        "168": {
+          "type": "label",
+          "name": "panel_position",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Смещение",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "169": {
+          "type": "label",
+          "name": "panel_limits",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Пределы смещения",
+                "type": "Text"
+              }
+            }
+          ]
         },
         "156": {
           "type": "button",
@@ -3734,7 +3988,29 @@
           "rows": [
             {
               "Text": {
-                "value": "Вернуть исходное положение",
+                "value": "Сбросить положение элемента",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "170": {
+          "type": "button",
+          "name": "panel_resetAll",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Сбросить все позиции на приборах",
                 "type": "Text"
               }
             }

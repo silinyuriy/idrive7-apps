@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "id": "robertn_waze_cluster",
-  "version": "0.11.1003",
-  "tree": "robertn_waze_cluster@0.11.1003",
+  "version": "0.11.1004",
+  "tree": "robertn_waze_cluster@0.11.1004",
   "modules": [
     "src/robertn_waze_cluster.js",
     "src/i18n.js",
@@ -38,6 +38,7 @@
     "src/panel_renderer.js",
     "src/panel_settings.js",
     "src/panel_signals.js",
+    "src/panel_speed_digits.js",
     "src/panel_telemetry.js",
     "src/panel_units.js",
     "src/panel_vehicle_profile.js",
