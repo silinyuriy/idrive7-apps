@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "robertn_waze_cluster",
-  "version": "0.11.1002",
+  "version": "0.11.1003",
   "tree": "package",
   "modules": [
     "src/robertn_waze_cluster.js",
@@ -19,7 +19,29 @@
     "src/cluster_fullview.js",
     "src/hud_eta_runtime.js",
     "src/hud_nav_route.js",
-    "src/redline_nav.js"
+    "src/redline_nav.js",
+    "src/panel_arrows.js",
+    "src/panel_canvas.js",
+    "src/panel_car_schematic.js",
+    "src/panel_description.js",
+    "src/panel_efficiency.js",
+    "src/panel_fields.js",
+    "src/panel_fonts.js",
+    "src/panel_glyphs.js",
+    "src/panel_hud_nav_renderer.js",
+    "src/panel_image_decode.js",
+    "src/panel_inputs.js",
+    "src/panel_jpeg_decoder.js",
+    "src/panel_layout_config.js",
+    "src/panel_media_tracker.js",
+    "src/panel_navigation.js",
+    "src/panel_renderer.js",
+    "src/panel_settings.js",
+    "src/panel_signals.js",
+    "src/panel_telemetry.js",
+    "src/panel_units.js",
+    "src/panel_vehicle_profile.js",
+    "src/panel_words.js"
   ],
   "onDemand": [
     "src/qrcodegen.js"

@@ -6,7 +6,10 @@ const path = require('path');
 const EventEmitter = require('events');
 const { ClusterRender } = require('./cluster_render_client.js');
 const { HudEtaRoute } = require('./hud_eta_route.js');
-const { createFont } = require('./hud_eta_font.js');
+const { PanelTelemetry } = require('./panel_telemetry.js');
+const { OverlayRenderer } = require('./panel_renderer.js');
+const { validate, feather } = require('./panel_settings.js');
+const { mono } = require('./redline_nav.js');
 
 // One read-only navigation subscription. Either consumer may be turned off
 // without interrupting the other or clearing its first CarPlay destination.
@@ -22,13 +25,6 @@ class SharedRoute extends HudEtaRoute {
 
 const HOST = { target: 'map', x: 144, y: 76, w: 1632, h: 540,
     src_x: 0, src_y: 50, src_w: 1088, src_h: 360, shown: true };
-const ROW = { x: 640, y: 530, w: 640, h: 54 };
-// Leave the original instruments visible. Do not copy, infer or redraw speed.
-// Install these before hosting and remove them when relinquishing the panel.
-const WINDOWS = [
-    { x: 140, y: 263, w: 504, h: 191 },
-    { x: 1276, y: 263, w: 504, h: 191 }
-];
 
 class FullViewClient extends ClusterRender {
     _event(ev) {
@@ -36,7 +32,7 @@ class FullViewClient extends ClusterRender {
         super._event(ev);
     }
     _hostMsg(msg, opts) {
-        return Object.assign(super._hostMsg(msg, opts), { mask_mode: 1, mask_feather: 52 });
+        return Object.assign(super._hostMsg(msg, opts), { mask_mode: 1, mask_feather: this.feather || 52 });
     }
 }
 
@@ -54,49 +50,6 @@ function safePanel(dir) {
     return cfg.panel_slot === 0x203 && cfg.panel_scene_id === 0x010004f8;
 }
 
-function summary(data) {
-    if (!data) return '';
-    return [data.arrival && ('Прибытие ' + data.arrival), data.duration, data.distance].filter(Boolean).join(' · ');
-}
-
-// Use the same licensed glyphs as the HUD, without a second font asset or
-// relying on an optional text shader. Redraw only on changes to the three fields.
-function paint(text) {
-    const font = createFont(), w = ROW.w, h = ROW.h;
-    const rgba = Buffer.alloc(w * h * 4);
-    if (!text) return rgba;
-    const glyphs = Array.from(text, ch => font.glyphs.get(ch.codePointAt(0))).filter(Boolean);
-    const advance = glyphs.reduce((sum, g) => sum + g.advance, 0);
-    if (!advance) return rgba;
-    const scale = Math.min(39 / font.lineHeight, (w - 44) / advance);
-    let pen = (w - advance * scale) / 2;
-    const edge = Math.floor(pen - 20);
-    const top = (h - font.lineHeight * scale) / 2;
-    for (let y = 0; y < h; ++y) {
-        const inset = Math.round(16 - Math.sqrt(256 - Math.pow(Math.max(0, Math.abs(y + .5 - h / 2) - h / 2 + 16), 2)));
-        for (let x = edge + inset; x < w - edge - inset; ++x) {
-            const i = (y * w + x) * 4;
-            rgba[i] = 9; rgba[i + 1] = 19; rgba[i + 2] = 31; rgba[i + 3] = 226;
-        }
-    }
-    for (const g of glyphs) {
-        const left = Math.round(pen + g.left * scale), y0 = Math.round(top + g.top * scale);
-        const gw = Math.round(g.w * scale), gh = Math.round(g.h * scale);
-        for (let y = 0; y < gh; ++y) for (let x = 0; x < gw; ++x) {
-            const i = ((y0 + y) * w + left + x) * 4;
-            let alpha = 0;
-            for (const dy of [.25, .75]) for (const dx of [.25, .75]) {
-                const iy = g.y + Math.floor((y + dy) * g.h / gh);
-                alpha += font.pixels[iy * font.w + g.x + Math.floor((x + dx) * g.w / gw)];
-            }
-            const a = alpha / 1020;
-            for (let k = 0; k < 4; ++k) rgba[i + k] += Math.round((255 - rgba[i + k]) * a);
-        }
-        pen += g.advance * scale;
-    }
-    return rgba;
-}
-
 const STATES = {
     connecting: 'Подключение к приборной панели…',
     unavailable: 'Для расширенной карты нужна совместимая служба cluster-render.',
@@ -104,6 +57,9 @@ const STATES = {
     off: 'Включите показ карты на приборной панели.',
     waiting: 'Ожидание карты от телефона…',
     live: 'Расширенная карта на приборной панели',
+    center: 'Карта в центре с подсказками',
+    speed: 'Карта в центре до получения данных о скорости',
+    call: 'Приборная панель временно показывает вызов',
     failed: 'Не удалось сохранить режим карты.'
 };
 
@@ -117,9 +73,18 @@ class ClusterFullview extends EventEmitter {
         this.dir = opts.confDir || '/var/opt/cluster-render';
         this.socket = opts.socketPath;
         this.cluster = opts.cluster || (() => null);
-        this.onPanel = false;
-        try { this.onPanel = JSON.parse(fs.readFileSync(this.file, 'utf8')).enabled === true; } catch (_) {}
-        this.route.on('change', () => this._draw());
+        this.navigation = opts.navigation;
+        this.factory = opts.factory || ((...args) => new PanelTelemetry(...args));
+        this.zoomFile = opts.zoomFile || (fs.existsSync('/dev/shm') ?
+            '/dev/shm/cockpit-native-zoom' : '/tmp/cockpit-native-zoom');
+        let saved;
+        try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (_) {}
+        this.values = validate(saved && saved.values);
+        this.onPanel = !!saved && saved.enabled === true && this.values.mapHostMode !== 'native';
+        if (this.values.mapHostMode === 'native') this.values.mapHostMode = 'fullview_dials';
+        this.explicitZoom = !!(saved && saved.explicitZoom);
+        this.lastStatus = -Infinity;
+        this.refresh = () => this._draw();
     }
     enabled() { return this.onPanel; }
     status() { return STATES[this.state] || ''; }
@@ -128,16 +93,38 @@ class ClusterFullview extends EventEmitter {
         this.state = state;
         this.emit('change');
     }
-    setEnabled(on) {
-        if (this.onPanel === on) return;
+    setEnabled(on) { this.configure({}, !!on); }
+    configure(delta, enabled) {
+        const next = validate(Object.assign({}, this.values, delta));
+        const active = next.mapHostMode !== 'native' && (enabled !== undefined ? enabled : this.enabled());
+        if (next.mapHostMode === 'native') next.mapHostMode = this.values.mapHostMode;
+        const zoom = this.explicitZoom || delta.nativeMapZoom !== undefined;
         try {
-            fs.writeFileSync(this.file + '.tmp', JSON.stringify({ enabled: on }), { mode: 0o600 });
+            fs.writeFileSync(this.file + '.tmp', JSON.stringify({ enabled: active, values: next, explicitZoom: zoom }), { mode: 0o600 });
             fs.renameSync(this.file + '.tmp', this.file);
         } catch (_) { this._state('failed'); return; }
-        this.onPanel = on;
-        if (this.started && on) this._connect();
-        else this._close();
+        Object.assign(this.values, next);
+        this.explicitZoom = zoom;
+        this.onPanel = active;
+        if (active && this.started) {
+            if (!this.cr) this._connect();
+            else {
+                this.telemetry.hub.syncDemand(this.values);
+                this._poll();
+                this._draw();
+            }
+        } else this._close();
         this.emit('change');
+    }
+    _zoom() {
+        // Only a user-selected zoom, never on a stock 1002 migration.
+        if (!this.explicitZoom || this.writtenZoom === this.values.nativeMapZoom) return;
+        const tmp = this.zoomFile + '.maps-' + process.pid;
+        try {
+            fs.writeFileSync(tmp, String(this.values.nativeMapZoom) + '\n', { flag:'wx', mode:0o644 });
+            fs.renameSync(tmp, this.zoomFile);
+            this.writtenZoom = this.values.nativeMapZoom;
+        } catch (_) { this._state('failed'); }
     }
     start() {
         if (this.started) return;
@@ -146,110 +133,187 @@ class ClusterFullview extends EventEmitter {
     }
     stop() { this.started = false; this._close(); }
     _route(on) {
-        Promise.resolve(this.route.usePanel(on)).catch(e => {
-            if (this.log.warn) this.log.warn('FullView route: ' + e.message);
+        [this.route, this.navigation].forEach(feed => {
+            if (!feed) return;
+            if (on) feed.on('change', this.refresh);
+            else feed.removeListener('change', this.refresh);
+            Promise.resolve(feed.usePanel(on)).catch(e => {
+                if (this.log.warn) this.log.warn('Panel guidance: ' + e.message);
+            });
         });
     }
     _connect() {
         const cr = this.cr = new FullViewClient('maps_fullview', this.socket);
         this._state('connecting');
         this._route(true);
+        this.telemetry = this.factory(this.route, this.navigation, this.values, this.log, value => {
+            if (this.cr !== cr) return;
+            if (!this.anchor || value === null || !this.video || !this.renderer) {
+                this._draw();
+                if (value !== null && !this.anchor && this._wantsFull() && mono() - this.lastStatus > 200) this._poll();
+                return;
+            }
+            try {
+                this.renderer.renderSpeedFast(value, this.telemetry.hub.resolvedUnits(), this.values);
+            } catch (e) { this._fail(e); }
+        });
+        this.telemetry.start();
         cr.on('ready', () => {
+            if (this.cr !== cr) return;
             const targets = String(cr.targets).split(',');
-            this.supported = cr.mask && cr.hostLayers && cr.cuts && targets.includes('map:1088x480') &&
+            this.supported = cr.mask && cr.hostLayers && targets.includes('map:1088x480') &&
                 targets.includes('panel:1920x720') && safePanel(this.dir);
             if (!this.supported) return this._state('unavailable');
             this.retryAt = 0;
             this._poll();
         });
         cr.on('disconnected', () => {
+            if (this.cr !== cr) return;
             this._release();
             this.supported = false;
             this._state('connecting');
         });
         cr.on('refused', op => {
-            if (op === 'status' || !this.anchor) return;
-            this._release();
-            this.retryAt = Date.now() + 3000;
-            this._state('unavailable');
+            if (this.cr !== cr || op === 'status' || !this.renderer && !this.anchor) return;
+            this._fail(Error('renderer rejected ' + op));
+        });
+        cr.on('layer', (ref, state) => {
+            if (this.cr !== cr || !this.anchor || !this.renderer) return;
+            const speed = this.renderer.layers.speed;
+            if (speed && speed.ref === ref && (state === 'error' || state === 'suspended')) {
+                this._fail(Error('speed layer ' + state));
+            }
         });
         cr.on('hosting', (target, ev) => {
-            if (target !== 'map' || !this.anchor) return;
+            if (this.cr !== cr || target !== 'map' || !this.anchor) return;
             this.live = ev.state === 'live';
-            this.video = false;
-            this._draw();
-            if (this.live) cr.status();
+            if (!this.live) { this.video = false; this._hide(); }
+            cr.status();
         });
-        cr.on('status', text => this._update(text));
-        this.timer = setInterval(() => this._poll(), 600);
+        cr.on('status', text => { if (this.cr === cr) this._update(text); });
+        this.timer = setInterval(() => this._poll(), 500);
+        this.paintTimer = setInterval(() => {
+            if (this.navigation && this.navigation.readAlternate) this.navigation.readAlternate();
+            // While waiting for the first hosted frame shorten the interval
+            // only while the host is ready. Do not query on each speed tick.
+            if (this.live && !this.video && mono() - this.lastStatus >= 150) this._poll();
+            this._draw();
+        }, 200);
         cr.connect();
     }
     _poll() {
         if (!this.cr || !this.cr.ready || !this.supported) return;
-        if (this.anchor && (Date.now() - this.lastStatus > 2400 || Date.now() < this.lastStatus)) {
+        if (mono() - this.lastStatus > 2400) {
             this._release();
             this._state('connecting');
         }
         this.cr.status();
     }
+    _fail(e) {
+        if (this.log.warn) this.log.warn('Panel: ' + e.message);
+        this._release();
+        this.retryAt = mono() + 3000;
+        this._state('unavailable');
+    }
+    _wantsFull() {
+        return this.values.mapHostMode === 'fullview_dials' && this.values.clusterSpeedOverlay !== 'off' &&
+            this.telemetry.fresh();
+    }
+    _call() {
+        const hub = this.telemetry.hub;
+        return hub.callState > 0 || (hub.callEndedAt > 0 && Date.now() - hub.callEndedAt < 2000);
+    }
     _update(text) {
         const cr = this.cr;
-        if (!cr || !this.supported || !cr.ready || Date.now() < this.retryAt) return;
-        this.lastStatus = Date.now();
+        if (!cr || !this.supported || !cr.ready || mono() < this.retryAt) return;
+        this.lastStatus = mono();
         let feed = {};
         try { feed = JSON.parse(fs.readFileSync(this.statusFile, 'utf8')) || {}; } catch (_) {}
         const off = this.cluster() === false || feed.cluster === 0;
         const busy = /^layer \d+ \w+ of id7_cockpit_plus on panel, [^\n]*: shown(?:\s|$)/m.test(text);
-        if (off || busy) {
+        if (off || busy || this._call()) {
             this._release();
-            return this._state(off ? 'off' : 'conflict');
+            return this._state(off ? 'off' : busy ? 'conflict' : 'call');
         }
-        if (!this.anchor) {
-            // A host requires an overlapping layer even before the first
-            // video frame. The completely transparent anchor is not a widget.
-            WINDOWS.forEach((rect, i) => cr.cutout('panel', rect, i));
-            this.anchor = cr.image({ target: 'panel', klass: 'overlay', x: 958, y: 78,
-                w: 4, h: 4, z: 1, contend: false, yield: true, visible: true });
-            cr.pixels(this.anchor, null, Buffer.alloc(64));
-            cr.host('panel', HOST);
+        this._zoom();
+        const full = this._wantsFull();
+        const px = feather(this.values);
+        if (this.anchor && (!full || px !== cr.feather)) this._release();
+        const ok = !['frozen', 'error', 'unsupported'].includes(feed.state);
+        if (!ok) {
+            this._release();
+            return this._state('waiting');
         }
-        this.video = this.live && !['frozen', 'error', 'unsupported'].includes(feed.state) &&
-            /^layer \d+ video of waze-on-cluster\S* on panel, [^\n]*: shown(?:\s|$)/m.test(text);
-        this._state(this.video ? 'live' : 'waiting');
+        if (full && !this.anchor) {
+            this._hide();
+            // The compositor needs an overlapping layer before the first
+            // delayed phone frame. Never punch rectangular holes in the map.
+            cr.feather = px;
+            this.anchor = cr.image({ target:'panel', klass:'overlay', x:958, y:78,
+                w:4, h:4, z:1, contend:false, yield:true, visible:true });
+            if (!this.anchor || !cr.pixels(this.anchor, null, Buffer.alloc(64)) || !cr.host('panel', HOST)) {
+                return this._fail(Error('map host unavailable'));
+            }
+        }
+        this.video = full ? this.live &&
+            /^layer \d+ video of waze-on-cluster\S* on panel, [^\n]*: shown(?:\s|$)/m.test(text) :
+            /^layer \d+ video of waze-on-cluster\S* on map, [^\n]*: shown(?:\s|$)/m.test(text);
+        this._state(!this.video ? 'waiting' : full ? 'live' :
+            this.values.mapHostMode === 'center_panel' ? 'center' : 'speed');
         this._draw();
     }
     _draw() {
-        if (!this.cr || !this.anchor) return;
-        const text = this.video && this.live ? summary(this.route.snapshot()) : '';
-        if (!text) return this._hide();
-        if (text === this.text) return;
-        if (!this.row) this.row = this.cr.image(Object.assign({target: 'panel', klass: 'overlay',
-            z: 12, contend: false, yield: true, visible: true}, ROW));
-        if (this.cr.pixels(this.row, null, paint(text))) this.text = text;
+        if (!this.cr || !this.cr.ready || !this.telemetry || !this.supported) return;
+        if (this._call() || this.anchor && !this._wantsFull() || mono() - this.lastStatus > 2400) {
+            this._release();
+            return;
+        }
+        if (!this.video || this.anchor && !this.live) return this._hide();
+        try {
+            const now = Date.now(), m = this.telemetry.model(now);
+            if (this.anchor && m.telemetry.speedKmh === null) return this._release();
+            if (!this.renderer) {
+                this.renderer = new OverlayRenderer({ log: this.log });
+                this.renderer.cr = this.cr;
+            }
+            const mode = this.anchor ? 'fullview_dials' : 'center_panel';
+            const s = Object.assign({}, this.values, { mapHostMode: mode, displayTarget:'cluster', fallbackMapBar:false });
+            if (!this.anchor && (s.clusterSpeedOverlay !== 'on' || !this.telemetry.fresh())) s.clusterSpeedOverlay = 'off';
+            this.renderer.hostingState = this.anchor ? 'live' : '';
+            this.renderer.wazeShowing = true;
+            this.renderer.render(m, s, now);
+            if (this.anchor && (!this.renderer.layers.speed || !this.renderer.layers.speed.visible)) throw Error('missing speed');
+        } catch (e) { this._fail(e); }
     }
     _hide() {
-        if (this.row) this.cr.drop(this.row);
-        this.row = 0;
-        this.text = '';
+        if (!this.renderer) return;
+        const layers = this.renderer.layers;
+        this.renderer = null;
+        Object.keys(layers).forEach(name => this.cr.drop(layers[name].ref));
     }
     _release() {
-        this._hide();
         this.video = this.live = false;
-        if (!this.anchor) return;
-        this.cr.unhost('map');
-        this.cr.drop(this.anchor);
-        this.anchor = 0;
-        WINDOWS.forEach((rect, i) => this.cr.cutout('panel', null, i));
+        if (this.anchor) {
+            this.cr.unhost('map');
+            this.cr.drop(this.anchor);
+            this.anchor = 0;
+        }
+        this._hide();
     }
     _close() {
         if (!this.cr) return;
         clearInterval(this.timer);
+        clearInterval(this.paintTimer);
         this._release();
-        this.cr.close();
+        const old = this.cr;
         this.cr = null;
+        this.supported = false;
+        this.telemetry.stop();
+        this.telemetry = null;
+        old.close();
         this._route(false);
         this._state('');
     }
 }
 
-module.exports = { ClusterFullview, SharedRoute, summary, paint, ROW, safePanel };
+module.exports = { ClusterFullview, SharedRoute, safePanel };

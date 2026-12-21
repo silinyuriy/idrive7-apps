@@ -148,6 +148,7 @@ class FakeComponent extends EventEmitter {
         return this.setValue(0, 'Value', value, 'SInt');
     }
     setProperty(name, value) {
+        if (name === 'Visible') { this.visible = value === 1; return Promise.resolve(); }
         assert.strictEqual(name, 'Enabled');
         this.enabled = value === 1;
         this.enabledSeen.add(this.enabled);
@@ -285,7 +286,7 @@ async function main() {
     const main = xmlIds('1').map(([id]) => [id, components[id].type, components[id].name, shipped(components[id])]);
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
-        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', 'wocFullview Full-screen map with arrival information', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
+        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocProfileStatus ', 'wocMap Cluster map: Off', 'wocFullview Cluster overlays', 'wocPanelSettings Приборная панель', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocEtaHead HUD ETA', 'wocEta Show arrival on HUD', 'wocEtaPlace ETA placement: Bottom right',
@@ -369,7 +370,8 @@ async function main() {
         assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',
             'wocEta', 'wocEtaDown', 'wocEtaElement', 'wocEtaLeft', 'wocEtaReset', 'wocEtaRight', 'wocEtaUp',
             'wocFullview', 'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp', 'wocLogs', 'wocLogsSave', 'wocProfile',
-            'wocRestart'],
+            'wocRestart', 'wocPanelSettings'].concat(Object.values(UI.containers['3'].components)
+                .filter(c => c.type === 'checkBox' || c.type === 'button').map(c => c.name)).sort(),
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
         assert.strictEqual(rhmi.handles.size, 0, 'no QR PNG generated before the Logs page opens');
@@ -433,7 +435,7 @@ async function main() {
         assert.strictEqual(byName.wocFullview.selected, false);
         assert(!/frames|fps|MB/.test(byName.wocMap.text));
         displayLanguage('RUSSISCH');
-        await until('Russian wide page', () => byName.wocFullview.text === 'Расширенная карта со строкой прибытия' &&
+        await until('Russian wide page', () => byName.wocFullview.text === 'Карта с подсказками на приборах' &&
             byName.wocMap.text === 'Карта на приборах — Отображается');
         assert.strictEqual(byName.wocMap.visible, false, 'no FPS or duplicate ready line');
         const panel = OnlineApp.instance._panel;
@@ -459,10 +461,44 @@ async function main() {
         assert(byName.wocMap.visible && /отключите Cockpit/.test(byName.wocMap.text));
         panel._state('live');
         assert.strictEqual(byName.wocMap.visible, false);
+        const panelState = UI.containers['3'];
+        assert.deepStrictEqual(xmlIds('3').map(([id,t]) => id + t),Object.keys(panelState.components).map(id => id + panelState.components[id].type));
+        byName.wocPanelSettings.press();
+        assert.strictEqual(rhmi.opened.pop(), panelState.name);
+        if (process.env.PANEL_MENU_SNAPSHOT) {
+            const rows = xmlIds('3').slice(1).map(([id, type]) => {
+                const name = panelState.components[id].name;
+                const c = byName[name];
+                return { type, name, text: c.text, cells: c.cells, visible: c.visible, selected: c.selected };
+            }).filter(r => r.visible).slice(0, 6);
+            fs.writeFileSync(process.env.PANEL_MENU_SNAPSHOT, JSON.stringify(rows));
+        }
+        assert.strictEqual(byName.panel_turnCardTriggerM.shown(), 'До манёвра: Всегда');
+        assert(!byName.panel_speedScale.visible);
+        byName.panel_turnCardTriggerM.pick(2);
+        assert.strictEqual(panel.values.turnCardTriggerM, '500');
+        byName.panel_section.pick(1);
+        assert(byName.panel_speedScale.visible && !byName.panel_turnCardTriggerM.visible);
+        byName.panel_mapHostMode.pick(2);
+        assert(!panel.enabled() && !panel.cr && !byName.wocFullview.selected);
+        assert.strictEqual(byName.panel_mapHostMode.shown(), 'Вид карты: Штатный вид BMW');
+        byName.panel_mapHostMode.pick(1);
+        assert(panel.enabled() && panel.cr && byName.wocFullview.selected);
+        assert.strictEqual(panel.values.mapHostMode, 'center_panel');
+        byName.panel_mapHostMode.pick(0);
+        assert.strictEqual(panel.values.mapHostMode, 'fullview_dials');
+        byName.panel_speedScale.pick(2);
+        assert.strictEqual(panel.values.speedScale, 'large');
+        byName.panel_section.pick(6);
+        byName.panel_down.press();
+        assert.strictEqual(panel.values.turnCardNudgeY,128);
+        byName.panel_reset.press();
+        assert.strictEqual(panel.values.turnCardNudgeY,118);
+        assert.strictEqual(JSON.parse(fs.readFileSync(panel.file)).values.speedScale, 'large');
         await sleep(450);
         byName.wocFullview.press();
         assert(!panel.enabled() && !panel.cr && !byName.wocFullview.selected);
-        assert.deepStrictEqual(requests, [true, false]);
+        assert.deepStrictEqual(requests, [true, false, true, false]);
         panel.route.usePanel = usePanel;
         fs.unlinkSync(panel.file);
         fs.rmdirSync(temp);
@@ -824,7 +860,7 @@ async function main() {
          * profile's line, CarPlay Wi-Fi, its line and
          * the restart's, and each
          * button was greyed and enabled in place. */
-        assert.deepStrictEqual([...shownOrHidden].sort(), ['wocMap', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus', 'wocWifi', 'wocWifiHint'],
+        assert.deepStrictEqual([...shownOrHidden].filter(n => !n.startsWith('panel_')).sort(), ['wocMap', 'wocProfileStatus', 'wocRestart', 'wocRestartStatus', 'wocWifi', 'wocWifiHint'],
             'only the map status, driver profile\'s line, CarPlay Wi-Fi, its line and the restart\'s rows are shown and hidden');
         Object.values(components).filter((d) => !/^(wocRestart|wocWifi|wocProfileStatus|wocMap)/.test(d.name) && d.type !== 'title')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));

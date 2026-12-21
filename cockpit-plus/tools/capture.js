@@ -116,7 +116,7 @@ function render({ scene, shaders }) {
             label(map, 0, 0, name, 13, '#c2d6ec'); map.restore();
         }
         street(532, 226, 'бульвар Мира', -.18);
-        street(758, 148, 'ул. Садовая', -.085);
+        street(758, 148, scene.mapsPanel ? 'Невский проспект' : 'ул. Садовая', -.085);
         street(557, 326, 'Лесной пр-т', -.16);
         street(747, 281, 'ул. Мостовая', -.16);
         street(315, 141, 'набережная', .62);
@@ -260,8 +260,14 @@ function render({ scene, shaders }) {
             label(c,1550,543,'л/100 км',23,cool,500);
         }
         label(c,292,657,'417 км',34,white,500);
-        label(c,610,657,scene.cutouts?'18:30':'14:26',34,white,500);
+        label(c,610,657,scene.cutouts||scene.mapsPanel?'18:30':'14:26',34,white,500);
         label(c,1585,657,'+8,5 °C',34,white,500);
+        if (scene.mapsPanel) {
+            // Simulated M-style top recess and bottom divider. The road and
+            // OEM frame are fixtures. The overlays come from the packaged app.
+            box(c,758,-46,404,168,38,'#030507');
+            line(c,'M672 564 H840 M1080 564 H1248','#ecf7ff',4);
+        }
         for (const layer of scene.modes[preset]){
             const {x,y,w,h}=layer.rect, panel=layer.target==='panel';
             const a=Uint8ClampedArray.from(atob(layer.data),ch=>ch.charCodeAt(0));

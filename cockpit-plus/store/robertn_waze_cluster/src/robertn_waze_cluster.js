@@ -72,6 +72,8 @@ const { WazeClusterControl, ZOOM_STEP, SHOWN_ON } = require('./waze_cluster_cont
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
 /* MAPS_X400_HUD_ETA: drawing has its own lifecycle, independent of the control panel. */
+const { PanelMenu } = require('./panel_settings.js');
+const { SharedNavigation } = require('./panel_navigation.js');
 const { ClusterFullview, SharedRoute } = require('./cluster_fullview.js');
 const { HudEtaRuntime, PLACES: ETA_PLACES } = require('./hud_eta_runtime.js');
 
@@ -168,8 +170,9 @@ class WazeClusterApp extends OnlineApp {
         this._sawForeground = false;
         this._shutdownPromise = null;
         const route = new SharedRoute(someipBuilders, logger);
-        this._eta = new HudEtaRuntime({ someipBuilders, log: logger, route });
-        this._panel = new ClusterFullview({ route, log: logger, cluster: () => this._control.clusterOn() });
+        const navigation = new SharedNavigation(someipBuilders, logger, { route });
+        this._eta = new HudEtaRuntime({ someipBuilders, log: logger, route, navigation });
+        this._panel = new ClusterFullview({ route, navigation, log: logger, cluster: () => this._control.clusterOn() });
         this._panel.on('change', () => this._render());
         this._eta.on('change', () => this._render());
         this._eta.on('settings', () => {
@@ -255,7 +258,7 @@ class WazeClusterApp extends OnlineApp {
         if (!this._state || !this._logsState) {
             return Promise.reject(new Error(`uiDescription has no ${STATE_NAME} or ${LOGS_STATE}`));
         }
-        const names = [STATUS_NAME, MAP_NAME, PANEL_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
+        const names = ['wocPanelSettings', STATUS_NAME, MAP_NAME, PANEL_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
             .concat([ETA_ELEMENT_NAME])
@@ -267,6 +270,7 @@ class WazeClusterApp extends OnlineApp {
         if (missing.length) {
             return Promise.reject(new Error(`uiDescription lacks ${missing.join(', ')}`));
         }
+        this._panelMenu = new PanelMenu(this, rhmi);
         this._bind(ENABLE_NAME, () => this._control.enableMap());
         this._bind(DISABLE_NAME, () => this._control.disableMap());
         this._bind(AA_ENABLE_NAME, () => this._control.enableAa());
@@ -381,7 +385,7 @@ class WazeClusterApp extends OnlineApp {
                 tm.unref();
             }
         })]) : Promise.resolve();
-        return Promise.all([this._state.updateResources(), this._logsState.updateResources(), waitLang]).then(() => {
+        return Promise.all([this._state.updateResources(), this._logsState.updateResources(), this._panelMenu.page.updateResources(), waitLang]).then(() => {
             logger.info(`page ready: ${names.length} components found`);
             this._rhmiReady = true;
             this._render();
@@ -474,6 +478,7 @@ class WazeClusterApp extends OnlineApp {
          * its stack change may have come first and opened the Logs page's socket */
         this._shownPage = 'main';
         this._pages.logs = false;
+        this._pages.panel = false;
         this._logs.close();
         this._setVisible(true);
         return Promise.resolve(this.rhmiApplication.openEntryState(uuid))
@@ -508,7 +513,7 @@ class WazeClusterApp extends OnlineApp {
             if (this._control.connectedPatch() && !this._profiles.loading() && (page === 'main' || !wasVisible)) {
                 this._profiles.load();
             }
-        } else if (!this._pages.main && !this._pages.logs) {
+        } else if (!this._pages.main && !this._pages.logs && !this._pages.panel) {
             this._hideTimer = setTimeout(() => {
                 this._hideTimer = null;
                 this._setVisible(false);
@@ -531,6 +536,7 @@ class WazeClusterApp extends OnlineApp {
             this._control.open();
             /* back from an overlay or another app on the Logs page, which
              * says nothing of its own */
+            if (this._shownPage === 'panel') { this._pages.panel = true; this._panelMenu.render(); }
             if (this._shownPage === 'logs') {
                 this._pages.logs = true;
                 this._logs.open();
@@ -593,7 +599,8 @@ class WazeClusterApp extends OnlineApp {
         const key = `visible:${name}`;
         if (this._written[key] !== visible) {
             this._written[key] = visible;
-            Promise.resolve(this._components[name].setVisible(visible))
+            const c = this._components[name];
+            Promise.resolve(c.setVisible ? c.setVisible(visible) : c.setProperty('Visible', visible ? 1 : 0, 'UInt'))
                 .catch((err) => logger.warn(`${name} visibility failed: ${err && err.message}`));
         }
     }
@@ -621,11 +628,13 @@ class WazeClusterApp extends OnlineApp {
             [RESTART_NAME, t('Restart head unit')]].forEach(([name, text]) => this._write(name, text));
         this._write(STATUS_NAME, c.statusText());
         const ru = i18n.language() === 'ru';
-        this._write(PANEL_NAME, t('Full-screen map with arrival information'));
+        this._write(PANEL_NAME, ru ? 'Карта с подсказками на приборах' : t('Full-screen map with arrival information'));
+        this._write('wocPanelSettings', ru ? 'Настройки приборной панели' : 'Instrument cluster settings');
+        if (this._pages.panel) this._panelMenu.render();
         this._setSelected(PANEL_NAME, this._panel.enabled());
         const panelStatus = ru && this._panel.status();
         const problem = c.renderStatus && ['error', 'unsupported', 'frozen'].includes(c.renderStatus.state);
-        const attention = ['failed', 'conflict', 'unavailable', 'off'].includes(this._panel.state);
+        const attention = ['failed', 'conflict', 'unavailable', 'off', 'speed'].includes(this._panel.state);
         this._write(MAP_NAME, panelStatus && (attention || !problem) ? panelStatus : c.mapText());
         // No permanent status, statistics or extra help column in the wide menu.
         this._setVisibleComp(MAP_NAME, !!(attention || problem ||

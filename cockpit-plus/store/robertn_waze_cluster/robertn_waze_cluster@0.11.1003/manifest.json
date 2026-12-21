@@ -1,0 +1,357 @@
+{
+  "proxies": {
+    "de.bmw.infotainment.telematic.oapcontroller.OAPController": "*",
+    "de.bmw.infotainment.hmi.remote.RemoteHmi": "*",
+    "de.bmw.infotainment.hmi.remote.RemoteHmiApplication": "*",
+    "de.bmw.infotainment.hmi.entrypoint.EntryPoint": "*",
+    "de.bmw.infotainment.hmi.entrypoint.EntryPointManager": "*",
+    "de.bmw.infotainment.hmi.resourcemanagement.ResourceManager": "*",
+    "de.bmw.infotainment.hmi.resourcemanagement.ResourceBundle": "*",
+    "de.bmw.infotainment.hmi.resourcemanagement.StringBundle": "*",
+    "de.bmw.infotainment.hmi.hmicontext.HMIContext": {
+      "instances": [
+        "HMI_CID"
+      ],
+      "attributes": {
+        "currentDisplayLanguage": "rs"
+      }
+    },
+    "de.bmw.infotainment.telematic.oap.PrivateEntryPoint": {
+      "instances": [
+        "${userId}"
+      ],
+      "methods": [
+        "registerEntryPoint",
+        "unregisterEntryPoint",
+        "setSelected",
+        "setAvailability"
+      ]
+    },
+    "de.bmw.infotainment.telematic.oap.AppBookmarks": {
+      "instances": [
+        "${userId}"
+      ],
+      "methods": [
+        "registerBookmark"
+      ]
+    },
+    "de.bmw.infotainment.telematic.oap.WakeUpOnDemand": {
+      "instances": [
+        "${userId}"
+      ],
+      "methods": [
+        "registerParticipant",
+        "unregisterParticipant"
+      ]
+    },
+    "de.bmw.infotainment.telematic.oap.WodControl": {
+      "instances": "${userId}",
+      "methods": [
+        "offerService",
+        "stopOfferingService"
+      ]
+    },
+    "de.bmw.infotainment.telematic.provisioning.Provisioning": {
+      "instances": "1",
+      "broadcasts": [
+        "provisioningDataJSON"
+      ],
+      "methods": [
+        "getValueJSON",
+        "setFilterForProvisioningData"
+      ]
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": "*",
+    "de.bmw.infrastructure.EnvironmentalInformation": "*",
+    "de.bmw.infotainment.certification.Certification": "*",
+    "de.bmw.infotainment.personalization.SessionManager": {
+      "instances": "*",
+      "attributes": "*",
+      "broadcasts": [
+        "currentUserOnChange"
+      ]
+    },
+    "de.bmw.infotainment.navigation.guiding.GuidanceEventList": {
+      "instances": [
+        "Main_Instance"
+      ],
+      "methods": [
+        "queryContent"
+      ]
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusShowTimeDate": "rs",
+        "statusRangeTankStatus": "rs",
+        "displayRangeElectricVehicle": "rs",
+        "statusBordcomputerAverage": "rs",
+        "statusBordcomputerTravelData": "rs",
+        "statusBordcomputerElectricData": "rs",
+        "statusConsumptionAverageElectricVehicle": "rs",
+        "statusKombiSelection": "rs",
+        "timeDateUTC": "rs"
+      }
+    },
+    "de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding": {
+      "instances": [
+        "Main_Instance"
+      ],
+      "attributes": {
+        "waypoints": "rs"
+      }
+    },
+    "de.bmw.infotainment.navigation.guiding.Guidance": {
+      "instances": [
+        "Main_Instance"
+      ],
+      "attributes": {
+        "guidingProvider": "rs",
+        "conclusiveDart": "r",
+        "nextIntersection": "r"
+      }
+    },
+    "de.bmw.infotainment.a4a.carplay.CarPlayManager": {
+      "instances": [
+        "CarPlayManagerInst1"
+      ],
+      "attributes": {
+        "projectedGuidanceActive": "rs",
+        "projectedGuidanceMetadataAvailable": "rs"
+      }
+    },
+    "de.bmw.infotainment.sdi.aap.androidautoprojectedmanager.AndroidAutoProjectedManager": {
+      "instances": [
+        "AndroidAutoProjectedManagerInst1"
+      ],
+      "attributes": {
+        "projectedGuidanceActive": "rs",
+        "projectedGuidanceMetadataAvailable": "rs"
+      }
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusEngineSpeed2": "rs",
+        "statusEngineTemperature": "rs",
+        "statusBattery2": "rs"
+      }
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusCarSpeed2": "rs",
+        "highVoltageStorageInfoToExternal": "s",
+        "statusVehicleMass": "rs"
+      }
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusLongitudinalAccelerationMassCenter": "rs",
+        "statusLateralAccelerationMassCenter": "rs",
+        "statusInjectionVolume": "rs"
+      }
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusGearboxDrive": "s",
+        "DataPowerTrain2": "s"
+      }
+    },
+    "de.bmw.infotainment.misc.MDrive": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "dataDisplayGearbox": "s"
+      }
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusFESVehicleDynamicSwitchHMI": "rs",
+        "statusSwitchDriveDynamicSport2": "rs",
+        "statusActualValueTorque2": "rs"
+      }
+    },
+    "de.bmw.infotainment.drivingexcitement.Efficiencytainment2": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusBatteryTemperature": "rs",
+        "statusPowerRelativHybrid": "rs",
+        "statusChargeOfBatteryHybrid": "rs",
+        "statusOperatingModeHybrid": "rs"
+      }
+    },
+    "de.bmw.infotainment.lsc.LSCDataSink": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusHighVoltageStorage": "s"
+      }
+    },
+    "de.bmw.infrastructure.analytics.BasicDataSet": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "basicDataSet": "s"
+      }
+    },
+    "de.bmw.infotainment.vehicle.Charging": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusChargingCable": "rs",
+        "displayChargingStatus": "s",
+        "lastStateCallCharging": "s"
+      }
+    },
+    "de.bmw.infotainment.connectivity.telephony.ConnectivityAggregator": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "aggregatedCallState": "rs"
+      }
+    },
+    "de.bmw.body.Light": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "StatusFunctionsIndicators": "s",
+        "IndicatorSteeringColumn": "s",
+        "IndicatorSteeringColumnComplete": "s"
+      }
+    },
+    "de.bmw.infotainment.vehicle.TPMS": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusTyrePressure": "rs",
+        "statusTyreTemperature": "rs",
+        "statusTargetTyrePressure": "rs"
+      }
+    },
+    "de.bmw.chassis.VehicleStabilizationManagement": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "StabilizationManagement": "s"
+      }
+    },
+    "de.bmw.powertrain.AcceleratorPedal": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "AngleAcceleratorPedal": "s"
+      }
+    },
+    "de.bmw.infotainment.resetlogic.ResetLogic3": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "bcDataAll": "rs"
+      }
+    },
+    "de.bmw.infotainment.resetlogic.ResetLogic": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "bcDataAll": "rs",
+        "averageConsumption": "rs"
+      }
+    },
+    "de.bmw.infotainment.ConsumptionHistory3": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "resetOption": "rs"
+      }
+    },
+    "de.bmw.infotainment.drivingexcitement.Efficiencytainment": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusReasonPowerUpCombustionEngine": "rs"
+      }
+    },
+    "de.bmw.infotainment.climate.Climate2": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusTemperatureInside": "rs",
+        "statusACFront": "rs",
+        "statusACFrontFunctions": "rs",
+        "statusAirConditionDRStatus": "rs",
+        "statusActualValuePowerACCompressor": "rs"
+      }
+    },
+    "de.bmw.infotainment.climate.climatemaster.ClimateMaster": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusClimateSystemOn": "rs",
+        "statusAirCondAC": "rs",
+        "statusAirCondMaxAC": "rs",
+        "statusTemperature": "rs"
+      }
+    },
+    "de.bmw.infotainment.hmi.hmimediastate.HmiMediaState": {
+      "instances": [
+        "HMI_CID"
+      ],
+      "attributes": {
+        "playerMetadata": "rs",
+        "mainMenuMetadata": "rs",
+        "trackProgress": "rs",
+        "coverArt": "rs"
+      }
+    },
+    "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
+      "instances": [
+        "CarPlayMedia"
+      ],
+      "attributes": {
+        "currentItemMetadata": "rs",
+        "currentItemTime": "rs",
+        "playerState": "rs"
+      }
+    }
+  },
+  "services": {
+    "de.bmw.infotainment.telematic.oap.AppStatus": {
+      "instances": [
+        "${userId}"
+      ]
+    }
+  }
+}

@@ -1,0 +1,14 @@
+This distribution includes modified cluster components from Hyperionism's
+idrive7-cockpit-plus 0.9.29, GPL version 3 (see LICENSE).
+https://github.com/Hyperionism/idrive7-cockpit-plus
+Adapted for Maps by the idrive7-apps RU project. The display, local layout,
+navigation descriptions and signal decoders use Maps' renderer connection
+and read-only subscriptions. No separate app, telemetry probe or UDS service.
+Source, including the modifications and build scripts
+https://github.com/silinyuriy/idrive7-apps/tree/main/cockpit-plus/src/idrive-apps
+
+Canvas, Redline navigation arrows and kit code from cauliflowermossgrape,
+MIT license in LICENSE-Panel-kit.txt. Font atlases from the kit under the
+Ubuntu Font License and SIL OFL in LICENSE-Ubuntu-font.txt and LICENSE-Barlow.txt.
+JPEG decoder, Copyright 2011 notmasteryet, Apache License version 2.0,
+see LICENSE-Apache-2.0.txt. Original notices retained.

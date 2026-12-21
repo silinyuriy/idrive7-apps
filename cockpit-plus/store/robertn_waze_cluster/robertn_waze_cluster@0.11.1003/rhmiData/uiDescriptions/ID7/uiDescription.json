@@ -1,0 +1,3746 @@
+{
+  "schemaVersion": "1.3.0",
+  "containers": {
+    "1": {
+      "type": "state",
+      "name": "ST_OnlineApps_WazeCluster",
+      "components": {
+        "10": {
+          "type": "title",
+          "name": "wocTitle",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "SID_WOC_TITLE",
+                "type": "StringId"
+              }
+            }
+          ]
+        },
+        "92": {
+          "type": "label",
+          "name": "wocHeadGeneral",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "General",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "62": {
+          "type": "dropDownMenu",
+          "name": "wocShowOn",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "cells": {
+            "HeaderText": {
+              "value": "Show on",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Cluster",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "HUD (experimental)",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Cluster and HUD (experimental)",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Off",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "63": {
+          "type": "checkBox",
+          "name": "wocProfile",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Own settings for this driver",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "64": {
+          "type": "label",
+          "name": "wocProfileStatus",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "21": {
+          "type": "label",
+          "name": "wocMap",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Cluster map: Off",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "75": {
+          "type": "checkBox",
+          "name": "wocFullview",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Cluster overlays",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "35": {
+          "type": "checkBox",
+          "name": "wocGuide",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Hide BMW's turn box",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "39": {
+          "type": "button",
+          "name": "wocLogs",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Logs",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "93": {
+          "type": "label",
+          "name": "wocHeadHud",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "HUD",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "50": {
+          "type": "label",
+          "name": "wocHud",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "HUD map: —",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "61": {
+          "type": "checkBox",
+          "name": "wocHudKeep",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Keep HUD map over BMW's pop-ups",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "52": {
+          "type": "slider",
+          "name": "wocHudSize",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "TextDescription": {
+                "value": "Size: —",
+                "type": "Text"
+              },
+              "TextDescriptionVisible": {
+                "value": true,
+                "type": "Bool"
+              },
+              "MiddleIndicatorVisible": {
+                "value": false,
+                "type": "Bool"
+              },
+              "MinValue": {
+                "value": 0,
+                "type": "SInt"
+              },
+              "MaxValue": {
+                "value": 11,
+                "type": "SInt"
+              },
+              "NumberOfSteps": {
+                "value": 11,
+                "type": "SInt"
+              }
+            }
+          ]
+        },
+        "55": {
+          "type": "label",
+          "name": "wocHudPos",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Position: —",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "56": {
+          "type": "button",
+          "name": "wocHudLeft",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move left",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "57": {
+          "type": "button",
+          "name": "wocHudRight",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move right",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "58": {
+          "type": "button",
+          "name": "wocHudUp",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move up",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "59": {
+          "type": "button",
+          "name": "wocHudDown",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move down",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "60": {
+          "type": "button",
+          "name": "wocHudCentre",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Centre",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "95": {
+          "type": "label",
+          "name": "wocEtaHead",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "HUD ETA",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "65": {
+          "type": "checkBox",
+          "name": "wocEta",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Show arrival on HUD",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": true,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "66": {
+          "type": "dropDownMenu",
+          "name": "wocEtaPlace",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Bottom right",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Top right",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "ETA placement",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "67": {
+          "type": "label",
+          "name": "wocEtaStatus",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "ETA: Waiting for route data",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "68": {
+          "type": "label",
+          "name": "wocEtaPos",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "ETA offset: 0, 0",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "69": {
+          "type": "button",
+          "name": "wocEtaLeft",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move ETA left",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "70": {
+          "type": "button",
+          "name": "wocEtaRight",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move ETA right",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "71": {
+          "type": "button",
+          "name": "wocEtaUp",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move ETA up",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "72": {
+          "type": "button",
+          "name": "wocEtaDown",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Move ETA down",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "73": {
+          "type": "button",
+          "name": "wocEtaReset",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Reset ETA position",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "74": {
+          "type": "button",
+          "name": "wocEtaElement",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "ETA element: All hints",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "90": {
+          "type": "label",
+          "name": "wocHeadCarPlay",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "CarPlay",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "20": {
+          "type": "label",
+          "name": "wocStatus",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Status: Connecting…",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "32": {
+          "type": "button",
+          "name": "wocEnable",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Patch",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "33": {
+          "type": "button",
+          "name": "wocDisable",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Remove patch",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "29": {
+          "type": "label",
+          "name": "wocWifi",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "30": {
+          "type": "label",
+          "name": "wocWifiHint",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "91": {
+          "type": "label",
+          "name": "wocHeadAa",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Android Auto",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "22": {
+          "type": "label",
+          "name": "wocAaStatus",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Status: Connecting…",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "23": {
+          "type": "button",
+          "name": "wocAaEnable",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Patch",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "24": {
+          "type": "button",
+          "name": "wocAaDisable",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Remove patch",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "28": {
+          "type": "label",
+          "name": "wocAaZoom",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Zoom: —",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "25": {
+          "type": "button",
+          "name": "wocAaZoomOut",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Zoom out",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "26": {
+          "type": "button",
+          "name": "wocAaZoomIn",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Zoom in",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "27": {
+          "type": "checkBox",
+          "name": "wocAaCard",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Hide phone's turn card",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "34": {
+          "type": "button",
+          "name": "wocRestart",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Restart head unit",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "36": {
+          "type": "label",
+          "name": "wocRestartStatus",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "76": {
+          "type": "button",
+          "name": "wocPanelSettings",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Приборная панель",
+                "type": "Text"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "2": {
+      "type": "state",
+      "name": "ST_OnlineApps_WazeClusterLogs",
+      "properties": {
+        "ParentState": {
+          "value": 1,
+          "type": "UInt"
+        }
+      },
+      "components": {
+        "80": {
+          "type": "title",
+          "name": "wocLogsTitle",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "SID_WOC_LOGS",
+                "type": "StringId"
+              }
+            }
+          ]
+        },
+        "37": {
+          "type": "button",
+          "name": "wocCapture",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Start capture",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "38": {
+          "type": "label",
+          "name": "wocCaptureStatus",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Capture: Unavailable",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "81": {
+          "type": "button",
+          "name": "wocLogsSave",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Save logs",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "82": {
+          "type": "label",
+          "name": "wocLogsStatus",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Saved logs: Connecting…",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "83": {
+          "type": "label",
+          "name": "wocLogsQr",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {}
+          ]
+        },
+        "84": {
+          "type": "label",
+          "name": "wocLogsUrl",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Address: —",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "85": {
+          "type": "label",
+          "name": "wocLogsRow1",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "86": {
+          "type": "label",
+          "name": "wocLogsRow2",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "87": {
+          "type": "label",
+          "name": "wocLogsRow3",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "88": {
+          "type": "label",
+          "name": "wocLogsRow4",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "89": {
+          "type": "label",
+          "name": "wocLogsRow5",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "",
+                "type": "Text"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "3": {
+      "type": "state",
+      "name": "ST_OnlineApps_WazeClusterPanel",
+      "properties": {
+        "ParentState": {
+          "value": 1,
+          "type": "UInt"
+        }
+      },
+      "components": {
+        "109": {
+          "type": "title",
+          "name": "panelTitle",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Настройки приборной панели",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "110": {
+          "type": "dropDownMenu",
+          "name": "panel_section",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Навигация",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Карта и скорость",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Под скоростью",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Правая часть панели",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Показания приборов",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Единицы измерения",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Положение элементов",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Раздел",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "111": {
+          "type": "checkBox",
+          "name": "panel_clusterTurnCard",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Показывать следующий манёвр",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": true,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "112": {
+          "type": "dropDownMenu",
+          "name": "panel_turnCardTriggerM",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "За 200 м",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "За 350 м",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "За 500 м",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "За 800 м",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Всегда",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "До манёвра",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 4,
+              "type": "UInt"
+            }
+          }
+        },
+        "113": {
+          "type": "dropDownMenu",
+          "name": "panel_turnCardAlign",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Стрелка в центре",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Автоматически",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Всё по центру",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "По левому краю",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Стрелка и текст",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "114": {
+          "type": "dropDownMenu",
+          "name": "panel_turnCardScale",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Компактный · 85 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Обычный · 100 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Крупный · 115 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Очень крупный · 130 %",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Размер подсказки",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 1,
+              "type": "UInt"
+            }
+          }
+        },
+        "115": {
+          "type": "dropDownMenu",
+          "name": "panel_turnCardPlate",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Лёгкое затемнение",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Матовый",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Тёмный",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Только обводка",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Без фона",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Фон подсказки",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 2,
+              "type": "UInt"
+            }
+          }
+        },
+        "116": {
+          "type": "checkBox",
+          "name": "panel_clusterEtaPill",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Время прибытия, время в пути и расстояние",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": true,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "117": {
+          "type": "dropDownMenu",
+          "name": "panel_etaPillScale",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Компактный · 85 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Обычный · 100 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Крупный · 115 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Очень крупный · 130 %",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Размер строки",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 1,
+              "type": "UInt"
+            }
+          }
+        },
+        "118": {
+          "type": "dropDownMenu",
+          "name": "panel_etaPillPlate",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Лёгкое затемнение",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Матовый",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Стекло",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Только обводка",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Без фона",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Фон строки",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "119": {
+          "type": "dropDownMenu",
+          "name": "panel_mapHostMode",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "На всю панель",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "По центру с подсказками",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Штатный вид BMW",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Вид карты",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "120": {
+          "type": "dropDownMenu",
+          "name": "panel_nativeMapZoom",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "100 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "110 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "120 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "130 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "140 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "150 %",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Масштаб центральной карты",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 4,
+              "type": "UInt"
+            }
+          }
+        },
+        "121": {
+          "type": "dropDownMenu",
+          "name": "panel_mapBezelFeather",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Обычные",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Узкие",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Широкие",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Своя ширина",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Края карты",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "122": {
+          "type": "dropDownMenu",
+          "name": "panel_mapBezelFeatherCustomPx",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "28 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "36 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "44 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "52 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "60 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "68 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "76 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "84 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "96 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "108 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "120 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "130 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "145 пикс.",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "160 пикс.",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Ширина перехода",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 3,
+              "type": "UInt"
+            }
+          }
+        },
+        "123": {
+          "type": "dropDownMenu",
+          "name": "panel_clusterSpeedOverlay",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Автоматически",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Показывать",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Штатная с картой по центру",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Скорость",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "124": {
+          "type": "dropDownMenu",
+          "name": "panel_speedDisplayOffset",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Без поправки",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Как у BMW (расчёт)",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "+1",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "+2",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "+3",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "+4",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "+5",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "+6",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "−1",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "−2",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Поправка скорости",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "125": {
+          "type": "dropDownMenu",
+          "name": "panel_speedFontStyle",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Спортивный",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Классический",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Шрифт скорости",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "126": {
+          "type": "dropDownMenu",
+          "name": "panel_speedScale",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Компактный · 85 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Обычный · 100 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Крупный · 115 %",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Очень крупный · 130 %",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Размер скорости",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 1,
+              "type": "UInt"
+            }
+          }
+        },
+        "127": {
+          "type": "dropDownMenu",
+          "name": "panel_speedPlate",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Без фона",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Лёгкое затемнение",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Матовый",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Стекло",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Только обводка",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Фон скорости",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "128": {
+          "type": "dropDownMenu",
+          "name": "panel_belowSpeedLine1",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Расход",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Скрыть",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Первая строка",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 1,
+              "type": "UInt"
+            }
+          }
+        },
+        "129": {
+          "type": "dropDownMenu",
+          "name": "panel_belowSpeedLine2",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Мощность",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Скрыть",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Вторая строка",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 1,
+              "type": "UInt"
+            }
+          }
+        },
+        "130": {
+          "type": "dropDownMenu",
+          "name": "panel_belowSpeedPlate",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Без фона",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Лёгкое затемнение",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Матовый",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Стекло",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Только обводка",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Фон показаний",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "131": {
+          "type": "dropDownMenu",
+          "name": "panel_gearDisplay",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Под скоростью",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Рядом с D",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Скрыть",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Передача",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "132": {
+          "type": "dropDownMenu",
+          "name": "panel_brakeIndicator",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Шкала и значение",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Только шкала",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Скрыть",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Торможение",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "133": {
+          "type": "checkBox",
+          "name": "panel_iceChargeBar",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Зарядка от двигателя у гибрида",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": true,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "134": {
+          "type": "checkBox",
+          "name": "panel_widgetMedia",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Музыка",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": true,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "135": {
+          "type": "checkBox",
+          "name": "panel_mediaBackdrop",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Обложка альбома на фоне",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": true,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "136": {
+          "type": "checkBox",
+          "name": "panel_mediaShowAlbum",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Название альбома",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "137": {
+          "type": "checkBox",
+          "name": "panel_widgetTrip",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Сведения о поездке",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": true,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "138": {
+          "type": "checkBox",
+          "name": "panel_widgetTpms",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Давление и температура шин",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": true,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "139": {
+          "type": "checkBox",
+          "name": "panel_smartAlerts",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Предупреждения о состоянии автомобиля",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": true,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "140": {
+          "type": "dropDownMenu",
+          "name": "panel_cornerLeftDisplay",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Масло и охлаждающая жидкость",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Масло двигателя и коробки",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Скрыть",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Слева внизу",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "141": {
+          "type": "dropDownMenu",
+          "name": "panel_cornerRightDisplay",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Автоматически",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Заряд АКБ 12 В",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Температура батареи",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Температура коробки",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Напряжение АКБ",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Температура воздуха на впуске",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Заряд тяговой батареи",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Скрыть",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Справа внизу",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "142": {
+          "type": "checkBox",
+          "name": "panel_cabinTempDisplay",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Температура в салоне",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": true,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "143": {
+          "type": "checkBox",
+          "name": "panel_hvSocGauge",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Заряд тяговой батареи",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": true,
+                "type": "Bool"
+              }
+            }
+          ]
+        },
+        "144": {
+          "type": "dropDownMenu",
+          "name": "panel_coldOilC",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "65 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "70 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "75 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "80 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "85 °C",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Прогрев масла",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 2,
+              "type": "UInt"
+            }
+          }
+        },
+        "145": {
+          "type": "dropDownMenu",
+          "name": "panel_oilWarnC",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "105 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "110 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "115 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "118 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "120 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "125 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "130 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "135 °C",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Перегрев масла",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 3,
+              "type": "UInt"
+            }
+          }
+        },
+        "146": {
+          "type": "dropDownMenu",
+          "name": "panel_coolantWarnC",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "95 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "100 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "105 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "108 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "110 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "115 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "120 °C",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Перегрев антифриза",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 3,
+              "type": "UInt"
+            }
+          }
+        },
+        "147": {
+          "type": "dropDownMenu",
+          "name": "panel_gearboxWarnC",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "95 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "100 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "105 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "110 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "115 °C",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "120 °C",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Перегрев коробки",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 2,
+              "type": "UInt"
+            }
+          }
+        },
+        "148": {
+          "type": "dropDownMenu",
+          "name": "panel_vehicle",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Автоматически",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Электромобиль",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Гибрид",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "ДВС",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Тип привода",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "149": {
+          "type": "dropDownMenu",
+          "name": "panel_unitSystem",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Как в автомобиле",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "США",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Метрическая",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Великобритания",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Система единиц",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "150": {
+          "type": "dropDownMenu",
+          "name": "panel_tempUnit",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Автоматически",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "°F",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "°C",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Температура",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "151": {
+          "type": "dropDownMenu",
+          "name": "panel_evEffUnit",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Автоматически",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "мили/кВт·ч",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "кВт·ч/100 км",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Вт·ч/миля",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Электроэнергия",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "152": {
+          "type": "dropDownMenu",
+          "name": "panel_fuelEffUnit",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Автоматически",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "миль/галлон США",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "миль/галлон (брит.)",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "л/100 км",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "км/л",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Расход топлива",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "153": {
+          "type": "dropDownMenu",
+          "name": "panel_pressUnit",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Автоматически",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "psi",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "бар",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Давление",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "154": {
+          "type": "dropDownMenu",
+          "name": "panel_posTarget",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "Карточка манёвра",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Текст манёвра",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Строка поездки",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Скорость",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Передача",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "Вся панель",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Элемент",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 0,
+              "type": "UInt"
+            }
+          }
+        },
+        "155": {
+          "type": "dropDownMenu",
+          "name": "panel_posStep",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "ItemText": {
+                "value": "2 пикселя",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "10 пикселей",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "30 пикселей",
+                "type": "Text"
+              }
+            }
+          ],
+          "cells": {
+            "HeaderText": {
+              "value": "Шаг",
+              "type": "Text"
+            },
+            "SelectedItem": {
+              "value": 1,
+              "type": "UInt"
+            }
+          }
+        },
+        "156": {
+          "type": "button",
+          "name": "panel_left",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Сдвинуть влево",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "157": {
+          "type": "button",
+          "name": "panel_right",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Сдвинуть вправо",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "158": {
+          "type": "button",
+          "name": "panel_up",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Сдвинуть вверх",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "159": {
+          "type": "button",
+          "name": "panel_down",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Сдвинуть вниз",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "160": {
+          "type": "button",
+          "name": "panel_reset",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Вернуть исходное положение",
+                "type": "Text"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
