@@ -15,6 +15,7 @@ SNAPSHOT = ROOT / 'tools/upstream-review.json'
 BASE = 'cauliflowermossgrape/idrive7-apps'
 GARAGE = 'Paget96/Paget96-Garage'
 MAPS = 'robertnisipeanu/idrive-apps'
+COCKPIT = 'Hyperionism/idrive7-cockpit-plus'
 STORE = 'robertnisipeanu/mgu-store'
 RGB = 'gavincunningham2003-dot/bmw'
 SZS = 'SzymonStach19/ambient-modes'
@@ -32,6 +33,7 @@ OWNERS = {
     BASE: BASE_IDS + list(NATIVE),
     GARAGE: [ALIASES.get(i, i) for i in GARAGE_IDS],
     MAPS: MAP_IDS,
+    COCKPIT: ['id7_cockpit_plus', 'cockpit-fullview'],
     SZS: ['szs_ambient'],
     RGB: ['ambient_rgb'],
     'pinguinooo/idrive7-apps': ['adam_vitals'],
@@ -40,6 +42,8 @@ OWNERS = {
 }
 # References and external applications are monitored without importing them.
 FILES = {
+    COCKPIT: {'id7_cockpit_plus': 'apps/id7_cockpit_plus/app.json',
+              'cockpit-fullview': 'tools/cockpit-fullview/component.json'},
     BASE: {**{i: 'apps/' + i + '/app.json' for i in BASE_IDS}, **NATIVE},
     'pinguinooo/idrive7-apps': {'adam_vitals': 'apps/adam_vitals/app.json'},
     'hexlay/idrive7-system-monitor': {'sys_monitor': 'apps/sys_monitor/app.json'},
@@ -206,15 +210,19 @@ def pinned_sources(root=ROOT):
     # Compare like with like. RU version numbers are independent of their bases.
     # Update these source versions only after a reviewed port, never on a scan.
     ambient = read(root / 'third-party/ambient-comparison/sources.json')
-    maps = read(root / 'maps-x400/reviewed-upstream.json')['components']
+    # Original idrive-apps at 115018dc before the Cockpit+ FullView patch.
+    maps = {'cluster-render': '0.9.4', 'waze-on-cluster': '0.16.0', 'robertn_waze_cluster': '0.7.1'}
+    reference = read(root / 'cockpit-plus/reference-catalog.json')['components']
+    cockpit = {c['id']: c['version'] for c in reference if c['id'] in OWNERS[COCKPIT]}
+    require(set(cockpit) == set(OWNERS[COCKPIT]), 'Review Cockpit+ source pins')
     garage = {i['id']: i['version'] for i in ambient['official'] if i['id'] in GARAGE_IDS}
     # Seven other apps were ported from Paget96-Garage d655b4ff.
     garage.update({'p96_datalog': '1.3.166', 'p96_electric': '0.1.108',
                    'p96_exhaust': '1.2.143', 'p96_health': '1.4.68', 'p96_hud': '0.1.139',
                    'p96_roadconditions': '1.0.51', 'p96_standby': '1.1.139'})
     require(set(garage) == set(GARAGE_IDS), 'Review Garage source pins')
-    require(set(maps) == set(MAP_IDS), 'Review X400 source pins')
-    return {GARAGE: garage, MAPS: {k: v['version'] for k, v in maps.items()},
+    require(set(maps) == set(MAP_IDS), 'Review map source pins')
+    return {GARAGE: garage, MAPS: maps, COCKPIT: cockpit,
             SZS: {'szs_ambient': ambient['szs']['version']},
             'arefahmad/idrive7-apps': {'aref_eta': '1.37.0'}}
 

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RENDERER = "third-party/ambient-ru/store/p96-renderd"
 MODELS = {"garage_car.bin", "garage_drift.bin"}
 MIB = 1024 * 1024
+UNPACKED = {"cluster-render", "waze-on-cluster", "cockpit-fullview", "robertn_waze_cluster"}
 
 
 def git(*args):
@@ -19,6 +20,8 @@ def git(*args):
 
 
 def omitted(name):
+    if name.startswith("cockpit-plus/packages/") and name.endswith(".tgz"):
+        return Path(name).name.partition("@")[0] in UNPACKED
     return (name in {f"{RENDERER}/{asset}" for asset in MODELS}
             or name.startswith("docs/media/") and name.endswith((".gif", ".webp", ".mp4"))
             or name.startswith("docs/screens/") and name.endswith(".png"))
@@ -46,6 +49,20 @@ def check(ref, archive):
             if expanded > 200 * MIB:
                 raise SystemExit("Unpacked Store build exceeds 200 MiB")
             actual.add(member.name.partition("/")[2])
+    if "cockpit-plus/tools/store.py" in tracked:
+        # The app still needs its exact archive. The other four use the
+        # expanded directories in both the path download and the fallback.
+        repo = json.loads(git("show", f"{ref}:mgu-repo.json"))
+        for item in repo["components"]:
+            if item["id"] == "id7_cockpit_plus":
+                inputs = {*item["build"]["shared"], item["build"]["node"],
+                          item["path"] + "/app.json", item["path"] + "/icon.png"}
+                if not inputs <= actual:
+                    raise SystemExit("Missing Cockpit+ build inputs in Store archive")
+            if item["id"] in UNPACKED:
+                manifest = "mgu-app.json" if item["kind"] == "app" else "component.json"
+                if item["path"] + "/" + manifest not in actual:
+                    raise SystemExit("Missing Store input for " + item["id"])
     if expected != actual:
         raise SystemExit(f"Missing files: {sorted(expected - actual)[:10]}\n"
                          f"Unexpected files: {sorted(actual - expected)[:10]}")

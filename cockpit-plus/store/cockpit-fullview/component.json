@@ -1,0 +1,32 @@
+{
+  "id": "cockpit-fullview",
+  "kind": "tool",
+  "version": "1.1.0",
+  "title": "Cockpit+ FullView Companion",
+  "description": "Configures waze-on-cluster for pure 1632x720 FullView CarPlay/AMAP/Baidu map projection alongside Cockpit+ by disabling overlapping C++ speed/guidance/trip pods cleanly and reversibly",
+  "author": "Hyperionism",
+  "mguHmi": [
+    "ID7"
+  ],
+  "uninstallable": true,
+  "files": [
+    {
+      "path": "cockpit_fullview.js",
+      "mode": "0755",
+      "sha256": "6144b8fd809c0e20c64c60dae37f3eece676e56e927c807ae62ccea7b8de08a3",
+      "from": "files/cockpit_fullview.js"
+    }
+  ],
+  "units": [],
+  "restart": [],
+  "activate": [
+    "node",
+    "cockpit_fullview.js",
+    "activate"
+  ],
+  "deactivate": [
+    "node",
+    "cockpit_fullview.js",
+    "deactivate"
+  ]
+}

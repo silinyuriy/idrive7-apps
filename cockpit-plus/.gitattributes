@@ -2,3 +2,4 @@
 src/** -text
 *.tgz binary
 *.font binary
+store/** -text

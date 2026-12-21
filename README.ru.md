@@ -6,6 +6,8 @@
 
 **Русская редакция** · [Текущее состояние и версии](PROJECT_STATUS.md) · [Проверенные экраны](https://idrive7-ru-catalog-yuriy.wryjive6.chatgpt.site/).
 
+**[Cockpit+ 0.9.1030 и Maps on cluster 0.7.1001](cockpit-plus/README.md)** · Установка через MGU Store, выбор вида карты на приборной панели и настройка подсказок на проекции.
+
 **Подсветка салона** · [Русские Ambient RGB, Ambient и Lights](third-party/ambient-ru/README.md) входят в основной источник `silinyuriy/idrive7-apps`, ветка `main`. Обновите список в MGU Store и отключите отдельные каталоги с теми же ID. Наша «Подсветка» в меню называется Ambient config. Одновременно используйте только один контроллер, включая автозапуск.
 
 **«Подсветка» 2.8.18:** добавлена сохраняемая схема **Tiffany / розовый** для верхних и нижних зон салона. [Как включить](apps/ambient_config/README.ru.md).

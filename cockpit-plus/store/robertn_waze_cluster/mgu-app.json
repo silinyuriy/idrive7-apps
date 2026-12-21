@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "robertn_waze_cluster",
+  "version": "0.7.1001",
+  "tree": "robertn_waze_cluster@0.7.1001",
+  "modules": [
+    "src/robertn_waze_cluster.js",
+    "src/i18n.js",
+    "src/locales.js",
+    "src/waze_cluster_control.js",
+    "src/logs_control.js",
+    "src/qr.js",
+    "src/qrcodegen.js",
+    "src/profile_sync.js",
+    "src/cluster_render_client.js",
+    "src/cluster_render_text.js",
+    "src/hud_eta_font.js",
+    "src/hud_eta_route.js",
+    "src/hud_eta_runtime.js",
+    "src/hud_nav_route.js",
+    "src/redline_nav.js"
+  ],
+  "onDemand": [
+    "src/qrcodegen.js"
+  ],
+  "sdk": [
+    "oap-sdk/src/core/OnlineApp.js",
+    "oap-sdk/src/logging/logging",
+    "oap-sdk/src/someip/someipBuilders"
+  ],
+  "fastStart": true
+}

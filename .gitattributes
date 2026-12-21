@@ -16,3 +16,10 @@ kit/renderd/prebuilt/mgu-renderd binary
 /docs/screens/**/*.png export-ignore
 /third-party/ambient-ru/store/p96-renderd/garage_car.bin export-ignore
 /third-party/ambient-ru/store/p96-renderd/garage_drift.bin export-ignore
+
+# These four packages are also present as Store inputs in cockpit-plus/store.
+# The scripted Cockpit+ app needs its original tgz in both download modes.
+/cockpit-plus/packages/cluster-render@*.tgz export-ignore
+/cockpit-plus/packages/waze-on-cluster@*.tgz export-ignore
+/cockpit-plus/packages/cockpit-fullview@*.tgz export-ignore
+/cockpit-plus/packages/robertn_waze_cluster@*.tgz export-ignore

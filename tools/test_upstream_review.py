@@ -18,6 +18,17 @@ class ReviewTests(unittest.TestCase):
         self.assertIn('p96_lights', local)
         self.assertIn('silin_standby', local)
         self.assertNotIn('p96_standby', local)
+        self.assertIn('id7_cockpit_plus', local)
+        self.assertIn('cockpit-fullview', local)
+
+    def test_cockpit_source_pins_are_independent_of_store_versions(self):
+        pins = review.pinned_sources()
+        self.assertEqual(set(pins[review.COCKPIT]), {'id7_cockpit_plus', 'cockpit-fullview'})
+        self.assertEqual(set(pins[review.MAPS]), set(review.MAP_IDS))
+        sources = review.read(review.SNAPSHOT)['sources']
+        sources[review.COCKPIT]['products']['id7_cockpit_plus']['version'] = '99.0.0'
+        self.assertIn((review.COCKPIT, 'id7_cockpit_plus', pins[review.COCKPIT]['id7_cockpit_plus'],
+                       '99.0.0'), list(review.pending(sources)))
 
     def test_missing_standalone_store_fonts_rejects_snapshot(self):
         snapshot = review.read(review.SNAPSHOT)
