@@ -117,7 +117,7 @@ int main() {
     def test_changed_anchor_fails_before_writes(self):
         with tempfile.TemporaryDirectory(prefix='maps-hud-anchor-') as tmp:
             root = Path(tmp)
-            for name in {e['file'] for f in ('patches.json','carplay-guide.json','hud-fixed-map.json','carplay-preload.json')
+            for name in {e['file'] for f in ('patches.json','carplay-guide.json','hud-fixed-map.json','carplay-preload.json','carplay-early.json','fullview.json')
                          for e in json.loads((HERE / f).read_text())['replacements']}:
                 dest = root / name
                 dest.parent.mkdir(parents=True, exist_ok=True)

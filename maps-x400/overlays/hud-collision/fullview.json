@@ -1,0 +1,135 @@
+{
+  "schema": 1,
+  "replacements": [
+    {
+      "file": "src/layer.h",
+      "old": "    bool x400_eta_over_map = false;",
+      "new": "    bool x400_eta_over_map = false;\n    bool x400_anchor = false, x400_mask = false;  // assigned by the renderer only"
+    },
+    {
+      "file": "src/compositor.h",
+      "old": "    ~Compositor() override;",
+      "new": "    ~Compositor() override;\n    bool fullview_ready();  // ID7 only, opt-in and fail closed"
+    },
+    {
+      "file": "src/compositor.h",
+      "old": "    int atlas_fx_ = 0, block_fx_ = 0, image_fx_ = 0;",
+      "new": "    int atlas_fx_ = 0, block_fx_ = 0, image_fx_ = 0;\n    bool fullview_tried_ = false;\n    int fullview_atlas_ = 0, fullview_block_ = 0;"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "#include \"compositor.h\"",
+      "new": "#include \"compositor.h\"\n#include \"cockpit_fullview.h\""
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "    if (atlas_fx_) gpu_->drop_effect(atlas_fx_);",
+      "new": "    if (atlas_fx_) gpu_->drop_effect(atlas_fx_);\n    if (fullview_atlas_) gpu_->drop_effect(fullview_atlas_);\n    if (fullview_block_) gpu_->drop_effect(fullview_block_);"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "bool Compositor::texts()",
+      "new": "// Never borrow the HUD fallback scene, even after an unknown-content refusal.\nbool Compositor::fullview_ready()\n{\n    const int m = slots_->index(\"map\"), p = slots_->index(\"panel\");\n    if (m < 0 || p < 0) return false;\n    const TargetSpec &map = slots_->targets()[m], &panel = slots_->targets()[p];\n    if (map.width != 1088 || map.height != 480 || map.slot != 0x100 ||\n        panel.width != 1920 || panel.height != 720 || panel.slot != 0x203 ||\n        panel.scene_id != 0x010004f8 || panel.take_over_stock || panel.content_class != 0)\n        return false;\n    if (!fullview_tried_) {\n        fullview_tried_ = true;\n        std::string err;\n        const std::string common(kFullViewCommon);\n        fullview_atlas_ = gpu_->effect(kQuadVertexShader, (common + kFullViewAtlas).c_str(), &err);\n        if (fullview_atlas_)\n            fullview_block_ = gpu_->effect(kQuadVertexShader, (common + kFullViewBlock).c_str(), &err);\n        if (!fullview_atlas_ || !fullview_block_)\n            log_warn(\"X400: FullView unavailable: %s\", err.c_str());\n    }\n    return fullview_atlas_ && fullview_block_;\n}\n\nbool Compositor::texts()"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "    e.layer.reset(new VideoLayer(id, target, ++seq_, pacer_for(target), atlas_fx_, block_fx_, vp, now_ms));",
+      "new": "    // Fix both effects at creation: even an old frame during unhost\n    // or a switch from packed motion to the atlas stays masked.\n    e.layer.reset(new VideoLayer(id, target, ++seq_, pacer_for(target),\n                                 lp.x400_mask ? fullview_atlas_ : atlas_fx_,\n                                 lp.x400_mask ? fullview_block_ : block_fx_, vp, now_ms));"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "    return p.rotate == 0 && p.sx == 1 && p.sy == 1 && p.rect.w == vp.w && p.rect.h == vp.h && !(p.rect.x & 1) &&",
+      "new": "    return !p.x400_mask && p.rotate == 0 && p.sx == 1 && p.sy == 1 && p.rect.w == vp.w && p.rect.h == vp.h && !(p.rect.x & 1) &&"
+    },
+    {
+      "file": "src/video_layer.cpp",
+      "old": "    if (g_ && s.drawn && opaque_ && s.opacity * s.fade >= 1.0f && !s.turned)",
+      "new": "    if (!params.x400_mask && g_ && s.drawn && opaque_ && s.opacity * s.fade >= 1.0f && !s.turned)"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "                                 {\"host_edge\", \"1\"},",
+      "new": "                                 {\"host_edge\", \"1\"},\n                                 {\"fullview_x400\", backend_ == \"id7\" && c.app == \"maps_x400_fullview\" &&\n                                                    comp_->fullview_ready() ? \"1\" : \"0\"},"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "    // Only the reviewed HUD map producer is exempt from the annotation guard.",
+      "new": "    if (c.app == \"maps_x400_fullview\") {\n        if (backend_ != \"id7\" || kind != \"image\" || spec.name != \"panel\" || !comp_->fullview_ready()) {\n            error(c, \"layer\", ref, \"FullView needs the dedicated ID7 panel\");\n            return;\n        }\n        lp.x400_anchor = true;\n        lp.yield = true;\n        lp.contend = false;\n    }\n    // Only the reviewed HUD map producer is exempt from the annotation guard."
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "    if (from_layers ? !comp_->host_layers(c.id, into, hosted, h, &err) : !comp_->host(c.id, scene, hosted, h, &err)) {",
+      "new": "    if (c.app == \"maps_x400_fullview\" &&\n        (backend_ != \"id7\" || !from_layers || slots_->targets()[into].name != \"panel\" ||\n         from.name != \"map\" || !comp_->fullview_ready() || !h.shown || h.hide ||\n         h.rect.x != 144 || h.rect.y != 64 || h.rect.w != 1632 || h.rect.h != 540 ||\n         h.src.x || h.src.y || h.src.w != 1088 || h.src.h != 480)) {\n        refuse(\"unsupported X400 FullView viewport\");\n        return;\n    }\n    if (from_layers ? !comp_->host_layers(c.id, into, hosted, h, &err) : !comp_->host(c.id, scene, hosted, h, &err)) {"
+    },
+    {
+      "file": "src/server.cpp",
+      "old": "        id = comp_->add_video(c.id, target, lp, vp, now_ms, &err);",
+      "new": "        if (backend_ == \"id7\" && spec.name == \"panel\" && lp.hosted == \"map\" &&\n            c.app == \"waze-on-cluster\") {\n            bool fullview = false;\n            for (const auto &kv : comp_->layer_hosts()) {\n                const auto &host = kv.second;\n                if (host.into == target && host.live && host.anchor) {\n                    const Layer *l = comp_->layer(host.owner, host.anchor);\n                    if (l && l->params.x400_anchor) fullview = true;\n                }\n            }\n            const bool viewport = lp.rect.x == 144 && lp.rect.y == 64 &&\n                                  lp.rect.w == 1632 && lp.rect.h == 540;\n            // A stale request arriving after unhost must never draw unmasked.\n            if (fullview || viewport) {\n                if (!fullview || !viewport || !comp_->fullview_ready() || vp.w != 1088 ||\n                    vp.h != 480 || lp.contend || !lp.yield || lp.rotate || lp.sx != 1 || lp.sy != 1) {\n                    error(c, \"layer\", ref, \"unsupported or stale X400 FullView video\");\n                    return;\n                }\n                lp.x400_mask = true;\n            }\n        }\n        id = comp_->add_video(c.id, target, lp, vp, now_ms, &err);"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "        std::vector<StackItem> &items = items_[ti];",
+      "new": "        std::vector<StackItem> &items = items_[ti];\n        bool fullview = false;"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "            it.visible = p.visible && e.error.empty() && !s.refused && !s.aref;",
+      "new": "            it.visible = p.visible && e.error.empty() && !s.refused && !s.aref;\n            fullview = fullview || p.x400_anchor || p.x400_mask;"
+    },
+    {
+      "file": "src/compositor.cpp",
+      "old": "        t.arr = crs::arrange(items);\n    }\n    if (!layer_hosts_.empty())",
+      "new": "        slots_->fullview((int)ti, fullview);\n        t.arr = crs::arrange(items);\n    }\n    if (!layer_hosts_.empty())"
+    },
+    {
+      "file": "src/slots.h",
+      "old": "    void want(int target, bool wanted, bool contend, bool guide_hold = true, bool yield = true, bool preload = false);",
+      "new": "    void want(int target, bool wanted, bool contend, bool guide_hold = true, bool yield = true, bool preload = false);\n    void fullview(int target, bool on) { t_[target].fullview = on; }"
+    },
+    {
+      "file": "src/slots.h",
+      "old": "        bool yield = true;   /* no wanting layer has yield false (popup_blocks) */",
+      "new": "        bool yield = true;   /* no wanting layer has yield false (popup_blocks) */\n        bool fullview = false;   // X400 dedicated panel only"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "    if (!specs_[i].fallback_scene_id)",
+      "new": "    if (t.fullview || !specs_[i].fallback_scene_id)"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "        if (!spec.yield_slots.empty()) {",
+      "new": "        if (t.fullview || !spec.yield_slots.empty()) {"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "    for (uint64_t slot : spec.yield_slots) {\n        auto rows = slots_.find(slot);\n        if (rows == slots_.end())\n            continue;",
+      "new": "    const auto occupied = [&](uint64_t slot) {\n        auto rows = slots_.find(slot);\n        if (rows == slots_.end())\n            return;"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "    }\n    if (shown) {\n        if (t.popup_ms < 0)",
+      "new": "    };\n    for (uint64_t slot : spec.yield_slots) occupied(slot);\n    if (t.fullview) occupied(0x111);\n    if (shown) {\n        if (t.popup_ms < 0)"
+    },
+    {
+      "file": "src/slots.cpp",
+      "old": "    if (!t.yield) {\n        if (t.popup_ms >= 0)",
+      "new": "    if (!t.yield && !t.fullview) {\n        if (t.popup_ms >= 0)"
+    },
+    {
+      "file": "js/cluster_render_client.js",
+      "old": "            this.targets = ev.targets;",
+      "new": "            this.targets = ev.targets;\n            this.fullViewX400 = this.backend === 'id7' && ev.fullview_x400 === 1 && ev.video_geometry === 1;"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "static void panel_falls_back_on_refusal()",
+      "new": "static void fullview_keeps_hud_and_assistance()\n{\n    {\n        OwnRig r;\n        r.show(r.hud, kPanelScene);\n        r.m.fullview(r.panel, true);\n        r.m.want(r.panel, true, false);\n        r.pass(20);\n        r.m.on_refused(kOwnPanelScene, Refusal::UnknownContent, \"E_DCSM_CONTENTID_UNKNOWN\", r.now);\n        r.pass(4000);\n        ok(\"FullView: unknown ID never falls back to the HUD\", r.panel_scene() == kOwnPanelScene &&\n           r.m.status(r.hud).state == TargetState::Shown && r.m.requested(r.hud));\n    }\n    {\n        OwnRig r;\n        r.m.fullview(r.panel, true);\n        r.show(r.hud, kPanelScene);\n        r.show(r.panel, kOwnPanelScene);\n        r.m.want(r.panel, true, false);\n        SlotInfo assist;\n        assist.slot = kAdvSlot; assist.status = 2; assist.content = kAdvScene; assist.map_status = 1;\n        r.m.on_slots({assist}, r.now);\n        r.pass(50);\n        ok(\"FullView: assisted driving releases the panel alone\",\n           r.m.status(r.panel).state == TargetState::Waiting && !r.m.requested(r.panel) &&\n           r.m.status(r.hud).state == TargetState::Shown);\n        assist.map_status = 0;\n        r.m.on_slots({assist}, r.now);\n        r.pass(2000);\n        ok(\"FullView: panel is requested again after assistance\", r.m.requested(r.panel));\n    }\n}\n\nstatic void panel_falls_back_on_refusal()"
+    },
+    {
+      "file": "test/slots_test.cpp",
+      "old": "    panel_falls_back_on_refusal();",
+      "new": "    fullview_keeps_hud_and_assistance();\n    panel_falls_back_on_refusal();"
+    }
+  ]
+}

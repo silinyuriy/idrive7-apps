@@ -75,6 +75,11 @@ PREVIOUS_WORDS = {
 }
 WORDS = dict(PREVIOUS_WORDS)
 WORDS.update({
+    'Map view': 'Вид карты',
+    'Fullscreen': 'Полноэкранный',
+    'Cluster map: Fullscreen': 'Карта на приборной панели во весь экран',
+    'Fullscreen requires a compatible ID7 renderer': 'Полноэкранный режим недоступен на этой версии iDrive',
+    'Cluster map: Standard until the panel is free': 'Пока приборная панель занята, карта в стандартном режиме',
     'HUD ETA': 'Навигация на проекции',
     'Show arrival on HUD': 'Подсказки на проекции',
     'ETA placement': 'Положение',
@@ -329,6 +334,119 @@ def wire_independent_page_test(text):
         'independent page binding')
 
 
+
+# These hooks overlap the older ETA startup lines. Unwind the exact
+# extension before validating those lines on an already patched archive.
+COCKPIT = [
+    ("const SHOW_ON_NAME = 'wocShowOn';",
+     """const SHOW_ON_NAME = 'wocShowOn';
+const VIEW_NAME = 'wocMapView';
+const { CockpitFullView } = require('./cockpit_fullview.js');"""),
+    ("        this._eta = new HudEtaRuntime({ someipBuilders, log: logger });",
+     """        this._view = new CockpitFullView();
+        this._view.on('change', () => this._render());
+        this._view.on('unsaved', () => logger.warn('FullView preference not saved'));
+        this._eta = new HudEtaRuntime({ someipBuilders, log: logger });"""),
+    ("            if (this._eta.enabled()) Promise.resolve().then(() => this.registerActive())",
+     "            if (this._eta.enabled() || this._view.full) Promise.resolve().then(() => this.registerActive())"),
+    ("        this._eta.start();\n        if (this._eta.enabled()) this.registerActive();",
+     """        this._eta.start();
+        this._view.start();
+        if (this._eta.enabled() || this._view.full) this.registerActive();"""),
+    ("this.unregisterHmiVisible(), this._eta.enabled() ?",
+     "this.unregisterHmiVisible(), (this._eta.enabled() || this._view.full) ?"),
+    ("HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME,",
+     "HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, VIEW_NAME, PROFILE_NAME,"),
+    ("        this._components[SHOW_ON_NAME].on('action', (ev) => this._press(SHOW_ON_NAME, () => {",
+     """        // Explicit choices are idempotent. Debouncing a toggle here would lose
+        // a quick return to Standard while the RHMI already shows the new row.
+        this._components[VIEW_NAME].on('action', (ev) => {
+            delete this._written['cell:' + VIEW_NAME + ':SelectedItem'];
+            if (ev && (ev.row === 0 || (ev.row === 1 && this._control.clusterOn() === true)) &&
+                this._view.full !== (ev.row === 1)) {
+                this._view.select(ev.row);
+                this._reportVisibilityStatus(this._visible);
+            }
+            this._render();
+        });
+        this._components[SHOW_ON_NAME].on('action', (ev) => this._press(SHOW_ON_NAME, () => {"""),
+    ("        this._write(MAP_NAME, c.mapText());",
+     """        const view = this._view;
+        this._writeCell(VIEW_NAME, 'HeaderText', t('Map view'), 'Text');
+        [t('Standard'), t('Fullscreen')].forEach((label, row) =>
+            this._writeCell(VIEW_NAME, 'ItemText', label, 'Text', row));
+        this._writeCell(VIEW_NAME, 'SelectedItem', view.full ? 1 : 0, 'UInt');
+        this._setEnabled(VIEW_NAME, view.full || c.clusterOn() === true);
+        let mapText = c.mapText();
+        if (view.full && c.clusterOn() === true) {
+            if (view.state === 'full') mapText = t('Cluster map: Fullscreen');
+            if (view.state === 'unsupported') mapText = t('Fullscreen requires a compatible ID7 renderer');
+            if (view.state === 'fallback') mapText = t('Cluster map: Standard until the panel is free');
+        }
+        this._write(MAP_NAME, mapText);"""),
+    ("        this._eta.stop();\n        this._control.close();",
+     "        this._view.stop();\n        this._eta.stop();\n        this._control.close();"),
+]
+
+
+def cockpit_entry(text):
+    if 'new CockpitFullView()' in text:
+        for i, (old, new) in enumerate(reversed(COCKPIT)):
+            if text.count(new) != 1:
+                raise ValueError(f'Cockpit entry hook {i} changed')
+            text = text.replace(new, old, 1)
+    text = wire_independent_entry(wire_entry(text))
+    for i, (old, new) in enumerate(COCKPIT):
+        text = replace_once(text, old, new, f'Cockpit entry hook {i}')
+    return text
+
+
+def cockpit_page(text):
+    text = wire_independent_page_test(text)
+    text = replace_once(text, "'wocShowOn Show on: Cluster',",
+                        "'wocShowOn Show on: Cluster', 'wocMapView Map view: Standard',", 'map view order')
+    only_hud = "        await until('the size and position enabled', () => hudRows().every((e) => e === true));"
+    text = replace_once(text, only_hud, only_hud + "\n" + '''        assert.strictEqual(view.enabled, false);
+        view.pick(1);
+        assert(!controller.full && view.shown() === 'Map view: Standard', 'HUD alone ignores FullView');''', 'view on HUD alone')
+    return replace_once(text, '        const showOn = byName.wocShowOn;', """        const showOn = byName.wocShowOn;
+        const view = byName.wocMapView;
+        assert.strictEqual(widgets.wocMapView, 'LT_DropDownMenu_1Row_2Col3070');
+        assert.strictEqual(focus.wocMapView, '3');
+        assert.strictEqual(view.cells.HeaderText, 'Map view');
+        assert.deepStrictEqual([view.cells['0:ItemText'], view.cells['1:ItemText']], ['Standard', 'Fullscreen']);
+        assert.strictEqual(view.cells.SelectedItem, 0);
+        const controller = OnlineApp.instance._view;
+        controller.file = false;
+        controller.cr.path = RSOCK + '.unused';
+        await until('map view selector enabled', () => view.enabled === true);
+        view.pick(1);
+        assert(controller.full && view.shown() === 'Map view: Fullscreen');
+        view.pick(0);
+        assert(!controller.full && view.shown() === 'Map view: Standard');
+        assert(!controller.timer && !controller.anchor);
+        console.log('ok   RHMI selects FullView and immediately returns to Standard');""", 'map view tests')
+
+
+def cockpit_hmi(main, xml):
+    if main.get('62', {}).get('name') != 'wocShowOn' or main.get('63', {}).get('name') != 'wocProfile':
+        raise ValueError('map view HMI anchors changed')
+    row = component('dropDownMenu', 'wocMapView', focus=3)
+    row['cells'] = {'HeaderText': {'value': 'Map view', 'type': 'Text'},
+                    'SelectedItem': {'value': 0, 'type': 'UInt'}}
+    row['rows'] = [{'ItemText': {'value': text, 'type': 'Text'}} for text in ['Standard', 'Fullscreen']]
+    block = ('            <component id="75" type="dropDownMenu" widget="LT_DropDownMenu_1Row_2Col3070">\n'
+             '                <property id="2" value="1"/>\n'
+             '                <property id="3" value="3"/>\n'
+             '            </component>\n')
+    anchor = '            <component id="63" type="checkBox" widget="LT_CheckBox_1Row">'
+    if '75' in main or '<component id="75" ' in xml:
+        if main.get('75') != row or xml.count(block + anchor) != 1:
+            raise ValueError('HMI component 75 changed')
+    main['75'] = row
+    return replace_once(xml, anchor, block + anchor, 'map view xml')
+
+
 def hmi_components():
     comps = {
         '94': component('label', 'wocEtaHead', 'HUD ETA'),
@@ -366,7 +484,6 @@ def patch_hmi(tree, outputs):
             reordered.update(additions)
         reordered[k] = v
     desc['containers']['1']['components'] = reordered
-    outputs[desc_path] = encoded(desc)
 
     xml_path = tree / 'rhmiData/uiDescriptions/ID7/application.xml'
     xml = xml_path.read_text()
@@ -394,6 +511,8 @@ def patch_hmi(tree, outputs):
         if '<component id="74" ' in xml:
             raise ValueError('application.xml component id 74 is already in use')
         xml = replace_once(xml, markup.replace(extra, ''), markup, 'HUD independent HMI upgrade')
+    xml = cockpit_hmi(reordered, xml)
+    outputs[desc_path] = encoded(desc)
     outputs[xml_path] = xml.encode()
 
 
@@ -411,9 +530,9 @@ def apply(root):
     legacy_decoder = root / 'src/vendor/redline_nav.js'
     spec['modules'] = [m for m in spec['modules'] if m != 'src/vendor/redline_nav.js']
     entry = root / 'src/robertn_waze_cluster.js'
-    outputs[entry] = wire_independent_entry(wire_entry(entry.read_text())).encode()
+    outputs[entry] = cockpit_entry(entry.read_text()).encode()
     page_test = root / 'tools/test_page.js'
-    outputs[page_test] = wire_independent_page_test(page_test.read_text()).encode()
+    outputs[page_test] = cockpit_page(page_test.read_text()).encode()
     patch_hmi(tree, outputs)
     for source in sorted((HERE / 'files/src').rglob('*')):
         if not source.is_file():
@@ -431,7 +550,7 @@ def apply(root):
     release_path = root / 'release.json'
     release = json.loads(release_path.read_text())
     requires = release.setdefault('requires', {})
-    if 'cluster-render' in requires and requires['cluster-render'] not in ('0.8.24', '0.8.1024', '0.8.2024', '0.8.3024', '0.8.4024', '0.8.5024', '0.8.6024'):
+    if 'cluster-render' in requires and requires['cluster-render'] not in ('0.8.24', '0.8.1024', '0.8.2024', '0.8.3024', '0.8.4024', '0.8.5024', '0.8.6024', '0.8.7024'):
         raise ValueError('release.json already has a different cluster-render requirement')
     # The release pipeline remaps this reviewed upstream version to REV2.
     requires['cluster-render'] = '0.8.24'

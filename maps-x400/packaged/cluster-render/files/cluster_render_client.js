@@ -325,6 +325,7 @@ class ClusterRender extends EventEmitter {
         if (ev.ev === 'hello') {
             this.backend = ev.backend;
             this.targets = ev.targets;
+            this.fullViewX400 = this.backend === 'id7' && ev.fullview_x400 === 1 && ev.video_geometry === 1;
             this.hostEdge = ev.host_edge === 1;   /* takes a host's edge_* */
             this.preload = ev.preload === 1;      /* knows a layer's preload */
             this.guidePrepareSupported = this.backend === 'id7' && ev.guide_prepare === 1;
