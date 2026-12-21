@@ -183,6 +183,15 @@ async function adapterTests() {
     eq(n.snapshot(), null, 'empty live list clears card');
     b.result = sample(); c.advance(1000); await settle();
     ok(n.snapshot(), 'fresh list recovers');
+    const quickFailure = deferred(); b.next = quickFailure;
+    c.advance(1000); await settle();
+    const before = n.tracker.at;
+    quickFailure.reject(Error('transport')); await settle();
+    ok(n.snapshot(), 'single fast transport error retains the latest fresh sample');
+    eq(n.tracker.at, before, 'failed reads cannot renew the validity period');
+    c.advance(250); await settle();
+    ok(n.snapshot() && n.tracker.at > before, 'next tick recovers with a fresh sample');
+    warnings.length = 0;
     const timedOut = deferred(); b.next = timedOut;
     c.advance(1000); await settle(); c.advance(900); await settle();
     eq(n.snapshot(), null, 'method failure clears card, never retains outdated turn');

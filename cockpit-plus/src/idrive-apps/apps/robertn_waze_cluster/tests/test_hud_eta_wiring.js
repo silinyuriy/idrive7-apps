@@ -56,8 +56,8 @@ if (!fs.existsSync(entry)) {
         if (name === './logs_control.js') return { LogsControl: Logs, ROWS: 4 };
         if (name === './profile_sync.js') return { ProfileSync: Profiles, sessionReader: () => () => null };
         if (name === './panel_settings.js') return { PanelMenu: class {} };
-        if (name === './panel_navigation.js') return { SharedNavigation: class {} };
-        if (name === './cluster_fullview.js') return { SharedRoute: class {}, ClusterFullview: Panel };
+        if (name === './panel_navigation.js') return { SharedNavigation: EventEmitter };
+        if (name === './cluster_fullview.js') return { SharedRoute: EventEmitter, ClusterFullview: Panel };
         if (name === './hud_eta_runtime.js') return { HudEtaRuntime: Eta, PLACES: ['under', 'over'] };
         return require(name);
     }

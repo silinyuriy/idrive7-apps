@@ -266,6 +266,10 @@ class HudEtaRuntime extends EventEmitter {
             this.refresh();
         });
         this.cr.on('target', (name, state) => {
+            if (name === 'hud' && state === 'shown' && this.connected && !this.mapOnHud) {
+                this.lastAsk = -Infinity;
+                this.refresh();
+            }
             if (name === 'hud' && state !== 'shown') {
                 this.mapAt = null;
                 this.mapOnHud = false;
@@ -275,6 +279,13 @@ class HudEtaRuntime extends EventEmitter {
             }
         });
         this.cr.on('status', (text) => {
+            // No snapshot arrived. Keep the existing, geometry-checked result
+            // only until its original deadline. A real negative reply, bad
+            // geometry or target loss always withdraws text immediately.
+            if (!String(text || '').trim()) {
+                this.lastAsk = Math.min(this.lastAsk, this.now() - STATUS_EVERY_MS + 250);
+                return;
+            }
             this.mapAt = this.now();
             this.mapOnHud = mapShown(text);
             this.geometry = videoGeometry(text, this.size);

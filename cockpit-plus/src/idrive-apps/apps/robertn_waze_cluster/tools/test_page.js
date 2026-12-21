@@ -439,6 +439,20 @@ async function main() {
             byName.wocMap.text === 'Карта на приборах — Отображается');
         assert.strictEqual(byName.wocMap.visible, false, 'no FPS or duplicate ready line');
         const panel = OnlineApp.instance._panel;
+        const oldPanel = panel.state, hud = OnlineApp.instance._eta, oldHud = hud.status;
+        for (let i=0; i<2; ++i) {
+            panel._state('live'); panel._state('waiting','frozen');
+            hud._status('shown'); hud._status('geometry');
+            for (const stream of [panel.route,panel.navigation]) {
+                stream.emit('change', {text:'test-private-road'}); stream.emit('change', null);
+            }
+        }
+        panel._state(oldPanel); hud._status(oldHud);
+        assert.deepStrictEqual(logs.filter(l=>l.includes('Maps visibility ')), [
+            'info: Maps visibility panel frozen','info: Maps visibility hud geometry',
+            'info: Maps visibility trip no-data','info: Maps visibility turn no-data']);
+        assert(!logs.some(l=>l.includes('test-private-road')));
+        console.log('PASS rate-limited panel, HUD, trip and turn logging without route text');
         const savedPanelFile = panel.file;
         const temp = fs.mkdtempSync('/tmp/maps-ui-');
         panel.file = path.join(temp, 'panel.json');
@@ -477,7 +491,7 @@ async function main() {
         capturePanel('');
         byName.panel_originalTurn.press();
         assert.strictEqual(panel.values.turnCardTriggerM,'350');
-        assert.strictEqual(panel.values.turnCardNudgeY,0);
+        assert.strictEqual(panel.values.turnCardNudgeY,118);
         byName.panel_g30Turn.press();
         byName.panel_turnCardTextOffsetX.pick(5);
         assert.strictEqual(panel.values.turnCardTextOffsetX,40);
@@ -498,6 +512,12 @@ async function main() {
         byName.panel_posTarget.pick(0);
         byName.panel_posStep.pick(1);
         byName.panel_section.pick(3);
+        assert(!byName.panel_widgetMedia.visible && byName.panel_assist3.visible);
+        byName.panel_assist3.press();
+        assert(byName.panel_instruments.visible);
+        byName.panel_instruments.press();
+        byName.panel_section.pick(3);
+        assert(byName.panel_widgetMedia.visible && !byName.panel_assist3.visible);
         assert.strictEqual(byName.panel_charging.enabled,false);
         panel._charging({charging:{active:true}});
         OnlineApp.instance._panelMenu.render();
@@ -510,35 +530,93 @@ async function main() {
         assert(byName.panel_resetAll.visible);
         byName.panel_section.pick(4);
         byName.panel_toMap.press();
-        assert(byName.panel_speedScale.visible);
+        assert(byName.panel_mapHostMode.visible);
         byName.panel_section.pick(0);
         assert.strictEqual(byName.panel_turnCardTriggerM.shown(), 'До манёвра: Всегда');
-        assert(!byName.panel_speedScale.visible);
+        assert(!byName.panel_mapHostMode.visible);
         byName.panel_turnCardTriggerM.pick(2);
         assert.strictEqual(panel.values.turnCardTriggerM, '500');
         byName.panel_section.pick(1);
-        assert(byName.panel_speedScale.visible && !byName.panel_turnCardTriggerM.visible);
+        assert(byName.panel_mapHostMode.visible && !byName.panel_turnCardTriggerM.visible);
         byName.panel_mapHostMode.pick(2);
         assert(panel.enabled() && panel.cr && byName.wocFullview.selected);
-        assert.strictEqual(byName.panel_mapHostMode.shown(), 'Вид карты: Штатные приборы с подсказками');
-        byName.panel_clusterSpeedOverlay.pick(2);
+        assert.strictEqual(byName.panel_mapHostMode.shown(), 'Вид карты: Подсказки на самой карте');
+        assert(!byName.panel_clusterSpeedOverlay && !byName.panel_speedScale);
+        assert(!byName.panel_instruments.visible && byName.panel_nativeMapZoom.visible);
+        assert(!byName.panel_mapBezelFeather.visible);
+        byName.panel_mapBezelFeather.pick(1);
+        assert.strictEqual(panel.values.mapBezelFeather, 'standard');
         assert.strictEqual(panel.values.mapHostMode,'native');
         byName.panel_mapHostMode.pick(1);
         assert(panel.enabled() && panel.cr && byName.wocFullview.selected);
         assert.strictEqual(panel.values.mapHostMode, 'center_panel');
         byName.panel_mapHostMode.pick(0);
         assert.strictEqual(panel.values.mapHostMode, 'fullview_dials');
-        byName.panel_speedScale.pick(2);
-        assert.strictEqual(panel.values.speedScale, 'large');
+        assert(byName.panel_mapBezelFeather.visible && !byName.panel_nativeMapZoom.visible);
+        byName.panel_mapBezelFeather.pick(3);
+        assert(byName.panel_mapBezelFeatherCustomPx.visible);
+        byName.panel_mapBezelFeatherCustomPx.pick(2);
+        assert.strictEqual(panel.values.mapBezelFeatherCustomPx,44);
         byName.panel_section.pick(6);
         byName.panel_down.press();
         assert.strictEqual(panel.values.turnCardNudgeY,128);
         byName.panel_reset.press();
-        assert.strictEqual(panel.values.turnCardNudgeY,0);
+        assert.strictEqual(panel.values.turnCardNudgeY,118);
         assert.strictEqual(panel.values.turnCardTextOffsetX,42);
         byName.panel_resetAll.press();
         assert.strictEqual(panel.values.turnCardTextOffsetX,0);
-        assert.strictEqual(JSON.parse(fs.readFileSync(panel.file)).values.speedScale, 'large');
+        assert.strictEqual(JSON.parse(fs.readFileSync(panel.file)).values.mapBezelFeatherCustomPx,44);
+        // Visit all seven sections via real RHMI actions. Prepare the required
+        // context first so an invisible entry cannot accidentally pass.
+        const panelFields = require('../src/panel_fields.js');
+        const prior = Object.assign({},panel.values);
+        const preload = {instruments:true,clusterEtaPill:true,clusterTurnCard:true,
+            mapHostMode:'center_panel',belowSpeedLine1:'efficiency',widgetMedia:true,
+            widgetTpms:true,vehicle:'auto',brakeIndicator:'bar_num',posTarget:'turn_card'};
+        let visited = 0;
+        for (const key of Object.keys(panelFields)) {
+            const f = panelFields[key];
+            if (f.readOnly || f.button || key==='section') continue;
+            const context = Object.assign({},preload);
+            if (key.indexOf('mapBezel')===0) {
+                context.mapHostMode='fullview_dials';
+                context.mapBezelFeather='custom';
+            }
+            panel.configure(context);
+            byName.panel_section.pick(String(f.group));
+            const input = byName['panel_'+key];
+            assert(input.visible,key+' is unreachable');
+            if (f.options) {
+                for (let i=0; i<f.options.length; i++) {
+                    input.pick(i%2 ? String(i) : i);
+                    assert.strictEqual(panel.values[key],f.options[i],key);
+                    assert.strictEqual(input.cells.SelectedItem,i,key+' selection');
+                    assert.strictEqual(input.cells[i+':ItemText'],f.labels[i],key+' caption');
+                    visited++;
+                }
+            } else {
+                for(let i=0; i<2; ++i) {
+                    const old=panel.values[key];
+                    delete OnlineApp.instance._lastPress['panel_'+key];
+                    input.press();
+                    assert.strictEqual(panel.values[key],!old,key+' handler');
+                    assert.strictEqual(input.selected,!old,key+' check mark');
+                    visited++;
+                }
+            }
+        }
+        assert.strictEqual(visited,161);
+        console.log('PASS 161 panel menu selections, 7 RHMI sections');
+        panel.configure(Object.assign({},prior,{mapHostMode:'center_panel',instruments:false,posTarget:'gear_d'}));
+        byName.panel_section.pick(6);
+        assert(byName.panel_posNote.visible && !byName.panel_left.visible);
+        byName.panel_posNote.press();
+        assert(byName.panel_instruments.visible);
+        panel.configure({instruments:true,gearDisplay:'next_to_d',gearNudgeX:-5});
+        byName.panel_section.pick(6);
+        assert.strictEqual(panel.values.gearNudgeX,0);
+        assert(!byName.panel_left.visible && byName.panel_right.visible);
+        panel.configure(prior);
         await sleep(450);
         byName.wocFullview.press();
         assert(!panel.enabled() && !panel.cr && !byName.wocFullview.selected);

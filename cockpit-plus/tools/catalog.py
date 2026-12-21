@@ -57,7 +57,7 @@ def verify_app(cid, spec, files):
             check(files[module] == (MAPS / module).read_bytes(), module)
         for shared in ('cluster_render_client.js', 'cluster_render_text.js'):
             check(files['src/' + shared] == (NATIVE / 'native/cluster-render/js' / shared).read_bytes(), shared)
-        stable = ROOT.parent / 'maps-x400/packaged/robertn_waze_cluster/src'
+        stable = ROOT.parent / 'maps-x400/overlays/hud-eta/files/src'
         if stable.is_dir():
             for module in ('hud_eta_runtime.js', 'hud_eta_route.js', 'hud_nav_route.js', 'hud_eta_font.js', 'redline_nav.js'):
                 check(files['src/' + module] == (stable / module).read_bytes(), 'existing HUD ' + module)

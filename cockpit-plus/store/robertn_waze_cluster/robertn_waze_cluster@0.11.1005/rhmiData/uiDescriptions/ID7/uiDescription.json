@@ -1442,7 +1442,7 @@
             },
             {
               "ItemText": {
-                "value": "Карта и скорость",
+                "value": "Карта",
                 "type": "Text"
               }
             },
@@ -1932,6 +1932,28 @@
             }
           }
         },
+        "171": {
+          "type": "button",
+          "name": "panel_enablePanel",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Включить подсказки на приборах",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "162": {
           "type": "button",
           "name": "panel_navToPos",
@@ -1970,7 +1992,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Вид манёвра как у разработчика",
+                "value": "Компактный манёвр за 350 м",
                 "type": "Text"
               }
             }
@@ -1992,7 +2014,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Вернуть вид манёвра G30",
+                "value": "Всегда показывать манёвр в центре",
                 "type": "Text"
               }
             }
@@ -2014,19 +2036,19 @@
           "rows": [
             {
               "ItemText": {
-                "value": "На всю панель",
+                "value": "Высокая между шкалами",
                 "type": "Text"
               }
             },
             {
               "ItemText": {
-                "value": "По центру с виджетами",
+                "value": "По центру с подсказками",
                 "type": "Text"
               }
             },
             {
               "ItemText": {
-                "value": "Штатные приборы с подсказками",
+                "value": "Подсказки на самой карте",
                 "type": "Text"
               }
             }
@@ -2037,10 +2059,36 @@
               "type": "Text"
             },
             "SelectedItem": {
-              "value": 0,
+              "value": 1,
               "type": "UInt"
             }
           }
+        },
+        "172": {
+          "type": "checkBox",
+          "name": "panel_instruments",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Дополнительные показания на приборах",
+                "type": "Text"
+              },
+              "eParam_RowSelected": {
+                "value": false,
+                "type": "Bool"
+              }
+            }
+          ]
         },
         "120": {
           "type": "dropDownMenu",
@@ -2095,7 +2143,7 @@
           ],
           "cells": {
             "HeaderText": {
-              "value": "Масштаб центральной карты",
+              "value": "Масштаб карты по центру",
               "type": "Text"
             },
             "SelectedItem": {
@@ -2221,36 +2269,6 @@
                 "value": "96 пикс.",
                 "type": "Text"
               }
-            },
-            {
-              "ItemText": {
-                "value": "108 пикс.",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "120 пикс.",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "130 пикс.",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "145 пикс.",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "160 пикс.",
-                "type": "Text"
-              }
             }
           ],
           "cells": {
@@ -2260,280 +2278,6 @@
             },
             "SelectedItem": {
               "value": 3,
-              "type": "UInt"
-            }
-          }
-        },
-        "123": {
-          "type": "dropDownMenu",
-          "name": "panel_clusterSpeedOverlay",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "ItemText": {
-                "value": "В полноэкранном режиме",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Всегда",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Выкл. · штатная скорость",
-                "type": "Text"
-              }
-            }
-          ],
-          "cells": {
-            "HeaderText": {
-              "value": "Скорость",
-              "type": "Text"
-            },
-            "SelectedItem": {
-              "value": 0,
-              "type": "UInt"
-            }
-          }
-        },
-        "124": {
-          "type": "dropDownMenu",
-          "name": "panel_speedDisplayOffset",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "ItemText": {
-                "value": "Без поправки",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Как у BMW (расчёт)",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "+1",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "+2",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "+3",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "+4",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "+5",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "+6",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "−1",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "−2",
-                "type": "Text"
-              }
-            }
-          ],
-          "cells": {
-            "HeaderText": {
-              "value": "Поправка скорости",
-              "type": "Text"
-            },
-            "SelectedItem": {
-              "value": 0,
-              "type": "UInt"
-            }
-          }
-        },
-        "125": {
-          "type": "dropDownMenu",
-          "name": "panel_speedFontStyle",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "ItemText": {
-                "value": "Спортивный",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Классический",
-                "type": "Text"
-              }
-            }
-          ],
-          "cells": {
-            "HeaderText": {
-              "value": "Шрифт скорости",
-              "type": "Text"
-            },
-            "SelectedItem": {
-              "value": 0,
-              "type": "UInt"
-            }
-          }
-        },
-        "126": {
-          "type": "dropDownMenu",
-          "name": "panel_speedScale",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "ItemText": {
-                "value": "Компактный · 85 %",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Обычный · 100 %",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Крупный · 115 %",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Очень крупный · 130 %",
-                "type": "Text"
-              }
-            }
-          ],
-          "cells": {
-            "HeaderText": {
-              "value": "Размер скорости",
-              "type": "Text"
-            },
-            "SelectedItem": {
-              "value": 1,
-              "type": "UInt"
-            }
-          }
-        },
-        "127": {
-          "type": "dropDownMenu",
-          "name": "panel_speedPlate",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "ItemText": {
-                "value": "Без фона",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Лёгкое затемнение",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Матовый",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Стекло",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Только обводка",
-                "type": "Text"
-              }
-            }
-          ],
-          "cells": {
-            "HeaderText": {
-              "value": "Фон скорости",
-              "type": "Text"
-            },
-            "SelectedItem": {
-              "value": 0,
               "type": "UInt"
             }
           }
@@ -2692,7 +2436,7 @@
             },
             {
               "ItemText": {
-                "value": "Рядом с D",
+                "value": "Рядом с D, если доступно",
                 "type": "Text"
               }
             },
@@ -2713,6 +2457,28 @@
               "type": "UInt"
             }
           }
+        },
+        "173": {
+          "type": "button",
+          "name": "panel_assist2",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Выбрать вид карты и включить показания",
+                "type": "Text"
+              }
+            }
+          ]
         },
         "132": {
           "type": "dropDownMenu",
@@ -2914,6 +2680,28 @@
             }
           ]
         },
+        "174": {
+          "type": "button",
+          "name": "panel_assist3",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Выбрать вид карты и включить показания",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "165": {
           "type": "checkBox",
           "name": "panel_charging",
@@ -3050,18 +2838,6 @@
             },
             {
               "ItemText": {
-                "value": "Напряжение АКБ",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Температура воздуха на впуске",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
                 "value": "Заряд тяговой батареи",
                 "type": "Text"
               }
@@ -3083,6 +2859,28 @@
               "type": "UInt"
             }
           }
+        },
+        "175": {
+          "type": "button",
+          "name": "panel_assist4",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Выбрать вид карты и включить показания",
+                "type": "Text"
+              }
+            }
+          ]
         },
         "142": {
           "type": "checkBox",
@@ -3412,7 +3210,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Карта и скорость",
+                "value": "Карта",
                 "type": "Text"
               }
             }
@@ -3734,6 +3532,28 @@
             }
           }
         },
+        "176": {
+          "type": "button",
+          "name": "panel_assist5",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Выбрать вид карты и включить показания",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "154": {
           "type": "dropDownMenu",
           "name": "panel_posTarget",
@@ -3768,12 +3588,6 @@
             },
             {
               "ItemText": {
-                "value": "Скорость",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
                 "value": "Передача",
                 "type": "Text"
               }
@@ -3795,6 +3609,28 @@
               "type": "UInt"
             }
           }
+        },
+        "177": {
+          "type": "button",
+          "name": "panel_posNote",
+          "properties": {
+            "Visible": {
+              "value": 0,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Выбрать, что показывать на приборах",
+                "type": "Text"
+              }
+            }
+          ]
         },
         "155": {
           "type": "dropDownMenu",

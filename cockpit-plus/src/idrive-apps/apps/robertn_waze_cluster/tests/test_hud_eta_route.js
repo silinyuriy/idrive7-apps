@@ -650,7 +650,52 @@ async function firstRouteTests() {
     await r4.stop();
 }
 
+async function transientReadTests() {
+    for (const source of ['carplay', 'guidance', 'projected']) {
+        const clock = new Clock(), b = mockBuilders({clock, androidauto:true});
+        const app = new R.HudEtaRoute(b, {}, clock.options());
+        await app.start(); await settle();
+        const cp = b.proxies.carplay, wp = b.proxies.projected.waypoints;
+        cp.projectedGuidanceActive.emit(true); wp.emit(sample()); await settle();
+        const rec = app.records.find(r => r.service.source === source);
+        const field = b.proxies[source][rec.service.fields[0]];
+        const get = field.getValue, age = app.tracker.at, epoch = app.tracker.epoch;
+        let calls = 0;
+        field.getValue = () => ++calls === 1 ? Promise.reject(Error('transport')) : get();
+        clock.advance(250); await app._read(rec); await settle();
+        eq(calls, 2, source+' one immediate getter retry');
+        eq(app.tracker.at, age, source+' duplicate reply cannot renew ETA');
+        eq(app.snapshot(), expected, source+' no trip loss');
+        eq(app.tracker.epoch, epoch, source+' no maneuver reset');
+        const late = deferred();
+        calls = 0;
+        field.getValue = () => ++calls === 1 ? Promise.reject(Error('transport')) : late.promise;
+        const wait = app._read(rec); await settle();
+        eq(calls, 2, 'retry in flight');
+        cp.projectedGuidanceActive.emit(false);
+        eq(app.snapshot(),null,'real cancellation wins now');
+        late.resolve(source === 'projected' ? sample() : source === 'guidance' ? 'CAR_PLAY' : true);
+        await wait; await settle();
+        eq(app.snapshot(),null,'late retry cannot revive cancelled trip');
+        await app.stop(); await settle();
+        eq(Object.keys(clock.jobs).length,0,'retry timer cleared');
+    }
+    const c = new Clock(), b = mockBuilders({clock:c,androidauto:true});
+    const app = new R.HudEtaRoute(b, {}, c.options());
+    await app.start(); await settle();
+    const wp = b.proxies.projected.waypoints;
+    b.proxies.carplay.projectedGuidanceActive.emit(true); wp.emit(sample()); await settle();
+    let calls=0;
+    wp.getValue=()=>++calls===1 ? Promise.reject(Error('transport')) : new Promise(()=>{});
+    const pending=app._read(app.records.find(r=>r.service.source==='projected'));
+    await settle(); c.advance(250); await pending; await settle();
+    eq(app.snapshot(),null,'hung retry is bounded');
+    eq(calls,2,'no retry loop');
+    await app.stop();
+}
+
 async function main() {
+    await transientReadTests();
     await firstRouteTests();
     await firstRouteDisplay();
     parserTests(); trackerTests(); clockTests(); await startupTests(); await prepareTests(); await adapterTests();

@@ -1519,7 +1519,7 @@ class SignalHub {
         this._lastWantedWrite = 0;
     }
 
-    start() {
+    start(callsOnly) {
         const cfg = (this.ctx.spec && this.ctx.spec.config) || {};
         const S = cfg.scaling || {};
         const sc = (k, raw) => {
@@ -2130,6 +2130,7 @@ class SignalHub {
 
         this._started = true;
         // Start demand-gated optional SOME/IP watchers (GapVehicleAhead, Climate2, MediaTracker, NavTracker)
+        if (callsOnly) return;
         this.syncDemand(this.ctx.settings && this.ctx.settings.values ? this.ctx.settings.values : {}, this._demandExtra);
     }
     _setDynSub(key, want, iface, inst, handlers, onTeardown) {
@@ -2184,7 +2185,7 @@ class SignalHub {
         const target = s.displayTarget || 'both';
         const wantHud = enabled && (target === 'both' || target === 'hud');
         const wantCluster = enabled && (target === 'both' || target === 'cluster');
-        const wantPanel = wantCluster && (s.clusterSlotMode || 'panel_only') !== 'map_only';
+        const wantPanel = wantCluster && s.mapHostMode !== 'native' && (s.clusterSlotMode || 'panel_only') !== 'map_only';
 
         const l1 = s.hudLine1 || 'off';
         const l2 = s.hudLine2 || 'off';
@@ -2194,7 +2195,7 @@ class SignalHub {
 
         const wantGapAhead = (enabled && wantHud && ((s.hudHeadway || 'full') !== 'off' || anyHudHeadway)) || forceAll;
         const wantClimate = (enabled && wantPanel && s.cabinTempDisplay !== false) || forceAll;
-        const wantMedia = (enabled && wantPanel && (s.widgetMedia !== false || s.widgetTrip !== false)) || forceAll;
+        const wantMedia = (enabled && wantPanel && (s.widgetMedia !== false || s.widgetTrip !== false || s.widgetTpms === true)) || forceAll;
         const wantClusterNav = wantPanel && (
             s.clusterLaneBar !== false ||
             s.clusterTurnCard !== false ||
@@ -2206,7 +2207,7 @@ class SignalHub {
         const clMode = s.cornerLeftDisplay || 'oil_cool';
         const smartAlerts = s.smartAlerts !== false;
         const veh = s.vehicle || 'auto';
-        const wantConsumption = (enabled && wantPanel && s.widgetTrip !== false) || forceAll;
+        const wantConsumption = (enabled && wantPanel && (s.widgetTrip !== false || s.belowSpeedLine1 === 'efficiency')) || forceAll;
         const wantIceReason = (enabled && veh !== 'ice' && (
             (wantPanel && s.widgetTrip !== false) ||
             (s.iceChargeBar !== false && ((wantCluster && (s.brakeIndicator || 'bar_num') !== 'off') || (wantHud && anyHudBrake)))

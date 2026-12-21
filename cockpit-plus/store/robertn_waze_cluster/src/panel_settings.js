@@ -6,19 +6,59 @@ const targets = {
     turn_card: ['turnCardNudgeX','turnCardNudgeY'],
     turn_card_text: ['turnCardTextOffsetX','turnCardNudgeY'],
     eta_pill: ['etaPillNudgeX','etaPillNudgeY'],
-    speed_overlay: ['speedOverlayNudgeX','speedOverlayNudgeY'],
     gear_d: ['gearNudgeX','gearNudgeY'],
     cluster_all: ['clusterNudgeX','clusterNudgeY']
 };
-// Original layout editor ranges. The renderer additionally clips to the
-// available surface (e.g. the trip row below the G30 divider).
+// Panel offsets fit inside the G30's clear centre. In the native view
+// the two cards use local coordinates in the 1088x480 map.
 const bounds = {
-    turnCardNudgeX:[-520,520], turnCardNudgeY:[-18,500], turnCardTextOffsetX:[-80,80],
-    nativeTurnCardNudgeY:[-18,500],
-    etaPillNudgeX:[-520,520], etaPillNudgeY:[-560,60], speedOverlayNudgeX:[-300,960],
-    speedOverlayNudgeY:[-300,220], gearNudgeX:[-300,960], gearNudgeY:[-360,220],
+    turnCardNudgeX:[-96,96], turnCardNudgeY:[112,158], turnCardTextOffsetX:[-80,80],
+    nativeTurnCardNudgeY:[-12,96],
+    etaPillNudgeX:[-52,52], etaPillNudgeY:[-12,12], gearNudgeX:[-52,52], gearNudgeY:[-12,12],
     clusterNudgeX:[-12,12], clusterNudgeY:[-12,12]
 };
+function origin(k) { return k === 'turnCardNudgeY' ? 118 : 0; }
+function extras(v) { return v.instruments && v.mapHostMode !== 'native'; }
+function positionAvailable(v) {
+    if (v.posTarget === 'gear_d') return extras(v) && v.gearDisplay !== 'off' && v.vehicle !== 'bev';
+    if (v.posTarget === 'eta_pill') return v.clusterEtaPill;
+    if (v.posTarget === 'cluster_all') return extras(v) || v.clusterTurnCard || v.clusterEtaPill;
+    return v.clusterTurnCard;
+}
+function limits(v,k) {
+    // BMW owns the area immediately to the left of D.
+    return k === 'gearNudgeX' && v.gearDisplay === 'next_to_d' ? [0,52] : bounds[k];
+}
+function available(k,v,enabled) {
+    const f = fields[k], extra = extras(v), tall = v.mapHostMode === 'fullview_dials';
+    if (k === 'enablePanel') return !enabled;
+    if (k === 'instruments') return v.mapHostMode !== 'native';
+    if (k === 'nativeMapZoom') return !tall;
+    if (k === 'mapBezelFeather') return tall;
+    if (k === 'mapBezelFeatherCustomPx') return tall && v.mapBezelFeather === 'custom';
+    if (k === 'posNote') return !positionAvailable(v);
+    if (k.indexOf('assist') === 0) return !extra;
+    if (f.group >= 2 && f.group <= 5 && !extra) return false;
+    if (k.indexOf('turnCard') === 0) return v.clusterTurnCard;
+    if (k.indexOf('etaPill') === 0) return v.clusterEtaPill;
+    if (k === 'belowSpeedPlate') return v.belowSpeedLine1 !== 'off' || v.belowSpeedLine2 !== 'off';
+    if (k === 'mediaBackdrop' || k === 'mediaShowAlbum') return v.widgetMedia;
+    if (k === 'iceChargeBar') return v.brakeIndicator !== 'off' && v.vehicle !== 'ice' && v.vehicle !== 'bev';
+    if (k === 'gearDisplay') return v.vehicle !== 'bev';
+    if (k === 'hvSocGauge' || k === 'evEffUnit') return v.vehicle !== 'ice';
+    if (k === 'fuelEffUnit') return v.vehicle !== 'bev';
+    if (k === 'pressUnit') return v.widgetTpms || v.smartAlerts;
+    if (f.group === 6 && k !== 'posTarget' && k !== 'resetAll') {
+        if (!positionAvailable(v)) return false;
+        if (['up','down','left','right'].includes(k)) {
+            const axis = axes(v)[k === 'up' || k === 'down' ? 1 : 0];
+            const range = limits(v,axis);
+            return k === 'left' || k === 'up' ? v[axis] > range[0] : v[axis] < range[1];
+        }
+        return true;
+    }
+    return true;
+}
 // The 1088x480 stock map starts below the camera housing. Keep its Y
 // adjustment separate so the panel's G30 offset does not move it down twice.
 function axes(v) {
@@ -29,7 +69,7 @@ function signed(x) { return x > 0 ? '+' + x : String(x); }
 function position(v, key) {
     const [x,y] = axes(v);
     if (key === 'limits') {
-        const span = k => bounds[k].map(signed).join('…');
+        const span = k => limits(v,k).map(signed).join('…');
         return 'Пределы   X ' + span(x) + '     Y ' + span(y);
     }
     return 'Смещение   X ' + signed(v[x]) + '     Y ' + signed(v[y]) + ' пикс.';
@@ -42,8 +82,9 @@ function validate(input) {
         out[k] = (f.options ? f.options.includes(v[k]) : typeof v[k] === 'boolean') ? v[k] : f.value;
     });
     Object.keys(bounds).forEach(k => {
-        out[k] = Number.isInteger(v[k]) ? Math.max(bounds[k][0], Math.min(bounds[k][1], v[k])) :
-            k === 'turnCardNudgeY' ? 118 : 0;
+        const range = limits(out,k);
+        out[k] = Number.isInteger(v[k]) ? Math.max(range[0], Math.min(range[1], v[k])) :
+            origin(k);
     });
     return out;
 }
@@ -56,10 +97,10 @@ function move(v, key) {
         const g30 = key === 'g30Turn';
         return { clusterTurnCard:true, turnCardScale:'standard', turnCardTriggerM:g30 ? 'always' : '350',
             turnCardAlign:g30 ? 'route_center' : 'auto_fit', turnCardPlate:g30 ? 'glass' : 'glass_light',
-            turnCardTextOffsetX:0, turnCardNudgeX:0, nativeTurnCardNudgeY:0, turnCardNudgeY:g30 ? 118 : 0 };
+            turnCardTextOffsetX:0, turnCardNudgeX:0, nativeTurnCardNudgeY:0, turnCardNudgeY:118 };
     }
     if (key === 'reset' || key === 'resetAll') {
-        (key === 'reset' ? on : Object.keys(bounds)).forEach(k => { delta[k] = 0; });
+        (key === 'reset' ? on : Object.keys(bounds)).forEach(k => { delta[k] = origin(k); });
     } else if (['up','down','left','right'].includes(key)) {
         const axis = on[key === 'left' || key === 'right' ? 0 : 1];
         if (axis) delta[axis] = v[axis] + (key === 'up' || key === 'left' ? -1 : 1) * Number(v.posStep);
@@ -90,7 +131,7 @@ class PanelMenu {
                 c.on('action', e => {
                     const row = e && (typeof e.row === 'number' || typeof e.row === 'string' && /^\d+$/.test(e.row)) ? Number(e.row) : -1;
                     delete app._written['cell:' + n + ':SelectedItem'];
-                    if (f.group !== -1 && f.group !== this.section) return;
+                    if ((f.group !== -1 && f.group !== this.section) || !available(k,this.panel.values,this.panel.enabled())) return;
                     if (f.fine && row === f.options.length) {
                         this.section = 6;
                         this.panel.configure({posTarget:'turn_card_text'});
@@ -101,8 +142,6 @@ class PanelMenu {
                     else {
                         const delta = { [k]:f.options[row] };
                         if (k === 'mapBezelFeatherCustomPx') delta.mapBezelFeather = 'custom';
-                        if (k === 'mapHostMode' && row === 0 && this.panel.values.clusterSpeedOverlay === 'off') delta.clusterSpeedOverlay = 'auto';
-                        if (k === 'clusterSpeedOverlay' && delta[k] === 'off' && this.panel.values.mapHostMode === 'fullview_dials') delta.mapHostMode = 'center_panel';
                         if (k === 'mapHostMode') {
                             this.panel.configure(delta, true);
                             app._reportVisibilityStatus(app._visible);
@@ -112,8 +151,15 @@ class PanelMenu {
                 });
             } else app._bind(n, () => {
                 delete app._written['selected:' + n];
-                if (f.group !== this.section) return;
-                if (f.jump !== undefined) this.section = f.jump;
+                if (f.group !== this.section || !available(k,this.panel.values,this.panel.enabled())) return;
+                if (k === 'enablePanel') {
+                    this.panel.setEnabled(true);
+                    app._reportVisibilityStatus(app._visible);
+                    return this.render();
+                }
+                if (k === 'posNote' && this.panel.values.posTarget === 'gear_d')
+                    this.section = extras(this.panel.values) && this.panel.values.vehicle !== 'bev' ? 2 : 1;
+                else if (f.jump !== undefined) this.section = f.jump;
                 else this.panel.configure(f.button ? move(this.panel.values, k) : { [k]:!this.panel.values[k] });
                 this.render();
             });
@@ -123,7 +169,7 @@ class PanelMenu {
         const app = this.app, v = this.panel.values;
         Object.keys(fields).forEach(k => {
             const f = fields[k], n = 'panel_' + k;
-            const shown = f.group === -1 || f.group === this.section;
+            const shown = (f.group === -1 || f.group === this.section) && available(k,v,this.panel.enabled());
             app._setVisibleComp(n, shown);
             if (!shown) return;
             if (f.options) {
@@ -143,10 +189,12 @@ class PanelMenu {
                 app._setEnabled(n,false);
                 app._setSelected(n,!!this.panel.charging);
             } else {
-                app._write(n,f.label);
+                const text = k === 'posNote' && v.posTarget === 'gear_d' ?
+                    (extras(v) && v.vehicle !== 'bev' ? 'Выбрать показ передачи' : 'Перейти к настройкам карты') : f.label;
+                app._write(n,text);
                 if (!f.button) app._setSelected(n,v[k]);
             }
         });
     }
 }
-module.exports = { fields, validate, feather, move, PanelMenu };
+module.exports = { fields, available, validate, feather, move, PanelMenu };

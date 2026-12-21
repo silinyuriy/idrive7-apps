@@ -82,7 +82,7 @@ async function speed() {
             };
             return p;
         }}};
-    const t = new PanelTelemetry(route,null,validate(),log,v=>{last=v;});
+    const t = new PanelTelemetry(route,null,validate({instruments:true}),log,v=>{last=v;});
     t.now=()=>now;
     assert(!t.fresh());
     t.start();
@@ -116,20 +116,25 @@ function layout(){
     tracker.gate({active:true,epoch:1});
     const cfg = validate(), clock=Date.now();
     const eta = {arrival:'19:23',duration:'25 мин',distance:'15 км'};
-    const panel = new PanelTelemetry({snapshot:()=>eta},{guidance:()=>tracker.guide},cfg,log,()=>{});
+    const panel = new PanelTelemetry({snapshot:()=>eta},{guidance:()=>tracker.guide},Object.assign({},cfg),log,()=>{});
     panel.hub.ctx.speed(72);
     panel.now = () => panel.at;
     Object.assign(panel.hub.live,{stage:'D',rpm:1450,gear:5,tripDistKm:42.1,tripMinutes:50,
         oilTempC:90,coolantTempC:88,frangeKm:417,soc12:88,avgFuelL100:7.8,bcFuelLPer100km:7.5});
     const renderer = new OverlayRenderer({log});
     let index=0, uploads=0;
-    renderer.cr = {image:()=>++index,pixels:()=>{uploads++;return true;},set(){},drop(){}};
+    const sent={};
+    renderer.cr = {image:opts=>{sent[++index]=opts;return index;},pixels:()=>{uploads++;return true;},
+        set(ref,o){Object.assign(sent[ref],o);},drop(ref){delete sent[ref];}};
     renderer.wazeShowing=true;
     renderer.hostingState='live';
     function paint(values) {
+        Object.assign(panel.values,values);
         renderer.render(panel.model(clock),values,clock);
         for(const name of Object.keys(renderer.layers)){
-            const r=renderer.layers[name].rect;
+            const r=sent[renderer.layers[name].ref];
+            assert.strictEqual(r.iw*r.ih*4,renderer.layers[name].cv.d.length,name+' texture size');
+            if (name==='right_widget') assert(r.x>=1200 && r.y>=210 && r.x+r.w<1540 && r.y+r.h<=535);
             assert(r.x>=0 && r.y>=0 && r.x+r.w<=1920 && r.y+r.h<=720, name+JSON.stringify(r));
         }
     }
@@ -149,8 +154,64 @@ function layout(){
     const corner=turn(85,'RIGHT');
     corner.intersection.description=street('Приморское шоссе, набережная реки Фонтанки');
     tracker.receive(pair([corner]),clock,tracker.sequence);
+    // Inspect the painted surfaces, not just the saved preferences. A warm
+    // renderer must change the same frame the user selects an option.
+    const short = turn(85,'RIGHT');
+    short.intersection.description=street('Мойка');
+    tracker.receive(pair([short]),clock,tracker.sequence);
+    const digest = name => {
+        const l=renderer.layers[name];
+        return l && l.visible && JSON.stringify(l.rect)+require('crypto').createHash('sha256').update(l.cv.d).digest('hex');
+    };
+    let effects=0;
+    for (const mode of fields.mapHostMode.options) {
+        const map=mode==='native', top=map?'map_turn_card':'guidance_turn_card', bottom=map?'map_eta_pill':'eta_pill';
+        const base=validate({mapHostMode:mode});
+        paint(base);
+        const initialTop=digest(top), initialBottom=digest(bottom);
+        assert(initialTop && initialBottom);
+        for (const k of ['turnCardPlate','turnCardScale','turnCardAlign','etaPillScale','etaPillPlate']) {
+            const signatures=new Set(), isTop=k.indexOf('turn')===0;
+            for (const val of fields[k].options) {
+                paint(validate(Object.assign({},base,{[k]:val})));
+                signatures.add(digest(isTop?top:bottom));
+                assert.strictEqual(digest(isTop?bottom:top),isTop?initialBottom:initialTop,mode+' independent '+k);
+                effects++;
+            }
+            assert.strictEqual(signatures.size,fields[k].options.length,mode+' distinct '+k);
+        }
+        paint(validate(Object.assign({},base,{clusterTurnCard:false})));
+        assert(!digest(top) && digest(bottom)===initialBottom);
+        paint(validate(Object.assign({},base,{clusterEtaPill:false})));
+        assert(digest(top)===initialTop && !digest(bottom));
+        for (const target of ['turn_card','turn_card_text','eta_pill','cluster_all']) {
+            const a=Object.assign({},base,{posTarget:target,posStep:'2'});
+            for(const step of ['left','right','up','down']) {
+                const b=validate(Object.assign({},a,move(a,step)));
+                paint(b);
+                assert.strictEqual(digest(top)!==initialTop,target!=='eta_pill',mode+' '+target+' '+step+' top');
+                assert.strictEqual(digest(bottom)!==initialBottom,target==='eta_pill'||target==='cluster_all',
+                    mode+' '+target+' '+step+' bottom');
+                paint(validate(Object.assign({},b,move(b,'reset'))));
+                assert.strictEqual(digest(top),initialTop);
+                assert.strictEqual(digest(bottom),initialBottom);
+                effects++;
+            }
+        }
+        for(const trigger of fields.turnCardTriggerM.options) {
+            for(const dist of [Number(trigger)||850,(Number(trigger)||850)+1]) {
+                tracker.receive(pair([turn(dist,'LEFT')]),clock,tracker.sequence);
+                paint(validate(Object.assign({},base,{turnCardTriggerM:trigger})));
+                assert.strictEqual(!!digest(top),trigger==='always'||dist<=Number(trigger),mode+' '+trigger+' '+dist);
+                effects++;
+            }
+        }
+        tracker.receive(pair([short]),clock,tracker.sequence);
+    }
+    console.log('PASS',effects,'frame updates across 3 views');
+    tracker.receive(pair([corner]),clock,tracker.sequence);
     const hub=panel.hub, bc=hub.mediaTracker;
-    const widgets=validate({widgetMedia:false,widgetTrip:true,widgetTpms:true,smartAlerts:false});
+    const widgets=validate({instruments:true,widgetMedia:false,widgetTrip:true,widgetTpms:true,smartAlerts:false});
     paint(widgets);
     assert.strictEqual(renderer.lastSummary.rightWidgetPage,'trip');
     bc.feedStalk(0,clock,'isc');
@@ -182,7 +243,7 @@ function layout(){
         if(f.button || f.readOnly || k==='section')continue;
         if(f.options)assert.strictEqual(f.labels.length,f.options.length,k);
         for(const v of f.options||[true,false]){
-            const a=validate({[k]:v});
+            const a=validate({instruments:true,[k]:v});
             assert.strictEqual(a[k],v,k);
             paint(a);
             choices++;
@@ -200,7 +261,7 @@ function layout(){
         const l=renderer.layers[n],r=l.rect;
         assert(l.visible && r.x+r.w<=1088 && r.y+r.h<=480,n);
     }
-    assert(!renderer.layers.speed.visible && !renderer.layers.eta_pill.visible);
+    assert(!renderer.layers.speed && !renderer.layers.eta_pill.visible);
     assert.strictEqual(renderer.layers.map_turn_card.rect.y,12);
     const stock=validate({mapHostMode:'native'});
     const adjusted=validate(Object.assign({},stock,move(stock,'down')));
@@ -208,20 +269,16 @@ function layout(){
     assert.strictEqual(renderer.layers.map_turn_card.rect.y,22);
     assert.strictEqual(adjusted.turnCardNudgeY,118);
     assert.deepStrictEqual(validate(Object.assign({},adjusted,move(adjusted,'resetAll'))),
-        validate({mapHostMode:'native',turnCardNudgeY:0}));
+        validate({mapHostMode:'native',turnCardNudgeY:118}));
     paint(validate({mapHostMode:'native',clusterTurnCard:false,clusterEtaPill:false}));
     assert(!renderer.layers.map_turn_card.visible && !renderer.layers.map_eta_pill.visible);
     paint(cfg);
-    const speedLayer=renderer.layers.speed;
-    const original=Buffer.from(speedLayer.cv.d);
-    paint(validate({speedFontStyle:'oem'}));
-    assert(!original.equals(Buffer.from(speedLayer.cv.d)));
-    for (const k of fields.speedScale.options) for(const font of fields.speedFontStyle.options){
-        panel.hub.ctx.speed(238);
-        paint(validate({speedScale:k,speedFontStyle:font}));
-        assert(renderer.layers.speed.visible);
+    for(const mode of fields.mapHostMode.options) for(const speed of [0,null,72,238]){
+        panel.hub.ctx.speed(speed);
+        paint(Object.assign({},cfg,{mapHostMode:mode,clusterSpeedOverlay:'on',instruments:true}));
+        assert(!renderer.layers.speed && !renderer.lastSummary.showClusterSpeed);
     }
-    const zero=Object.assign({},cfg,{turnCardNudgeY:0});
+    const zero=validate();
     for(const target of fields.posTarget.options) {
         const a=validate(Object.assign({},zero,{posTarget:target}));
         let v=a;
@@ -233,12 +290,12 @@ function layout(){
         gearNudgeX:35,etaPillNudgeY:-32,etaPillNudgeX:41,speedOverlayNudgeX:210,speedOverlayNudgeY:137,
         clusterNudgeX:10,clusterNudgeY:-11,posTarget:'turn_card_text'});
     const moved=Object.assign({},all,move(all,'up'),move(all,'left'));
-    assert.strictEqual(moved.turnCardNudgeY,215);
+    assert.strictEqual(moved.turnCardNudgeY,148);
     assert.strictEqual(moved.turnCardTextOffsetX,-16);
-    assert.strictEqual(moved.turnCardNudgeX,105);
+    assert.strictEqual(moved.turnCardNudgeX,96);
     assert.deepStrictEqual(validate(Object.assign({},moved,move(moved,'resetAll'))),
         Object.assign({},zero,{posTarget:'turn_card_text'}));
-    assert.strictEqual(feather(validate({mapBezelFeather:'custom',mapBezelFeatherCustomPx:145})),145);
+    assert.strictEqual(feather(validate({mapBezelFeather:'custom',mapBezelFeatherCustomPx:96})),96);
     assert.strictEqual(validate({mapHostMode:'x',clusterTurnCard:'false'}).clusterTurnCard,true);
     assert(uploads>25);
     console.log('PASS panel renderer',seen,choices,'options',uploads,'uploads');
@@ -253,6 +310,9 @@ function upstream() {
     assert.strictEqual(Object.keys(ref.settings).length,35);
     for(const page of Object.keys(ref.screens)) for(const key of ref.screens[page]) {
         const f=fields[actions[key]||key];
+        if (['clusterSpeedOverlay','speedFontStyle','speedScale','speedDisplayOffset','speedPlate'].includes(key)){
+            assert(!f); continue;
+        }
         assert(f,page+' '+key);
         if(actions[key]) {
             assert(f.button || f.readOnly);
@@ -260,14 +320,14 @@ function upstream() {
             continue;
         }
         const spec=ref.settings[key];
-        assert.strictEqual(original[key],spec.default,key);
+        assert.strictEqual(original[key],key==='mapHostMode'?'center_panel':spec.default,key);
         const options=(f.options||[false,true]).filter(x=>x!=='route_center');
-        assert.deepStrictEqual(options,spec.choices.filter(x=>x!=='hud_all'),key);
+        assert.deepStrictEqual(options,spec.choices.filter(x=>!['hud_all','speed_overlay','v12','iat'].includes(x) && !(key==='mapBezelFeatherCustomPx' && x>96)),key);
     }
     assert.strictEqual(fields.charging.readOnly,true);
     assert.strictEqual(fields.limits.status,true);
     assert.deepStrictEqual(validate(Object.assign({},original,move(original,'g30Turn'))),validate());
-    console.log('PASS 35 panel settings, 11 actions and indicators vs Cockpit+',ref.version);
+    console.log('PASS supported panel settings, actions, indicators and intentional exclusions vs Cockpit+',ref.version);
 }
 
 async function run(){

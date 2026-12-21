@@ -76,6 +76,98 @@ function monitor() {
     cr.on('status', t=>{last=t;});
     cr.on('refused',(op,ref,msg)=>error.push(op+' '+msg));
 }
+// Feed both compositor targets through their real Unix sockets. These windows
+// reproduce the timing of the 20 Hz recording, not its unknown underlying fault.
+// Drop status *samples*, never a negative state, and alternate speed availability.
+async function dualDisplay() {
+    const { HudNavRoute } = require(path.join(src, 'hud_nav_route'));
+    const reader = new HudNavRoute({}, {}, {now:()=>now});
+    const turn80 = {intersection:{direction:'UTURN_LEFT',formattedDistance:{distance:'80',unit:'METER'}}};
+    const mode = full.values.mapHostMode, tall = mode === 'fullview_dials';
+    const native = mode === 'native', tripKey = native ? 'map_eta_pill' : 'eta_pill';
+    const cardKey = native ? 'map_turn_card' : 'guidance_turn_card';
+    const anchor = full.anchor;
+    let misses = 0, visible = false;
+    reader.running = true;
+    reader.proxy = {};
+    reader.tracker = navTracker;
+    reader.raw = {callMethod:()=>{
+        if (loss && !reader.failures) { misses++; return Promise.reject(Error('missed turn read')); }
+        return Promise.resolve({viewContent:[{eventsInView:[turn80]}]});
+    }};
+    reader.on('change',()=>navigation.emit('change'));
+    const { HudEtaRuntime } = require(path.join(src, 'hud_eta_runtime'));
+    const producer = new ClusterRender('waze-on-cluster-hud',opts.socketPath);
+    const client = new ClusterRender('maps_x400_eta',opts.socketPath);
+    route.start = route.stop = navigation.start = navigation.stop = () => {};
+    navigation.snapshot = () => navTracker.snapshot(now);
+    let loss = false, pumping, panelDrops = 0, hudDrops = 0;
+    const restore = [];
+    function intercept(c, panel) {
+        const original = c.emit;
+        c.emit = function(ev, text, ...args) {
+            if (loss && ev === 'status') {
+                if (panel) panelDrops++; else hudDrops++;
+                text = '';
+            }
+            return original.call(this,ev,text,...args);
+        };
+        restore.push(() => { c.emit = original; });
+    }
+    const hud = new HudEtaRuntime({client,route,navigation,settingsFile:false,log:console});
+    try {
+        intercept(full.cr,true);
+        intercept(client,false);
+        producer.connect();
+        hud.start();
+        await until('HUD producer',()=>producer.ready && client.ready);
+        producer.on('layer',(ref, state)=>{if (ref===id) visible=state==='shown';});
+        const id = producer.video({target:'hud',x:173,y:140,w:453,h:200,vw:64,vh:32,stall_ms:1000,contend:true});
+        const data = Buffer.alloc(producer.frameBytes(id),109);
+        pumping = setInterval(()=>producer.frame(id,data,Date.now()),50);
+        await until('HUD route and guidance',()=>hud.status==='shown' && hud.renderShown.size===3);
+        await reader._read();
+        const trip = row(tripKey), turn = row(cardKey), refs = hud.refs.slice();
+        assert(trip && turn && refs.length === 3);
+        const length = process.env.FULL_TIMELINE ? 50 : 2;
+        const windows = [[10,14],[119,123],[233,237],[439,445],[546,552]];
+        for (let frame=0; frame<587; frame++) {
+            // Advance route and maneuver time even during accelerated runs.
+            now += 50;
+            loss = windows.some(w => frame >= w[0] && frame < w[1]);
+            if (windows.some(w => frame === w[0] || frame === w[1])) {
+                speed(loss ? null : 0);
+                full.cr.status();
+                client.status();
+                // Force the sample when a fast replay is shorter than one socket round trip.
+                if (loss) { full.cr.emit('status',''); client.emit('status',''); }
+            }
+            // At every outage fail one real adapter call, then use its deadline
+            // for the next poll. No data are replayed by the renderer itself.
+            if (windows.some(w => frame === w[0])) await reader._read();
+            else if (frame % 5 === 0) await reader._drive();
+            assert.strictEqual(navTracker.snapshot(now).label,'Разворот налево');
+            assert.strictEqual(navTracker.snapshot(now).distance,'80 м');
+            await wait(length);
+            assert.strictEqual(row(tripKey),trip,'trip frame '+frame);
+            assert.strictEqual(row(cardKey),turn,'maneuver frame '+frame);
+            assert(shown && full.video && !row('speed') && !!full.anchor===tall && full.anchor===anchor,'map frame '+frame);
+            assert(visible && hud.renderShown.size===3,'HUD layers '+frame);
+            assert(hud.lastRows[0].text.includes('Разворот налево') && hud.lastRows[0].text.includes('80 м'));
+            assert.deepStrictEqual(hud.refs,refs);
+            assert(hud.status==='shown' && hud.lastRows.every(r=>r.visible),'HUD frame '+frame);
+        }
+        assert(panelDrops>=5 && hudDrops>=5);
+        assert.strictEqual(misses,5);
+        console.log('PASS 587 simultaneous map + HUD samples, 5 outages, interval',length,'ms',mode);
+    } finally {
+        clearInterval(pumping);
+        restore.forEach(fn=>fn());
+        hud.stop(); producer.close();
+        maneuver();
+    }
+}
+
 async function run() {
     server.stdout.on('data', chunk=>{if(/ready/.test(String(chunk))) serverReady = true;});
     await until('server',()=>serverReady);
@@ -97,10 +189,16 @@ async function run() {
     full.start();
     assert(!full.cr && !on);
     startTrip();
-    full.setEnabled(true);
+    assert.strictEqual(full.values.mapHostMode,'center_panel');
+    fs.writeFileSync(opts.file,JSON.stringify({enabled:true,values:{mapHostMode:'fullview_dials',
+        turnCardScale:'large',clusterSpeedOverlay:'on',posTarget:'speed_overlay'}}));
+    const legacy = new ClusterFullview(opts);
+    assert.deepStrictEqual([legacy.enabled(),legacy.values.mapHostMode,legacy.values.turnCardScale,legacy.values.posTarget],
+        [true,'center_panel','large','turn_card']);
+    full.configure({mapHostMode:'fullview_dials',instruments:true},true);
     monitor();
     await until('connection',()=>full.cr.ready);
-    assert(!full.anchor && !full.cr.layerHosts.size, 'no takeover before valid speed');
+    await until('map independent of speed',()=>full.live);
     const raw=full.telemetry.hub.chargingRaw;
     Object.assign(full.telemetry.hub.live,{stage:'P',rpm:0});
     raw.lscStatus='active';
@@ -114,16 +212,18 @@ async function run() {
     assert(on && full.enabled() && !row());
     assert.strictEqual(cr.layers.size, 1);
     assert(cr.layers.get(full.anchor).image.every(x=>!x));
-    assert.deepStrictEqual(cr.layerHosts.get('map').msg, {op:'host',into:'panel',target:'map',x:144,y:76,w:1632,h:540,
-        src_x:0,src_y:50,src_w:1088,src_h:360,shown:1,mask_mode:1,mask_feather:52});
+    assert.deepStrictEqual(cr.layerHosts.get('map').msg, {op:'host',into:'panel',target:'map',x:724,y:112,w:472,h:496,
+        src_x:316,src_y:0,src_w:456,src_h:480,shown:1,mask_mode:2,mask_feather:52});
     assert.strictEqual(cr.cutouts.size, 0);
     maps.connect();
     await until('map not hosted',()=>host==='panel');
-    layer = maps.video({target:'panel',hosted:'map',x:144,y:76,w:1632,h:540,vw:64,vh:32,stall_ms:1000});
+    layer = maps.video({target:'panel',hosted:'map',x:724,y:112,w:472,h:496,vw:64,vh:32,stall_ms:1000});
     const atlas = Buffer.alloc(maps.frameBytes(layer),107);
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
     await until('first trip missing',()=>shown && row());
-    assert(row('speed'));
+    assert(!row('speed'));
+    full.configure({instruments:false});
+    assert(!full.telemetry.instruments);
     speed(72);
     assert.deepStrictEqual([tracker.snapshot(now).arrival,tracker.snapshot(now).duration,tracker.snapshot(now).distance],
         ['18:42','12 мин','8,4 км']);
@@ -145,13 +245,14 @@ async function run() {
             const l = full.renderer.layers[key];
             if (!l.visible) continue;
             const layer = cr.layers.get(l.ref);
-            ls.push({target:layer.opts.target,rect:l.rect,key,z:layer.opts.z});
+            ls.push({target:layer.opts.target,rect:l.rect,key,z:layer.opts.z,dw:layer.opts.w,dh:layer.opts.h});
             fs.writeFileSync(path.join(process.argv[4], mode+'-'+key+'.rgba'),layer.image);
         }
         scene.modes[mode]=ls.sort((a,b)=>a.z-b.z);
         fs.writeFileSync(path.join(process.argv[4], 'layers.json'), JSON.stringify(scene));
     }
     capture('fullview_dials');
+    await dualDisplay();
     full.configure({turnCardTriggerM:'200'});
     assert(!row('guidance_turn_card'), 'trigger distance applied without waiting for next turn');
     full.configure({turnCardTriggerM:'always'});
@@ -166,8 +267,9 @@ async function run() {
     await until('center retains maneuver and trip',()=>full.state==='center' && row() && row('guidance_turn_card'));
     assert(!row('speed') && !cr.layerHosts.size);
     capture('center_panel');
+    await dualDisplay();
     full.configure({clusterSpeedOverlay:'on'});
-    await until('center explicit speed',()=>row('speed'));
+    assert(!row('speed'));
     assert(!fs.existsSync(opts.zoomFile));
     full.configure({mapHostMode:'native', nativeMapZoom:'120', turnCardTextOffsetX:12});
     await until('BMW dials and guidance',()=>full.state==='native' && row('map_turn_card') && row('map_eta_pill'));
@@ -175,6 +277,7 @@ async function run() {
     assert([...cr.layers.values()].every(l=>l.opts.target==='map' && !l.opts.contend));
     assert.strictEqual(full.renderer.layers.map_turn_card.rect.y,12);
     capture('native');
+    await dualDisplay();
     assert.strictEqual(fs.readFileSync(opts.zoomFile,'utf8').trim(),'120');
     assert.strictEqual(new ClusterFullview(opts).values.turnCardTextOffsetX,12);
     full.configure({clusterTurnCard:false, clusterEtaPill:false});
@@ -182,30 +285,54 @@ async function run() {
     full.configure({clusterTurnCard:true, clusterEtaPill:true, turnCardTextOffsetX:0});
     assert(row('map_turn_card') && row('map_eta_pill'));
     full.configure({mapHostMode:'center_panel'});
-    await until('restore panel layers',()=>row() && row('guidance_turn_card') && row('speed'));
+    await until('restore panel layers',()=>row() && row('guidance_turn_card') && !row('speed'));
     assert(!row('map_turn_card') && !row('map_eta_pill'));
     clearInterval(frames);
     maps.drop(layer);
     full.configure({mapHostMode:'fullview_dials',clusterSpeedOverlay:'auto'});
     await until('new full view',()=>host==='panel');
-    layer = maps.video({target:'panel',hosted:'map',x:144,y:76,w:1632,h:540,vw:64,vh:32,stall_ms:1000});
+    layer = maps.video({target:'panel',hosted:'map',x:724,y:112,w:472,h:496,vw:64,vh:32,stall_ms:1000});
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
-    await until('restored phone and maneuver',()=>row('speed') && row('guidance_turn_card'));
+    await until('restored phone and maneuver',()=>!row('speed') && row('guidance_turn_card'));
     full.telemetry.hub.callState = 1;
     full._draw();
     await until('phone call',()=>!host && !full.anchor);
     assertReleased(cr);
     full.telemetry.hub.callState = 0;
     await until('call ended',()=>host==='panel' && row());
-    speed(null);
-    await until('lost speed must restore BMW',()=>!host && !full.anchor);
-    assertReleased(cr);
-    speed(45);
-    await until('speed recovered',()=>host==='panel' && row());
+    const held=full.anchor, pill=row();
+    const actualUnhost=cr.unhost.bind(cr);
+    let transitions=0;
+    cr.unhost = k => { transitions++; return actualUnhost(k); };
+    for(let i=0; i<120; ++i) {
+        speed(i%2 ? null : i);
+        full.telemetry.at=-Infinity;
+        full._update('');
+        full._draw();
+        assert(host==='panel' && full.anchor===held && row()===pill && !row('speed'));
+    }
+    const snapshot=full.telemetry.model;
+    full.telemetry.model=()=>{throw Error('test canvas input');};
+    full._draw();
+    assert(full.anchor===held && !row());
+    full.telemetry.model=snapshot;
+    await until('overlay retry without moving video',()=>row());
+    full.lastStatus=-Infinity;
+    full._poll();
+    assert(!row() && full.anchor===held);
+    await until('status recovered in place',()=>row());
+    status({state:'idle',cluster:1});
+    await until('between pictures',()=>!row());
+    status({state:'showing',cluster:1});
+    await until('end of idle gap',()=>row());
+    assert.strictEqual(full.anchor,held);
     status({state:'frozen',cluster:1});
     await until('frozen feed left ETA',()=>!row());
     status({state:'showing',cluster:1});
     await until('resume feed',()=>row());
+    assert.strictEqual(transitions,0);
+    assert.strictEqual(full.anchor,held);
+    cr.unhost = actualUnhost;
     tracker.field('carplay', 'projectedGuidanceActive', false, ++now);
     update();
     assert(!row() && !row('guidance_turn_card') && full.live);
@@ -270,7 +397,7 @@ async function run() {
             count++;
         }
     }
-    assert.strictEqual(count,191);
+    assert.strictEqual(count,161);
     console.log('PASS',count,'cold-start preference round trips');
     assert.deepStrictEqual(error,[]);
     console.log('PASS',process.version,'standalone map / early ETA / late phone / first trip / three modes / call / cancel / restart / expiry / freeze / reconnect / HUD only / Cockpit+ conflict / preference');

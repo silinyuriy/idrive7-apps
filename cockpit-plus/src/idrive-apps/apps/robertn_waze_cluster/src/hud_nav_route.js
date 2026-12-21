@@ -248,9 +248,15 @@ class HudNavRoute extends EventEmitter {
             if (!this._valid(gen)) return;
             this.busy = false;
             if (sequence !== this.tracker.sequence) { this.due = 0; return; }
-            this.tracker.clear(); this._publish(); this._warn(); this.failures++;
+            // Retry one failed read on the next tick. Do not refresh
+            // the sample's timestamp. A real empty maneuver, termination,
+            // epoch change or expiry clears it independently of this path.
+            this.failures++;
+            if (this.failures > 1 || !this.tracker.snapshot(this.now()) ||
+                this.now() - this.tracker.at >= QUERY_MS + 500) this.tracker.clear();
+            this._publish(); this._warn();
             if (this.failures >= 5) { this.due = this.now() + 30000; return this._drop(); }
-            this.due = this.now() + (this.failures > 1 ? 2000 : QUERY_MS);
+            this.due = this.now() + (this.failures > 1 ? 2000 : 200);
         });
     }
     _drive() {

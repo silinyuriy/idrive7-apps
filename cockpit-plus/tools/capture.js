@@ -44,7 +44,7 @@ async function capture() {
         for (const id of ['standard','fullscreen','native']) {
             await page.locator('#' + id).screenshot({ path: path.join(out, id + '.png') });
         }
-        console.log('PASS Cockpit+ layer capture, centered vehicle, two mask shaders',result);
+        console.log('PASS layer capture, centered vehicle, two mask shaders',result);
     } finally { await browser.close(); }
 }
 
@@ -168,7 +168,7 @@ function render({ scene, shaders }) {
         gl.uniformMatrix4fv(loc('u_mvp'), false, [2,0,0,0, 0,2,0,0, 0,0,1,0, -1,-1,0,1]);
         gl.uniform2f(loc('u_size'),W,H); gl.uniform1f(loc('u_opacity'),1); gl.uniform1i(loc('u_image'),0);
 
-        gl.uniform4f(loc('u_mask'),1,52,rect.x,rect.y);
+        gl.uniform4f(loc('u_mask'),host.mask_mode || 1,host.mask_feather || 52,rect.x,rect.y);
         gl.uniform2f(loc('u_mask_sz'),rect.w,rect.h);
         const pos = gl.getAttribLocation(program, 'a_position');
         gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -187,7 +187,7 @@ function render({ scene, shaders }) {
         const offset = (x,y) => ((rect.h-1-y+rect.y)*rect.w + x-rect.x)*4;
         const alpha = (x,y) => buf[offset(x,y)+3];
 
-        if (!isStd && (alpha(960,360)!==255 || alpha(145,350)!==0)) throw Error('map mask '+mode);
+        if (!isStd && (alpha(960,360)!==255 || (scene.mapsPanel ? (rect.x<724 || rect.x+W>1196 || alpha(960,112)!==0) : alpha(145,350)!==0))) throw Error('map mask '+mode);
         if (!block) {
             const x=rect.x+(scene.pin-src.x)*W/src.w, y=Math.round(rect.y+(430-src.y)*H/src.h);
             const j=offset(960,y);
@@ -245,16 +245,20 @@ function render({ scene, shaders }) {
                 const angle = Math.atan2(353-y,450-x);
                 const dx=Math.cos(angle),dy=Math.sin(angle);
                 line(c,'M'+X(x-dx*36)+' '+(y-dy*36)+' L'+X(x-dx*21)+' '+(y-dy*21),white,3);
-                const nums=right ? ['0','5','10','15','20','','',''] : ['0','40','80','120','160','200','240','260'];
+                const nums=scene.mapsPanel ? (right ? ['1','2','3','4','5','6','7','8'] : ['30','60','90','120','150','180','210','240']) : right ? ['0','5','10','15','20','','',''] : ['0','40','80','120','160','200','240','260'];
                 if (nums[k]) label(c,X(x),y,nums[k],26,cool,600);
             }
         }
 
-        if(mode==='standard' || scene.cutouts){
+        if(scene.mapsPanel) {
+            label(c,548,370,'72',94,white,600);
+            label(c,662,378,'км/ч',22,cool);
+            line(c,'M355 407 H704',white,2);
+        } else if(mode==='standard' || scene.cutouts){
             label(c,378,380,'72',108,white,600);
             label(c,486,353,'км/ч',24,cool);
         }
-        if(preset==='native' || scene.cutouts) {
+        if(scene.mapsPanel || preset==='native' || scene.cutouts) {
             label(c,1560,385,'D',106,white,600);
             label(c,1482,282,'Ø  7,8',30,white,600);
             label(c,1550,543,'л/100 км',23,cool,500);
@@ -266,14 +270,14 @@ function render({ scene, shaders }) {
             // Simulated M-style top recess and bottom divider. The road and
             // OEM frame are fixtures. The overlays come from the packaged app.
             box(c,758,-46,404,168,38,'#030507');
-            line(c,'M672 564 H840 M1080 564 H1248','#ecf7ff',4);
+            line(c,'M384 614 H667 L696 598 H840 M1080 598 H1224 L1253 614 H1536','#ecf7ff',4);
         }
         for (const layer of scene.modes[preset]){
             const {x,y,w,h}=layer.rect, panel=layer.target==='panel';
             const a=Uint8ClampedArray.from(atob(layer.data),ch=>ch.charCodeAt(0));
             const pix=canvas(w,h).getContext('2d');
             pix.putImageData(new ImageData(a,w,h),0,0);
-            c.drawImage(pix.canvas,x+(panel?0:416),y+(panel?0:120));
+            c.drawImage(pix.canvas,x+(panel?0:416),y+(panel?0:120),layer.dw || w,layer.dh || h);
         }
     }
     const rect={x:416,y:120,w:1088,h:480};

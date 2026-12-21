@@ -153,6 +153,22 @@ function isTrue(raw) {
     return raw === true || raw === 'true' || raw === 1 || raw === '1';
 }
 
+// Only log the edge from displayed to missing. No raw replies, route text,
+// coordinates or identifiers. Per-source throttling still reveals a 5 s cycle.
+function traceLoss(source, name, current) {
+    let present = false, last = -Infinity;
+    source.on('change', (value) => {
+        const cause = current(value);
+        const lost = present && cause;
+        present = !cause;
+        if (!lost || cause === 'off') return;
+        const now = process.uptime();
+        if (now - last < 4) return;
+        last = now;
+        logger.info('Maps visibility ' + name + ' ' + cause);
+    });
+}
+
 class WazeClusterApp extends OnlineApp {
     constructor() {
         super();
@@ -173,6 +189,14 @@ class WazeClusterApp extends OnlineApp {
         const navigation = new SharedNavigation(someipBuilders, logger, { route });
         this._eta = new HudEtaRuntime({ someipBuilders, log: logger, route, navigation });
         this._panel = new ClusterFullview({ route, navigation, log: logger, cluster: () => this._control.clusterOn() });
+        traceLoss(this._panel, 'panel', cause => {
+            const state = this._panel.state;
+            if (['live', 'center', 'native'].includes(state)) return null;
+            return cause || state || 'off';
+        });
+        traceLoss(this._eta, 'hud', () => this._eta.status === 'shown' ? null : this._eta.status);
+        traceLoss(route, 'trip', value => value ? null : 'no-data');
+        traceLoss(navigation, 'turn', value => value ? null : 'no-data');
         this._panel.on('change', () => this._render());
         this._eta.on('change', () => this._render());
         this._eta.on('settings', () => {
@@ -634,7 +658,7 @@ class WazeClusterApp extends OnlineApp {
         this._setSelected(PANEL_NAME, this._panel.enabled());
         const panelStatus = ru && this._panel.status();
         const problem = c.renderStatus && ['error', 'unsupported', 'frozen'].includes(c.renderStatus.state);
-        const attention = ['failed', 'conflict', 'unavailable', 'off', 'speed'].includes(this._panel.state);
+        const attention = ['failed', 'conflict', 'unavailable', 'off'].includes(this._panel.state);
         this._write(MAP_NAME, panelStatus && (attention || !problem) ? panelStatus : c.mapText());
         // No permanent status, statistics or extra help column in the wide menu.
         this._setVisibleComp(MAP_NAME, !!(attention || problem ||

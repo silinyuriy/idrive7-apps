@@ -142,6 +142,19 @@ eq(r.cr.visible().map((l) => l.text), ['Прибытие 18:42', '12 мин · 8
 eq(r.runtime.status, 'sending', 'does not claim shown before native acknowledgement');
 r.runtime.refs.forEach((ref) => r.cr.emit('layer', ref, 'shown'));
 eq(r.runtime.status, 'shown', 'renderer acknowledges visible layers');
+const warmRefs = r.runtime.refs.slice();
+const lastMap = r.runtime.mapAt;
+for (let i=0; i<10; i++) {
+    r.tick(250); r.cr.emit('status', '');
+    eq(r.runtime.refs, warmRefs, 'empty transport reply keeps HUD layers');
+    eq(r.runtime.mapAt, lastMap, 'empty reply never prolongs freshness');
+    eq(r.cr.visible().length, 2, 'brief gap keeps the latest verified HUD frame');
+}
+r.tick(500);
+eq(r.cr.visible().length, 0, 'persistent silence hides old HUD data');
+r.cr.emit('status', MAP);
+r.runtime.refs.forEach((ref) => r.cr.emit('layer', ref, 'shown'));
+r.tick(500);
 const noChange = r.cr.calls.length;
 r.tick(250);
 eq(r.cr.calls.length, noChange, 'unchanged content sends no frame or redundant layer mutation');

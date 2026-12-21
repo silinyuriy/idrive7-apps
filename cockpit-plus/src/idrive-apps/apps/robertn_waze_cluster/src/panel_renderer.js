@@ -220,17 +220,15 @@ const CORNER_LEFT_BASE = { x: 8, y: 643, w: 116, h: 66 };
 const CORNER_RIGHT_BASE = { x: 1816, y: 646, w: 98, h: 66 };
 // PHEV-only HV Battery SoC % overlay centered inside the upper dark pocket of the bottom-right HV battery sub-gauge (well above the 50 mark)
 const HV_SOC_GAUGE_BASE = { x: 1796, y: 452, w: 92, h: 56 };
-// Right-Wing Gauge & Widget pocket (1244..1780, 88..608): full-wing calibrated gauge-face artwork backdrop
-// (including pointed top-left eyebrow handle & full outer-right bezel curve down to y=601) with cover top-left at world (1376, 164)
-const RIGHT_WIDGET_BASE = { x: 1244, y: 88, w: 536, h: 520 };
-// Frameless motorsport speedometer digits + right-aligned OEM-style unit
-const SPEED_BASE = { x: 334, y: 318, w: 296, h: 108 };
+// The right widget has a 536x520 drawing canvas, scaled inside the
+// clear space between the central map and the tachometer labels.
+const RIGHT_WIDGET_BASE = { x: 1220, y: 228, w: 536, h: 520 };
 // Freely movable gear badge when gearDisplay='below_speed' is nudged or lines 1&2 are off
 const GEAR_BADGE_BASE = { x: 460, y: 472, w: 76, h: 40 };
 // Top-center 5AU camera pocket iOS turn card (stock OEM KOMBI4 already renders bottom lane bar)
 const TURN_CARD_BASE = { x: 760, y: 18, w: 400, h: 96 };
-// Bottom-center iOS arrival ETA capsule (lifted +20px to clear parked 'Total ... km' odometer row)
-const ETA_PILL_BASE = { x: 760, y: 628, w: 400, h: 46 };
+// The trip line sits below the silver separator.
+const ETA_PILL_BASE = { x: 760, y: 648, w: 400, h: 46 };
 
 // Strictly y=100..200 (<= 202 Assisted Driving / ACC set-speed & green car keep-out)
 const HUD_BASE = { x: 136, y: 100, w: 268, h: 100 };
@@ -252,7 +250,7 @@ const MAP_ETA_PILL_BASE = { x: 364, y: 422, w: 360, h: 44 };
 const CLUSTER_LAYER_NAMES = ['below_speed', 'gear_d', 'brake_rail', 'corner_left', 'corner_right'];
 const PANEL_ALL_LAYERS = [
     'below_speed', 'gear_d', 'gear_badge', 'cabin_temp', 'brake_rail', 'corner_left', 'corner_right',
-    'hv_soc_gauge', 'right_widget', 'speed', 'guidance_turn_card', 'eta_pill',
+    'hv_soc_gauge', 'right_widget', 'guidance_turn_card', 'eta_pill',
 ];
 const MAP_LAYER_NAMES = ['map_speed', 'map_left', 'map_right'];
 const MAP_NAV_LAYER_NAMES = ['map_turn_card', 'map_eta_pill'];
@@ -1033,8 +1031,6 @@ class OverlayRenderer {
         this.crHostMask = false;
         this.crRenderState = false;
         this.crTexts = false;
-        this._speedGpu = null;
-        this._lastSpeedCtx = null;
         this.hostingState = '';
         this.hostingReason = '';
         this.mapHostedInto = '';
@@ -1072,8 +1068,8 @@ class OverlayRenderer {
             z: opts.z || 10,
             x: opts.x,
             y: opts.y,
-            w: opts.w,
-            h: opts.h,
+            w: name === 'right_widget' ? 300 : opts.w,
+            h: name === 'right_widget' ? 291 : opts.h,
             iw: opts.w,
             ih: opts.h,
             visible: opts.visible !== false,
@@ -1111,6 +1107,9 @@ class OverlayRenderer {
             this.bytesSent += nowBuf.length;
             return;
         }
+        // One native comparison for a stationary frame, instead of creating
+        // two temporary byte views for every row of every card on each tick.
+        if (nowBuf.equals(l.prevBuf)) return;
         const rect = changes(l.prevBuf, nowBuf, l.rect.w, l.rect.h);
         if (!rect) return;
         const areaFrac = (rect.w * rect.h) / (l.rect.w * l.rect.h);
@@ -1127,7 +1126,14 @@ class OverlayRenderer {
 
     render(model, settingsObj, nowMs) {
         const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
-        const s = settingsObj || {};
+        // Start with navigation only. Never allocate optional gauges
+        // merely because a legacy profile has non-empty widget defaults.
+        const s = settingsObj && settingsObj.instruments && settingsObj.mapHostMode !== 'native' ? settingsObj : Object.assign({}, settingsObj, {
+            belowSpeedLine1:'off', belowSpeedLine2:'off', gearDisplay:'off',
+            brakeIndicator:'off', iceChargeBar:false, widgetTrip:false, widgetMedia:false,
+            widgetTpms:false, smartAlerts:false, cabinTempDisplay:false, hvSocGauge:false,
+            cornerLeftDisplay:'off', cornerRightDisplay:'off'
+        });
 
         const enabled = s.enabled !== false;
         const targetPref = s.displayTarget || 'both';
@@ -1140,12 +1146,8 @@ class OverlayRenderer {
         const t = model.telemetry || {};
         const eff = model.efficiency || {};
 
-        // Consistent Cluster Map Display Modes:
-        //   - 'fullview_dials' (default): FullView Map on 0x203 (mask_mode=1) + all outer vitals, nav cards & right BC widget.
-        //   - 'center_panel': Center Small Map kept consistently on 0x203 in both driving (mask_mode=2 with 0 km/h pocket)
-        //     and engine-off (mask_mode=3 symmetric contour without 0 km/h pocket), keeping right BC widget & overlays active.
-        //   - 'native': Pure Stock Mode on 0x100 — completely releases panel 0x203 in both driving and engine-off
-        //     so KOMBI4 displays genuine stock 0x100 map + stock 0x200 right BC card while HUD (0x323) stays active.
+        // Only the tall view hosts the map. The two other views leave
+        // the video in its native slot, independently of navigation cards.
         const clusterSlotMode = 'panel_only';
         const isOuterOnlyMode = false;
         const canPanel = true;
@@ -1245,24 +1247,8 @@ class OverlayRenderer {
         const cornerLeftMode = s.cornerLeftDisplay || 'oil_cool';
         const hvSocGaugeEnabled = !safeMinimal && s.hvSocGauge !== false;
         const cabinTempEnabled = !safeMinimal && s.cabinTempDisplay !== false;
-        const speedMode = s.clusterSpeedOverlay;
-        const wazeStatusPresent = Boolean(this.wazeStatus);
-        const fullviewMapLive = this.hostModeActive === 'fullview_dials' && (
-            !this.cr
-                ? (!wazeStatusPresent || wazeOn)
-                : (wazeStatusPresent
-                    ? (wazeOn && this.hostingState !== 'waiting' && this.hostingState !== 'stopped')
-                    : (this.hostingState === 'live'))
-        );
-        const autoSpeedEligible = fullviewMapLive;
-        const speedSettingOn = isPureNativeMode ? false
-            : ((speedMode === false || speedMode === 'off') ? false
-                : ((speedMode === true || speedMode === 'on') ? true : autoSpeedEligible));
-        const clusterSpeedEnabled = speedSettingOn && layoutState.widgets.speed.enabled !== false;
         const clusterTurnCardEnabled = s.clusterTurnCard !== false && layoutState.widgets.guidance_turn_card.enabled !== false;
         const clusterEtaEnabled = s.clusterEtaPill !== false && layoutState.widgets.eta_pill.enabled !== false;
-        const speedScale = scaleFactorOf(s.speedScale);
-        const speedFontStyle = (s.speedFontStyle === 'oem' || s.speedFontStyle === 'num') ? 'oem' : 'sport';
         const showMediaBackdrop = s.mediaBackdrop !== false;
         const showMediaAlbum = s.mediaShowAlbum === true;
         const tempThresh = resolveTempThresholds(s);
@@ -1271,7 +1257,6 @@ class OverlayRenderer {
         const turnCardAlign = ['auto_fit', 'center', 'left'].indexOf(s.turnCardAlign) >= 0 ? s.turnCardAlign : 'route_center';
         const turnCardTextOffsetX = clamp(Math.round(Number(s.turnCardTextOffsetX) || 0), -80, 80);
         const etaPillScale = scaleFactorOf(s.etaPillScale);
-        const speedPlate = resolvePlateStyle(s.speedPlate, 'none');
         const belowSpeedPlate = resolvePlateStyle(s.belowSpeedPlate, 'none');
         const turnCardPlate = resolvePlateStyle(s.turnCardPlate, 'glass_light');
         const etaPillPlate = resolvePlateStyle(s.etaPillPlate, 'glass_light');
@@ -1283,7 +1268,7 @@ class OverlayRenderer {
         const hudLine3 = s.hudLine3 || 'off';
 
         const chg = t.charging || null;
-        const isCharging = Boolean(chg && chg.active);
+        const isCharging = Boolean(s.instruments && !isPureNativeMode && chg && chg.active);
 
         // Smart Anomaly Alert auto-switch & left-stalk BC dismissal:
         //   - New alert (or new preview trigger) auto-switches Right-Wing Widget to `'tpms'` (Tire & Alerts)
@@ -1315,7 +1300,7 @@ class OverlayRenderer {
             this._bcBase = curBcStep;
         }
         const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
-        const rightWidgetPage = (!panelAllowed || isOuterOnlyMode || isPureNativeMode) ? 'off'
+        const rightWidgetPage = (!s.instruments || !panelAllowed || isOuterOnlyMode || isPureNativeMode) ? 'off'
             : (activeAlert ? 'tpms' : resolveRightWidgetPage(s, media, isCharging, this._bcBase));
 
         let hero;
@@ -1482,7 +1467,7 @@ class OverlayRenderer {
             this._turnCardHold = null;
         }
 
-        const showClusterSpeed = Boolean(panelAllowed && clusterSpeedEnabled);
+        const showClusterSpeed = false;
         const showPanelTurnCard = Boolean(panelAllowed && clusterTurnCardEnabled && turnCardGuide);
         const clusterEtaObj = (routeOn && hn && hn.eta && (hn.eta.text || hn.eta.duration || hn.eta.distance || typeof hn.eta.remainMeters === 'number')) ? hn.eta : null;
         const showPanelEtaPill = Boolean(panelAllowed && clusterEtaEnabled && clusterEtaObj);
@@ -1551,79 +1536,6 @@ class OverlayRenderer {
                 this._setVisible('below_speed', false);
             }
 
-            // 1a2. Motorsport Digital Speed Overlay (334..630, 318..426 by default; OEM-style right unit + GPU text layer)
-            if (showClusterSpeed) {
-                const spNx = clamp(Number(s.speedOverlayNudgeX) || 0, -300, 960);
-                const spNy = clamp(Number(s.speedOverlayNudgeY) || 0, -300, 220);
-                const spCustom = Boolean(layoutState && layoutState.customKeys && layoutState.customKeys.speed);
-                const spW = Math.round(SPEED_BASE.w * speedScale);
-                const spH = Math.round(SPEED_BASE.h * speedScale);
-                const spScaledBase = {
-                    x: (SPEED_BASE.x + Math.round(SPEED_BASE.w / 2)) - Math.round(spW / 2),
-                    y: (SPEED_BASE.y + Math.round(SPEED_BASE.h / 2)) - Math.round(spH / 2),
-                    w: spW,
-                    h: spH,
-                };
-                const spRect = resolveWidgetRect(layoutState, 'speed', spCustom ? SPEED_BASE : spScaledBase, cx + spNx, cy + spNy, {
-                    minX: 140, maxX: 1780 - spScaledBase.w, minY: 40, maxY: 580 - spScaledBase.h,
-                });
-                const spdFmt = formatSpeed(t.speedKmh, units, s.speedDisplayOffset);
-                const spCfg = layoutState.widgets.speed || SPEED_BASE;
-                const showSpdUnit = spCfg.showUnit !== false;
-                const effFontSz = spCustom ? (spCfg.fontSize || 84) : clamp(Math.round((spCfg.fontSize || 84) * speedScale), 48, 112);
-                const plateOnSpd = speedPlate !== 'none' && speedPlate !== 'outline_only';
-                const unitStrSpd = (showSpdUnit && spdFmt.unit) ? String(spdFmt.unit) : '';
-                const unitSzSpd = clamp(Math.round(effFontSz * 0.29), 18, 30);
-                const padXSpd = plateOnSpd ? 16 : 10;
-                const gapSpd = Math.max(8, Math.round(effFontSz * 0.11));
-                const tmpCv = (this.layers.speed && this.layers.speed.cv) || new Canvas(16, 16);
-                const unitWSpd = unitStrSpd ? Math.ceil(tmpCv.textWidth(unitStrSpd, unitSzSpd, { font: 'bold' })) : 0;
-                const digitRightX = unitStrSpd ? Math.max(48, spRect.w - padXSpd - unitWSpd - gapSpd) : spRect.w;
-                const digitAlignSpd = unitStrSpd ? 'right' : 'center';
-                const digitY = Math.round(spRect.h * 0.77);
-                const gpuTextOn = this._syncSpeedGpu(spRect, spdFmt.value, effFontSz, speedFontStyle, digitY, digitAlignSpd, digitRightX);
-
-                if (gpuTextOn) {
-                    if (speedPlate !== 'none' || showSpdUnit) {
-                        const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 16 }, spRect));
-                        const spKey = ['GPU', spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h].join('|');
-                        if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
-                            this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, true);
-                            lSpd._renderedKey = spKey;
-                        }
-                        this._setVisible('speed', true);
-                        this._upload('speed');
-                    } else {
-                        this._setVisible('speed', false);
-                    }
-                } else {
-                    this._setSpeedGpuVisible(false);
-                    const lSpd = this._ensureOrLocal('speed', Object.assign({ target: 'panel', visible: true, z: 16 }, spRect));
-                    const spKey = [spdFmt.value, spdFmt.unit, effFontSz, speedFontStyle, showSpdUnit ? 1 : 0, speedPlate, spRect.w, spRect.h].join('|');
-                    if (spKey !== lSpd._renderedKey || (this.cr && !lSpd.prevBuf)) {
-                        this._paintClusterSpeed(lSpd.cv, spdFmt, showSpdUnit, effFontSz, speedPlate, speedFontStyle, false);
-                        lSpd._renderedKey = spKey;
-                    }
-                    this._setVisible('speed', true);
-                    this._upload('speed');
-                }
-                this._lastSpeedCtx = {
-                    show: true,
-                    spRect,
-                    showUnit: showSpdUnit,
-                    effFontSz,
-                    speedPlate,
-                    speedFontStyle,
-                    gpuTextOn,
-                    valStr: spdFmt.value,
-                };
-            } else {
-                this._setVisible('speed', false);
-                this._setSpeedGpuVisible(false);
-                if (this._lastSpeedCtx) this._lastSpeedCtx.show = false;
-            }
-            this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
-
             // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
             if (showPanelTurnCard) {
                 const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
@@ -1638,7 +1550,7 @@ class OverlayRenderer {
                     h: tcH,
                 };
                 const tcRect = resolveWidgetRect(layoutState, 'guidance_turn_card', tcCustom ? TURN_CARD_BASE : tcScaledBase, cx + tcNx, cy + tcNy, {
-                    minX: 220, maxX: 1740 - tcScaledBase.w, minY: 0, maxY: 616 - tcScaledBase.h,
+                    minX: 620, maxX: 1300 - tcScaledBase.w, minY: 126, maxY: 294 - tcScaledBase.h,
                 });
                 const lTc = this._ensureOrLocal('guidance_turn_card', Object.assign({ target: 'panel', visible: true, z: 15 }, tcRect));
                 const tk = [hudNavKey(turnCardGuide), turnCardPlate, turnCardAlign, turnCardTextOffsetX, tcRect.w + 'x' + tcRect.h, getLanguage()].join('|');
@@ -1666,7 +1578,7 @@ class OverlayRenderer {
                     h: epH,
                 };
                 const epRect = resolveWidgetRect(layoutState, 'eta_pill', epCustom ? ETA_PILL_BASE : epScaledBase, cx + epNx, cy + epNy, {
-                    minX: 540, maxX: 1378 - epScaledBase.w, minY: 626, maxY: 716 - epScaledBase.h,
+                    minX: 654, maxX: 1266 - epScaledBase.w, minY: 632, maxY: 709 - epScaledBase.h,
                 });
                 // Never allow ETA capsule to enter KOMBI4 GEAR_WIN (x=1380..1460, y=648..720)
                 if (autoSafeBottom) {
@@ -1693,7 +1605,7 @@ class OverlayRenderer {
             // 1b. Zone 2: Shift Position — freely movable gear_badge in below_speed mode, or GEAR_WIN-safe next_to_d
             const showGearDigit = !autoSafeBottom && gearDisplay === 'next_to_d' && inNormalD;
             if (showGearDigit) {
-                const gdNx = clamp(gearNudgeX, 0, 120);
+                const gdNx = clamp(gearNudgeX, 0, 52);
                 const gdNy = clamp(gearNudgeY, -12, 12);
                 const gdRect = resolveWidgetRect(layoutState, 'gear_d', GEAR_D_BASE, cx + gdNx, cy + gdNy, {
                     minX: 1461,
@@ -1714,7 +1626,7 @@ class OverlayRenderer {
                 const gbNx = clamp(gearNudgeX, -300, 960);
                 const gbNy = clamp(gearNudgeY, -360, 220);
                 const gbRect = resolveWidgetRect(layoutState, 'gear_badge', GEAR_BADGE_BASE, cx + gbNx, cy + gbNy, {
-                    minX: 140, maxX: 1760 - GEAR_BADGE_BASE.w, minY: 40, maxY: 642 - GEAR_BADGE_BASE.h,
+                    minX: 386, maxX: 564, minY: 444, maxY: 492,
                 });
                 if (gbRect.y + gbRect.h > 646 && gbRect.x < 1461 && gbRect.x + gbRect.w > 1378) {
                     gbRect.y = 646 - gbRect.h;
@@ -1765,7 +1677,7 @@ class OverlayRenderer {
             const brRect = resolveWidgetRect(layoutState, 'brake_rail', BRAKE_RAIL_BASE, cx, cy, {
                 minX: 1276, maxX: 1288, minY: 599, maxY: 617,
             });
-            const lBr = this._ensureOrLocal('brake_rail', Object.assign({ target: 'panel', visible: showBrakeRail, z: 13 }, brRect));
+            const lBr = showBrakeRail && this._ensureOrLocal('brake_rail', Object.assign({ target: 'panel', visible: showBrakeRail, z: 13 }, brRect));
             if (showBrakeRail) {
                 this._paintBrakeRail(
                     lBr.cv, fg, brakeLit, Boolean(t.absActive),
@@ -1782,7 +1694,7 @@ class OverlayRenderer {
             const clRect = resolveWidgetRect(layoutState, 'corner_left', CORNER_LEFT_BASE, cx, cy, {
                 minX: 6, maxX: 9, minY: 643, maxY: 648,
             });
-            const lCl = this._ensureOrLocal('corner_left', Object.assign({ target: 'panel', visible: cornerLeftMode !== 'off', z: 12 }, clRect));
+            const lCl = cornerLeftMode !== 'off' && this._ensureOrLocal('corner_left', Object.assign({ target: 'panel', visible: cornerLeftMode !== 'off', z: 12 }, clRect));
             if (cornerLeftMode !== 'off') {
                 this._paintCornerLeft(lCl.cv, t, units, cornerLeftMode, tempThresh, isBevCar);
                 this._setVisible('corner_left', true);
@@ -1795,7 +1707,7 @@ class OverlayRenderer {
             const crRect = resolveWidgetRect(layoutState, 'corner_right', CORNER_RIGHT_BASE, cx, cy, {
                 minX: 1815, maxX: 1820, minY: 644, maxY: 651,
             });
-            const lCr = this._ensureOrLocal('corner_right', Object.assign({ target: 'panel', visible: cornerRightMode !== 'off', z: 12 }, crRect));
+            const lCr = cornerRightMode !== 'off' && this._ensureOrLocal('corner_right', Object.assign({ target: 'panel', visible: cornerRightMode !== 'off', z: 12 }, crRect));
             if (cornerRightMode !== 'off') {
                 this._paintCornerRight(lCr.cv, t, units, cornerRightMode, tempThresh);
                 this._setVisible('corner_right', true);
@@ -1817,11 +1729,11 @@ class OverlayRenderer {
                 this._setVisible('hv_soc_gauge', false);
             }
 
-            // 1f. Zone 6: Right-Wing Charging / Media / Trip / TPMS Widget (LOCKED at calibrated chyiz v0.9.3 geometry)
+            // 1f. Charging, media, trip and tyre pressure share the right pocket.
             if (rightWidgetPage !== 'off') {
                 const rwRect = {
-                    x: clamp(RIGHT_WIDGET_BASE.x + cx, 1232, 1256),
-                    y: clamp(RIGHT_WIDGET_BASE.y + cy, 86, 96),
+                    x: RIGHT_WIDGET_BASE.x + cx,
+                    y: RIGHT_WIDGET_BASE.y + cy,
                     w: RIGHT_WIDGET_BASE.w,
                     h: RIGHT_WIDGET_BASE.h,
                 };
@@ -1935,8 +1847,6 @@ class OverlayRenderer {
         } else {
             this.mediaMarqueeActive = false;
             PANEL_ALL_LAYERS.forEach((n) => this._setVisible(n, false));
-            this._setSpeedGpuVisible(false);
-            if (this._lastSpeedCtx) this._lastSpeedCtx.show = false;
         }
 
         // 3b. PURE NATIVE MODE (0x100, 1088x480, contend: false) TURN CARD & ETA PILL
@@ -1985,7 +1895,6 @@ class OverlayRenderer {
         } else {
             this._setVisible('map_eta_pill', false);
         }
-        this.lastSummary.speedGpuText = Boolean(this._speedGpu && this._speedGpu.visible);
     }
     _ensureOrLocal(name, opts) {
         if (this.cr) return this._ensureLayer(name, opts);
@@ -3132,68 +3041,6 @@ class OverlayRenderer {
             drawTextBoldShadow(cv, cards[0].val, leftX, 398, 34, cards[0].col, { font: 'num', align: 'left' });
             drawTextBoldShadow(cv, cards[1].label, rightX, 356, 17, COL.tagBlue, { font: 'bold', align: 'right' });
             drawTextBoldShadow(cv, cards[1].val, rightX, 398, 34, cards[1].col, { font: 'num', align: 'right' });
-        }
-    }
-
-    _setSpeedGpuVisible() {}
-    _syncSpeedGpu() { return false; }
-    renderSpeedFast(speedKmh, units, settingsObj) {
-        const ctx = this._lastSpeedCtx;
-        if (!ctx || !ctx.show || !this.lastSummary || !this.lastSummary.panelAllowed) return false;
-        const s = settingsObj || {};
-        if (s.enabled === false) return false;
-        const spdFmt = formatSpeed(speedKmh, units, s.speedDisplayOffset);
-        if (spdFmt.value === ctx.valStr) return false;
-        ctx.valStr = spdFmt.value;
-
-        if (ctx.gpuTextOn && this._speedGpu && this.cr && typeof this.cr.setText === 'function') {
-            this._speedGpu.text = spdFmt.value;
-            this.cr.setText(this._speedGpu.shadowRef, spdFmt.value);
-            this.cr.setText(this._speedGpu.textRef, spdFmt.value);
-            return true;
-        }
-
-        const lSpd = this.layers.speed;
-        if (!lSpd) return false;
-        this._paintClusterSpeed(
-            lSpd.cv, spdFmt, ctx.showUnit, ctx.effFontSz,
-            ctx.speedPlate, ctx.speedFontStyle, false
-        );
-        lSpd._renderedKey = [
-            spdFmt.value, spdFmt.unit, ctx.effFontSz, ctx.speedFontStyle,
-            ctx.showUnit ? 1 : 0, ctx.speedPlate, lSpd.rect.w, lSpd.rect.h,
-        ].join('|');
-        this._upload('speed');
-        return true;
-    }
-
-    _paintClusterSpeed(cv, spd, showUnit, fontSizeOpt, plateOpt, fontStyleOpt, skipDigits) {
-        cv.clear(COL.clear);
-        const plateStyle = resolvePlateStyle(plateOpt, 'none');
-        if (plateStyle !== 'none') {
-            paintNaturalGlassPlate(cv, 18, { style: plateStyle });
-        }
-        const plateOn = plateStyle !== 'none' && plateStyle !== 'outline_only';
-        const isOem = (fontStyleOpt === 'oem' || fontStyleOpt === 'num');
-        const fKey = isOem ? 'classic' : 'sport';
-        const valStr = String(spd && spd.value !== undefined ? spd.value : '--');
-        const unitStr = (showUnit !== false && spd && spd.unit) ? (getLanguage() === 'ru' && spd.unit === 'km/h' ? 'км/ч' : String(spd.unit)) : '';
-        const sz = clamp(Number(fontSizeOpt) || 84, 48, 112);
-        const unitSz = clamp(Math.round(sz * 0.29), 18, 30);
-        const digitY = Math.round(cv.h * 0.77);
-
-        if (unitStr) {
-            const padX = plateOn ? 16 : 10;
-            const gap = Math.max(8, Math.round(sz * 0.11));
-            const unitW = Math.ceil(cv.textWidth(unitStr, unitSz, { font: 'bold' }));
-            const digitRightX = Math.max(48, cv.w - padX - unitW - gap);
-            if (!skipDigits) {
-                drawTextBoldShadow(cv, valStr, digitRightX, digitY, sz, COL.white, { font: fKey, align: 'right' });
-            }
-            const unitY = digitY - (isOem ? 0 : Math.round(sz * 0.05));
-            drawTextBoldShadow(cv, unitStr, digitRightX + gap, unitY, unitSz, '#eef3f9', { font: 'bold', align: 'left' });
-        } else if (!skipDigits) {
-            drawTextBoldShadow(cv, valStr, Math.round(cv.w / 2), digitY, sz, COL.white, { font: fKey, align: 'center' });
         }
     }
 

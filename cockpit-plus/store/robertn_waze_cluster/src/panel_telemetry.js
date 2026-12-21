@@ -9,8 +9,9 @@ const { metres, mono } = require('./redline_nav.js');
 // Use the existing serial native queue only for setup. Waits and optional
 // vehicle attributes must never hold up the HUD's next maneuver query.
 class PanelReaders {
-    constructor(route) { this.route = route; this.subs = new Set(); }
+    constructor(route, callsOnly) { this.route = route; this.callsOnly = callsOnly; this.subs = new Set(); }
     watch(iface, inst, handlers, log, options) {
+        if (this.callsOnly && !handlers.aggregatedCallState) return null;
         const rule = allow[iface], route = this.route, b = route.builders;
         if (!rule || rule.inst !== inst || !b || !b.buildTypedProxy) return null;
         const names = Object.keys(handlers).filter(n => rule.attrs[n]);
@@ -115,7 +116,8 @@ class PanelTelemetry {
         this.navigation = navigation;
         this.at = -Infinity;
         this.speed = null;
-        this.readers = new PanelReaders(route);
+        this.instruments = values.instruments && values.mapHostMode !== 'native';
+        this.readers = new PanelReaders(route, !this.instruments);
         this.profile = new VehicleProfile();
         this.eff = new EfficiencyTracker();
         this.values = values;
@@ -131,7 +133,7 @@ class PanelTelemetry {
         });
         this.hub.onCallStateChange = () => refresh(null);
     }
-    start() { this.hub.start(); }
+    start() { this.hub.start(!this.instruments); }
     fresh() {
         const age = this.now() - this.at;
         return Number.isFinite(this.speed) && this.speed >= 0 && this.speed <= 400 && age >= 0 && age < 2300;

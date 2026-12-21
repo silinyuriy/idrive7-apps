@@ -13,6 +13,7 @@ const CLOCK_STALE_MS = 30000;
 const STARTUP_MS = 8000;
 // cluster-render drops an unused guide reservation after 12 s. Do not
 // renew it from a timer, a cached provider or map updates.
+const OBSOLETE = Symbol('obsolete read');
 const ACTIVE_POLL_MS = 4000;
 const ACTIVE_FRESH_MS = 10000;
 const PROVIDER_LEAD_MS = 2000;
@@ -367,9 +368,9 @@ class HudEtaRoute extends EventEmitter {
         this.nativeQueue = Promise.resolve();
     }
 
-    _within(promise) {
+    _within(promise, deadline) {
         return new Promise((resolve, reject) => {
-            const timer = this.later(() => reject(new Error('navigation read timeout')), this.readMs);
+            const timer = this.later(() => reject(new Error('navigation read timeout')), deadline ? Math.min(this.readMs, deadline) : this.readMs);
             Promise.resolve(promise).then((v) => { this.cancel(timer); resolve(v); }, (e) => { this.cancel(timer); reject(e); });
         });
     }
@@ -568,6 +569,28 @@ class HudEtaRoute extends EventEmitter {
             });
     }
 
+    // A one-off failed getter can coincide with a live subscription. Allow
+    // one immediate bounded re-read while the same route is still confirmed.
+    // No synthetic refresh of the route, no retry on service loss, an empty
+    // value, a changed provider/epoch or a long timeout. Never retry a write.
+    _attribute(rec, name, field, gen, epoch, revision) {
+        const started = this.now();
+        const get = () => Promise.resolve().then(() => field.getValue());
+        return this._within(get()).catch(err => {
+            if (!this._valid(rec, gen) || epoch !== this.tracker.epoch ||
+                (rec.revisions[name] || 0) !== revision) return OBSOLETE;
+            const elapsed = this.now() - started;
+            if (elapsed < 0 || elapsed > 200 || !this.snapshot() ||
+                !rec.subscriptions.some(sub => sub.field === field)) throw err;
+            const current = () => this._valid(rec, gen) && epoch === this.tracker.epoch &&
+                (rec.revisions[name] || 0) === revision;
+            return this._within(get(), 250).then(value => current() ? value : OBSOLETE, failure => {
+                if (current()) throw failure;
+                return OBSOLETE;
+            });
+        });
+    }
+
     _read(rec) {
         if (!this.running || rec.busy || !rec.proxy) return Promise.resolve();
         rec.busy = true;
@@ -583,7 +606,8 @@ class HudEtaRoute extends EventEmitter {
                     if (!f || typeof f.getValue !== 'function') return Promise.resolve();
                     const epoch = this.tracker.epoch, revision = rec.revisions[name] || 0;
                     const turnAtRequest = this.tracker.liveTurn;
-                    return this._within(Promise.resolve().then(() => f.getValue())).then((value) => {
+                    return this._attribute(rec, name, f, gen, epoch, revision).then((value) => {
+                        if (value === OBSOLETE) return;
                         // A pending read from before the first turn cannot
                         // replace the new request queued by confirmTurn().
                         if (rec.service.source === 'projected' && !turnAtRequest && this.tracker.liveTurn) return;
