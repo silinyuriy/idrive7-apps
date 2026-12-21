@@ -16,7 +16,7 @@ module.exports = {
     navToPos: {"group": 0, "label": "Положение элементов", "button": true, "jump": 6},
     originalTurn: {"group": 0, "label": "Компактный манёвр за 350 м", "button": true},
     g30Turn: {"group": 0, "label": "Всегда показывать манёвр в центре", "button": true},
-    mapHostMode: {"group": 1, "label": "Вид карты", "value": "center_panel", "options": ["fullview_dials", "center_panel", "native"], "labels": ["Высокая между шкалами", "По центру с подсказками", "Подсказки на самой карте"]},
+    mapHostMode: {"group": 1, "label": "Вид карты", "value": "center_panel", "options": ["fullview_dials", "center_panel", "native", "tall_panel"], "labels": ["На весь экран", "По центру с подсказками", "Подсказки на самой карте", "Высокая между шкалами"]},
     instruments: {"group": 1, "label": "Дополнительные показания на приборах", "value": false},
     nativeMapZoom: {"group": 1, "label": "Масштаб карты по центру", "value": "140", "options": ["100", "110", "120", "130", "140", "150"], "labels": ["100 %", "110 %", "120 %", "130 %", "140 %", "150 %"]},
     mapBezelFeather: {"group": 1, "label": "Края карты", "value": "standard", "options": ["standard", "tight", "wide", "custom"], "labels": ["Обычные", "Узкие", "Широкие", "Своя ширина"]},

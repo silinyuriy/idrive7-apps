@@ -30,7 +30,7 @@ function limits(v,k) {
     return k === 'gearNudgeX' && v.gearDisplay === 'next_to_d' ? [0,52] : bounds[k];
 }
 function available(k,v,enabled) {
-    const f = fields[k], extra = extras(v), tall = v.mapHostMode === 'fullview_dials';
+    const f = fields[k], extra = extras(v), tall = v.mapHostMode === 'fullview_dials' || v.mapHostMode === 'tall_panel';
     if (k === 'enablePanel') return !enabled;
     if (k === 'instruments') return v.mapHostMode !== 'native';
     if (k === 'nativeMapZoom') return !tall;

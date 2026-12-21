@@ -197,6 +197,84 @@ static Rect R(int x, int y, uint32_t w, uint32_t h)
     return r;
 }
 
+static void g30_map(bool packed)
+{
+    Host h;
+    h.rect = R(144, 76, 1632, 540);
+    h.src = R(0, 50, 1088, 360);
+    h.edge.mask_mode = 4;
+    std::string err;
+    Rig other;
+    ok("G30 cannot use a different panel scene", !other.comp->host_layers(1, other.panel, other.map, h, &err));
+    Rig bad(0, CompositorLimits(), false, true);
+    bad.gpu.reject = "float pocket";
+    ok("G30 refuses the wide host without both shaders", !bad.comp->host_layers(1, bad.panel, bad.map, h, &err));
+    Rig packed_error(0, CompositorLimits(), false, true);
+    packed_error.gpu.reject = "float row = byte_of";
+    ok("G30 refuses an unavailable motion shader", !packed_error.comp->host_layers(1, packed_error.panel, packed_error.map, h, &err));
+    Rig r(0, CompositorLimits(), false, true);
+    r.comp->set_fade_ms(0);
+    h.rect.x++;
+    ok("G30 refuses shifted map", !r.comp->host_layers(1, r.panel, r.map, h, &err));
+    h.rect.x--;
+    ok("G30 cannot host on HUD", !r.comp->host_layers(1, r.hud, r.map, h, &err));
+    ok("G30 guarded panel", r.comp->host_layers(1, r.panel, r.map, h, &err));
+    const auto anchor = r.comp->add_image(1, r.panel, params(Klass::Overlay, R(958, 120, 4, 4)), 4, 4, 30,
+                                          Sampling::Nearest, r.now, &err);
+    std::vector<uint8_t> px(64);
+    static_cast<ImageLayer *>(r.comp->layer(1, anchor))->update({}, px.data(), px.size(), &err);
+    r.step(10);
+    r.slots.on_shown(0x010004f8, r.now);
+    r.run(100);
+    LayerParams lp = params(Klass::Content, h.rect);
+    lp.hosted = "map";
+    VideoParams vp;
+    vp.always_packed = packed;
+    const auto vid = r.comp->add_video(2, r.panel, lp, vp, r.now, &err);
+    ok("G30 map admitted", vid != 0);
+    if (!vid) return;
+    auto *vl = static_cast<VideoLayer *>(r.comp->layer(2, vid));
+    const auto img = frame(3);
+    vl->offer(img.data(), r.now);
+    r.run(120);
+    const auto safe = [&](int feather, bool required) {
+        auto *g = r.g("panel");
+        if (!g) return !required;
+        bool seen = false;
+        for (auto &q : g->shown.quads) {
+            if (!q.second.visible || q.second.r != h.rect) continue;
+            const auto &m = q.second.uniforms["u_mask"];
+            if (m.size() != 4 || m[0] != 4 || (feather && m[1] != feather) || m[2] != 144 || m[3] != 76) return false;
+            seen = true;
+        }
+        return seen || !required;
+    };
+    ok(packed ? "G30 packed first frame guarded" : "G30 atlas first frame guarded", safe(52, true));
+    h.edge.mask_feather = 96;
+    r.comp->host_layers(1, r.panel, r.map, h, &err);
+    vl->offer(img.data(), r.now);
+    r.run(100);
+    ok("G30 feather changes on the same host", safe(96, true));
+    r.g("panel")->unknown_uniform = "u_mask";
+    h.edge.mask_feather = 44;
+    r.comp->host_layers(1, r.panel, r.map, h, &err);
+    r.run(100);
+    ok("G30 hides the quad when uniforms fail", safe(44, false));
+    r.g("panel")->unknown_uniform.clear();
+    h.edge.mask_feather = 36;
+    r.comp->host_layers(1, r.panel, r.map, h, &err);
+    vl->offer(img.data(), r.now);
+    r.run(100);
+    ok("G30 recovers guarded after the uniform returns", safe(36, true));
+    r.comp->unhost_layers(1, r.map);
+    r.run(100);
+    ok("G30 no unmasked frame after unhost", safe(0, false));
+    r.comp->remove_owner(1);
+    vl->offer(img.data(), r.now);
+    r.run(80);
+    ok("G30 no unmasked frame after client exit", safe(0, false));
+}
+
 /* 20 s of a map at 30 fps on a 5500 KB/s budget, and the HUD's video
  * (452x200 at 10 fps) on its share. hud: with the HUD layer; still: the
  * map's picture stops changing after its first frame.
@@ -4054,6 +4132,8 @@ int main()
     warm_scene_charged();
     republish_keeps_content();
     effects();
+    g30_map(false);
+    g30_map(true);
     cutouts();
     cutouts_republished();
     limits();

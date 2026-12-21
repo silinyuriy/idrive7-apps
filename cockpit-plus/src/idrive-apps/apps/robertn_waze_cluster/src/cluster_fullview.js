@@ -23,19 +23,23 @@ class SharedRoute extends HudEtaRoute {
     }
 }
 
-// The G30 M cluster prints speed and units as far as x=700. Bound the
-// actual video plane, including while its mask or overlays are not ready.
-// The X400 source stays centred, uncoupled from the HUD crop.
-const HOST = { target:'map', x:724, y:112, w:472, h:496,
+// Keep the developer's FullView viewport. Only request it when both video
+// shaders can protect the physical dials without a replacement speed layer.
+const HOST = { target:'map', x:144, y:76, w:1632, h:540,
+    src_x:0, src_y:50, src_w:1088, src_h:360, shown:true };
+const TALL = { target:'map', x:724, y:112, w:472, h:496,
     src_x:316, src_y:0, src_w:456, src_h:480, shown:true };
 
 class FullViewClient extends ClusterRender {
     _event(ev) {
-        if (ev.ev === 'hello') this.mask = ev.host_mask === 1;
+        if (ev.ev === 'hello') {
+            this.mask = ev.host_mask === 1;
+            this.g30 = ev.host_g30 === 1;
+        }
         super._event(ev);
     }
     _hostMsg(msg, opts) {
-        return Object.assign(super._hostMsg(msg, opts), { mask_mode: 2, mask_feather: this.feather || 52 });
+        return Object.assign(super._hostMsg(msg, opts), { mask_mode: opts === HOST ? 4 : 2, mask_feather: this.feather || 52 });
     }
 }
 
@@ -59,7 +63,7 @@ const STATES = {
     conflict: 'Для расширенной карты отключите Cockpit+.',
     off: 'Включите показ карты на приборной панели.',
     waiting: 'Ожидание карты от телефона…',
-    live: 'Высокая карта между шкалами',
+    live: 'Карта на весь экран',
     center: 'Карта в центре с подсказками',
     native: 'Штатные приборы с подсказками на карте',
     call: 'Приборная панель временно показывает вызов',
@@ -83,10 +87,9 @@ class ClusterFullview extends EventEmitter {
         let saved;
         try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (_) {}
         this.values = validate(saved && saved.values);
-        // 1004 painted over the dials. Existing full-width profiles should
-        // start on BMW's persistent map plane, preserving all navigation prefs.
-        if (saved && !saved.layoutVersion && this.values.mapHostMode === 'fullview_dials')
-            this.values.mapHostMode = 'center_panel';
+        // Only 1005 used the fullview key for a narrow, vertically extended view.
+        if (saved && saved.layoutVersion === 2 && this.values.mapHostMode === 'fullview_dials')
+            this.values.mapHostMode = 'tall_panel';
         this.onPanel = !!saved && saved.enabled === true;
         this.charging = false;
         this.explicitZoom = !!(saved && saved.explicitZoom);
@@ -94,7 +97,13 @@ class ClusterFullview extends EventEmitter {
         this.refresh = () => this._draw();
     }
     enabled() { return this.onPanel; }
-    status() { return STATES[this.state] || ''; }
+    status() {
+        if (this.state === 'live' && this.values.mapHostMode === 'tall_panel')
+            return 'Высокая карта между шкалами';
+        if (this.state === 'center' && this.values.mapHostMode === 'fullview_dials')
+            return 'Защита шкал недоступна. Карта показана по центру.';
+        return STATES[this.state] || '';
+    }
     _state(state, cause) {
         if (state === this.state) return;
         this.state = state;
@@ -106,11 +115,12 @@ class ClusterFullview extends EventEmitter {
         const active = enabled !== undefined ? enabled : this.enabled();
         const zoom = this.explicitZoom || delta.nativeMapZoom !== undefined;
         try {
-            fs.writeFileSync(this.file + '.tmp', JSON.stringify({ layoutVersion: 2, enabled: active, values: next, explicitZoom: zoom }), { mode: 0o600 });
+            fs.writeFileSync(this.file + '.tmp', JSON.stringify({ layoutVersion: 3, enabled: active, values: next, explicitZoom: zoom }), { mode: 0o600 });
             fs.renameSync(this.file + '.tmp', this.file);
         } catch (_) { this._state('failed'); return; }
         // A map layer and a panel layer use different coordinate systems.
         // Retire the old layers before the first draw on the new target.
+        if (delta.mapHostMode !== undefined || active !== this.enabled()) this.rejected = false;
         if (this.cr && next.mapHostMode !== this.values.mapHostMode) this._release();
         const readersChanged = this.values.instruments !== next.instruments ||
             (this.values.mapHostMode === 'native') !== (next.mapHostMode === 'native');
@@ -133,7 +143,7 @@ class ClusterFullview extends EventEmitter {
     }
     _zoom() {
         // Only a user-selected zoom, never on a stock 1002 migration.
-        if (this.values.mapHostMode === 'fullview_dials' || !this.explicitZoom || this.writtenZoom === this.values.nativeMapZoom) return;
+        if (this._wantsFull() || !this.explicitZoom || this.writtenZoom === this.values.nativeMapZoom) return;
         const tmp = this.zoomFile + '.maps-' + process.pid;
         try {
             fs.writeFileSync(tmp, String(this.values.nativeMapZoom) + '\n', { flag:'wx', mode:0o644 });
@@ -179,6 +189,7 @@ class ClusterFullview extends EventEmitter {
         this._sensors(cr);
         cr.on('ready', () => {
             if (this.cr !== cr) return;
+            this.rejected = false;
             const targets = String(cr.targets).split(',');
             this.supported = cr.mask && cr.hostLayers && targets.includes('map:1088x480') &&
                 targets.includes('panel:1920x720') && safePanel(this.dir);
@@ -195,6 +206,14 @@ class ClusterFullview extends EventEmitter {
         cr.on('refused', (op, ref) => {
             if (this.cr !== cr || op === 'status' || !this.renderer && !this.anchor) return;
             const err = Error('renderer rejected ' + op);
+            if (op === 'host' && this.anchor && this.values.mapHostMode === 'fullview_dials') {
+                // Return the video producer to its own map slot on a mask refusal.
+                this.rejected = true;
+                this._release();
+                this._warn(err);
+                cr.status();
+                return;
+            }
             if (op === 'host' || ref === this.anchor) this._fail(err);
             else if (this.renderer && Object.keys(this.renderer.layers).some(k => this.renderer.layers[k].ref === ref))
                 this._overlayError(err);
@@ -247,7 +266,8 @@ class ClusterFullview extends EventEmitter {
         this._state('unavailable');
     }
     _wantsFull() {
-        return this.values.mapHostMode === 'fullview_dials';
+        return this.values.mapHostMode === 'tall_panel' ||
+            (this.values.mapHostMode === 'fullview_dials' && !!(this.cr && this.cr.g30) && !this.rejected);
     }
     _call() {
         const hub = this.telemetry.hub;
@@ -275,7 +295,8 @@ class ClusterFullview extends EventEmitter {
         const zoomOK = this._zoom() !== false;
         const full = this._wantsFull();
         const px = feather(this.values);
-        if (this.anchor && (!full || px !== cr.feather)) this._release();
+        const view = this.values.mapHostMode === 'tall_panel' ? TALL : HOST;
+        if (this.anchor && !full) this._release();
         if (['error', 'unsupported'].includes(feed.state)) {
             this._release();
             return this._state('waiting', feed.state);
@@ -295,9 +316,13 @@ class ClusterFullview extends EventEmitter {
             cr.feather = px;
             this.anchor = cr.image({ target:'panel', klass:'overlay', x:958, y:120,
                 w:4, h:4, z:1, contend:false, yield:true, visible:true });
-            if (!this.anchor || !cr.pixels(this.anchor, null, Buffer.alloc(64)) || !cr.host('panel', HOST)) {
+            if (!this.anchor || !cr.pixels(this.anchor, null, Buffer.alloc(64)) || !cr.host('panel', view)) {
                 return this._fail(Error('map host unavailable'));
             }
+        }
+        if (full && this.anchor && px !== cr.feather) {
+            cr.feather = px;
+            if (!cr.host('panel', view)) return this._fail(Error('map mask unavailable'));
         }
         this.video = full ? this.live &&
             /^layer \d+ video of waze-on-cluster\S* on panel, [^\n]*: shown(?:\s|$)/m.test(text) :

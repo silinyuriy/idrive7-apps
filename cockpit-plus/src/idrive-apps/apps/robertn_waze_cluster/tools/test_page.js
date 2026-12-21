@@ -550,6 +550,9 @@ async function main() {
         byName.panel_mapHostMode.pick(1);
         assert(panel.enabled() && panel.cr && byName.wocFullview.selected);
         assert.strictEqual(panel.values.mapHostMode, 'center_panel');
+        byName.panel_mapHostMode.pick(3);
+        assert.strictEqual(panel.values.mapHostMode, 'tall_panel');
+        assert(byName.panel_mapBezelFeather.visible && !byName.panel_nativeMapZoom.visible);
         byName.panel_mapHostMode.pick(0);
         assert.strictEqual(panel.values.mapHostMode, 'fullview_dials');
         assert(byName.panel_mapBezelFeather.visible && !byName.panel_nativeMapZoom.visible);
@@ -605,8 +608,8 @@ async function main() {
                 }
             }
         }
-        assert.strictEqual(visited,161);
-        console.log('PASS 161 panel menu selections, 7 RHMI sections');
+        assert.strictEqual(visited,162);
+        console.log('PASS 162 panel menu selections, 7 RHMI sections');
         panel.configure(Object.assign({},prior,{mapHostMode:'center_panel',instruments:false,posTarget:'gear_d'}));
         byName.panel_section.pick(6);
         assert(byName.panel_posNote.visible && !byName.panel_left.visible);

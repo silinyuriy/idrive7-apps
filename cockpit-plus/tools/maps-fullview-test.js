@@ -80,10 +80,17 @@ function monitor() {
 // reproduce the timing of the 20 Hz recording, not its unknown underlying fault.
 // Drop status *samples*, never a negative state, and alternate speed availability.
 async function dualDisplay() {
+    // Refresh a changing waypoint between runs. Repeated identical data
+    // intentionally expires after 90 s, less than four full 29.35 s traces.
+    const progress = JSON.parse(JSON.stringify(waypoints));
+    progress[0].travelTime -= Math.floor(now / 1000);
+    tracker.field('clock','statusShowTimeDate',{statusDisplayClockTimeDate:1,displayHour:18,displayMinute:30+Math.floor(now/60000),displaySecond:Math.floor(now/1000)%60},now);
+    tracker.field('projected','waypoints',progress,now);
+    update();
     const { HudNavRoute } = require(path.join(src, 'hud_nav_route'));
     const reader = new HudNavRoute({}, {}, {now:()=>now});
     const turn80 = {intersection:{direction:'UTURN_LEFT',formattedDistance:{distance:'80',unit:'METER'}}};
-    const mode = full.values.mapHostMode, tall = mode === 'fullview_dials';
+    const mode = full.values.mapHostMode, tall = mode === 'fullview_dials' || mode === 'tall_panel';
     const native = mode === 'native', tripKey = native ? 'map_eta_pill' : 'eta_pill';
     const cardKey = native ? 'map_turn_card' : 'guidance_turn_card';
     const anchor = full.anchor;
@@ -194,7 +201,12 @@ async function run() {
         turnCardScale:'large',clusterSpeedOverlay:'on',posTarget:'speed_overlay'}}));
     const legacy = new ClusterFullview(opts);
     assert.deepStrictEqual([legacy.enabled(),legacy.values.mapHostMode,legacy.values.turnCardScale,legacy.values.posTarget],
-        [true,'center_panel','large','turn_card']);
+        [true,'fullview_dials','large','turn_card']);
+    fs.writeFileSync(opts.file,JSON.stringify({enabled:true,layoutVersion:2,values:legacy.values}));
+    const narrow = new ClusterFullview(opts);
+    assert.strictEqual(narrow.values.mapHostMode, 'tall_panel');
+    narrow.configure({});
+    assert.strictEqual(new ClusterFullview(opts).values.mapHostMode, 'tall_panel');
     full.configure({mapHostMode:'fullview_dials',instruments:true},true);
     monitor();
     await until('connection',()=>full.cr.ready);
@@ -212,12 +224,12 @@ async function run() {
     assert(on && full.enabled() && !row());
     assert.strictEqual(cr.layers.size, 1);
     assert(cr.layers.get(full.anchor).image.every(x=>!x));
-    assert.deepStrictEqual(cr.layerHosts.get('map').msg, {op:'host',into:'panel',target:'map',x:724,y:112,w:472,h:496,
-        src_x:316,src_y:0,src_w:456,src_h:480,shown:1,mask_mode:2,mask_feather:52});
+    assert.deepStrictEqual(cr.layerHosts.get('map').msg, {op:'host',into:'panel',target:'map',x:144,y:76,w:1632,h:540,
+        src_x:0,src_y:50,src_w:1088,src_h:360,shown:1,mask_mode:4,mask_feather:52});
     assert.strictEqual(cr.cutouts.size, 0);
     maps.connect();
     await until('map not hosted',()=>host==='panel');
-    layer = maps.video({target:'panel',hosted:'map',x:724,y:112,w:472,h:496,vw:64,vh:32,stall_ms:1000});
+    layer = maps.video({target:'panel',hosted:'map',x:144,y:76,w:1632,h:540,vw:64,vh:32,stall_ms:1000});
     const atlas = Buffer.alloc(maps.frameBytes(layer),107);
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
     await until('first trip missing',()=>shown && row());
@@ -257,6 +269,30 @@ async function run() {
     assert(!row('guidance_turn_card'), 'trigger distance applied without waiting for next turn');
     full.configure({turnCardTriggerM:'always'});
     assert(row('guidance_turn_card'));
+    const originalAnchor = full.anchor;
+    full.configure({mapBezelFeather:'custom',mapBezelFeatherCustomPx:44});
+    await until('feather updated',()=>cr.layerHosts.get('map').msg.mask_feather===44);
+    assert.strictEqual(full.anchor,originalAnchor);
+    clearInterval(frames);
+    maps.drop(layer);
+    // Deliver both requests together. A cached 'live' response must never
+    // leave the new host waiting on a second phone frame or a new route.
+    cr.sock.cork();
+    try {
+        full.configure({mapHostMode:'tall_panel',mapBezelFeatherCustomPx:52});
+        full._update(last);
+        assert(full.anchor && !full.live);
+    } finally { cr.sock.uncork(); }
+    await until('tall host',()=>host==='panel' && full.live && full.anchor && cr.layerHosts.get('map').msg.mask_mode===2);
+    scene.tall=cr.layerHosts.get('map').msg;
+    assert.deepStrictEqual(scene.tall,{op:'host',into:'panel',target:'map',x:724,y:112,w:472,h:496,
+        src_x:316,src_y:0,src_w:456,src_h:480,shown:1,mask_mode:2,mask_feather:52});
+    layer = maps.video({target:'panel',hosted:'map',x:724,y:112,w:472,h:496,vw:64,vh:32,stall_ms:1000});
+    frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
+    await until('tall retains guidance',()=>full.state==='live' && row() && row('guidance_turn_card'));
+    assert(!row('speed'));
+    capture('tall_panel');
+    await dualDisplay();
     // Switch the fake producer to 0x100 as the real map service does.
     clearInterval(frames);
     maps.drop(layer);
@@ -266,6 +302,30 @@ async function run() {
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
     await until('center retains maneuver and trip',()=>full.state==='center' && row() && row('guidance_turn_card'));
     assert(!row('speed') && !cr.layerHosts.size);
+    cr.g30=false;
+    full.configure({mapHostMode:'fullview_dials'});
+    await until('older renderer keeps map centered',()=>full.state==='center' && row() && row('guidance_turn_card'));
+    assert(!host && !full.anchor && !cr.layerHosts.size && full.status().includes('Защита шкал'));
+    full.configure({mapHostMode:'center_panel'});
+    cr.g30=true;
+    await until('center resumes after fallback',()=>full.state==='center' && row() && row('guidance_turn_card'));
+    // The feature bit alone is not enough. Force the compositor to
+    // reject a misplaced wide host, then verify the real fallback path.
+    const hostMsg = cr._hostMsg;
+    cr._hostMsg = function(msg, opts) {
+        const h = hostMsg.call(this, msg, opts);
+        h.x++;
+        return h;
+    };
+    full.configure({mapHostMode:'fullview_dials'});
+    await until('refused mask keeps map centered',()=>full.rejected && full.state==='center' &&
+        row() && row('guidance_turn_card'));
+    cr._hostMsg=hostMsg;
+    assert.deepStrictEqual(error,['host unsupported G30 host geometry']);
+    error.length=0;
+    assert(!host && !full.anchor && !cr.layerHosts.size && !row('speed') && full.status().includes('Защита шкал'));
+    full.configure({mapHostMode:'center_panel'});
+    await until('center resumes after refusal',()=>!full.rejected && row() && row('guidance_turn_card'));
     capture('center_panel');
     await dualDisplay();
     full.configure({clusterSpeedOverlay:'on'});
@@ -291,7 +351,7 @@ async function run() {
     maps.drop(layer);
     full.configure({mapHostMode:'fullview_dials',clusterSpeedOverlay:'auto'});
     await until('new full view',()=>host==='panel');
-    layer = maps.video({target:'panel',hosted:'map',x:724,y:112,w:472,h:496,vw:64,vh:32,stall_ms:1000});
+    layer = maps.video({target:'panel',hosted:'map',x:144,y:76,w:1632,h:540,vw:64,vh:32,stall_ms:1000});
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
     await until('restored phone and maneuver',()=>!row('speed') && row('guidance_turn_card'));
     full.telemetry.hub.callState = 1;
@@ -397,10 +457,10 @@ async function run() {
             count++;
         }
     }
-    assert.strictEqual(count,161);
+    assert.strictEqual(count,162);
     console.log('PASS',count,'cold-start preference round trips');
     assert.deepStrictEqual(error,[]);
-    console.log('PASS',process.version,'standalone map / early ETA / late phone / first trip / three modes / call / cancel / restart / expiry / freeze / reconnect / HUD only / Cockpit+ conflict / preference');
+    console.log('PASS',process.version,'standalone map / early ETA / late phone / first trip / four modes / call / cancel / restart / expiry / freeze / reconnect / HUD only / Cockpit+ conflict / preference');
 }
 function done(e) {
     clearInterval(frames);

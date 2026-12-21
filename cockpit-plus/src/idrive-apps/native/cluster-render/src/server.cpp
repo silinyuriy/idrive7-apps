@@ -1347,6 +1347,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"always_packed", "1"},
                                  {"host_edge", "1"},
                                  {"host_mask", "1"},
+                                 {"host_g30", backend_ == "id7" || backend_ == "host" ? "1" : "0"},
                                  {"preload", "1"},
                                  {"guide_prepare", backend_ == "id7" ? "1" : "0"},
                                  {"others_fps", "1"},
@@ -1951,9 +1952,10 @@ void Server::op_host(Client &c, uint32_t ref, const cr::Json &j)
      * this client's layers from any into, hosted of it: the client forgets
      * it too. */
     auto refuse = [&](const std::string &why) {
-        if (known && from_layers)
+        if (known && from_layers) {
             comp_->unhost_layers(c.id, hosted);
-        else if (known && scene)
+            c.hosting_sent.erase(slots_->targets()[hosted].name);
+        } else if (known && scene)
             comp_->unhost(c.id, scene, hosted);
         std::vector<std::pair<std::string, std::string>> kv = {{"ev", cr::json_quote("error")},
                                                                {"op", cr::json_quote("host")},
@@ -1997,7 +1999,7 @@ void Server::op_host(Client &c, uint32_t ref, const cr::Json &j)
     }
     /* the optional edge drawn on the hosted picture (PROTOCOL.md "host") */
     static const char *const edge_keys[] = {"edge_top", "edge_bottom", "edge_fade", "edge_dim", "edge_blur", "mask_mode", "mask_feather"};
-    static const double edge_max[] = {720, 720, 360, 4096, 32, 3, 160};
+    static const double edge_max[] = {720, 720, 360, 4096, 32, 4, 160};
     double ev[7] = {0, 0, 0, 0, 0, 0, 52};
     for (size_t i = 0; i < 7; i++)
         if (!num(j, edge_keys[i], 0, edge_max[i], &ev[i], &err)) {
@@ -2016,6 +2018,10 @@ void Server::op_host(Client &c, uint32_t ref, const cr::Json &j)
     h.edge.blur = (uint32_t)ev[4];
     h.edge.mask_mode = (uint32_t)ev[5];
     h.edge.mask_feather = (uint32_t)ev[6];
+    if (h.edge.mask_mode == 4 && (!from_layers || (backend_ != "id7" && backend_ != "host"))) {
+        refuse("G30 mask requires an ID7 layer host");
+        return;
+    }
     if (from_layers ? !comp_->host_layers(c.id, into, hosted, h, &err) : !comp_->host(c.id, scene, hosted, h, &err)) {
         refuse(err);
         return;
@@ -2035,6 +2041,9 @@ void Server::op_unhost(Client &c, uint32_t ref, const cr::Json &j)
         return;   /* nothing hosted there: nothing to end */
     if (j.count("into")) {
         comp_->unhost_layers(c.id, hosted);
+        /* unhost + host may be processed before the next arrange(). The
+         * new host needs its own acknowledgement even if both are live. */
+        c.hosting_sent.erase(slots_->targets()[hosted].name);
     } else {
         auto it = c.refs.find(ref);
         if (it != c.refs.end())

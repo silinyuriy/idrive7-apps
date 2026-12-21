@@ -147,7 +147,20 @@ void main() {
         float wy = u_mask.w + v_uv.y * u_mask_sz.y;
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
-        if (u_mask.x < 1.5) {
+        if (u_mask.x > 3.5) {
+            // Fixed KOMBI coordinates. Feather only into the safe region.
+            float dy = wy - 355.0;
+            float side = 671.0 - ax - 0.0033 * dy * dy;
+            float t = ax * 0.001;
+            float top = wy - (137.0 + (115.0 + 350.0 * t * t) * t * t);
+            float bottom = 566.0 - 0.00022 * ax * ax - wy;
+            vec2 pad = max(vec2(350.0 - ax, (abs(wy - 362.0) - 34.0) * 2.15), vec2(0.0));
+            float pocket = (length(pad) - 130.0) * (0.50 + 0.50 * smoothstep(0.0, 130.0, pad.x));
+            float readout = length(max(vec2(abs(wx - 1483.0) - 62.0, abs(wy - 287.0) - 23.0), vec2(0.0))) - 12.0;
+            float safe = smin_m(min(side, top), bottom, 36.0);
+            safe = smin_m(safe, smin_m(pocket, readout, 48.0), 42.0);
+            ma = smoothstep(0.0, fPx * 0.70, safe);
+        } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
                 ma = 1.0;
             } else {
@@ -236,7 +249,20 @@ void main() {
         float wy = u_mask.w + v_uv.y * u_mask_sz.y;
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
-        if (u_mask.x < 1.5) {
+        if (u_mask.x > 3.5) {
+            // Fixed KOMBI coordinates. Feather only into the safe region.
+            float dy = wy - 355.0;
+            float side = 671.0 - ax - 0.0033 * dy * dy;
+            float t = ax * 0.001;
+            float top = wy - (137.0 + (115.0 + 350.0 * t * t) * t * t);
+            float bottom = 566.0 - 0.00022 * ax * ax - wy;
+            vec2 pad = max(vec2(350.0 - ax, (abs(wy - 362.0) - 34.0) * 2.15), vec2(0.0));
+            float pocket = (length(pad) - 130.0) * (0.50 + 0.50 * smoothstep(0.0, 130.0, pad.x));
+            float readout = length(max(vec2(abs(wx - 1483.0) - 62.0, abs(wy - 287.0) - 23.0), vec2(0.0))) - 12.0;
+            float safe = smin_m(min(side, top), bottom, 36.0);
+            safe = smin_m(safe, smin_m(pocket, readout, 48.0), 42.0);
+            ma = smoothstep(0.0, fPx * 0.70, safe);
+        } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
                 ma = 1.0;
             } else {
@@ -580,6 +606,8 @@ bool VideoLayer::make_atlas_quads(Graph *g)
     const Rect r = drawn_params().rect;
     const float size[2] = {(float)p_.w, (float)p_.h}, zero = 0.0f;
     const bool masked = edge_.has_mask() && mask_fx_[0] && (!p_.pan_blocks || mask_fx_[1]);
+    if (edge_.mask_mode == 4 && !masked)
+        return false;
     atlas_quad_ = g->quad(masked ? mask_fx_[0] : atlas_effect_, r);
     bool ok = atlas_quad_ && g->turn(atlas_quad_, drawn_params().turn()) && g->texture(atlas_quad_, "u_image", atlas_buf_) &&
               g->uniform(atlas_quad_, "u_size", size, 2) && g->uniform(atlas_quad_, "u_opacity", &zero, 1) &&
@@ -588,6 +616,10 @@ bool VideoLayer::make_atlas_quads(Graph *g)
         const float mask[4] = {(float)edge_.mask_mode, (float)edge_.mask_feather, (float)r.x, (float)r.y};
         const float mask_sz[2] = {(float)r.w, (float)r.h};
         ok = g->uniform(atlas_quad_, "u_mask", mask, 4) && g->uniform(atlas_quad_, "u_mask_sz", mask_sz, 2);
+    }
+    if (!ok && edge_.mask_mode == 4 && atlas_quad_) {
+        g->drop_quad(atlas_quad_);
+        atlas_quad_ = 0;
     }
     masked_quads_ = ok && masked;
     return ok;
@@ -598,6 +630,8 @@ bool VideoLayer::make_block_quads(Graph *g)
     const Rect r = drawn_params().rect;
     const float size[2] = {(float)p_.w, (float)p_.h}, zero = 0.0f;
     const bool masked = edge_.has_mask() && mask_fx_[1] && (p_.always_packed || mask_fx_[0]);
+    if (edge_.mask_mode == 4 && !masked)
+        return false;
     block_quad_ = g->quad(masked ? mask_fx_[1] : block_effect_, r);
     bool ok = block_quad_ && g->turn(block_quad_, drawn_params().turn()) && g->texture(block_quad_, "u_image", block_buf_[0]) &&
               g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&
@@ -606,6 +640,10 @@ bool VideoLayer::make_block_quads(Graph *g)
         const float mask[4] = {(float)edge_.mask_mode, (float)edge_.mask_feather, (float)r.x, (float)r.y};
         const float mask_sz[2] = {(float)r.w, (float)r.h};
         ok = g->uniform(block_quad_, "u_mask", mask, 4) && g->uniform(block_quad_, "u_mask_sz", mask_sz, 2);
+    }
+    if (!ok && edge_.mask_mode == 4 && block_quad_) {
+        g->drop_quad(block_quad_);
+        block_quad_ = 0;
     }
     if (p_.always_packed)
         masked_quads_ = ok && masked;
@@ -619,13 +657,15 @@ void VideoLayer::set_mask()
     const Rect r = drawn_params().rect;
     const float mask[4] = {(float)edge_.mask_mode, (float)edge_.mask_feather, (float)r.x, (float)r.y};
     const float mask_sz[2] = {(float)r.w, (float)r.h};
-    if (atlas_quad_) {
-        g_->uniform(atlas_quad_, "u_mask", mask, 4);
-        g_->uniform(atlas_quad_, "u_mask_sz", mask_sz, 2);
-    }
-    if (block_quad_) {
-        g_->uniform(block_quad_, "u_mask", mask, 4);
-        g_->uniform(block_quad_, "u_mask_sz", mask_sz, 2);
+    for (auto q : {atlas_quad_, block_quad_}) {
+        if (!q)
+            continue;
+        const bool ok = g_->uniform(q, "u_mask", mask, 4) && g_->uniform(q, "u_mask_sz", mask_sz, 2);
+        if (!ok && edge_.mask_mode == 4) {
+            masked_quads_ = false;
+            show_quads(blocks_shown_);
+            return;
+        }
     }
 }
 
@@ -638,7 +678,7 @@ void VideoLayer::drop_quads()
 
 bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect, int mask_atlas, int mask_block)
 {
-    if (e == edge_ && (!e.on() || (atlas_effect == edge_fx_[0] && block_effect == edge_fx_[1])) &&
+    if (e == edge_ && (e.mask_mode != 4 || masked_quads_) && (!e.on() || (atlas_effect == edge_fx_[0] && block_effect == edge_fx_[1])) &&
         (!e.has_mask() || (mask_atlas == mask_fx_[0] && mask_block == mask_fx_[1])))
         return false;
     edge_ = e;
@@ -648,7 +688,8 @@ bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect
     mask_fx_[1] = mask_block;
     if (g_) {
         const bool want_mask = edge_.has_mask() && (p_.always_packed ? (mask_fx_[1] != 0) : (mask_fx_[0] != 0 && (!p_.pan_blocks || mask_fx_[1] != 0)));
-        if (want_mask != masked_quads_ && (atlas_quad_ || block_quad_)) {
+        if (want_mask != masked_quads_ && (atlas_quad_ || block_quad_ ||
+                (e.mask_mode == 4 && want_mask && (atlas_buf_ || block_buf_[0])))) {
             if (atlas_quad_) {
                 g_->drop_quad(atlas_quad_);
                 atlas_quad_ = 0;
@@ -668,6 +709,10 @@ bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect
             set_opacity();
         } else if (masked_quads_) {
             set_mask();
+        } else if (e.mask_mode == 4) {
+            // An orphaned producer can outlive the requesting client.
+            // Never flush an unmasked quad if mask compilation failed.
+            show_quads(blocks_shown_);
         }
         drop_edge_quads();
         make_edge_quads();
@@ -759,10 +804,11 @@ void VideoLayer::show_blocks(bool on)
 
 void VideoLayer::show_quads(bool blocks)
 {
+    const bool safe = edge_.mask_mode != 4 || (masked_quads_ && mask_fx_[0] && mask_fx_[1]);
     if (atlas_quad_)
-        g_->show(atlas_quad_, drawn_ && !blocks);
+        g_->show(atlas_quad_, safe && drawn_ && !blocks);
     if (block_quad_)
-        g_->show(block_quad_, drawn_ && blocks);
+        g_->show(block_quad_, safe && drawn_ && blocks);
     for (int side = 0; side < 2; side++)
         for (int k = 0; k < 2; k++)
             if (edge_quad_[k][side])

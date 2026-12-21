@@ -914,6 +914,16 @@ ignores them, and draws no edge).
 
 ### Hosting from layers
 
+The G30 M full-width map requires `host_g30:1` in the service hello.
+Only a host from layers may request `mask_mode:4`. Its source is
+`map:1088x480` cropped to (0, 50, 1088, 360). Its destination is
+(144, 76, 1632, 540) on the 1920x720 panel, slot 0x203, scene 0x010004f8.
+The service requires a visible host, no additional edge crop and a
+working mask shader. If these conditions fail, the client must keep the
+map in its regular window. Both video layouts leave the dial numbers,
+speed and gear areas transparent. The application adds no speed layer.
+
+
 A client that draws a target with layers only (a cluster theme on `panel`)
 hosts another target there with no scene file: `host` with `into`, the
 target its layers are on, in place of `ref` (not both: refused). Every other

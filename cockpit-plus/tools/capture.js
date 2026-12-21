@@ -41,7 +41,7 @@ async function capture() {
         await page.setContent('<style>body{margin:0;background:#030609}canvas{display:block}</style><main></main>');
 
         const result = await page.evaluate(render, { scene, shaders });
-        for (const id of ['standard','fullscreen','native']) {
+        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? ['tall'] : [])) {
             await page.locator('#' + id).screenshot({ path: path.join(out, id + '.png') });
         }
         console.log('PASS layer capture, centered vehicle, two mask shaders',result);
@@ -115,11 +115,11 @@ function render({ scene, shaders }) {
             map.shadowColor = '#031023'; map.shadowBlur = 3;
             label(map, 0, 0, name, 13, '#c2d6ec'); map.restore();
         }
-        street(532, 226, 'бульвар Мира', -.18);
-        street(758, 148, scene.mapsPanel ? 'Невский проспект' : 'ул. Садовая', -.085);
-        street(557, 326, 'Лесной пр-т', -.16);
-        street(747, 281, 'ул. Мостовая', -.16);
-        street(315, 141, 'набережная', .62);
+        street(582, 226, 'бульвар Мира', -.18);
+        street(842, 148, scene.mapsPanel ? 'Невский проспект' : 'ул. Садовая', -.085);
+        street(566, 326, 'Лесной пр-т', -.16);
+        street(732, 279, 'ул. Мостовая', -.16);
+        street(418, 155, 'набережная', .18);
         const route = 'M652 304 L649 201 Q648 187 666 185 L870 166 Q902 163 916 141 L1040 -20';
         line(map, route, '#003a87', 15); line(map, route, '#07cdff', 10); line(map, route, '#7cefff', 3);
         line(map, 'M649 227 L649 200 Q648 187 666 185 L710 181 M699 171 L710 181 L701 192', '#fff', 5);
@@ -130,9 +130,31 @@ function render({ scene, shaders }) {
     }
     const phone=frame();
     const metrics = {};
+    // 1920 x 720 M-style fixture matched to G30 dial positions. Guard entire
+    // label boxes, including blank pixels, before drawing any mock instruments.
+    const kmh = [[435,590],[328,586],[242,521],[180,430],[153,342],[208,258],
+        [275,202],[344,159],[435,128],[525,113],[615,100],[699,95]];
+    const rpm = [[1490,577],[1590,560],[1660,443],[1699,340],[1630,235],
+        [1537,175],[1425,135],[1307,112],[1214,100]];
+    const protectedAreas = [
+        ...kmh.map(([x,y])=>[x-34,y-17,68,34]), ...rpm.map(([x,y])=>[x-18,y-18,36,36]),
+        [320,300,390,125], [1210,300,390,125], [758,76,404,48],
+        [515,560,92,56], [1330,555,105,46], [1438,524,105,30], [1414,264,139,36],
+        [360,598,1200,18]
+    ];
+    function checkProtected(visit) {
+        let count=0;
+        for(const [x,y,w,h] of protectedAreas) {
+            for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) {
+                if(!visit(i,j)) throw Error('instrument covered at '+i+','+j+' in '+[x,y,w,h]);
+                count++;
+            }
+        }
+        return count;
+    }
     function draw(mode, rect) {
 
-        const isStd=mode==='standard', host=scene.host;
+        const isStd=mode==='standard', host=rect.mask_mode ? rect : scene.host;
         // woc::host_crop grows the edges to the next even coordinates (4:2:0).
         const top=2*Math.floor(1.5*host.src_y/2), bottom=2*Math.ceil(1.5*(host.src_y+host.src_h)/2);
         const src=isStd?scene.crop:{x:1.5*host.src_x,y:top,w:1.5*host.src_w,h:bottom-top};
@@ -180,29 +202,42 @@ function render({ scene, shaders }) {
         for (const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(tex,key,block ? gl.NEAREST : gl.LINEAR);
         if (block) gl.texImage2D(tex,0,gl.RGBA,W/2,H/4,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(W*H/2).fill(255));
         else gl.texImage2D(tex,0,gl.LUMINANCE,W,H*1.5,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,new Uint8Array(yuv.buffer));
-        gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
         const buf = new Uint8Array(rect.w*rect.h*4);
-        gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
-        if (gl.getError()) throw Error(mode + ' GL error');
         const offset = (x,y) => ((rect.h-1-y+rect.y)*rect.w + x-rect.x)*4;
-        const alpha = (x,y) => buf[offset(x,y)+3];
-
-        if (!isStd && (alpha(960,360)!==255 || (scene.mapsPanel ? (rect.x<724 || rect.x+W>1196 || alpha(960,112)!==0) : alpha(145,350)!==0))) throw Error('map mask '+mode);
+        const alpha = (x,y) => x<rect.x || y<rect.y || x>=rect.x+W || y>=rect.y+H ? 0 : buf[offset(x,y)+3];
+        const wide = !isStd && host.mask_mode === 4;
+        const widths = wide ? [28,36,44,60,68,76,84,96,52] : [host.mask_feather || 52];
+        for (const width of widths) {
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.uniform4f(loc('u_mask'),host.mask_mode || 1,width,rect.x,rect.y);
+            gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+            gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+            if (gl.getError()) throw Error(mode + ' GL error');
+            if (wide) {
+                metrics.protected = checkProtected((x,y)=>alpha(x,y)===0);
+                if (alpha(960,360)!==255 || [[440,235],[1480,235],[440,502],[1480,502]].some(([x,y])=>!alpha(x,y)))
+                    throw Error('lost full-width picture '+width);
+            } else if (!isStd && (alpha(960,360)!==255 || (scene.mapsPanel ?
+                (rect.x<724 || rect.x+W>1196 || alpha(960,112)!==0) : alpha(145,350)!==0))) throw Error('map mask '+mode);
+        }
+        if (wide) metrics[mode+'Widths'] = widths.length;
         if (!block) {
             const x=rect.x+(scene.pin-src.x)*W/src.w, y=Math.round(rect.y+(430-src.y)*H/src.h);
             const j=offset(960,y);
             if(x!==960 || buf[j]<230 || buf[j+2]<230) throw Error('vehicle marker '+mode+' '+[x,y,buf[j]]);
         }
-        metrics[mode]=[surface.width,surface.height];
+        metrics[rect===scene.tall?'tall':mode]=[surface.width,surface.height];
         return surface;
     }
 
     draw('block',scene.host);
     function cluster(mode, rect, preset) {
         const W=rect.w,H=rect.h;
-        const c = canvas(1920,720,preset==='native'?'native':mode).getContext('2d');
+        const c = canvas(1920,720,preset==='native'?'native':preset==='tall_panel'?'tall':mode).getContext('2d');
         box(c,0,0,1920,720,0,gradient(c,'#060b12','#010205'));
         const video = draw(mode,rect);
+        const guarded = rect.mask_mode===4;
+        const m = scene.host.mask_mode===4;
         // The OEM cutout is not in the map shader. Simulate it only for standard.
         if (mode === 'standard') {
             const flat = canvas(W,H).getContext('2d');
@@ -226,33 +261,54 @@ function render({ scene, shaders }) {
             c.clip('evenodd');
             c.drawImage(video,rect.x,rect.y);
             c.restore();
-        } else c.drawImage(video,rect.x,rect.y);
+        } else if (!guarded) c.drawImage(video,rect.x,rect.y);
         const white='#f4fbff', cool='#acc4d5', blue='#48d4fa';
-        for (const right of [false,true]) {
-            const X = x => right ? 1920-x : x;
-            c.save();
-            if (right) { c.translate(1920,0); c.scale(-1,1); }
-            const ring = 'M758 82 L442 82 Q382 82 319 116 C207 179 110 268 103 350 Q98 431 202 571 Q220 600 262 600 H639 L672 564';
-            line(c, ring, '#263746', 15);
-            line(c, ring, '#ecf7ff', 5);
-            c.shadowBlur=22; c.shadowColor='#07b4f8';
-            line(c,'M412 92 Q376 92 317 130 C205 197 119 275 114 352 Q110 430 214 567 Q225 581 250 584', blue, 6);
-            c.shadowBlur=0;
-            c.restore();
-            const pts=[[238,542],[188,456],[159,374],[185,297],[237,236],[299,187],[371,145],[459,117]];
-            for (let k=0;k<pts.length;k++) {
-                const [x,y] = pts[k];
-                const angle = Math.atan2(353-y,450-x);
-                const dx=Math.cos(angle),dy=Math.sin(angle);
-                line(c,'M'+X(x-dx*36)+' '+(y-dy*36)+' L'+X(x-dx*21)+' '+(y-dy*21),white,3);
-                const nums=scene.mapsPanel ? (right ? ['1','2','3','4','5','6','7','8'] : ['30','60','90','120','150','180','210','240']) : right ? ['0','5','10','15','20','','',''] : ['0','40','80','120','160','200','240','260'];
-                if (nums[k]) label(c,X(x),y,nums[k],26,cool,600);
+        if (m) {
+            // OEM scale and speed stand-in. Draw BEFORE the wide video.
+            for(const right of [false,true]){
+                const x = t=>right?1920-t:t;
+                c.save();
+                if (right) { c.translate(1920,0); c.scale(-1,1); }
+                const ring='M730 52 Q455 57 350 99 C188 158 70 274 82 360 Q92 450 246 611 L289 614 H391';
+                line(c,ring,'#262d35',12);
+                line(c,ring,'#e1e4eb',4);
+                line(c,'M193 552 L248 609 H374','#fa2644',5);
+                c.restore();
+                const ticks=right?rpm:kmh;
+                ticks.forEach(([u,v],k)=>{
+                    const angle=Math.atan2(365-v, x(519)-u);
+                    const dx=Math.cos(angle),dy=Math.sin(angle);
+                    const r=right?24:k>=4&&k<=7?37:25;
+                    line(c,'M'+(u-dx*(r+15))+' '+(v-dy*(r+15))+' L'+(u-dx*r)+' '+(v-dy*r),white,3);
+                    label(c,u,v,String(right?k:k*30),right?34:27,white,700);
+                });
+            }
+        } else {
+            for (const right of [false,true]) {
+                const X = x => right ? 1920-x : x;
+                c.save();
+                if (right) { c.translate(1920,0); c.scale(-1,1); }
+                const ring = 'M758 82 L442 82 Q382 82 319 116 C207 179 110 268 103 350 Q98 431 202 571 Q220 600 262 600 H639 L672 564';
+                line(c, ring, '#263746', 15);
+                line(c, ring, '#ecf7ff', 5);
+                c.shadowBlur=22; c.shadowColor='#07b4f8';
+                line(c,'M412 92 Q376 92 317 130 C205 197 119 275 114 352 Q110 430 214 567 Q225 581 250 584', blue, 6);
+                c.shadowBlur=0;
+                c.restore();
+                const pts=[[238,542],[188,456],[159,374],[185,297],[237,236],[299,187],[371,145],[459,117]];
+                for (let k=0;k<pts.length;k++) {
+                    const [x,y] = pts[k];
+                    const angle = Math.atan2(353-y,450-x);
+                    const dx=Math.cos(angle),dy=Math.sin(angle);
+                    line(c,'M'+X(x-dx*36)+' '+(y-dy*36)+' L'+X(x-dx*21)+' '+(y-dy*21),white,3);
+                    const nums=scene.mapsPanel ? (right ? ['1','2','3','4','5','6','7','8'] : ['30','60','90','120','150','180','210','240']) : right ? ['0','5','10','15','20','','',''] : ['0','40','80','120','160','200','240','260'];
+                    if (nums[k]) label(c,X(x),y,nums[k],26,cool,600);
+                }
             }
         }
-
         if(scene.mapsPanel) {
-            label(c,548,370,'72',94,white,600);
-            label(c,662,378,'км/ч',22,cool);
+            label(c,548,360,'72',94,white,600);
+            label(c,662,378,'km/h',22,cool);
             line(c,'M355 407 H704',white,2);
         } else if(mode==='standard' || scene.cutouts){
             label(c,378,380,'72',108,white,600);
@@ -261,7 +317,7 @@ function render({ scene, shaders }) {
         if(scene.mapsPanel || preset==='native' || scene.cutouts) {
             label(c,1560,385,'D',106,white,600);
             label(c,1482,282,'Ø  7,8',30,white,600);
-            label(c,1550,543,'л/100 км',23,cool,500);
+            label(c,1490,537,'л/100 км',21,cool,500);
         }
         label(c,292,657,'417 км',34,white,500);
         label(c,610,657,scene.cutouts||scene.mapsPanel?'18:30':'14:26',34,white,500);
@@ -272,17 +328,28 @@ function render({ scene, shaders }) {
             box(c,758,-46,404,168,38,'#030507');
             line(c,'M384 614 H667 L696 598 H840 M1080 598 H1224 L1253 614 H1536','#ecf7ff',4);
         }
+        const stock = guarded && c.getImageData(0,0,1920,720).data;
+        if (guarded) c.drawImage(video,rect.x,rect.y);
         for (const layer of scene.modes[preset]){
+            if (guarded && /speed/.test(layer.key)) throw Error('speed overlay');
             const {x,y,w,h}=layer.rect, panel=layer.target==='panel';
             const a=Uint8ClampedArray.from(atob(layer.data),ch=>ch.charCodeAt(0));
             const pix=canvas(w,h).getContext('2d');
             pix.putImageData(new ImageData(a,w,h),0,0);
             c.drawImage(pix.canvas,x+(panel?0:416),y+(panel?0:120),layer.dw || w,layer.dh || h);
         }
+        if (guarded) {
+            const final = c.getImageData(0,0,1920,720).data;
+            metrics.unmodified = checkProtected((x,y)=>{
+                const i=4*(y*1920+x);
+                return stock[i]===final[i] && stock[i+1]===final[i+1] && stock[i+2]===final[i+2];
+            });
+        }
     }
     const rect={x:416,y:120,w:1088,h:480};
     cluster('standard',rect,'center_panel');
     cluster('fullscreen',scene.host,'fullview_dials');
+    if(scene.tall) cluster('fullscreen',scene.tall,'tall_panel');
     cluster('standard',rect,'native');
     return metrics;
 }

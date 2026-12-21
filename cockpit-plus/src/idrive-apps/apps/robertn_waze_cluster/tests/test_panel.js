@@ -208,7 +208,7 @@ function layout(){
         }
         tracker.receive(pair([short]),clock,tracker.sequence);
     }
-    console.log('PASS',effects,'frame updates across 3 views');
+    console.log('PASS',effects,'frame updates across '+fields.mapHostMode.options.length+' views');
     tracker.receive(pair([corner]),clock,tracker.sequence);
     const hub=panel.hub, bc=hub.mediaTracker;
     const widgets=validate({instruments:true,widgetMedia:false,widgetTrip:true,widgetTpms:true,smartAlerts:false});
@@ -321,7 +321,7 @@ function upstream() {
         }
         const spec=ref.settings[key];
         assert.strictEqual(original[key],key==='mapHostMode'?'center_panel':spec.default,key);
-        const options=(f.options||[false,true]).filter(x=>x!=='route_center');
+        const options=(f.options||[false,true]).filter(x=>x!=='route_center' && x!=='tall_panel');
         assert.deepStrictEqual(options,spec.choices.filter(x=>!['hud_all','speed_overlay','v12','iat'].includes(x) && !(key==='mapBezelFeatherCustomPx' && x>96)),key);
     }
     assert.strictEqual(fields.charging.readOnly,true);

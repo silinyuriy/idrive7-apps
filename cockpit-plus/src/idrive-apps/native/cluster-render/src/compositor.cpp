@@ -89,8 +89,18 @@ namespace {
 
 /* Drawn by a composite: unturned, at its frame's size, at even x and y, so
  * its planes line up with the canvas's. */
+const Rect kG30Map{144, 76, 1632, 540};
+
+bool g30_panel(const TargetSpec &s)
+{
+    return s.name == "panel" && s.slot == 0x203 && s.scene_id == 0x010004f8 && s.width == 1920 && s.height == 720;
+}
+
 bool composable(const LayerParams &p, const VideoParams &vp)
 {
+    // A scaled-to-fit (VPP) map still needs its own masked shader.
+    if (p.hosted == "map" && p.rect == kG30Map)
+        return false;
     return p.rotate == 0 && p.sx == 1 && p.sy == 1 && p.rect.w == vp.w && p.rect.h == vp.h && !(p.rect.x & 1) &&
            !(p.rect.y & 1);
 }
@@ -1637,6 +1647,14 @@ bool Compositor::host_layers(uint64_t owner, int into, int hosted, const Host &h
         unhost_layers(owner, hosted);
         return false;
     };
+    if (h.edge.mask_mode == 4) {
+        const auto &m = specs[hosted];
+        if (!g30_panel(specs[into]) || m.name != "map" || m.width != 1088 || m.height != 480 ||
+            h.rect != kG30Map || h.src != Rect{0, 50, 1088, 360} || h.edge.on() || !h.shown)
+            return refuse("unsupported G30 host geometry");
+        if (!mask_effects())
+            return refuse("G30 mask unavailable");
+    }
     if (hosted == into)
         return refuse("a host shows other targets, not its own");
     if (!inside(h.rect, specs[into]))
@@ -2273,6 +2291,12 @@ bool Compositor::video_blocked(const Entry &e) const
 {
     const Layer &l = *e.layer;
     const LayerParams &p = l.params;
+    if (l.layer_kind() == LayerKind::Video && p.hosted == "map" && g30_panel(slots_->targets()[l.target()])) {
+        const LayerHost *lh = layer_host_of(l.target(), e);
+        if (lh && lh->host.edge.mask_mode == 4 &&
+            (p.rect != kG30Map || p.rotate != 0 || p.sx != 1 || p.sy != 1 || l.animating()))
+            return true;
+    }
     if (!p.avoid_video)
         return false;
     /* Protected layers themselves must have a proven rectangular footprint. */
@@ -2480,7 +2504,7 @@ void Compositor::arrange(int64_t now_ms)
                 VideoEdge ed = edge_for((int)ti, e);
                 if (ed.on() && !edge_effects())
                     ed.top = ed.bottom = ed.fade = ed.dim = ed.blur = 0;
-                if (ed.has_mask() && !mask_effects())
+                if (ed.has_mask() && !mask_effects() && ed.mask_mode != 4)
                     ed.mask_mode = 0;
                 if (static_cast<VideoLayer *>(e.layer.get())->set_edge(ed, edge_fx_[0], edge_fx_[1], mask_fx_[0], mask_fx_[1])) {
                     t.dirty = true;
@@ -2549,6 +2573,9 @@ void Compositor::cap_videos(int64_t now_ms)
 VideoEdge Compositor::edge_for(int ti, const Entry &e) const
 {
     const Rect &r = e.layer->params.rect;
+    const LayerHost *lh = layer_hosts_.empty() ? nullptr : layer_host_of(ti, e);
+    if (lh && lh->host.edge.mask_mode == 4)
+        return lh->host.edge;
     const int64_t x0 = r.x, y0 = r.y, x1 = x0 + r.w, y1 = y0 + r.h, th = slots_->targets()[ti].height;
     /* held within the target, a fade at most half the video's height */
     auto clamped = [&](VideoEdge v) {
@@ -2569,7 +2596,14 @@ VideoEdge Compositor::edge_for(int ti, const Entry &e) const
             return clamped(h.edge);
         }
     }
-    const LayerHost *lh = layer_hosts_.empty() ? nullptr : layer_host_of(ti, e);
+    // A producer can retain its final wide frame after unhost, including
+    // during a switch to the tall host. Never expose that frame unmasked.
+    if (e.layer->params.hosted == "map" && r == kG30Map && g30_panel(slots_->targets()[ti]) &&
+        (!lh || lh->host.rect != r)) {
+        VideoEdge v;
+        v.mask_mode = 4;
+        return v;
+    }
     return lh && lh->host.edge.any() ? clamped(lh->host.edge) : VideoEdge();
 }
 

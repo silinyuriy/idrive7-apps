@@ -2889,6 +2889,16 @@ static void hosting_from_layers()
        has(r.svc->server().status_text(r.now), "theme hosts map from its layers on panel at 560x400+700+160 from "
                                                "560x400+264+40; live"));
 
+    /* Two panel layouts can have the same hosting state. If unhost and
+     * host arrive in one server poll, the new host still needs its own
+     * acknowledgement even when the previous one was also live. */
+    hosting.clear();
+    a.unhost("map");
+    a.host(h);
+    r.pump(300);
+    ok("layer hosts: replacing a live host in one batch acknowledges it again",
+       b.hosts.count("map") && hosting["map"] == "live");
+
     /* The producer moves its video into the rect, as waze-on-cluster does:
      * marked as the hosted map, made after the theme's layers, content z 0,
      * which alone would be on top of the frame. */

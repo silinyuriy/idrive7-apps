@@ -157,7 +157,10 @@ def main():
     versions = {c['id']: c['version'] for c in entries}
     for c in entries:
         for name, ver in c.get('requires', {}).items():
-            check(versions.get(name) == ver or name == 'mgu-deploy', name + ' ' + ver)
+            # Only the standalone Maps app requires the guarded G30 host.
+            old_host = (c['id'] in ('id7_cockpit_plus', 'waze-on-cluster') and name == 'cluster-render'
+                        and ver == '2.9.1011' and versions.get(name) == '2.9.1012')
+            check(versions.get(name) == ver or old_host or name == 'mgu-deploy', name + ' ' + ver)
     check({f.name for f in DIST.glob('*.tgz')} == {c['artifact']['name'] for c in entries}, 'stale package')
     target = DIST / 'catalog.json'
     if args.write:
