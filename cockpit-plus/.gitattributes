@@ -1,0 +1,4 @@
+# Keep imported native fixtures, generated glyph data and their byte hashes stable.
+src/** -text
+*.tgz binary
+*.font binary

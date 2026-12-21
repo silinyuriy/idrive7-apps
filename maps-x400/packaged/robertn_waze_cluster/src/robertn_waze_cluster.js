@@ -106,8 +106,6 @@ const HEAD_HUD_NAME = 'wocHeadHud';
 const HUD_NAME = 'wocHud';
 const HUD_KEEP_NAME = 'wocHudKeep';
 const SHOW_ON_NAME = 'wocShowOn';
-const VIEW_NAME = 'wocMapView';
-const { CockpitFullView } = require('./cockpit_fullview.js');
 const PROFILE_NAME = 'wocProfile';
 const PROFILE_STATUS_NAME = 'wocProfileStatus';
 const HUD_SIZE_NAME = 'wocHudSize';
@@ -167,9 +165,6 @@ class WazeClusterApp extends OnlineApp {
         this._qr = { url: undefined, file: null, chain: Promise.resolve() };
         this._sawForeground = false;
         this._shutdownPromise = null;
-        this._view = new CockpitFullView();
-        this._view.on('change', () => this._render());
-        this._view.on('unsaved', () => logger.warn('FullView preference not saved'));
         this._eta = new HudEtaRuntime({ someipBuilders, log: logger });
         this._eta.on('change', () => this._render());
         this._eta.on('settings', () => {
@@ -177,7 +172,7 @@ class WazeClusterApp extends OnlineApp {
             this._render();
         });
         this.on('appStatusProxyReady', () => {
-            if (this._eta.enabled() || this._view.full) Promise.resolve().then(() => this.registerActive())
+            if (this._eta.enabled()) Promise.resolve().then(() => this.registerActive())
                 .catch((err) => logger.warn(`HUD ETA active status: ${err && err.message}`));
         });
         this._control = new WazeClusterControl({ log: logger });
@@ -210,8 +205,7 @@ class WazeClusterApp extends OnlineApp {
         logger.info(`robertn_waze_cluster ${this.getAppId()} v${this._packageJson.version} starting`);
         this._profiles.start();
         this._eta.start();
-        this._view.start();
-        if (this._eta.enabled() || this._view.full) this.registerActive();
+        if (this._eta.enabled()) this.registerActive();
         if (!this.rhmiApplication) {
             logger.info('no RhmiApplication for this start reason; initializing without a screen');
             return this.initialized();
@@ -257,7 +251,7 @@ class WazeClusterApp extends OnlineApp {
         }
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME,
-            HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, VIEW_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
+            HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, PROFILE_STATUS_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
             .concat([ETA_ELEMENT_NAME])
             .concat(Object.values(ETA_MOVE_NAMES), [ETA_HEAD_NAME, ETA_NAME, ETA_PLACE_NAME, ETA_STATUS_NAME, ETA_POS_NAME, ETA_RESET_NAME])
             .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
@@ -313,17 +307,6 @@ class WazeClusterApp extends OnlineApp {
         /* The HMI moves the drop-down's choice and the slider itself; the
          * control's state, as asked and then as the render says, decides
          * what they show. */
-        // Explicit choices are idempotent. Debouncing a toggle here would lose
-        // a quick return to Standard while the RHMI already shows the new row.
-        this._components[VIEW_NAME].on('action', (ev) => {
-            delete this._written['cell:' + VIEW_NAME + ':SelectedItem'];
-            if (ev && (ev.row === 0 || (ev.row === 1 && this._control.clusterOn() === true)) &&
-                this._view.full !== (ev.row === 1)) {
-                this._view.select(ev.row);
-                this._reportVisibilityStatus(this._visible);
-            }
-            this._render();
-        });
         this._components[SHOW_ON_NAME].on('action', (ev) => this._press(SHOW_ON_NAME, () => {
             delete this._written[`cell:${SHOW_ON_NAME}:SelectedItem`];
             const nextTarget = SHOWN_ON[ev && ev.row];
@@ -551,7 +534,7 @@ class WazeClusterApp extends OnlineApp {
         }
         const reports = visible ?
             [this.registerActive(), this.registerHmiVisible()] :
-            [this.unregisterHmiVisible(), (this._eta.enabled() || this._view.full) ? this.registerActive() : this.registerInactive()];
+            [this.unregisterHmiVisible(), this._eta.enabled() ? this.registerActive() : this.registerInactive()];
         reports.forEach((report) => Promise.resolve(report).catch((err) =>
             logger.warn(`app status report failed: ${err && err.message}`)));
     }
@@ -624,19 +607,7 @@ class WazeClusterApp extends OnlineApp {
             [HUD_MOVE_NAMES.down, t('Move down')], [HUD_CENTRE_NAME, t('Centre')],
             [RESTART_NAME, t('Restart head unit')]].forEach(([name, text]) => this._write(name, text));
         this._write(STATUS_NAME, c.statusText());
-        const view = this._view;
-        this._writeCell(VIEW_NAME, 'HeaderText', t('Map view'), 'Text');
-        [t('Standard'), t('Fullscreen')].forEach((label, row) =>
-            this._writeCell(VIEW_NAME, 'ItemText', label, 'Text', row));
-        this._writeCell(VIEW_NAME, 'SelectedItem', view.full ? 1 : 0, 'UInt');
-        this._setEnabled(VIEW_NAME, view.full || c.clusterOn() === true);
-        let mapText = c.mapText();
-        if (view.full && c.clusterOn() === true) {
-            if (view.state === 'full') mapText = t('Cluster map: Fullscreen');
-            if (view.state === 'unsupported') mapText = t('Fullscreen requires a compatible ID7 renderer');
-            if (view.state === 'fallback') mapText = t('Cluster map: Standard until the panel is free');
-        }
-        this._write(MAP_NAME, mapText);
+        this._write(MAP_NAME, c.mapText());
         this._write(AA_STATUS_NAME, c.aaStatusText());
         this._write(AA_ZOOM_NAME, c.zoomText());
         this._write(AA_CARD_NAME, c.cardText());
@@ -804,7 +775,6 @@ class WazeClusterApp extends OnlineApp {
         }
         logger.info(`robertn_waze_cluster shutdown: ${JSON.stringify(reason)}`);
         clearTimeout(this._hideTimer);
-        this._view.stop();
         this._eta.stop();
         this._control.close();
         this._logs.close();

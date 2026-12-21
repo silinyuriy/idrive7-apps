@@ -1,0 +1,4408 @@
+{
+  "provenance": {
+    "source": "kit/tools/fixtures/redline-nav-carplay-2026-11-09.txt",
+    "commit": "67bbf1aac6a1c5e5a1095c59621921efd3c2084c",
+    "navigator": "Apple Maps",
+    "vehicle_family": "G21",
+    "recorded_date": "2026-11-09",
+    "transformation": "Only event union and required scalar fields retained. Descriptions, road names, positions, timestamps and other data removed. Original maneuver distanceToDestination retained only to prove it is not distance to the next turn. No Yandex Maps or G30 on-car verification.",
+    "source_sha256": "bcc0c1ef830d7e495001c0cfbb68901126949e9a0b36af59cb70463c48b70e67"
+  },
+  "samples": [
+    {
+      "line": 9,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8985,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 14,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8984,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "900",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 19,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8985,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "900",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 24,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8984,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "900",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 25,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8985,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "700",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 26,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8984,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "700",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 27,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8985,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "600",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 28,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8984,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "600",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 29,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8984,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "450",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 30,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8985,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "400",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 31,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8984,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "400",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 32,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8985,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "300",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 33,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8984,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "300",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 34,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8985,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "200",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 35,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8984,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "100",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 36,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8985,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "80",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 37,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8985,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "25",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 38,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 8979,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "0",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 45,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 8986,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "200",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 48,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 8987,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "150",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 51,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 8986,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "100",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 58,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 8986,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "60",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 61,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 8987,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "50",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 68,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 8987,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "40",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 73,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 8986,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "25",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 77,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 8603,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "350",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "STRAIGHT_ON",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 8603,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 79,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 8603,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "350",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "STRAIGHT_ON",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 8603,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 80,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 8602,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "250",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "STRAIGHT_ON",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 8602,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 81,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 8603,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "200",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "STRAIGHT_ON",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 8603,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 82,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 8603,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "80",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "STRAIGHT_ON",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 8603,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 83,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "5.1",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 84,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "4.9",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 85,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "4.7",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 86,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "4.6",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 87,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "4.4",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 88,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "4.2",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 89,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "4.2",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 90,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "4",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 91,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "3.9",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 92,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "3.9",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 93,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "3.8",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 94,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "3.7",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 95,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "3.6",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 96,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "3.5",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 97,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "3.3",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 98,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "3.1",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 99,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "3.1",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 100,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "2.9",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 101,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "2.8",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 102,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "2.6",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 103,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "2.6",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 104,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "2.4",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 105,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "2.2",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 106,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "2.1",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 107,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.9",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 108,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.7",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 109,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.6",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 110,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.5",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 111,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.4",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 112,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.3",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 113,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.2",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 114,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.1",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 121,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "900",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 125,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "800",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 132,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "700",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 135,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "600",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 139,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "500",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 146,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "300",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 153,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "150",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3505,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 156,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "100",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3506,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 161,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "branch": {
+                  "uid": "4",
+                  "distanceToDestination": 3500,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "0",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "branchType": "BRANCH_LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              },
+              {
+                "intersection": {
+                  "uid": "5",
+                  "distanceToDestination": 3500,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 164,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "6",
+                  "distanceToDestination": 3141,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "300",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 171,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "6",
+                  "distanceToDestination": 3141,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "100",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 174,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "6",
+                  "distanceToDestination": 3140,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "70",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 178,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "6",
+                  "distanceToDestination": 3141,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "15",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 181,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "6",
+                  "distanceToDestination": 3130,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "0",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 186,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2352,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "800",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 189,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "800",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 192,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2352,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "700",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 195,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "700",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 200,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2352,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "600",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 203,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "600",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 216,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2352,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "600",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 219,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "600",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 223,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2352,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "500",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 224,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "500",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 225,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2352,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "450",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 226,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "450",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 227,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2352,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "400",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 228,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "400",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 229,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2352,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "350",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 230,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "350",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 231,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2352,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "250",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 232,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "200",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 233,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2352,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "150",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 234,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "100",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 235,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2352,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "60",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 236,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "20",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 237,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2353,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "5",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 238,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "1",
+                  "distanceToDestination": 2351,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "0",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 239,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.2",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 240,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.1",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 241,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1092,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.1",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 242,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1.1",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 243,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "1",
+                    "unit": "KM",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 244,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "900",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 245,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "800",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 246,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "700",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 247,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "600",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 248,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1092,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "500",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 249,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "500",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 250,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1092,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "450",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 251,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "400",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 252,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1092,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "350",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 253,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "300",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 254,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1092,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "300",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 255,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "250",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 256,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1092,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "200",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 257,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "150",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 258,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1092,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "100",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 259,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "90",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 260,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1091,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "10",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 261,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "2",
+                  "distanceToDestination": 1087,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "0",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "RIGHT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 262,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 649,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "400",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 263,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 650,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "350",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 264,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 649,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "350",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 265,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 650,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "300",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 266,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 649,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "250",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 267,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 649,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "150",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 268,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 649,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "90",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 269,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "intersection": {
+                  "uid": "3",
+                  "distanceToDestination": 649,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "20",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "direction": "LEFT",
+                  "detailedGeometry": "UNDEFINED"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 270,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "400",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 271,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 255,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "350",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 255,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 272,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "350",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 273,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "300",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 274,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 255,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "300",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 255,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 275,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "250",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 276,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 255,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "200",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 255,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 277,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "100",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 278,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 255,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "70",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 255,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 279,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "60",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 280,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 255,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "40",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 255,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 281,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "5",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 254,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 282,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "roundabout": {
+                  "uid": "4",
+                  "distanceToDestination": 240,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "0",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "exitAngle": 307,
+                  "exitNumber": 1,
+                  "driveDirection": "LEFT"
+                }
+              },
+              {
+                "destinationManeuver": {
+                  "uid": "5",
+                  "distanceToDestination": 240,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": " ",
+                    "unit": "NONE",
+                    "rawDistance": 500
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 283,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "destinationManeuver": {
+                  "uid": "6",
+                  "distanceToDestination": 0,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "250",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 284,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "destinationManeuver": {
+                  "uid": "6",
+                  "distanceToDestination": 0,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "150",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 285,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "destinationManeuver": {
+                  "uid": "6",
+                  "distanceToDestination": 0,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "100",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 286,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "destinationManeuver": {
+                  "uid": "6",
+                  "distanceToDestination": 0,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "60",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "line": 287,
+      "reply": {
+        "GuidanceEventListError": "NO_ERROR",
+        "viewContent": [
+          {
+            "eventsInView": [
+              {
+                "destinationManeuver": {
+                  "uid": "8",
+                  "distanceToDestination": 0,
+                  "unreliable": false,
+                  "formattedDistance": {
+                    "distance": "20",
+                    "unit": "METER",
+                    "rawDistance": 1
+                  },
+                  "position": "LEFT",
+                  "isCheckeredFlag": true,
+                  "stopOverNumber": 0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

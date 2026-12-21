@@ -33,12 +33,7 @@ if (!fs.existsSync(entry)) {
         start() { calls.push('profiles-start'); }
         stop() { calls.push('profiles-stop'); }
     }
-    let savedEtaEnabled = true, savedFull = false;
-    class Cockpit extends EventEmitter {
-        constructor() { super(); this.full = savedFull; }
-        start() { calls.push('view-start'); }
-        stop() { calls.push('view-stop'); }
-    }
+    let savedEtaEnabled = true;
     class Eta extends EventEmitter {
         constructor() { super(); this.onValue = savedEtaEnabled; }
         enabled() { return this.onValue; }
@@ -54,7 +49,6 @@ if (!fs.existsSync(entry)) {
         if (name === './waze_cluster_control.js') return { WazeClusterControl: Control, SHOWN_ON: ['cluster', 'hud', 'both', 'off'] };
         if (name === './logs_control.js') return { LogsControl: Logs, ROWS: 4 };
         if (name === './profile_sync.js') return { ProfileSync: Profiles, sessionReader: () => () => null };
-        if (name === './cockpit_fullview.js') return { CockpitFullView: Cockpit };
         if (name === './hud_eta_runtime.js') return { HudEtaRuntime: Eta, PLACES: ['under', 'over'] };
         return require(name);
     }
@@ -102,17 +96,6 @@ if (!fs.existsSync(entry)) {
         ok(calls.includes('eta-start') && calls.includes('initialized'), 'saved-off headless boot still initializes normally');
         ok(!calls.includes('active'), 'saved-off ETA does not hold ACTIVE on headless boot or status-ready event');
         await disabled._handleShutdown({ reason: 'sleep' });
-        calls.length = 0;
-        savedFull = true;
-        const full = new App();
-        await full._appInitialized();
-        ok(calls.includes('view-start') && calls.includes('active'), 'headless FullView with ETA disabled');
-        calls.length = 0;
-        full._setVisible(true);
-        full._setVisible(false);
-        ok(!calls.includes('inactive') && !calls.includes('view-stop'), 'closing the page keeps the view');
-        await full._handleShutdown({ reason: 'sleep' });
-        ok(calls.includes('view-stop'), 'FullView stops at shutdown');
         console.log('HUD ETA app wiring: ' + assertions + ' assertions passed');
     }
     run().catch((e) => { console.error(e.stack || e); process.exitCode = 1; });

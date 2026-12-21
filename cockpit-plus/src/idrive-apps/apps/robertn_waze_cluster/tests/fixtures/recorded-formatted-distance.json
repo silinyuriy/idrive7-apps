@@ -1,0 +1,8 @@
+{
+  "origin": "kit/tools/fixtures/redline-nav-carplay-2026-11-09.txt at e17bf41d11ea8f7dcde7db663373415a91a128bb",
+  "kind": "Recorded G21 CarPlay / Apple Maps manoeuvre fields; not an ETA route capture",
+  "samples": [
+    { "sourceLine": 9, "formattedDistance": { "distance": "1", "unit": "KM", "rawDistance": 1 } },
+    { "sourceLine": 14, "formattedDistance": { "distance": "900", "unit": "METER", "rawDistance": 1 } }
+  ]
+}

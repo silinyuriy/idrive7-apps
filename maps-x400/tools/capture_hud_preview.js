@@ -77,7 +77,7 @@ add('480x240-under-custom-long', 'Длинный манёвр при умень�
 
 const sources = {};
 ['hud_eta_runtime.js', 'hud_eta_font.js', 'hud_eta_route.js', 'hud_nav_route.js', 'cluster_render_client.js',
-    'cluster_render_text.js', 'redline_nav.js'].forEach((name) => {
+    'cluster_render_text.js', 'vendor/redline_nav.js'].forEach((name) => {
     sources[name] = crypto.createHash('sha256').update(fs.readFileSync(path.join(src, name))).digest('hex');
 });
 fs.writeFileSync(path.join(out, 'atlas.r8'), font.pixels);

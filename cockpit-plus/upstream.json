@@ -1,0 +1,19 @@
+{
+  "base": {
+    "Hyperionism/idrive7-cockpit-plus": "8459ae5f1b70a024cd96aac607f3f5432899b3e4",
+    "robertnisipeanu/idrive-apps": "115018dc7125637cb7fa9edf005df454716afea9",
+    "silinyuriy/idrive7-apps": "0046b1e6c93c75004defad685682635e03074c09"
+  },
+  "release": "v0.9.29",
+  "verifiedUpstreamSHA256": {
+    "catalog.json": "06297095404334c51f78c760fe46cf5cc2f325971fcd6d1a1844e256ea312c5e",
+    "cluster-render@2.9.11.tgz": "11b08de92f527d017c45f917707e31513981607206b488419074d23da6691a6f",
+    "cockpit-fullview@1.1.0.tgz": "761b3c35447b626ef9ecf37db236086d2ab7d682c2a0d879667eeb3c0798e5f1",
+    "id7_cockpit_plus.png": "86f776718f7ac82e6c6732f4a4c2a4cb3c7bc35af8db55645ed32400b5356e8a",
+    "id7_cockpit_plus@0.9.29.tgz": "a9eab7171a855df5dd9e378f4e8714fd8e27015bf5941cbec57ad8158f0a90d4",
+    "mgu-store.json": "d7e67446ea96c166cbc9af5f801facb30c0de98040a64b0349ebf17825f9c89c",
+    "robertn_waze_cluster.png": "d12bfc8fdbf591b938ba602c802f2829673345fca665e03cb629cd22daf9d087",
+    "robertn_waze_cluster@0.7.1.tgz": "aa6109349fd8666bcb2913b83d503858b5bd8000f47b6c97e64a214ae9e3b417",
+    "waze-on-cluster@2.9.8.tgz": "d7f7b7e085ed49191bb568ebf6c25458ce9ac0d6c60838b82b9f1a4e08004255"
+  }
+}

@@ -15,7 +15,7 @@ def planned(root):
     out = {}
     # Reverse the overlapping preparation extension before the older patches;
     # then reapply all reviewed anchors in order (idempotent).
-    for ext in ('fullview.json', 'carplay-early.json', 'carplay-preload.json'):
+    for ext in ('carplay-early.json', 'carplay-preload.json'):
         early = json.loads((ROOT / ext).read_text())['replacements']
         current = {root / e['file']: out.get(root / e['file'], (root / e['file']).read_text()) for e in early}
         if any(e['new'] in current[root / e['file']] for e in early):
@@ -36,7 +36,7 @@ def planned(root):
             out[dest] = value.replace(e['new'], e['old'], 1)
     # Each extension has its own idempotence check: a published source
     # archive may include collision avoidance but not the newer policy.
-    for patch in ('patches.json', 'carplay-guide.json', 'hud-fixed-map.json', 'carplay-preload.json', 'carplay-early.json', 'fullview.json'):
+    for patch in ('patches.json', 'carplay-guide.json', 'hud-fixed-map.json', 'carplay-preload.json', 'carplay-early.json'):
         edits = json.loads((ROOT / patch).read_text())['replacements']
         initial = {}
         for edit in edits:
