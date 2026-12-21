@@ -351,11 +351,11 @@
           "description": "Карта на приборной панели, подсказки манёвров и время прибытия. Стандартный и полноэкранный режимы."
         }
       },
-      "version": "0.9.1029",
+      "version": "0.9.1030",
       "artifact": {
-        "name": "id7_cockpit_plus@0.9.1029.tgz",
-        "size": 5160315,
-        "sha256": "e891661882a5214723e225712cac4fc5948054b2ef37e96885dcf59e2233cdb3"
+        "name": "id7_cockpit_plus@0.9.1030.tgz",
+        "size": 5160689,
+        "sha256": "b39599baacbfed9903f3516c39e1cb661f1b5d750cd21dc9f492a832a2a75109"
       },
       "uninstallable": true,
       "mguHmi": [

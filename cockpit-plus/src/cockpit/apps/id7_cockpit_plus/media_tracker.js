@@ -555,6 +555,7 @@ class MediaTracker {
         this._coverClearAt = 0;
         this._coverPending = true;
         this._lastTrackChangeAt = 0;
+        this._lastTrackMeta = null;
         this._lastEmptyCoverAt = 0;
         this._hmiEmptySince = 0;
         this._hmiEmptyTimer = null;
@@ -686,8 +687,20 @@ class MediaTracker {
         return best;
     }
 
-    _markTrackChanged() {
+    _markTrackChanged(source, meta) {
         const wallNow = Date.now();
+        // HMI and MediaPlayer can report the same transition in either order.
+        // Consume a matching pair once. Progress restarts and different tracks
+        // still run the original stale-cover and refetch logic.
+        const last = this._lastTrackMeta;
+        const age = wallNow - this._lastTrackChangeAt;
+        const duplicate = last && source && last.source !== source && meta && meta.title &&
+            meta.title === last.title && meta.artist === last.artist &&
+            (!meta.album || !last.album || meta.album === last.album) &&
+            age >= 0 && age <= 1200 && this.cover && !this._coverPending;
+        this._lastTrackMeta = !duplicate && source && meta ?
+            { source, title: meta.title, artist: meta.artist, album: meta.album } : null;
+        if (duplicate) return;
         const coverJustArrived = Boolean(
             this.cover &&
             this._coverUpdatedAt > 0 &&
@@ -1011,7 +1024,7 @@ class MediaTracker {
             this._hmiProgAdvCount = 0;
             this._hmiProgStallSince = 0;
             this.trackSinceMs = now;
-            this._markTrackChanged();
+            this._markTrackChanged('hmi', parsed);
             this._scheduleCoverRefetch();
         } else if (!this.trackSinceMs) {
             this.trackSinceMs = now;
@@ -1298,7 +1311,7 @@ class MediaTracker {
             }
             this._hmiProgAdvCount = 0;
             this.trackSinceMs = now;
-            this._markTrackChanged();
+            this._markTrackChanged('player', parsed);
         } else if (!this.trackSinceMs) {
             this.trackSinceMs = now;
         }

@@ -63,7 +63,7 @@ def verify_app(cid, spec, files):
                 check(files['src/' + module] == (stable / module).read_bytes(), 'existing HUD ' + module)
     else:
         script = 'package/javascript/'
-        for fn in ('overlay_renderer.js', 'nav_tracker.js', 'main.js', 'hud_nav_renderer.js'):
+        for fn in ('overlay_renderer.js', 'nav_tracker.js', 'main.js', 'hud_nav_renderer.js', 'media_tracker.js'):
             check(files[script + ('app.js' if fn == 'main.js' else fn)] == (CP / 'apps' / cid / fn).read_bytes(), fn)
         check(files[script + 'kit/fonts/cyrillic.json'] == (KIT / 'fonts/cyrillic.json').read_bytes(), 'Cyrillic')
         app = json.loads(files[script + 'kit/app-spec.json'])

@@ -12,6 +12,7 @@ tar xzf packages/cluster-render@*.tgz -C "$work/driver"
 mkdir -p "$work/real/native/waze-on-cluster"
 ln -s "$work/native/files" "$work/real/native/waze-on-cluster/patch"
 node -v
+node tools/cover-order.js "$work/cockpit/package"
 node tools/panel_test.js "$work/cockpit/package" "$work/real" "$work/visual"
 for module in "$work"/maps/src/*.js; do
     cmp "$module" "src/idrive-apps/apps/robertn_waze_cluster/src/$(basename "$module")"
