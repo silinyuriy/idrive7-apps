@@ -30,6 +30,7 @@ class PanelReaders {
             attempt = null;
             if (!a) return;
             a.timers.forEach(clearInterval);
+            a.retries.forEach(clearTimeout);
             const pending = a.unsub.map(fn => timed(fn).catch(() => {}));
             Promise.all(pending).then(() => { if (a.p) safe(() => a.p.shutdown()); });
         }
@@ -46,12 +47,12 @@ class PanelReaders {
             release();
             retry = setTimeout(connect, priority || names.includes('statusCarSpeed2') ? 1100 : 30000);
         }
-        async function listen(a, n) {
+        async function listen(a, n, backoff = 1100) {
             const field = a.p[n], speed = n === 'statusCarSpeed2';
             if (!field) { if (speed || (priority && names.length === 1)) lost(a); return; }
-            let rev = 0, busy = false, missed = 0, subscribed = false;
+            let rev = 0, busy = false, missed = 0, subscribed = false, expired = false;
             const update = value => {
-                if (!valid(a)) return;
+                if (expired || !valid(a)) return;
                 rev++; missed = 0;
                 try {
                     if (handlers[n](value) !== false && priority) a.lastGood = mono();
@@ -73,24 +74,32 @@ class PanelReaders {
             if (rule.attrs[n].includes('s') && typeof field.subscribe === 'function') {
                 try {
                     const id = await timed(() => Promise.resolve(field.subscribe(update)).then(id => {
-                        if (!valid(a)) { if (id != null) safe(() => field.unsubscribe(id)); return null; }
+                        if (expired || !valid(a)) { if (id != null) safe(() => field.unsubscribe(id)); return null; }
                         return id;
                     }));
                     if (!valid(a)) return;
                     subscribed = true;
                     if (id != null) a.unsub.push(() => field.unsubscribe(id));
-                } catch (_) { /* try attribute reads below */ }
+                } catch (_) { expired = rule.attrs[n] === 's'; }
             }
             if (!valid(a)) return;
             if (rule.attrs[n].includes('r') && field.getValue) {
                 if (!rev) poll();
                 const ms = priority ? (subscribed ? 2000 : 350) : speed ? (subscribed ? 750 : 150) : (options && options.pollMs) || (!subscribed ? 4000 : 0);
                 if (ms) a.timers.push(setInterval(poll, ms));
-            } else if (speed && !subscribed) lost(a);
+            } else if (priority && !subscribed && typeof field.subscribe === 'function') {
+                // Door and ignition events on G30 have no getter. Retry just
+                // the failed notifier, keeping the other power feed live.
+                const timer = setTimeout(() => {
+                    a.retries.delete(timer);
+                    if (valid(a)) listen(a, n, Math.min(30000, backoff * 2)).catch(() => lost(a));
+                }, backoff);
+                a.retries.add(timer);
+            } else if (!subscribed && (speed || (priority && names.length === 1))) lost(a);
         }
         async function connect() {
             if (stopped) return;
-            const a = attempt = { timers: [], unsub: [] };
+            const a = attempt = { timers: [], retries: new Set(), unsub: [] };
             try {
                 await route._native(async () => {
                     if (!valid(a)) return;
@@ -102,7 +111,8 @@ class PanelReaders {
                 await route._native(() => valid(a) && a.p.init());
                 if (!valid(a)) return;
                 await timed(() => a.p.waitUntilAvailable(route.readMs));
-                if (priority && !names.some(n => a.p[n])) return lost(a);
+                if (priority && !names.some(n => a.p[n] && (rule.attrs[n].includes('r') ||
+                    typeof a.p[n].subscribe === 'function'))) return lost(a);
                 for (const n of names) { if (valid(a)) await listen(a, n); }
             } catch (_) { lost(a); }
         }

@@ -352,7 +352,7 @@
         "1"
       ],
       "attributes": {
-        "CentralLockingSystemAndPanelStatus": "rs"
+        "CentralLockingSystemAndPanelStatus": "s"
       }
     },
     "de.bmw.infrastructure.VehicleCondition": {
@@ -360,8 +360,8 @@
         "1"
       ],
       "attributes": {
-        "VehicleCondition": "rs",
-        "vehicleConditionNoCrc": "rs"
+        "VehicleCondition": "s",
+        "vehicleConditionNoCrc": "s"
       }
     }
   },

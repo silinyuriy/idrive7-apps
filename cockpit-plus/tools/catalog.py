@@ -53,6 +53,8 @@ def verify_app(cid, spec, files):
         folder = cid + '@' + ver
         meta = json.loads(files['mgu-app.json'])
         check((meta['id'], meta['tree'], meta['version']) == (cid, folder, ver), 'Maps tree')
+        check(files[folder + '/manifest.json'] == (MAPS / 'package/manifest.json').read_bytes(),
+              'Maps SOME/IP manifest differs from source')
         for module in meta['modules']:
             check(files[module] == (MAPS / module).read_bytes(), module)
         for shared in ('cluster_render_client.js', 'cluster_render_text.js'):

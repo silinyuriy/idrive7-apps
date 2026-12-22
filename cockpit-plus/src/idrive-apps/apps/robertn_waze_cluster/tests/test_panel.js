@@ -70,7 +70,7 @@ async function alternate() {
 }
 
 async function prioritySignals() {
-    let now=0, updates=0, closed=0, late;
+    let now=0, updates=0, closed=0, late, reads=0;
     const push={};
     const route={_native:fn=>Promise.resolve().then(fn),_within:p=>p,
         builders:{buildTypedProxy:(name,inst)=>{
@@ -81,8 +81,8 @@ async function prioritySignals() {
                     subscribe(cb){push[k]=cb;return k;}, unsubscribe(id){assert.strictEqual(id,k);},
                     getValue(){
                         if(k==='statusConfigurationKombi5') return new Promise(resolve=>{late=resolve;});
-                        if(k==='VehicleCondition') return {statusConditionVehicle:'FAHREN'};
-                        return {};
+                        reads++;
+                        throw new Error('G30 has no getter for '+k);
                     }
                 };
             }
@@ -96,6 +96,8 @@ async function prioritySignals() {
         const view=v=>push.statusConfigurationKombi5({statusNavigationDisplayType:v});
         const door=v=>push.CentralLockingSystemAndPanelStatus(v);
         const power=v=>push.VehicleCondition({statusConditionVehicle:v});
+        assert.strictEqual(g.power,undefined);
+        power('FAHREN');
         view('ANZEIGE_RADIOBUTTON_AUS_AKTIV');
         late({statusNavigationDisplayType:2});
         await wait(5);
@@ -143,7 +145,69 @@ async function prioritySignals() {
     await wait(5);
     assert.strictEqual(updates,before);
     assert.strictEqual(closed,3);
+    assert.strictEqual(reads,0);
     console.log('PASS BMW priority signals, four doors, stale read, no-change values, release and shutdown');
+}
+
+async function notificationsOnly() {
+    // Independent capability fixture: never derive the G30 permissions from the app.
+    const door='de.bmw.body.DoorsWindowsRoofMirrors', power='de.bmw.infrastructure.VehicleCondition';
+    const events = {
+        [door]: ['CentralLockingSystemAndPanelStatus'],
+        [power]: ['VehicleCondition','vehicleConditionNoCrc']
+    };
+    for (const name of Object.keys(events)) for (const key of events[name]) {
+        assert.strictEqual(proxies[name].attributes[key],'s',name+'.'+key);
+        assert.strictEqual(allow[name].attrs[key],'s',name+'.'+key);
+    }
+    let now=2500, tries=0, requests=0, backup, main, stale, onDoor, released=0;
+    const route={_native:fn=>Promise.resolve().then(fn),_within:p=>p,
+        builders:{buildTypedProxy:name=>{
+            const p={init(){},waitUntilAvailable(){},shutdown(){}};
+            if (name===door) p.CentralLockingSystemAndPanelStatus={
+                subscribe(cb){onDoor=cb;return 0;},unsubscribe(){released++;}
+            };
+            if (name===power) {
+                p.VehicleCondition={
+                    subscribe(cb){
+                        if (++tries===1) {stale=cb;return Promise.reject(Error('not ready'));}
+                        main=cb;return 1;
+                    },unsubscribe(){released++;}
+                };
+                p.vehicleConditionNoCrc={
+                    subscribe(cb){requests++;backup=cb;return 2;},unsubscribe(){released++;}
+                };
+            }
+            if(name==='de.bmw.infotainment.KombiIF') p.statusConfigurationKombi5={
+                getValue(){return {statusNavigationDisplayType:2};}
+            };
+            return p;
+        }}};
+    const g=new PanelPriority(route,()=>{},()=>now);
+    g.start();
+    try {
+        for(let i=0;i<60 && !(backup && onDoor);i++) await wait(10);
+        now+=2100;
+        backup({statusConditionVehicle:10});
+        assert.strictEqual(g.reason(),'');
+        onDoor({statusDoorSwitchPSD:1});
+        assert.strictEqual(g.reason(),'door');
+        onDoor({statusDoorSwitchPSD:0});
+        now+=1250;
+        for(let i=0;i<250 && !main;i++) await wait(10);
+        assert.strictEqual(tries,2);
+        assert.strictEqual(requests,1);
+        stale({statusConditionVehicle:12});
+        assert.strictEqual(g.reason(),'');
+        main({statusConditionVehicle:12});
+        assert.strictEqual(g.reason(),'vehicle');
+        main({statusConditionVehicle:10});
+        now+=2100;
+        assert.strictEqual(g.reason(),'');
+    } finally { g.close(); }
+    await wait(5);
+    assert.strictEqual(released,3);
+    console.log('PASS G30 subscription-only manifest, failed subscription, live backup, retry and cleanup');
 }
 
 async function speed() {
@@ -433,6 +497,7 @@ async function run(){
     await alternate();
     await speed();
     await prioritySignals();
+    await notificationsOnly();
     upstream();
     layout();
     console.log('PASS panel',process.version,'navigation, stale data, speed, settings and layout');

@@ -374,11 +374,11 @@
       "kind": "app",
       "title": "Maps on cluster",
       "description": "Shows the CarPlay or Android Auto map on the instrument cluster, and on the HUD if you choose. On supported cars it turns on by itself after you install it and restart the head unit.",
-      "version": "0.11.1014",
+      "version": "0.11.1015",
       "artifact": {
-        "name": "robertn_waze_cluster@0.11.1014.tgz",
-        "size": 794618,
-        "sha256": "42448000353bffab7e41595b57f3b5783cf41c6bcf041a86eb1cce22651241a7"
+        "name": "robertn_waze_cluster@0.11.1015.tgz",
+        "size": 794836,
+        "sha256": "66ed096a1982b94de49d0ad16bc9f4547754f0170a5a16ae06040b681acc9a8f"
       },
       "build": "unit",
       "requires": {

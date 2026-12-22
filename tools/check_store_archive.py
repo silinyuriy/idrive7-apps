@@ -27,6 +27,21 @@ def omitted(name):
             or name.startswith("docs/screens/") and name.endswith(".png"))
 
 
+def check_maps_permissions(proxies):
+    # G30 iDrive 7 exposes notifiers but no getters for these fields.
+    # Check the shipped manifest independently of the JS permission table.
+    signals = {
+        "de.bmw.body.DoorsWindowsRoofMirrors": ("CentralLockingSystemAndPanelStatus",),
+        "de.bmw.infrastructure.VehicleCondition": ("VehicleCondition", "vehicleConditionNoCrc"),
+    }
+    for service, fields in signals.items():
+        proxy = proxies.get(service)
+        attrs = proxy.get("attributes") if isinstance(proxy, dict) else None
+        for field in fields:
+            if not isinstance(attrs, dict) or attrs.get(field) != "s":
+                raise SystemExit(f"Maps on G30 requires subscription only (s) for {service}.{field}")
+
+
 def check(ref, archive):
     size = archive.stat().st_size
     if size > 64 * MIB:
@@ -40,6 +55,8 @@ def check(ref, archive):
 
     expected = {name for name in tracked if not omitted(name)}
     actual = set()
+    maps = "cockpit-plus/store/robertn_waze_cluster"
+    maps_json = {}
     expanded = 0
     with tarfile.open(archive, "r:gz") as tar:
         for member in tar:
@@ -48,12 +65,23 @@ def check(ref, archive):
             expanded += member.size
             if expanded > 200 * MIB:
                 raise SystemExit("Unpacked Store build exceeds 200 MiB")
-            actual.add(member.name.partition("/")[2])
+            name = member.name.partition("/")[2]
+            actual.add(name)
+            if name.startswith(maps + "/") and Path(name).name in {"mgu-app.json", "package.json", "manifest.json"}:
+                if not member.isfile() or member.size > MIB or name in maps_json:
+                    raise SystemExit("Invalid Store metadata " + name)
+                maps_json[name] = json.load(tar.extractfile(member))
     if "cockpit-plus/tools/store.py" in tracked:
         # The app still needs its exact archive. The other four use the
         # expanded directories in both the path download and the fallback.
         repo = json.loads(git("show", f"{ref}:mgu-repo.json"))
         for item in repo["components"]:
+            if item["id"] == "robertn_waze_cluster":
+                app = maps_json[maps + "/mgu-app.json"]
+                root = maps + "/" + app["tree"]
+                package = maps_json[root + "/package.json"]
+                acl = package["oapAppSettings"].get("someipManifest", "manifest.json")
+                check_maps_permissions(maps_json[root + "/" + acl]["proxies"])
             if item["id"] == "id7_cockpit_plus":
                 inputs = {*item["build"]["shared"], item["build"]["node"],
                           item["path"] + "/app.json", item["path"] + "/icon.png"}

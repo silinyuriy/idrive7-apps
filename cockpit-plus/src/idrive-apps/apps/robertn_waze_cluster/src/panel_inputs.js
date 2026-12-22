@@ -95,11 +95,11 @@ module.exports = {
     },
     "de.bmw.body.DoorsWindowsRoofMirrors": {
       "inst": "1",
-      "attrs": { "CentralLockingSystemAndPanelStatus": "rs" }
+      "attrs": { "CentralLockingSystemAndPanelStatus": "s" }
     },
     "de.bmw.infrastructure.VehicleCondition": {
       "inst": "1",
-      "attrs": { "VehicleCondition": "rs", "vehicleConditionNoCrc": "rs" }
+      "attrs": { "VehicleCondition": "s", "vehicleConditionNoCrc": "s" }
     },
     "de.bmw.infotainment.KombiIF": {
       "inst": "1",
