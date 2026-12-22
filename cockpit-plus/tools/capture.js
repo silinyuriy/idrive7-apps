@@ -146,12 +146,21 @@ function render({ scene, shaders }) {
         [275,202],[344,159],[435,128],[525,113],[615,100],[699,95]];
     const rpmRef = [[1490,577],[1590,560],[1660,443],[1699,340],[1630,235],
         [1537,175],[1425,135],[1307,112],[1214,100]];
+    // The speed dial has 21 px digits and 3 px tracking, the rev
+    // counter has 30 px digits. Protect every glyph box plus 3 px
+    // on all sides in both calibrations, including the spaces.
+    const speedBoxes = centres => centres.map(([x,y],i)=>{
+        const digits=String(30*i).length;
+        const r=Math.ceil((21*digits+3*(digits-1))/2)+3;
+        return [x-r,y-14,2*r,28];
+    });
     const protectedAreas = [
-        ...kmh.concat(kmhRef).map(([x,y])=>[x-44,y-21,88,42]),
-        ...rpm.concat(rpmRef).map(([x,y])=>[x-26,y-25,52,50]),
+        ...speedBoxes(kmh), ...speedBoxes(kmhRef),
+        ...rpm.concat(rpmRef).map(([x,y])=>[x-18,y-18,36,36]),
         [758,76,404,48],
-        [478,532,144,141], [1320,543,128,64], [1420,514,137,47],
-        [360,598,1200,18], [1320,637,142,71]
+        // Whole lower row including the sign, the units and the silver
+        // line. Leave the existing trip pill between clock and gear.
+        [144,540,1632,80], [478,620,144,53], [1320,637,142,71]
     ];
     // Count the union so that overlaps between the two calibrations
     // cannot inflate the number of checked pixels.
@@ -173,52 +182,65 @@ function render({ scene, shaders }) {
         }
         return guardedPixels.length;
     }
-    const readouts = [[292,298,445,129],[1205,298,407,129],[1414,264,139,36]];
-    // Measure the rasterised boundary, including the inward fade. Both
-    // edges must narrow smoothly from the centre to the outer columns.
+    // The optional symbols just above the lower row get the same opacity
+    // limit as the speed. All perimeter numbers must remain untouched.
+    const readouts = [[292,298,445,129],[1205,298,407,129],[1414,264,139,36],
+        [478,532,144,8],[1420,514,137,26]];
     function checkContour(alpha,width) {
-        let highestTop=0, lowestBottom=720;
-        const upper=[], lower=[];
-        for (let dx=0;dx<668;++dx) {
-            const x=960+dx;
-            let top=76,bottom=615;
-            while (top<360 && !alpha(x,top)) ++top;
-            while (bottom>360 && !alpha(x,bottom)) --bottom;
-            if (top>=bottom || top+1<highestTop || bottom>lowestBottom+1)
-                throw Error('reversing edge '+[x,top,bottom,width]);
-            if (dx===0 && width===52) {
-                metrics.centreTop=top;
-                metrics.centreBottom=bottom;
-            }
-            // Keep space below the pin without running through the lower
-            // instruments. A small tip extending down alone must not pass.
-            if ((dx<=60 && (bottom<592 || top>130)) ||
-                (dx<=244 && bottom<553) || (dx<=570 && bottom<508) ||
-                (dx<=520 && top>196) || (dx<=600 && top>241))
-                throw Error('cropped map '+[x,top,bottom,width]);
-            upper.push(top);
-            lower.push(bottom);
-            // No notches or staircases where the lower arc meets the
-            // shoulders. Compare adjacent spans to tolerate pixel rounding.
-            if (dx>=32 && dx<=570) {
-                for (const edge of [upper,lower]) {
-                    const slope=edge[dx]-edge[dx-16];
-                    const previous=edge[dx-16]-edge[dx-32];
-                    if (Math.abs(slope)>(edge===upper ? 11 : 7) || Math.abs(slope-previous)>4)
-                        throw Error('abrupt edge '+[x,slope,previous,width]);
+        // Check the two different dial shapes independently. No central
+        // extension or triangular reliefs, even inside the feather.
+        for (const dir of [-1,1]) {
+            const upper=[], lower=[];
+            for (let dx=0;dx<668;++dx) {
+                const x=dir===1 ? 960+dx : 959-dx;
+                let top=76,bottom=615;
+                while (top<360 && !alpha(x,top)) ++top;
+                while (bottom>360 && !alpha(x,bottom)) --bottom;
+                if (top>=bottom || top+1<upper[dx-1] || bottom>lower[dx-1]+1)
+                    throw Error('reversing edge '+[x,top,bottom,width]);
+                if (!dx && width===52) {
+                    metrics.centreTop=top;
+                    metrics.centreBottom=bottom;
+                }
+                if ((dx<=590 && (bottom<538 || bottom>539)) ||
+                    (dx<=400 && top>146) || (dx<=520 && top>182) || (dx<=600 && top>226))
+                    throw Error('cropped map or uneven baseline '+[x,top,bottom,width]);
+                upper.push(top);
+                lower.push(bottom);
+                if (dx>=32 && dx<=580) {
+                    for (const edge of [upper,lower]) {
+                        const slope=edge[dx]-edge[dx-16];
+                        const previous=edge[dx-16]-edge[dx-32];
+                        if (Math.abs(slope)>(edge===upper ? 14 : 1) || Math.abs(slope-previous)>5)
+                            throw Error('abrupt edge '+[x,slope,previous,width]);
+                    }
+                }
+                for (let y=top;y<=bottom;++y) {
+                    if (!alpha(x,y)) throw Error('cutout at '+[x,y,width]);
                 }
             }
-            highestTop=Math.max(highestTop,top);
-            lowestBottom=Math.min(lowestBottom,bottom);
-            for (let y=top;y<=bottom;++y) {
-                if (!alpha(x,y)) throw Error('cutout at '+[x,y,width]);
+        }
+        // Also check every scanline at the extreme tips, beyond the
+        // columns above. A second span would mean a hole or an island.
+        for (let y=76;y<616;++y) {
+            let last=-1;
+            for (let x=144;x<1776;++x) if (alpha(x,y)) {
+                if (last>=0 && last!==x-1) throw Error('split map '+[x,y,width]);
+                last=x;
             }
         }
-        // Check the tips too. A one-level tolerance allows rounding of
-        // mirrored texture coordinates at subpixel boundaries.
-        for (let y=76;y<616;++y) for (let x=144;x<960;++x) {
-            if (Math.abs(alpha(x,y)-alpha(1919-x,y))>1)
-                throw Error('unequal arcs '+[x,y,width]);
+        if (width===52) {
+            // At least 10% map opacity. Count visible map, not a few
+            // nearly invisible pixels beyond a shrunken picture.
+            const rows=[[140,815],[160,985],[180,1080],[200,1140],[220,1190],[260,1300],
+                [300,1405],[340,1435],[360,1430],[400,1380],[440,1340],[480,1300],
+                [500,1280],[510,1270],[520,1250],[530,1225]];
+            metrics.spans=rows.map(([y,min])=>{
+                let count=0;
+                for(let x=144;x<1776;x++) if(alpha(x,y)>=26) count++;
+                if (count<min) throw Error('narrow row '+[y,count,min]);
+                return [y,count];
+            });
         }
     }
     const blockAlpha = new Map();
@@ -303,7 +325,7 @@ function render({ scene, shaders }) {
                     if (x>=360 && x<=736 && alpha(x,y)!==56)
                         throw Error('speed backing '+[x,y,width,alpha(x,y)]);
                 }
-                if (start>253 || last<1666) throw Error('map too narrow');
+                if (start>242 || last<1674) throw Error('map too narrow');
                 metrics.middle=last-start+1;
                 metrics.peak=peak;
                 // A change of packing between stationary and moving frames
@@ -325,7 +347,7 @@ function render({ scene, shaders }) {
                     metrics.halfOpacity=visible;
                     // An almost transparent border alone must not count
                     // as opening the picture up.
-                    if (coverage<509000 || visible<254000) throw Error('lost wide map area');
+                    if (coverage<530000 || visible<282000) throw Error('lost wide map area');
                 }
                 if (alpha(960,360)!==255 || [[440,235],[1480,235],[440,502],[1480,502]].some(([x,y])=>!alpha(x,y)))
                     throw Error('lost full-width picture '+width);
@@ -504,6 +526,22 @@ function render({ scene, shaders }) {
         box(c,758,-46,404,168,38,'#030507');
     }
 
+    function checkPerimeter(before,after) {
+        // Check the actual raster too, including ticks and the redline.
+        // Only the interior readouts are allowed to take a slight tint.
+        let count=0;
+        for (let y=76;y<616;++y) for (let x=144;x<1776;++x) {
+            const i=4*(y*1920+x);
+            if (Math.max(before[i],before[i+1],before[i+2])<96) continue;
+            if (readouts.some(([l,t,w,h])=>x>=l && x<l+w && y>=t && y<t+h)) continue;
+            if (before[i]!==after[i] || before[i+1]!==after[i+1] || before[i+2]!==after[i+2])
+                throw Error('changed scale pixel '+[x,y]);
+            ++count;
+        }
+        if (count<9000) throw Error('missing dial fixture '+count);
+        return count;
+    }
+
     // Check readout contrast after compositing, including a bright
     // road crossing the speed. This measures fixture pixels, not nits.
     function readoutContrast(before, after) {
@@ -603,6 +641,7 @@ function render({ scene, shaders }) {
                 const i=4*(y*1920+x);
                 return stock[i]===final[i] && stock[i+1]===final[i+1] && stock[i+2]===final[i+2];
             });
+            if (scene.mapsPanel) metrics.scaleInk=checkPerimeter(stock,final);
             if (scene.mapsPanel) metrics['inkBg'+velocity]=readoutContrast(stock,final);
         }
     }

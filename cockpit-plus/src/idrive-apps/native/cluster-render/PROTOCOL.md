@@ -921,10 +921,11 @@ Only a host from layers may request `mask_mode:4`. Its source is
 The service requires a visible host, no additional edge crop and a
 working mask shader. If these conditions fail, the client must keep the
 map in its regular window. Both video layouts leave the perimeter
-numbers clear. The G30 M contour runs from y=126 to y=596 at the centre.
-The lower edge rises in one smooth curve to y=512 at the shoulders,
-leaving the speed limit sign and lower dial markings clear. The fade
-stays inside the contour.
+numbers clear. The G30 M contour is defined in physical panel pixels.
+The speed and RPM scales use different tangents. The crown starts at
+y=124 under the housing. The bottom is level at y=540 (exclusive)
+except where it meets the two sides. The sign and lower row lie below
+it. Both the rounding and the feather are applied inside the boundary.
 The map is continuous across the dial interiors, with
 alpha capped at 0.22 over the factory speed and gear readouts. Since
 the panel slot is above the instruments, their colours may be tinted.

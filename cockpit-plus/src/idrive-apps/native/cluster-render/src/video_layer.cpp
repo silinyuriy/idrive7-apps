@@ -148,22 +148,40 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            // 1920x720 G30 M. Use the clear width inside both sets of
-            // dial labels. One lower curve clears the sign and units.
-            float t = ax * (1.0 / 600.0);
-            float top = wy - (126.0 + (32.0 + 65.0 * t * t) * t * t);
-            float bend = wy - 399.0;
-            float rise = 641.0 + 1.65 * (wy - 260.0);
-            float fall = 671.0 - 0.47 * bend - smin_m(0.0, 1.15 * bend, 25.0);
-            float side = smin_m(smin_m(711.0, rise, 36.0), fall, 29.0) - ax;
-            float floorY = 596.0 - 84.0 * smoothstep(60.0, 454.0, ax) - wy;
-            float rim = smin_m(smin_m(side, top, 19.0), floorY, 39.0);
-            float edge = smoothstep(0.0, 0.34 * fPx, rim);
+            // 1920x720 G30 M. Each dial has its own pitch and label width.
+            // Horizontal under the housing, then follow the inner tangents
+            // of 240/210/180/150 on the left and 6/5/4 on the right.
+            float crown, shoulder, fall, tip;
+            if (wx < 960.0) {
+                float d = max(ax - 310.0, 0.0);
+                float bend = max(406.0 - wy, 0.0);
+                crown = wy - (124.0 + 0.00065 * d * d);
+                shoulder = wy - (210.0 + 0.798 * (ax - 601.0));
+                fall = 698.0 - 0.50 * (wy - 406.0) + 0.008 * bend * bend;
+                tip = 725.0;
+            } else {
+                float d = max(ax - 208.0, 0.0);
+                float bend = max(425.0 - wy, 0.0);
+                crown = wy - (124.0 + 0.00051 * d * d);
+                shoulder = wy - (193.0 + 0.646 * (ax - 559.0));
+                fall = 682.0 - 0.40 * (wy - 425.0) + 0.006 * bend * bend;
+                tip = 721.0;
+            }
+            float top = smin_m(crown, shoulder, 13.0);
+            float side = smin_m(smin_m(tip - ax, top, 36.0), fall - ax, 20.0);
+            // One horizontal edge. Round only the two junctions with
+            // the flanks, leaving no centre tip or lower cutouts.
+            float rim = smin_m(side, 540.0 - wy, 32.0);
+            float edge = smoothstep(0.0, min(0.22 * fPx, 26.0), rim);
             // 0x203 composites above the gauges. Limit the whole instrument
             // band to 22% map opacity. Never cut holes to match individual digits.
             float h = wy - 348.0;
-            float guard = smoothstep(108.0, 222.0, ax);
-            float gain = 1.0 - 0.78 * guard * (1.0 - smoothstep(87.0, 163.0, abs(h)));
+            float guard = smoothstep(142.0, 222.0, ax) * (1.0 - smoothstep(668.0, 708.0, ax));
+            // Preserve the contrast of optional status symbols just
+            // above the lowest row on either dial as for the speed.
+            float lower = smoothstep(178.0, 330.0, ax) * smoothstep(475.0, 514.0, wy);
+            float instruments = guard * (1.0 - smoothstep(85.0, 135.0, abs(h)));
+            float gain = 1.0 - 0.78 * max(instruments, lower);
             vec3 ink = clamp(rgb, 0.0, 1.0);
 
             // Estimate the dim OEM backing under the lateral arcs. Compensate
@@ -174,24 +192,25 @@ void main() {
             float luma = dot(ink, vec3(0.30, 0.59, 0.11));
             // Keep road contrast on both light and dark tiles within
             // the colour range available above the factory readouts.
-            float night = smoothstep(0.14, 0.327, luma);
-            float day = smoothstep(0.84, 1.0, luma);
+            float night = smoothstep(0.14, 0.317, luma);
+            float day = smoothstep(0.895, 1.0, luma);
             float vivid = max(max(ink.r, ink.g), ink.b) - min(min(ink.r, ink.g), ink.b);
             float colour = smoothstep(0.31, 0.62, vivid);
-            vec3 tint = (ink - vec3(luma)) * 0.70;
-            vec3 mid = mix(vec3(0.111, 0.162, 0.214), vec3(0.186, 0.190, 0.200), night);
+            vec3 tint = (ink - vec3(luma)) * 0.80;
+            vec3 mid = mix(vec3(0.092, 0.167, 0.215), vec3(0.202, 0.206, 0.218), night);
             vec3 ceiling = vec3(0.22) + 0.77 * back;
-            vec3 tone = clamp(mid + 0.049 * day + tint + (0.14 + 0.58 * night) * back,
+            vec3 tone = clamp(mid + 0.055 * day + tint + (0.15 + 0.53 * night) * back,
                               vec3(0.0), ceiling);
 
             // Lift dark roads where the map is unobstructed. Preserve
             // the colour of the route and the white position marker.
-            float centre = 1.0 - smoothstep(0.0, 290.0, ax);
+            float centre = 1.0 - smoothstep(0.0, 292.0, ax);
             float light = smoothstep(0.32, 0.90, luma);
-            float openY = smoothstep(106.0, 196.0, abs(h));
-            vec3 lit = min(vec3(1.0), ink * vec3(1.44, 2.06, 2.64));
-            vec3 target = mix(tone, lit, openY * (0.32 - 0.23 * light));
-            target = mix(target, lit, centre * (0.54 - 0.38 * light));
+            float clear = max(smoothstep(112.0, 179.0, abs(h)),
+                              0.44 * smoothstep(668.0, 737.0, ax));
+            vec3 lit = min(vec3(1.0), ink * vec3(1.64, 2.35, 2.94));
+            vec3 target = mix(tone, lit, (1.0 - 0.60 * lower) * clear * (0.69 - 0.60 * light));
+            target = mix(target, lit, centre * (0.74 - 0.61 * light));
             float mark = max(colour, smoothstep(0.96, 1.0, luma));
             target = mix(target, ink, max(0.60 * colour, centre * mark));
             rgb = clamp((target - (1.0 - gain) * back) / gain, 0.0, 1.0);
@@ -286,22 +305,40 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            // 1920x720 G30 M. Use the clear width inside both sets of
-            // dial labels. One lower curve clears the sign and units.
-            float t = ax * (1.0 / 600.0);
-            float top = wy - (126.0 + (32.0 + 65.0 * t * t) * t * t);
-            float bend = wy - 399.0;
-            float rise = 641.0 + 1.65 * (wy - 260.0);
-            float fall = 671.0 - 0.47 * bend - smin_m(0.0, 1.15 * bend, 25.0);
-            float side = smin_m(smin_m(711.0, rise, 36.0), fall, 29.0) - ax;
-            float floorY = 596.0 - 84.0 * smoothstep(60.0, 454.0, ax) - wy;
-            float rim = smin_m(smin_m(side, top, 19.0), floorY, 39.0);
-            float edge = smoothstep(0.0, 0.34 * fPx, rim);
+            // 1920x720 G30 M. Each dial has its own pitch and label width.
+            // Horizontal under the housing, then follow the inner tangents
+            // of 240/210/180/150 on the left and 6/5/4 on the right.
+            float crown, shoulder, fall, tip;
+            if (wx < 960.0) {
+                float d = max(ax - 310.0, 0.0);
+                float bend = max(406.0 - wy, 0.0);
+                crown = wy - (124.0 + 0.00065 * d * d);
+                shoulder = wy - (210.0 + 0.798 * (ax - 601.0));
+                fall = 698.0 - 0.50 * (wy - 406.0) + 0.008 * bend * bend;
+                tip = 725.0;
+            } else {
+                float d = max(ax - 208.0, 0.0);
+                float bend = max(425.0 - wy, 0.0);
+                crown = wy - (124.0 + 0.00051 * d * d);
+                shoulder = wy - (193.0 + 0.646 * (ax - 559.0));
+                fall = 682.0 - 0.40 * (wy - 425.0) + 0.006 * bend * bend;
+                tip = 721.0;
+            }
+            float top = smin_m(crown, shoulder, 13.0);
+            float side = smin_m(smin_m(tip - ax, top, 36.0), fall - ax, 20.0);
+            // One horizontal edge. Round only the two junctions with
+            // the flanks, leaving no centre tip or lower cutouts.
+            float rim = smin_m(side, 540.0 - wy, 32.0);
+            float edge = smoothstep(0.0, min(0.22 * fPx, 26.0), rim);
             // 0x203 composites above the gauges. Limit the whole instrument
             // band to 22% map opacity. Never cut holes to match individual digits.
             float h = wy - 348.0;
-            float guard = smoothstep(108.0, 222.0, ax);
-            float gain = 1.0 - 0.78 * guard * (1.0 - smoothstep(87.0, 163.0, abs(h)));
+            float guard = smoothstep(142.0, 222.0, ax) * (1.0 - smoothstep(668.0, 708.0, ax));
+            // Preserve the contrast of optional status symbols just
+            // above the lowest row on either dial as for the speed.
+            float lower = smoothstep(178.0, 330.0, ax) * smoothstep(475.0, 514.0, wy);
+            float instruments = guard * (1.0 - smoothstep(85.0, 135.0, abs(h)));
+            float gain = 1.0 - 0.78 * max(instruments, lower);
             vec3 ink = clamp(c, 0.0, 1.0);
 
             // Estimate the dim OEM backing under the lateral arcs. Compensate
@@ -312,24 +349,25 @@ void main() {
             float luma = dot(ink, vec3(0.30, 0.59, 0.11));
             // Keep road contrast on both light and dark tiles within
             // the colour range available above the factory readouts.
-            float night = smoothstep(0.14, 0.327, luma);
-            float day = smoothstep(0.84, 1.0, luma);
+            float night = smoothstep(0.14, 0.317, luma);
+            float day = smoothstep(0.895, 1.0, luma);
             float vivid = max(max(ink.r, ink.g), ink.b) - min(min(ink.r, ink.g), ink.b);
             float colour = smoothstep(0.31, 0.62, vivid);
-            vec3 tint = (ink - vec3(luma)) * 0.70;
-            vec3 mid = mix(vec3(0.111, 0.162, 0.214), vec3(0.186, 0.190, 0.200), night);
+            vec3 tint = (ink - vec3(luma)) * 0.80;
+            vec3 mid = mix(vec3(0.092, 0.167, 0.215), vec3(0.202, 0.206, 0.218), night);
             vec3 ceiling = vec3(0.22) + 0.77 * back;
-            vec3 tone = clamp(mid + 0.049 * day + tint + (0.14 + 0.58 * night) * back,
+            vec3 tone = clamp(mid + 0.055 * day + tint + (0.15 + 0.53 * night) * back,
                               vec3(0.0), ceiling);
 
             // Lift dark roads where the map is unobstructed. Preserve
             // the colour of the route and the white position marker.
-            float centre = 1.0 - smoothstep(0.0, 290.0, ax);
+            float centre = 1.0 - smoothstep(0.0, 292.0, ax);
             float light = smoothstep(0.32, 0.90, luma);
-            float openY = smoothstep(106.0, 196.0, abs(h));
-            vec3 lit = min(vec3(1.0), ink * vec3(1.44, 2.06, 2.64));
-            vec3 target = mix(tone, lit, openY * (0.32 - 0.23 * light));
-            target = mix(target, lit, centre * (0.54 - 0.38 * light));
+            float clear = max(smoothstep(112.0, 179.0, abs(h)),
+                              0.44 * smoothstep(668.0, 737.0, ax));
+            vec3 lit = min(vec3(1.0), ink * vec3(1.64, 2.35, 2.94));
+            vec3 target = mix(tone, lit, (1.0 - 0.60 * lower) * clear * (0.69 - 0.60 * light));
+            target = mix(target, lit, centre * (0.74 - 0.61 * light));
             float mark = max(colour, smoothstep(0.96, 1.0, luma));
             target = mix(target, ink, max(0.60 * colour, centre * mark));
             c = clamp((target - (1.0 - gain) * back) / gain, 0.0, 1.0);
