@@ -926,14 +926,22 @@ visible host, no additional edge crop and both working mask shaders.
 The 1632x720 phone frame provides an even-aligned 1632x540 crop from row 180.
 The video texture retains this resolution. Since 2.9.1021 both mode 4
 shaders fit the crop into the first 536 destination rows. The last row
-is visible at y=575 in the centre, above the 18 px lower feather. Only
+is visible at y=575 in the centre, above the lower edge. Only
 the texture coordinates change. The samples beneath the rim clamp to
 the lower edge. Both shaders evaluate the
 contour in panel pixels using the destination size. The map follows
 the silver arcs and the tapered shoulders of the camera housing.
-Its lower lip is level at y=125, followed by a two-pixel margin. The bottom is level
-at y=595 (exclusive), including the area above the speed sign. There is
-no static cutout. The central 88 pixels use decoded colours directly.
+Since 2.9.1022 the estimated G30 camera profile has sloping sides tangent
+to 42 px fillets centred at (960 ± 165, 84). The flat part ends at y=126
+with a further 2 px margin. The edge ends at y=607 under both zeroes
+and y=595 in the centre, above the BMW bar. No speed sign cutout is used.
+
+For mode 4 only, mask_feather=1 selects the wide frame. It exposes the
+dark stock bezel up to the map edge with 1.5 px of antialiasing. It
+does not overwrite factory graphics with black. Values 28 through 160
+retain the feathered edge. Adjusting the camera and bottom boundary
+does not change the video crop, host or phone marker coordinates.
+The central 88 pixels use decoded colours directly.
 The same fixed contrast limit protects white dial strokes for every
 phone palette. No theme detection or phone brightness change is used.
 Only mode 4 uses MAX blending on both atlas and packed video quads (2.9.1020).

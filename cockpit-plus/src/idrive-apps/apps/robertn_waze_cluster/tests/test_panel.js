@@ -24,6 +24,22 @@ async function alternate() {
     const t = n.tracker;
     n.panel = n.running = true;
     t.gate({active:true,epoch:1});
+    const read=n._read;
+    let reads=0;
+    n._read=()=>{reads++;};
+    n.raw={};
+    for (const key of ['failures','busy']) {
+        n[key]=1;
+        n.resumePanel();
+        n[key]=0;
+    }
+    assert.strictEqual(reads,0);
+    n.resumePanel();
+    assert.strictEqual(reads,1);
+    n.raw=null;
+    n.resumePanel();
+    assert.strictEqual(reads,1);
+    n._read=read;
     await n.readAlternate();
     assert.strictEqual(n.snapshot(),null);
     assert.strictEqual(n.guidance().road,'Мойка');
@@ -288,7 +304,7 @@ function layout(){
                     'speed sign collision: '+name+' '+JSON.stringify(r));
             }
             assert.strictEqual(r.iw*r.ih*4,renderer.layers[name].cv.d.length,name+' texture size');
-            if (name==='right_widget') assert(r.x>=1200 && r.y>=210 && r.x+r.w<1540 && r.y+r.h<=535);
+            assert.notStrictEqual(name,'right_widget','right dial is reserved for BMW');
             assert(r.x>=0 && r.y>=0 && r.x+r.w<=1920 && r.y+r.h<=720, name+JSON.stringify(r));
         }
     }
@@ -327,7 +343,7 @@ function layout(){
         for (const k of ['turnCardPlate','turnCardScale','turnCardAlign','etaPillScale','etaPillPlate']) {
             const signatures=new Set(), isTop=k.indexOf('turn')===0;
             for (const val of fields[k].options) {
-                paint(validate(Object.assign({},base,{[k]:val})));
+                paint(validate(Object.assign({},base,{[k==='turnCardAlign' && mode==='fullview_dials'?'wideAlign':k]:val})));
                 signatures.add(digest(isTop?top:bottom));
                 assert.strictEqual(digest(isTop?bottom:top),isTop?initialBottom:initialTop,mode+' independent '+k);
                 effects++;
@@ -363,20 +379,74 @@ function layout(){
         tracker.receive(pair([short]),clock,tracker.sequence);
     }
     console.log('PASS',effects,'frame updates across '+fields.mapHostMode.options.length+' views');
+    // Check visible RGBA, independently of the card rectangles.
+    const demo=turn(230,'LEFT');
+    demo.intersection.description=street('Заозёрная ул.');
+    tracker.receive(pair([demo]),clock,tracker.sequence);
+    for (const size of fields.turnCardScale.options) {
+        paint(validate({mapHostMode:'fullview_dials',turnCardScale:size,etaPillScale:size,
+            turnCardPlate:'none',etaPillPlate:'none'}));
+        const l=renderer.layers.guidance_turn_card, ep=renderer.layers.eta_pill;
+        function ink(layer) {
+            const out=[],cv=layer.cv;
+            for (let i=0;i<cv.d.length;i+=4) if(cv.d[i+3]>=96 && cv.d[i+1]>=130)
+                out.push({x:i/4%cv.w,y:Math.floor(i/4/cv.w),red:cv.d[i],blue:cv.d[i+2]});
+            assert(out.length);
+            return out;
+        }
+        const data=ink(l), etaPixels=ink(ep);
+        assert(etaPixels.every(p=>p.blue-p.red<16),'no blue arrival');
+        const right=pts=>Math.max(...pts.map(p=>p.x));
+        const bottom=pts=>Math.max(...pts.map(p=>p.y));
+        assert(Math.abs(ep.rect.x+right(etaPixels)-717)<=4);
+        const columns=new Set(data.map(p=>p.x));
+        let gap=0, split=0;
+        for(let x=Math.min(...columns);x<=Math.max(...columns);x++) {
+            gap=columns.has(x)?0:gap+1;
+            if(gap>=Math.round(l.cv.h*0.075)) { split=x;break; }
+        }
+        assert(split>0,'visible gap at arrow '+size);
+        const arrow=data.filter(p=>p.x<split), text=data.filter(p=>p.x>split);
+        const top=text.filter(p=>p.y<l.cv.h*0.54), streetInk=text.filter(p=>p.y>=l.cv.h*0.54);
+        assert.strictEqual(bottom(arrow),bottom(streetInk),'street and arrow baseline '+size);
+        for (const group of [top,streetInk]) assert(Math.abs(l.rect.x+right(group)-717)<=4,'align '+size);
+    }
+    console.log('PASS G30 right edges, arrow baseline and white ETA at all scales');
     tracker.receive(pair([corner]),clock,tracker.sequence);
     const hub=panel.hub, bc=hub.mediaTracker;
-    const widgets=validate({instruments:true,widgetMedia:false,widgetTrip:true,widgetTpms:true,smartAlerts:false});
+    const widgets=validate({instruments:true,widgetMedia:true,widgetTrip:true,widgetTpms:true,smartAlerts:true});
+    for (const k of ['widgetMedia','widgetTrip','widgetTpms','smartAlerts']) assert.strictEqual(widgets[k],false);
+    for(const mode of fields.mapHostMode.options) {
+        const v=validate({mapHostMode:mode,clusterTurnCard:true,clusterEtaPill:true,
+            belowSpeedLine1:'efficiency',belowSpeedLine2:'power',gearDisplay:'below_speed'});
+        const prefix=mode==='native' ? 'map_' : '';
+        const name=prefix+'eta_pill', card=prefix? 'map_turn_card':'guidance_turn_card';
+        paint(v);
+        const first=[digest(name),digest(card)];
+        assert(first.every(Boolean));
+        for (const enabled of [true,false,true,false]) {
+            paint(Object.assign({},v,{instruments:enabled,widgetTrip:true,widgetMedia:true,widgetTpms:true,smartAlerts:true}));
+            assert.deepStrictEqual([digest(name),digest(card)],first,mode+' stable trip & maneuver');
+            assert(!renderer.layers.right_widget);
+            assert.strictEqual(!!digest('below_speed'),enabled && mode!=='native');
+            if (enabled && mode==='fullview_dials') {
+                const b=renderer.layers.below_speed.rect,r=renderer.layers.eta_pill.rect;
+                assert(b.y>=r.y+r.h && b.y+b.h<=532);
+            }
+        }
+    }
+    console.log('PASS optional readings toggle does not move the trip or turn in four modes');
     paint(widgets);
-    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'trip');
+    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'off');
     bc.feedStalk(0,clock,'isc');
     bc.feedStalk(64,clock+10,'isc');
     bc.feedStalk(0,clock+110,'isc');
     paint(widgets);
-    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'tpms');
+    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'off');
     bc.feedStalk(64,clock+300,'isc');
     bc.feedStalk(0,clock+1800,'isc');
     paint(widgets);
-    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'tpms','long press does not change page');
+    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'off','long press does not change page');
     hub.chargingRaw.lscStatus='active';
     hub.chargingRaw.residualMin=45;
     paint(widgets);
@@ -384,10 +454,10 @@ function layout(){
     Object.assign(hub.live,{stage:'P',rpm:0,speedKmh:0});
     hub.ctx.speed(0);
     paint(widgets);
-    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'charging');
+    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'off');
     hub.chargingRaw.lscStatus='done';
     paint(widgets);
-    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'tpms');
+    assert.strictEqual(renderer.lastSummary.rightWidgetPage,'off');
     Object.assign(hub.live,{stage:'D',rpm:1450,speedKmh:72});
     hub.ctx.speed(72);
     bc.bcStep=0;
@@ -410,7 +480,7 @@ function layout(){
         assert(pill.y>=406 && pill.y+pill.h<=530 && pill.x+pill.w<=888 && pill.x>=386);
         paint(Object.assign({},a,{instruments:true,gearDisplay:'below_speed'}));
         const top=renderer.layers.eta_pill.rect;
-        assert(top.x>=644 && top.y>=406 && top.y+top.h<=530);
+        assert.deepStrictEqual(top,pill,'unchanged trip geometry when showing readings');
         assert(top.y > renderer.layers.guidance_turn_card.rect.y+renderer.layers.guidance_turn_card.rect.h);
     }
     // Exercise both quads on the real renderer and compare the panel
@@ -464,7 +534,13 @@ function layout(){
                     'overlapping guidance '+JSON.stringify([posTarget,scale,instruments,x,y,r,t]));
                 assert(r.x>=386 && r.x+r.w<=1408 && r.y>=166 && r.y+r.h<=530);
                 assert(r.x>=1028 || r.x+r.w<=892 || r.y+r.h<=472,'covers low GPS pointer');
-                assert(!instruments || r.x>=644 || r.y+r.h<=406,'over optional readings');
+                for (const name of ['gear_badge','below_speed']) {
+                    const l=renderer.layers[name];
+                    if (l && l.visible) {
+                        const q=sent[l.ref];
+                        assert(q.x>=r.x+r.w || r.x>=q.x+q.w || q.y>=r.y+r.h || r.y>=q.y+q.h,name);
+                    }
+                }
                 assert(r.x+r.w<=1200 || r.y+r.h<=298 || r.y>=430,'over right dial');
                 ++moves;
             }
@@ -526,7 +602,7 @@ function upstream() {
     assert.strictEqual(Object.keys(ref.settings).length,35);
     for(const page of Object.keys(ref.screens)) for(const key of ref.screens[page]) {
         const f=fields[actions[key]||key];
-        if (['clusterSpeedOverlay','speedFontStyle','speedScale','speedDisplayOffset','speedPlate'].includes(key)){
+        if (['widgetMedia','mediaBackdrop','mediaShowAlbum','widgetTrip','widgetTpms','WIDGET_CHARGING','clusterSpeedOverlay','speedFontStyle','speedScale','speedDisplayOffset','speedPlate'].includes(key)){
             assert(!f); continue;
         }
         assert(f,page+' '+key);
@@ -537,7 +613,7 @@ function upstream() {
         }
         const spec=ref.settings[key];
         assert.strictEqual(original[key],key==='mapHostMode'?'center_panel':spec.default,key);
-        const options=(f.options||[false,true]).filter(x=>x!=='route_center' && x!=='tall_panel');
+        const options=(f.options||[false,true]).filter(x=>x!=='route_center' && x!=='tall_panel' && x!=='right');
         if (key==='posStep') {
             assert.deepStrictEqual(options,['1','10','80']);
             assert.strictEqual(validate({posStep:'2'}).posStep,'1');
@@ -546,7 +622,11 @@ function upstream() {
         }
         assert.deepStrictEqual(options,spec.choices.filter(x=>!['hud_all','speed_overlay','v12','iat'].includes(x) && !(key==='mapBezelFeatherCustomPx' && x>96)),key);
     }
-    assert.strictEqual(fields.charging.readOnly,true);
+    assert.strictEqual(fields.charging,undefined);
+    assert.deepStrictEqual(fields.section.options,[0,1,2,3,4,5]);
+    assert.strictEqual(feather(validate({mapHostMode:'fullview_dials',mapBezelFeather:'wide'})),1);
+    assert.strictEqual(feather(validate({mapHostMode:'tall_panel',mapBezelFeather:'wide'})),84);
+    assert.strictEqual(feather(validate({mapHostMode:'fullview_dials',mapBezelFeather:'custom',mapBezelFeatherCustomPx:84})),84);
     assert.strictEqual(fields.limits.status,true);
     assert.deepStrictEqual(validate(Object.assign({},original,move(original,'g30Turn'))),validate());
     console.log('PASS supported panel settings, actions, indicators and intentional exclusions vs Cockpit+',ref.version);

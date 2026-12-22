@@ -135,7 +135,7 @@ float smin_m(float a, float b, float k) {
 }
 void main() {
     // Only the G30 fullscreen picture. Its 572 px host ends at y=612,
-    // but the opaque map ends at 595 - 18 = 577 in the widest feather.
+    // the middle stays above the raised centre rule at 595 - 18 = 577.
     // Fit the entire phone crop above that line, including its last row.
     // The filter clamps at the last texel under the rim. Keep v_uv for
     // the fixed instrument mask (and its camera cutout).
@@ -176,13 +176,53 @@ void main() {
             // The G30 driver camera has tapered shoulders, followed by
             // tangent fillets into its level lower lip. Work in panel pixels
             // (both frame formats) rather than scaling with the video crop.
-            float taperPx = -smin_m(0.0, wy - 87.0, 20.0);
-            float face = ax - 164.0 - 0.34 * taperPx;
-            vec2 cut = vec2(face, wy - 87.0);
-            float housing = length(max(cut, vec2(0.0))) + min(max(cut.x, cut.y), 0.0) - 38.0;
-            float rim = smin_m(arc - 3.5, housing - 2.0, 14.0);
-            rim = smin_m(rim, 595.0 - wy, 26.0);
-            float edge = smoothstep(0.0, min(0.17 * fPx, 18.0), rim);
+            // Approximate G30 camera silhouette in panel pixels. The
+            // sloping flank meets a circular fillet *tangentially*. A
+            // rounded box with a y-dependent width leaves a second lip.
+            // Radius 42, centre (±165,84), slope -0.37 at the join.
+            vec2 cut = vec2(ax - 165.0, wy - 84.0);
+            float housing = cut.y < 0.37 * max(cut.x, 0.0)
+                ? dot(cut, vec2(0.937862, 0.347009)) - 42.0
+                : length(vec2(max(0.0, cut.x),cut.y)) - 42.0;
+            // The wide frame has a solid inner edge. Offset the outline
+            // along its normal; a horizontal inset changes width as it
+            // turns the corner at 120 km/h. Blend the common tangent at
+            // both joins instead of cutting along a diagonal.
+            bool solid = u_mask.y == 1.0;
+            if (solid && diag < 320.0) {
+                if (diag > -225.0) {
+                    // Invert x(t)-y(t) on the calibrated cubic shoulder.
+                    float k = clamp((305.0 - diag) / 512.0, -0.06, 1.06);
+                    for (int j = 0; j < 3; ++j) {
+                        float err = 305.0 - diag + k * (-264.0 + k * (-702.0 + k * 454.0));
+                        k += err / (264.0 + k * (1404.0 - 1362.0 * k));
+                    }
+                    vec2 c = vec2(390.0,85.0) + k * (vec2(-210.0,54.0) +
+                        k * (vec2(-372.0,330.0) + k * vec2(301.0,-153.0)));
+                    vec2 normal = vec2(54.0,210.0) + k * (vec2(660.0,744.0) +
+                        k * vec2(-459.0,-903.0));
+                    float curve = dot(vec2(px,wy) - c, normalize(normal));
+                    arc = mix(curve, arc, smoothstep(305.0,320.0,diag));
+                }
+                if (diag < -189.0) {
+                    // Exact quadratic from (109,316) through (90,409) to (219,559).
+                    float k = (sqrt(34596.0 + 228.0 * (wy - 316.0)) - 186.0) / 114.0;
+                    float slope = (296.0 * k - 38.0) / (186.0 + 114.0 * k);
+                    float dist = (px - 109.0 + k * (38.0 - k * 148.0)) * inversesqrt(1.0 + slope * slope);
+                    arc = mix(dist, arc, smoothstep(-225.0,-189.0,diag));
+                }
+            }
+            float rim = smin_m(arc - (solid ? 7.75 : 3.5), housing - 2.0, 14.0);
+            // Stay above the raised BMW strip in the centre. Continue
+            // below both zeros on the dial shelves; keep their red hands,
+            // units, sign and scale markings in the stock foreground.
+            float shelf = smoothstep(260.0, 330.0, ax);
+            float bottom = 595.0 + 12.0 * shelf;
+            rim = smin_m(rim, bottom - wy, 26.0);
+            float soft = solid ? 1.5 : min(0.17 * fPx, 18.0);
+            soft = mix(soft, 1.5, max(smoothstep(570.0,592.0,wy),
+                       1.0 - smoothstep(20.0,42.0,housing)));
+            float edge = smoothstep(0.0, soft, rim);
             // The phone owns the palette. Preserve the decoded colours in
             // the route corridor. No fixed marker or hole for the BMW sign.
             vec3 ink = clamp(rgb, 0.0, 1.0);
@@ -276,7 +316,7 @@ vec3 rgb565(float lo, float hi) {
 }
 void main() {
     // Only the G30 fullscreen picture. Its 572 px host ends at y=612,
-    // but the opaque map ends at 595 - 18 = 577 in the widest feather.
+    // the middle stays above the raised centre rule at 595 - 18 = 577.
     // Fit the entire phone crop above that line, including its last row.
     // The filter clamps at the last texel under the rim. Keep v_uv for
     // the fixed instrument mask (and its camera cutout).
@@ -323,13 +363,53 @@ void main() {
             // The G30 driver camera has tapered shoulders, followed by
             // tangent fillets into its level lower lip. Work in panel pixels
             // (both frame formats) rather than scaling with the video crop.
-            float taperPx = -smin_m(0.0, wy - 87.0, 20.0);
-            float face = ax - 164.0 - 0.34 * taperPx;
-            vec2 cut = vec2(face, wy - 87.0);
-            float housing = length(max(cut, vec2(0.0))) + min(max(cut.x, cut.y), 0.0) - 38.0;
-            float rim = smin_m(arc - 3.5, housing - 2.0, 14.0);
-            rim = smin_m(rim, 595.0 - wy, 26.0);
-            float edge = smoothstep(0.0, min(0.17 * fPx, 18.0), rim);
+            // Approximate G30 camera silhouette in panel pixels. The
+            // sloping flank meets a circular fillet *tangentially*. A
+            // rounded box with a y-dependent width leaves a second lip.
+            // Radius 42, centre (±165,84), slope -0.37 at the join.
+            vec2 cut = vec2(ax - 165.0, wy - 84.0);
+            float housing = cut.y < 0.37 * max(cut.x, 0.0)
+                ? dot(cut, vec2(0.937862, 0.347009)) - 42.0
+                : length(vec2(max(0.0, cut.x),cut.y)) - 42.0;
+            // The wide frame has a solid inner edge. Offset the outline
+            // along its normal; a horizontal inset changes width as it
+            // turns the corner at 120 km/h. Blend the common tangent at
+            // both joins instead of cutting along a diagonal.
+            bool solid = u_mask.y == 1.0;
+            if (solid && diag < 320.0) {
+                if (diag > -225.0) {
+                    // Invert x(t)-y(t) on the calibrated cubic shoulder.
+                    float k = clamp((305.0 - diag) / 512.0, -0.06, 1.06);
+                    for (int j = 0; j < 3; ++j) {
+                        float err = 305.0 - diag + k * (-264.0 + k * (-702.0 + k * 454.0));
+                        k += err / (264.0 + k * (1404.0 - 1362.0 * k));
+                    }
+                    vec2 c = vec2(390.0,85.0) + k * (vec2(-210.0,54.0) +
+                        k * (vec2(-372.0,330.0) + k * vec2(301.0,-153.0)));
+                    vec2 normal = vec2(54.0,210.0) + k * (vec2(660.0,744.0) +
+                        k * vec2(-459.0,-903.0));
+                    float curve = dot(vec2(px,wy) - c, normalize(normal));
+                    arc = mix(curve, arc, smoothstep(305.0,320.0,diag));
+                }
+                if (diag < -189.0) {
+                    // Exact quadratic from (109,316) through (90,409) to (219,559).
+                    float k = (sqrt(34596.0 + 228.0 * (wy - 316.0)) - 186.0) / 114.0;
+                    float slope = (296.0 * k - 38.0) / (186.0 + 114.0 * k);
+                    float dist = (px - 109.0 + k * (38.0 - k * 148.0)) * inversesqrt(1.0 + slope * slope);
+                    arc = mix(dist, arc, smoothstep(-225.0,-189.0,diag));
+                }
+            }
+            float rim = smin_m(arc - (solid ? 7.75 : 3.5), housing - 2.0, 14.0);
+            // Stay above the raised BMW strip in the centre. Continue
+            // below both zeros on the dial shelves; keep their red hands,
+            // units, sign and scale markings in the stock foreground.
+            float shelf = smoothstep(260.0, 330.0, ax);
+            float bottom = 595.0 + 12.0 * shelf;
+            rim = smin_m(rim, bottom - wy, 26.0);
+            float soft = solid ? 1.5 : min(0.17 * fPx, 18.0);
+            soft = mix(soft, 1.5, max(smoothstep(570.0,592.0,wy),
+                       1.0 - smoothstep(20.0,42.0,housing)));
+            float edge = smoothstep(0.0, soft, rim);
             // The phone owns the palette. Preserve the decoded colours in
             // the route corridor. No fixed marker or hole for the BMW sign.
             vec3 ink = clamp(c, 0.0, 1.0);

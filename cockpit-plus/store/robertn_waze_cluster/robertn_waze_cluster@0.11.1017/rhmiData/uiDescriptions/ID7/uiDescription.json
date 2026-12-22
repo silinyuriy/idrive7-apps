@@ -1454,12 +1454,6 @@
             },
             {
               "ItemText": {
-                "value": "Правая часть панели",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
                 "value": "Показания приборов",
                 "type": "Text"
               }
@@ -1605,6 +1599,12 @@
             {
               "ItemText": {
                 "value": "По левому краю",
+                "type": "Text"
+              }
+            },
+            {
+              "ItemText": {
+                "value": "По правому краю",
                 "type": "Text"
               }
             }
@@ -2480,7 +2480,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Выбрать вид карты и включить показания",
+                "value": "Включить показания на приборах",
                 "type": "Text"
               }
             }
@@ -2547,210 +2547,6 @@
             {
               "Text": {
                 "value": "Зарядка от двигателя у гибрида",
-                "type": "Text"
-              },
-              "eParam_RowSelected": {
-                "value": true,
-                "type": "Bool"
-              }
-            }
-          ]
-        },
-        "134": {
-          "type": "checkBox",
-          "name": "panel_widgetMedia",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Музыка",
-                "type": "Text"
-              },
-              "eParam_RowSelected": {
-                "value": true,
-                "type": "Bool"
-              }
-            }
-          ]
-        },
-        "135": {
-          "type": "checkBox",
-          "name": "panel_mediaBackdrop",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Обложка альбома на фоне",
-                "type": "Text"
-              },
-              "eParam_RowSelected": {
-                "value": true,
-                "type": "Bool"
-              }
-            }
-          ]
-        },
-        "136": {
-          "type": "checkBox",
-          "name": "panel_mediaShowAlbum",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Название альбома",
-                "type": "Text"
-              },
-              "eParam_RowSelected": {
-                "value": false,
-                "type": "Bool"
-              }
-            }
-          ]
-        },
-        "137": {
-          "type": "checkBox",
-          "name": "panel_widgetTrip",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Сведения о поездке",
-                "type": "Text"
-              },
-              "eParam_RowSelected": {
-                "value": true,
-                "type": "Bool"
-              }
-            }
-          ]
-        },
-        "138": {
-          "type": "checkBox",
-          "name": "panel_widgetTpms",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Давление и температура шин",
-                "type": "Text"
-              },
-              "eParam_RowSelected": {
-                "value": true,
-                "type": "Bool"
-              }
-            }
-          ]
-        },
-        "174": {
-          "type": "button",
-          "name": "panel_assist3",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Выбрать вид карты и включить показания",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "165": {
-          "type": "checkBox",
-          "name": "panel_charging",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 0,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Идёт зарядка · автоматически",
-                "type": "Text"
-              },
-              "eParam_RowSelected": {
-                "value": false,
-                "type": "Bool"
-              }
-            }
-          ]
-        },
-        "139": {
-          "type": "checkBox",
-          "name": "panel_smartAlerts",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Предупреждения о состоянии автомобиля",
                 "type": "Text"
               },
               "eParam_RowSelected": {
@@ -2882,7 +2678,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Выбрать вид карты и включить показания",
+                "value": "Включить показания на приборах",
                 "type": "Text"
               }
             }
@@ -3494,50 +3290,6 @@
             }
           }
         },
-        "153": {
-          "type": "dropDownMenu",
-          "name": "panel_pressUnit",
-          "properties": {
-            "Visible": {
-              "value": 0,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "ItemText": {
-                "value": "Автоматически",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "psi",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "бар",
-                "type": "Text"
-              }
-            }
-          ],
-          "cells": {
-            "HeaderText": {
-              "value": "Давление",
-              "type": "Text"
-            },
-            "SelectedItem": {
-              "value": 0,
-              "type": "UInt"
-            }
-          }
-        },
         "176": {
           "type": "button",
           "name": "panel_assist5",
@@ -3554,7 +3306,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Выбрать вид карты и включить показания",
+                "value": "Включить показания на приборах",
                 "type": "Text"
               }
             }

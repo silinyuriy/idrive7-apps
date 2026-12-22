@@ -16,6 +16,20 @@ const { mono } = require('./redline_nav.js');
 class SharedRoute extends HudEtaRoute {
     start() { this.hud = true; return super.start(); }
     stop() { this.hud = false; if (!this.panel) return super.stop(); }
+    resumePanel() {
+        // Only wake connected, idle readers. Keep failed proxy backoff and
+        // all provider, generation, cancellation and freshness checks.
+        if (!this.panel || !this.running || this.snapshot()) return;
+        const guide = this.tracker._guide();
+        for (const r of this.records) {
+            if (!r.proxy || r.busy || r.losses) continue;
+            const source = r.service.source;
+            if (guide ? source === 'projected' : source === 'guidance' || source === 'carplay')
+                this._read(r);
+        }
+        // _tick owns the single polling timer. Resuming must never
+        // create another polling loop, even if a door bounces.
+    }
     usePanel(on) {
         this.panel = on;
         if (on) return super.start();
@@ -251,7 +265,10 @@ class ClusterFullview extends EventEmitter {
         });
         cr.on('hosting', (target, ev) => {
             if (this.cr !== cr || target !== 'map' || !this.anchor) return;
-            this.live = !this.paused && ev.state === 'live';
+            // Hosting is a reservation, independent of shown/hidden.
+            // A hide/show on a live reservation emits no second 'live'.
+            this.hostLive = ev.state === 'live';
+            this.live = !this.paused && this.hostLive;
             if (!this.live) { this.video = false; this._hide(); }
             cr.status();
         });
@@ -356,6 +373,15 @@ class ClusterFullview extends EventEmitter {
             cr.feather = px;
             if (!cr.host('panel', view)) return this._fail(Error('map mask unavailable'));
         }
+        // Recover an unchanged reservation even when the previous event
+        // was coalesced. Require this client's exact visible geometry and
+        // a shown video. A hidden or waiting host never qualifies.
+        if (full && this.anchor && !this.live && this.restore) {
+            const size = view.w+'x'+view.h+'+'+view.x+'+'+view.y;
+            const crop = view.src_w+'x'+view.src_h+'+'+view.src_x+'+'+view.src_y;
+            const own = 'maps_fullview hosts map from its layers on panel at '+size+' from '+crop+'; live';
+            if (text.split('\n').includes(own)) this.hostLive = this.live = true;
+        }
         this.video = full ? this.live &&
             /^layer \d+ video of waze-on-cluster\S* on panel, [^\n]*: shown(?:\s|$)/m.test(text) :
             /^layer \d+ video of waze-on-cluster\S* on map, [^\n]*: shown(?:\s|$)/m.test(text);
@@ -373,13 +399,27 @@ class ClusterFullview extends EventEmitter {
         const cr = this.cr, reason = this.priority && this.priority.reason();
         if (!reason) {
             if (!this.paused) return false;
-            // Do not wait for video while the producer has been asked to hide.
-            this._release();
+            // The producer can remain idle for as long as PAUSE is in
+            // effect. Lift it in place. Unhosting first would bounce the
+            // stream via the map target and retire the panel reservation.
+            if (this._wantsFull() && this.anchor) {
+                this.paused = false;
+                this.live = !!this.hostLive;
+                cr.feather = feather(this.values);
+                const view = this.values.mapHostMode === 'tall_panel' ? TALL : HOST;
+                if (!cr.host('panel', view)) {
+                    this._fail(Error('map resume unavailable'));
+                    return true;
+                }
+            } else this._release();
+            this.restore = { start:null, step:0 };
             this._state('waiting');
+            this._refreshGuidance();
             cr.status();
             return true;
         }
         if (!this.paused) {
+            this.restore = null;
             this._hide();
             this.video = this.live = false;
             if (cr.hostHide) {
@@ -392,6 +432,12 @@ class ClusterFullview extends EventEmitter {
         }
         this._state(reason);
         return true;
+    }
+    _refreshGuidance() {
+        for (const feed of [this.route, this.navigation]) {
+            if (feed && feed.resumePanel)
+                Promise.resolve().then(() => feed.resumePanel()).catch(e => this._warn(e));
+        }
     }
     _charging(t) {
         const active = !!(t && t.charging && t.charging.active);
@@ -424,6 +470,25 @@ class ClusterFullview extends EventEmitter {
             const s = Object.assign({}, this.values, { mapHostMode: mode, tallPanel: this.values.mapHostMode === 'tall_panel', displayTarget:'cluster', fallbackMapBar:false });
             this.renderer.hostingState = this.anchor ? 'live' : '';
             this.renderer.wazeShowing = true;
+            // Some head units accept a bitmap during the transition
+            // out of Check Control but do not display it until it changes.
+            // Send two bounded full refreshes of the CURRENT navigation
+            // model, even at rest. No retained trip or timer can outlive
+            // an interruption. Only visible cards get uploaded.
+            const restore = this.restore;
+            if (restore) {
+                const t = mono();
+                if (restore.start === null) restore.start = t;
+                if (t-restore.start >= (restore.step ? 1200 : 350)) {
+                    for (const name of ['eta_pill','guidance_turn_card','map_turn_card','map_eta_pill']) {
+                        const l = this.renderer.layers[name];
+                        if (l) l.prevBuf = null;
+                    }
+                    if (!restore.step && (!m.telemetry.hudNav.eta || !m.telemetry.hudNav.show))
+                        this._refreshGuidance();
+                    if (++restore.step >= 2) this.restore = null;
+                }
+            }
             this.renderer.render(m, s, now);
         } catch (e) {
             // A broken optional canvas cannot move the map to a different
@@ -443,7 +508,8 @@ class ClusterFullview extends EventEmitter {
         Object.keys(layers).forEach(name => this.cr.drop(layers[name].ref));
     }
     _release() {
-        this.paused = false;
+        this.restore = null;
+        this.paused = this.hostLive = false;
         this.video = this.live = false;
         if (this.anchor) {
             this.cr.unhost('map');

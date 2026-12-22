@@ -488,7 +488,6 @@ async function main() {
             }).filter(r => r.visible).slice(0, 6);
             fs.writeFileSync(process.env.PANEL_MENU_SNAPSHOT + suffix, JSON.stringify(rows));
         }
-        capturePanel('');
         byName.panel_originalTurn.press();
         assert.strictEqual(panel.values.turnCardTriggerM,'350');
         assert.strictEqual(panel.values.turnCardNudgeY,118);
@@ -511,24 +510,29 @@ async function main() {
         byName.panel_navToPos.press();
         byName.panel_posTarget.pick(0);
         byName.panel_posStep.pick(1);
+        // IMG_0744. With readings off, these sections must still be
+        // editable. Never turn on telemetry just by visiting a page.
+        assert(!byName.panel_widgetMedia && !byName.panel_charging && !byName.panel_pressUnit);
+        byName.panel_section.pick(2);
+        assert(!panel.values.instruments && byName.panel_belowSpeedLine1.visible && byName.panel_assist2.visible);
+        byName.panel_belowSpeedLine1.pick(0);
+        assert.strictEqual(panel.values.belowSpeedLine1,'efficiency');
+        assert(byName.panel_belowSpeedPlate.visible);
         byName.panel_section.pick(3);
-        assert(!byName.panel_widgetMedia.visible && byName.panel_assist3.visible);
-        byName.panel_assist3.press();
-        assert(byName.panel_instruments.visible);
-        byName.panel_instruments.press();
-        byName.panel_section.pick(3);
-        assert(byName.panel_widgetMedia.visible && !byName.panel_assist3.visible);
-        assert.strictEqual(byName.panel_charging.enabled,false);
-        panel._charging({charging:{active:true}});
-        OnlineApp.instance._panelMenu.render();
-        assert(byName.panel_charging.selected);
-        panel._charging(null);
-        OnlineApp.instance._panelMenu.render();
-        assert(!byName.panel_charging.selected);
+        assert(byName.panel_cornerLeftDisplay.visible && byName.panel_assist4.visible);
+        byName.panel_cornerLeftDisplay.pick(1);
+        assert.strictEqual(panel.values.cornerLeftDisplay,'oil_gbx');
         byName.panel_section.pick(4);
+        assert(byName.panel_tempUnit.visible && byName.panel_assist5.visible);
+        byName.panel_tempUnit.pick(2);
+        assert(!panel.values.instruments);
+        assert.strictEqual(JSON.parse(fs.readFileSync(panel.file)).values.tempUnit,'C');
+        byName.panel_assist5.press();
+        assert(panel.values.instruments && !byName.panel_assist5.visible && byName.panel_tempUnit.visible);
+        byName.panel_section.pick(3);
         byName.panel_toLayout.press();
         assert(byName.panel_resetAll.visible);
-        byName.panel_section.pick(4);
+        byName.panel_section.pick(3);
         byName.panel_toMap.press();
         assert(byName.panel_mapHostMode.visible);
         byName.panel_section.pick(0);
@@ -556,11 +560,26 @@ async function main() {
         byName.panel_mapHostMode.pick(0);
         assert.strictEqual(panel.values.mapHostMode, 'fullview_dials');
         assert(byName.panel_mapBezelFeather.visible && !byName.panel_nativeMapZoom.visible);
+        byName.panel_section.pick(0);
+        assert.strictEqual(byName.panel_turnCardAlign.cells.SelectedItem,4);
+        if (process.env.PANEL_MENU_SNAPSHOT) {
+            const saved=Object.assign({},panel.values);
+            panel.configure({turnCardTriggerM:'always',turnCardTextOffsetX:0});
+            byName.panel_section.pick(0);
+            capturePanel('');
+            panel.configure(saved);
+            byName.panel_section.pick(0);
+        }
+        byName.panel_turnCardAlign.pick(2);
+        assert.strictEqual(panel.values.wideAlign,'center');
+        byName.panel_turnCardAlign.pick(4);
+        assert.strictEqual(panel.values.wideAlign,'right');
+        byName.panel_section.pick(1);
         byName.panel_mapBezelFeather.pick(3);
         assert(byName.panel_mapBezelFeatherCustomPx.visible);
         byName.panel_mapBezelFeatherCustomPx.pick(2);
         assert.strictEqual(panel.values.mapBezelFeatherCustomPx,44);
-        byName.panel_section.pick(6);
+        byName.panel_section.pick(5);
         byName.panel_down.press();
         assert.strictEqual(panel.values.wideTurnY,4); // lower travel stops above the BMW speed
         byName.panel_reset.press();
@@ -595,13 +614,35 @@ async function main() {
         byName.panel_resetAll.press();
         assert.strictEqual(panel.values.turnCardTextOffsetX,0);
         assert.strictEqual(JSON.parse(fs.readFileSync(panel.file)).values.mapBezelFeatherCustomPx,44);
-        // Visit all seven sections via real RHMI actions. Prepare the required
+        // Every right-aligned text preset must have a distinct, reachable
+        // position. Re-render after each size and mode change.
+        const beforeOffsets=Object.assign({},panel.values);
+        for (const mode of ['fullview_dials','native','center_panel','tall_panel']) {
+            panel.configure({mapHostMode:mode,turnCardAlign:'right',wideAlign:'right'});
+            byName.panel_section.pick(0);
+            for (let size=0;size<4;size++) {
+                byName.panel_turnCardScale.pick(size);
+                const offset=byName.panel_turnCardTextOffsetX;
+                const stops=new Set();
+                for (let i=0;i<7;i++) {
+                    const caption=offset.cells[i+':ItemText'];
+                    offset.pick(i);
+                    const x=panel.values.turnCardTextOffsetX;
+                    assert.strictEqual(parseInt(caption,10),x);
+                    assert.strictEqual(offset.cells.SelectedItem,i);
+                    stops.add(x);
+                }
+                assert.strictEqual(stops.size,7);
+            }
+        }
+        panel.configure(beforeOffsets);
+        console.log('PASS 112 right-aligned menu presets and saved offsets');
+        // Visit all six sections via real RHMI actions. Prepare the required
         // context first so an invisible entry cannot accidentally pass.
         const panelFields = require('../src/panel_fields.js');
         const prior = Object.assign({},panel.values);
         const preload = {instruments:true,clusterEtaPill:true,clusterTurnCard:true,
-            mapHostMode:'center_panel',belowSpeedLine1:'efficiency',widgetMedia:true,
-            widgetTpms:true,vehicle:'auto',brakeIndicator:'bar_num',posTarget:'turn_card'};
+            mapHostMode:'center_panel',turnCardAlign:'route_center',belowSpeedLine1:'efficiency',vehicle:'auto',brakeIndicator:'bar_num',posTarget:'turn_card'};
         let visited = 0;
         for (const key of Object.keys(panelFields)) {
             const f = panelFields[key];
@@ -634,22 +675,22 @@ async function main() {
                 }
             }
         }
-        assert.strictEqual(visited,162);
-        console.log('PASS 162 panel menu selections, 7 RHMI sections');
+        assert.strictEqual(visited,148);
+        console.log('PASS 148 panel menu selections, 6 RHMI sections');
         panel.configure(Object.assign({},prior,{mapHostMode:'center_panel',instruments:false,posTarget:'gear_d'}));
-        byName.panel_section.pick(6);
+        byName.panel_section.pick(5);
         assert(byName.panel_posNote.visible && !byName.panel_left.visible);
         byName.panel_posNote.press();
         assert(byName.panel_instruments.visible);
         panel.configure({instruments:true,gearDisplay:'next_to_d',gearNudgeX:-5});
-        byName.panel_section.pick(6);
+        byName.panel_section.pick(5);
         assert.strictEqual(panel.values.gearNudgeX,0);
         assert(!byName.panel_left.visible && byName.panel_right.visible);
         panel.configure(prior);
         await sleep(450);
         byName.wocFullview.press();
         assert(!panel.enabled() && !panel.cr && !byName.wocFullview.selected);
-        for (let section=0; section<7; section++) {
+        for (let section=0; section<6; section++) {
             byName.panel_section.pick(section);
             assert(byName.panel_enablePanel.visible);
             assert(!byName.panel_clusterTurnCard.visible && !byName.panel_right.visible);

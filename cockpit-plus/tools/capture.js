@@ -41,7 +41,7 @@ async function capture() {
         await page.setContent('<style>body{margin:0;background:#030609}canvas{display:block}</style><main></main>');
 
         const result = await page.evaluate(render, { scene, shaders });
-        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'] : ['tall']) : [])) {
+        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : []) : ['tall']) : [])) {
             await page.locator('#' + id).screenshot({ path: path.join(out, id + '.png') });
         }
         console.log('PASS layer capture, centered vehicle, two mask shaders',result);
@@ -75,7 +75,7 @@ function render({ scene, shaders }) {
 
     // A test street grid and a synthetic phone feed, no baked-in navigation cards.
     let pinY=430;
-    function frame(light, crossing) {
+    function frame(light, crossing, left) {
         const W=1632,H=720;
         const map = canvas(W, H).getContext('2d');
         box(map, 0, 0, W, H, 0, light ? '#e7eaed' : gradient(map, '#253b55', '#162840', 0, H));
@@ -121,17 +121,20 @@ function render({ scene, shaders }) {
             label(map, 0, 0, name, 13, light ? '#273334' : '#c2d6ec'); map.restore();
         }
         street(582, 226, 'бульвар Мира', -.18);
-        street(842, 148, scene.mapsPanel ? 'Невский проспект' : 'ул. Садовая', -.085);
+        if (left) street(532, 173, 'Заозёрная ул.', -.055);
+        else street(842, 148, scene.mapsPanel ? 'Невский проспект' : 'ул. Садовая', -.085);
         street(566, 326, 'Лесной пр-т', -.16);
         street(732, 279, 'ул. Мостовая', -.16);
-        street(418, 155, 'набережная', .18);
-        const route = 'M652 304 L649 201 Q648 187 666 185 L870 166 Q902 163 916 141 L1040 -20';
+        if (!left) street(418, 155, 'набережная', .18);
+        const route = left ? 'M652 304 L649 201 Q650 185 631 187 L588 188 Q566 190 535 200 L-45 316' :
+            'M652 304 L649 201 Q648 187 666 185 L870 166 Q902 163 916 141 L1040 -20';
         // Input pixels only. The client never places a substitute GPS pin.
         const yellow=scene.mapsPanel && pinY>500;
         line(map, route, yellow?'#155535':'#003a87',15);
         line(map, route, yellow?'#69dc42':'#07cdff',10);
         line(map, route, yellow?'#a1f858':'#7cefff',3);
-        line(map, 'M649 227 L649 200 Q648 187 666 185 L710 181 M699 171 L710 181 L701 192', '#fff', 5);
+        line(map, left ? 'M649 227 L649 201 Q650 185 631 187 L590 188 M601 178 L590 188 L601 198' :
+            'M649 227 L649 200 Q648 187 666 185 L710 181 M699 171 L710 181 L701 192', '#fff', 5);
         if (yellow) {
             const arrow = new Path2D('M652 280 L671 322 L652 314 L633 322 Z');
             map.strokeStyle='#1b2230'; map.lineJoin='round'; map.lineWidth=7; map.stroke(arrow);
@@ -199,7 +202,7 @@ function render({ scene, shaders }) {
         [478,532,144,63],[1420,514,137,81]];
     // These parts of the instrument graphics must be unchanged, even after
     // drawing the turn card and the trip pill.
-    const protectedAreas = [[96,595,1728,25],[478,620,144,53],[1320,637,142,71]];
+    const protectedAreas = [[96,607,1728,39],[700,595,520,12],[478,620,144,53],[1320,637,142,71]];
     const guardedPixels = [];
     {
         const seen=new Uint8Array(1920*720);
@@ -213,7 +216,7 @@ function render({ scene, shaders }) {
         for(let x=758;x<1162;x++) for(let y=40;y<122;y++)
             if(Math.hypot(Math.max(0,Math.abs(x+0.5-960)-164),Math.max(0,y+0.5-84))<=38) save(x,y);
         // Independent, conservatively rounded samples of the camera body.
-        for(const [y,half] of [[52,212],[64,209],[76,205],[86,202],[97,200],[111,193],[120,180],[124,169]]) {
+        for(const [y,half] of [[52,219],[64,215],[76,210],[86,206],[97,202],[111,196],[120,185],[124,177],[126,165]]) {
             for(let x=960-half;x<960+half;x++) save(x,y);
         }
         for(const ray of rimProbes) save(...ray[0]);
@@ -226,6 +229,25 @@ function render({ scene, shaders }) {
         return guardedPixels.length;
     }
     function checkContour(alpha,width) {
+        if (width===1) {
+            // Trace subpixel coverage around both lateral joins, including
+            // the 120, 3 and 2 marks. A notch survives a centre-span test.
+            let last,velocity;
+            for(let y=274;y<=488;y++) {
+                let fade=0, reach=0;
+                for(let x=96;x<245;x++) {
+                    const a=alpha(x,y);
+                    if (Math.abs(alpha(1919-x,y)-a)>1) throw Error('bezel asymmetry '+[x,y]);
+                    if(a>0 && a<56) fade++;
+                    reach+=a/56;
+                }
+                if (fade>2) throw Error('bezel gradient '+[y,fade]);
+                if (velocity!==undefined && Math.abs(reach-last-velocity)>0.26)
+                    throw Error('bezel kink '+[y,reach,last,velocity]);
+                if (last!==undefined) velocity=reach-last;
+                last=reach;
+            }
+        }
         let reach=0;
         for(const ray of rimProbes) {
             const first=ray.findIndex(([x,y])=>alpha(x,y)>=26);
@@ -237,13 +259,13 @@ function render({ scene, shaders }) {
         for (const [x,y] of [...kmh,...rpm,...kmhRef,...rpmRef])
             if(alpha(x,y)<10) throw Error('missing map behind numeral '+[x,y,width]);
         for(let y=40;y<612;y++) {
-            // Only the camera housing may interrupt a row. Check the
+            // Only the camera and raised BMW strip may interrupt a row. Check the
             // sign position even when the BMW sign is disabled.
             let spans=0, prev=0;
             for (let x=96;x<1824;++x) {
                 const a=alpha(x,y);
                 if (a && !prev) {
-                    if(spans && !(y<=128 && x>=1118 && x<=1193))
+                    if(spans && !(y<=128 && x>=1118 && x<=1206) && !(y>=595 && y<607 && x>=1220 && x<=1290))
                         throw Error('gap '+[x,y,width]);
                     spans++;
                 }
@@ -260,13 +282,24 @@ function render({ scene, shaders }) {
                 if(Math.abs(alpha(959-k,y)-alpha(960+k,y))>1)
                     throw Error('asymmetric camera '+[width,y,k]);
             }
-            if(y===64 && (half<209 || half>219)) throw Error('camera top '+half);
-            if(y===125 && half>185) throw Error('camera corner '+half);
+            if(y===64 && (half<215 || half>222)) throw Error('camera top '+half);
+            if(y===125 && half>186) throw Error('camera corner '+half);
             lastHalf=half;
         }
         if(!alpha(960,129)) throw Error('lost bottom of camera');
         for(let x=290;x<1630;x++) {
-            if(!alpha(x,593) || alpha(x,595)) throw Error('non-level lower edge '+[x,width]);
+            if(!alpha(x,593) || alpha(x,607)) throw Error('lower edge '+[x,width]);
+            if (x>=700 && x<1220 && alpha(x,595)) throw Error('centre strip '+x);
+            if ((x>=310 && x<=480 || x>=1460 && x<=1520) && alpha(x,604)!==56)
+                throw Error('bottom of zero '+[x,width,alpha(x,604)]);
+        }
+        if (width===1) {
+            metrics.wideMargin=reach;
+            metrics.housing=[52,64,100,124,127].map(y=>{
+                let x=960;
+                while (x<1220 && !alpha(x,y)) x++;
+                return [y,2*(x-960)];
+            });
         }
         if (width===52) {
             metrics.rimRays=rimProbes.length;
@@ -342,7 +375,9 @@ function render({ scene, shaders }) {
         const buf = new Uint8Array(rect.w*rect.h*4);
         const offset = (x,y) => ((rect.h-1-y+rect.y)*rect.w + x-rect.x)*4;
         const alpha = (x,y) => x<rect.x || y<rect.y || x>=rect.x+rect.w || y>=rect.y+rect.h ? 0 : buf[offset(x,y)+3];
-        const widths = wide ? [28,36,44,60,68,76,84,96,52] : [host.mask_feather || 52];
+        const widths = wide ? [28,36,44,60,68,76,84,96,1,52] : [host.mask_feather || 52];
+        // The last draw is used for the preview and the pan checks.
+        if (wide && host.mask_feather===1) widths.push(widths.splice(widths.indexOf(1),1)[0]);
         for (const width of widths) {
             gl.clear(gl.COLOR_BUFFER_BIT);
             gl.uniform4f(loc('u_mask'),host.mask_mode || 1,width,rect.x,rect.y);
@@ -404,7 +439,7 @@ function render({ scene, shaders }) {
         // real planar atlas, including its half-resolution U and V rows.
         if (wide && !block && !metrics.panFrames) {
             const original=new Uint8Array(yuv.buffer), shifted=original.slice();
-            const mask=blockAlpha.get(52);
+            const mask=blockAlpha.get(host.mask_feather===1 ? 1 : 52);
             const centre=offset(960,Math.round(rect.y+(pinY-src.y)*536/src.h));
             let changed=false;
             metrics.panFrames=0;
@@ -622,7 +657,7 @@ function render({ scene, shaders }) {
     draw('block',scene.host);
     // The speed values in this fixture exercise the wide, upright
     // glyph boxes from a G30 M cluster. No font or speed data goes to Maps.
-    function mockCluster(c,velocity,sign=true) {
+    function mockCluster(c,velocity,sign=true,resumed=false) {
         const pearl='#fbfaf7', silver='#b6bac3';
         // A simple geometry fixture for the 0–330 and 0–8 scales.
         const digits = [
@@ -714,7 +749,7 @@ function render({ scene, shaders }) {
         line(c,'M135 666 V640 H151 V666 M131 667 H155 M154 647 L161 652 V662 Q157 665 155 661 V657 H151',silver,3);
         box(c,137,643,12,8,1,silver);
         label(c,230,656,'643 км',37,pearl,600);
-        label(c,391,656,'18:30',37,pearl,500);
+        label(c,391,656,resumed?'00:17':'18:30',37,pearl,500);
         c.fillStyle=pearl;
         const drive='M1443 673V641H1477Q1487 641 1487 651V663Q1487 673 1477 673ZM1455 648V666H1475V648Z';
         const park='M1443 673V641H1478Q1487 641 1487 648V655Q1487 662 1478 662H1455V673ZM1455 648V655H1475V648Z';
@@ -776,7 +811,7 @@ function render({ scene, shaders }) {
 
     function cluster(mode, rect, preset, id, velocity=0) {
         const W=rect.w,H=rect.h;
-        const c = canvas(1920,720,id || (preset==='native'?'native':preset==='tall_panel'?'tall':mode)).getContext('2d');
+        const c = canvas(1920,720,id || (preset==='resumed'?'resumed':preset==='native'?'native':preset==='tall_panel'?'tall':mode)).getContext('2d');
         box(c,0,0,1920,720,0,gradient(c,'#060b12','#010205'));
         const guarded = rect.mask_mode===4;
         const video = !guarded && draw(mode,rect);
@@ -804,7 +839,7 @@ function render({ scene, shaders }) {
             c.drawImage(video,rect.x,rect.y);
             c.restore();
         } else if (!guarded) c.drawImage(video,rect.x,rect.y);
-        if (scene.mapsPanel) mockCluster(c,velocity,velocity>0);
+        if (scene.mapsPanel) mockCluster(c,velocity,velocity>0,preset==='resumed');
         else {
             const white="#f4fbff", cool="#acc4d5", blue="#48d4fa";
             for (const right of [false,true]) {
@@ -888,6 +923,10 @@ function render({ scene, shaders }) {
     if(scene.tall) cluster('fullscreen',scene.tall,'tall_panel');
     cluster('standard',rect,'native');
     if (scene.mapsPanel && scene.tall) {
+        if (scene.modes.resumed) {
+            pinY=657; phone=frame(false,false,true);
+            cluster('fullscreen',scene.host,'resumed');
+        }
         pinY=686; phone=frame(true,false);
         cluster('fullscreen',scene.host,'fullview_dials','day',108);
         pinY=570; phone=frame(false,true);

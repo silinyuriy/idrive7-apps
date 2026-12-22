@@ -224,17 +224,21 @@ function wideNav(s, turn) {
     return turn ? wideSlot(s,true,bottom.rect) : bottom;
 }
 
+// The G30 speed underline ends at x=717. Account for the left stop
+// on larger cards, while keeping user nudges relative to this position.
+function wideOrigin(w) { return Math.max(386,589-Math.round(w/2)); }
+function wideTextEnd(w) { return 717-wideOrigin(w); }
+function turnPadding(sc) { return Math.max(10,Math.round(14*sc)); }
+
 function wideSlot(s, turn, other) {
     const scale = scaleFactorOf(turn ? s.turnCardScale : s.etaPillScale);
-    const extra = s.instruments && (s.belowSpeedLine1 !== 'off' || s.belowSpeedLine2 !== 'off' ||
-        (s.gearDisplay === 'below_speed' && s.vehicle !== 'bev'));
     // Keep even the largest size movable through the space between dials.
     // The painter fits the labels to the available width.
     const w = turn ? Math.min(440, Math.round(400*scale)) :
-        Math.min(410, Math.round((extra ? 224 : 356)*scale));
+        Math.min(410, Math.round(356*scale));
     const h = Math.round((turn ? 96 : 50) * scale);
     const prefix = turn ? 'wideTurn' : 'wideEta';
-    const baseX = !turn && extra ? 650 : Math.max(386, 589 - Math.round(w / 2));
+    const baseX = wideOrigin(w);
     const baseY = turn ? 294 - h : Math.min(409, 472 - h);
     const ox = baseX + (s.clusterNudgeX || 0), oy = baseY + (s.clusterNudgeY || 0);
     const minX = 386, maxX = 1408 - w, minY = 166, maxY = 530 - h;
@@ -250,9 +254,6 @@ function wideSlot(s, turn, other) {
     reserve(292,298,740,406);    // BMW speed digits, units and underline
     reserve(1200,298,1612,430);  // right dial and gear
     reserve(892,472,1028,595);   // phone position pointer
-    if (extra) reserve(360,406,644,540);
-    if (s.instruments && (s.widgetTrip || s.widgetMedia || s.widgetTpms || s.smartAlerts))
-        reserve(1200,210,1536,540);
     if (other) reserve(other.x-2,other.y-2,other.x+other.w+2,other.y+other.h+2);
     const inside = (x,y) => avoid.some(([l,t,r,b]) => x>=l && x<=r && y>=t && y<=b);
     let x=requestedX, y=requestedY;
@@ -288,4 +289,31 @@ function wideSlot(s, turn, other) {
         offsetX:x-ox, offsetY:y-oy};
 }
 
-module.exports = { mergeExternalLayout, resolveWidgetRect, scaleFactorOf, wideNav };
+// Trip and manoeuvre positions belong to the driver. Place only the
+// optional readings in the remaining space below the speed display.
+function readingSlot(s, rect, occupied) {
+    if (s.mapHostMode !== 'fullview_dials' || s.tallPanel) return rect;
+    const avoid = [];
+    if (s.clusterEtaPill) avoid.push(wideNav(s,false).rect);
+    if (s.clusterTurnCard) avoid.push(wideNav(s,true).rect);
+    if (occupied) avoid.push(occupied);
+    const fits = (x,y,w,h) => x>=386 && x+w<=892 && y>=427 && y+h<=532 &&
+        avoid.every(r => x+w+2<=r.x || r.x+r.w+2<=x || y+h+2<=r.y || r.y+r.h+2<=y);
+    if (fits(rect.x,rect.y,rect.w,rect.h)) return rect;
+    // Use smaller lettering when vertical space is limited.
+    const h = Math.min(rect.h,56);
+    const xs=[rect.x,386,892-rect.w], ys=[rect.y,532-h,427];
+    for (const r of avoid) {
+        xs.push(r.x+r.w+2,r.x-rect.w-2);
+        ys.push(r.y+r.h+2,r.y-h-2);
+    }
+    let best=null, score=Infinity;
+    for (const x of xs) for (const y of ys) {
+        if (!fits(x,y,rect.w,h)) continue;
+        const cost=(x-rect.x)**2 + (y-rect.y)**2;
+        if (cost<score) { best={x,y,w:rect.w,h}; score=cost; }
+    }
+    return best;
+}
+
+module.exports = { wideTextEnd, turnPadding, readingSlot, mergeExternalLayout, resolveWidgetRect, scaleFactorOf, wideNav };

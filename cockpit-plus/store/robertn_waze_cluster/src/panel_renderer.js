@@ -16,9 +16,9 @@ const { drawArrow } = require('./panel_arrows.js');
 const { metres } = require('./redline_nav.js');
 const { buildStockBackdrop } = require('./panel_image_decode.js');
 const { getCarTopSchematic } = require('./panel_car_schematic.js');
-const { COVER_SIDE, computeTitleMarquee, resolveRightWidgetPage } = require('./panel_media_tracker.js');
+const { COVER_SIDE, computeTitleMarquee } = require('./panel_media_tracker.js');
 const { computeIceBatteryCharge } = require('./panel_signals.js');
-const { mergeExternalLayout, resolveWidgetRect, scaleFactorOf, wideNav } = require('./panel_layout_config.js');
+const { mergeExternalLayout, resolveWidgetRect, scaleFactorOf, wideNav, wideTextEnd, turnPadding, readingSlot } = require('./panel_layout_config.js');
 
 const DEFAULT_CONF_DIR = '/var/opt/cluster-render';
 const DEFAULT_CR_STATUS = '/run/cluster-render/status.txt';
@@ -397,6 +397,18 @@ function drawTextClean(cv, str, x, y, size, color, opts) {
     cv.text(str, x + 1, y + 2, size, [2, 5, 10, 185], o);
     cv.text(str, x, y + 1, size, [2, 5, 10, 135], o);
     return cv.text(str, x, y, size, color, o);
+}
+
+// The font atlas and vector arrows have different side bearings and
+// descenders. Measure only visible ink, excluding the drop shadow.
+function inkBounds(cv) {
+    let l=cv.w,r=-1,t=cv.h,b=-1;
+    for (let y=0;y<cv.h;y++) for (let x=0;x<cv.w;x++) {
+        const i=(y*cv.w+x)*4;
+        if (cv.d[i+3]<96 || cv.d[i+1]<130) continue;
+        l=Math.min(l,x); r=Math.max(r,x); t=Math.min(t,y); b=Math.max(b,y);
+    }
+    return r<0 ? null : {l,r,t,b};
 }
 
 function fitTextLine(cv, str, maxW, sizes, fontName) {
@@ -1061,8 +1073,8 @@ class OverlayRenderer {
             z: opts.z || 10,
             x: opts.x,
             y: opts.y,
-            w: name === 'right_widget' ? 300 : opts.w,
-            h: name === 'right_widget' ? 291 : opts.h,
+            w: opts.w,
+            h: opts.h,
             iw: opts.w,
             ih: opts.h,
             visible: opts.visible !== false,
@@ -1242,19 +1254,20 @@ class OverlayRenderer {
         const cabinTempEnabled = !safeMinimal && s.cabinTempDisplay !== false;
         const clusterTurnCardEnabled = s.clusterTurnCard !== false && layoutState.widgets.guidance_turn_card.enabled !== false;
         const clusterEtaEnabled = s.clusterEtaPill !== false && layoutState.widgets.eta_pill.enabled !== false;
-        const showMediaBackdrop = s.mediaBackdrop !== false;
-        const showMediaAlbum = s.mediaShowAlbum === true;
         const tempThresh = resolveTempThresholds(s);
         const isIceCar = Boolean(profile && profile.vehicleType === 'ice');
         const turnCardScale = scaleFactorOf(s.turnCardScale);
-        const turnCardAlign = ['auto_fit', 'center', 'left'].indexOf(s.turnCardAlign) >= 0 ? s.turnCardAlign : 'route_center';
+        const g30 = s.mapHostMode === 'fullview_dials' && !s.tallPanel;
+        const turnCardAlign = g30 ? (s.wideAlign || 'right') : (s.turnCardAlign || 'route_center');
         const turnCardTextOffsetX = clamp(Math.round(Number(s.turnCardTextOffsetX) || 0), -80, 80);
         const etaPillScale = scaleFactorOf(s.etaPillScale);
         const belowSpeedPlate = resolvePlateStyle(s.belowSpeedPlate, 'none');
         const turnCardPlate = resolvePlateStyle(s.turnCardPlate, 'glass_light');
         const etaPillPlate = resolvePlateStyle(s.etaPillPlate, 'glass_light');
         const cornerRightMode = resolveCornerRightMode(s.cornerRightDisplay, profile, t, hvSocGaugeEnabled);
-        const rightWidgetMode = s.rightWidgetMode || (((s.widgetMedia !== false ? 'M' : '') + (s.widgetTrip !== false ? 'T' : '') + (s.widgetTpms ? 'P' : '')) || 'off');
+        // Optional dashboard data never owns the right dial, even on a
+        // BC click, a charging transition or an old profile.
+        const rightWidgetMode = 'off', rightWidgetPage = 'off';
         const hudHeadwayMode = s.hudHeadway || 'full';
         const hudLine1 = s.hudLine1 || 'off';
         const hudLine2 = s.hudLine2 || 'off';
@@ -1263,10 +1276,7 @@ class OverlayRenderer {
         const chg = t.charging || null;
         const isCharging = Boolean(s.instruments && !isPureNativeMode && chg && chg.active);
 
-        // Smart Anomaly Alert auto-switch & left-stalk BC dismissal:
-        //   - New alert (or new preview trigger) auto-switches Right-Wing Widget to `'tpms'` (Tire & Alerts)
-        //     and displays a readable plain-English alert message on HUD Line 3.
-        //   - Pressing BC dismisses the HUD alert AND immediately switches the Right-Wing Widget to the next enabled page.
+        // Preserve the original alert dismissal state independently of the dial.
         const media = t.media || null;
         const curBcStep = (media && typeof media.bcStep === 'number') ? media.bcStep
             : (media && typeof media.bcClicks === 'number' ? media.bcClicks : 0);
@@ -1293,8 +1303,6 @@ class OverlayRenderer {
             this._bcBase = curBcStep;
         }
         const activeAlert = (rawAlert && !this._alertDismissed) ? rawAlert : null;
-        const rightWidgetPage = (!s.instruments || !panelAllowed || isOuterOnlyMode || isPureNativeMode) ? 'off'
-            : (activeAlert ? 'tpms' : resolveRightWidgetPage(s, media, isCharging, this._bcBase));
 
         let hero;
         let heroCol;
@@ -1517,10 +1525,10 @@ class OverlayRenderer {
         // 1. CLUSTER PANEL LAYERS (slot 0x203)
         if (panelAllowed) {
             // 1a. Zone 1: Below Speed Indicator (392..606, 445..529; clear gap under speed & above traffic light sign)
-            if (showBelowSpeed) {
-                const bsRect = resolveWidgetRect(layoutState, 'below_speed', BELOW_SPEED_BASE, cx, cy, {
-                    minX: 387, maxX: 412, minY: 433, maxY: 452,
-                });
+            const bsRect = showBelowSpeed && readingSlot(s, resolveWidgetRect(layoutState, 'below_speed', BELOW_SPEED_BASE, cx, cy, {
+                minX: 387, maxX: 412, minY: 433, maxY: 452,
+            }));
+            if (bsRect) {
                 const lBs = this._ensureOrLocal('below_speed', Object.assign({ target: 'panel', visible: true, z: 12 }, bsRect));
                 this._paintBelowSpeed(lBs.cv, hero, heroCol, heroUnitCol, subText, subCol, subBolt, bsGearStr, gearDisplay === 'below_speed' && !useStandaloneGearBadge, 108, showBsLine1, showBsLine2, belowSpeedPlate);
                 this._setVisible('below_speed', true);
@@ -1530,7 +1538,7 @@ class OverlayRenderer {
             }
 
             // Only the hosted G30 map uses the speed-relative positions.
-            const wide = s.mapHostMode === 'fullview_dials' && !s.tallPanel;
+            const wide = g30;
             if (showPanelTurnCard) {
                 const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
                 const tcNy = clamp(Number(s.turnCardNudgeY) || 0, -18, 500);
@@ -1547,9 +1555,9 @@ class OverlayRenderer {
                     minX: 620, maxX: 1300 - tcScaledBase.w, minY: 126, maxY: 294 - tcScaledBase.h,
                 });
                 const lTc = this._ensureOrLocal('guidance_turn_card', Object.assign({ target: 'panel', visible: true, z: 15 }, tcRect));
-                const tk = [hudNavKey(turnCardGuide), turnCardPlate, turnCardAlign, turnCardTextOffsetX, tcRect.w + 'x' + tcRect.h, getLanguage()].join('|');
+                const tk = [wide,hudNavKey(turnCardGuide), turnCardPlate, turnCardAlign, turnCardTextOffsetX, tcRect.w + 'x' + tcRect.h, getLanguage()].join('|');
                 if (tk !== lTc._renderedKey || (this.cr && !lTc.prevBuf)) {
-                    this._paintClusterTurnCard(lTc.cv, turnCardGuide, units, turnCardPlate, turnCardScale, turnCardAlign, turnCardTextOffsetX);
+                    this._paintClusterTurnCard(lTc.cv, turnCardGuide, units, turnCardPlate, turnCardScale, turnCardAlign, turnCardTextOffsetX, wide);
                     lTc._renderedKey = tk;
                 }
                 this._setVisible('guidance_turn_card', true);
@@ -1569,9 +1577,9 @@ class OverlayRenderer {
                 const lEp = this._ensureOrLocal('eta_pill', Object.assign({ target: 'panel', visible: true, z: 14 }, epRect));
                 const remMinKey = typeof clusterEtaObj.remainSec === 'number' ? Math.round(clusterEtaObj.remainSec / 60) : -1;
                 const remKmKey = typeof clusterEtaObj.remainMeters === 'number' ? Math.round(clusterEtaObj.remainMeters / 100) : -1;
-                const epKey = [clusterEtaObj.text || '', clusterEtaObj.duration, clusterEtaObj.distance, remMinKey, remKmKey, units.distUnit, etaPillPlate, epRect.w, epRect.h, getLanguage()].join('|');
+                const epKey = [wide, clusterEtaObj.text || '', clusterEtaObj.duration, clusterEtaObj.distance, remMinKey, remKmKey, units.distUnit, etaPillPlate, epRect.w, epRect.h, getLanguage()].join('|');
                 if (epKey !== lEp._renderedKey || (this.cr && !lEp.prevBuf)) {
-                    this._paintClusterEtaPill(lEp.cv, clusterEtaObj, units, etaPillPlate, etaPillScale);
+                    this._paintClusterEtaPill(lEp.cv, clusterEtaObj, units, etaPillPlate, etaPillScale, wide);
                     lEp._renderedKey = epKey;
                 }
                 this._setVisible('eta_pill', true);
@@ -1600,12 +1608,15 @@ class OverlayRenderer {
                 this._setVisible('gear_d', false);
             }
 
+            let gbRect;
             if (useStandaloneGearBadge) {
                 const gbNx = clamp(gearNudgeX, -300, 960);
                 const gbNy = clamp(gearNudgeY, -360, 220);
-                const gbRect = resolveWidgetRect(layoutState, 'gear_badge', GEAR_BADGE_BASE, cx + gbNx, cy + gbNy, {
+                gbRect = readingSlot(s, resolveWidgetRect(layoutState, 'gear_badge', GEAR_BADGE_BASE, cx + gbNx, cy + gbNy, {
                     minX: 386, maxX: 564, minY: 444, maxY: 492,
-                });
+                }), bsRect);
+            }
+            if (gbRect) {
                 if (gbRect.y + gbRect.h > 646 && gbRect.x < 1461 && gbRect.x + gbRect.w > 1378) {
                     gbRect.y = 646 - gbRect.h;
                 }
@@ -1651,7 +1662,7 @@ class OverlayRenderer {
                 this._setVisible('cabin_temp', false);
             }
 
-            // 1c. Zone 3: Slim Friction Brake Force Rail (1280..1576, 609..640; hidden in Park; alerts now live in right_widget!)
+            // 1c. Zone 3: Slim Friction Brake Force Rail (1280..1576, 609..640; hidden in Park; independent of right dial)
             const brRect = resolveWidgetRect(layoutState, 'brake_rail', BRAKE_RAIL_BASE, cx, cy, {
                 minX: 1276, maxX: 1288, minY: 599, maxY: 617,
             });
@@ -1707,121 +1718,8 @@ class OverlayRenderer {
                 this._setVisible('hv_soc_gauge', false);
             }
 
-            // 1f. Charging, media, trip and tyre pressure share the right pocket.
-            if (rightWidgetPage !== 'off') {
-                const rwRect = {
-                    x: RIGHT_WIDGET_BASE.x + cx,
-                    y: RIGHT_WIDGET_BASE.y + cy,
-                    w: RIGHT_WIDGET_BASE.w,
-                    h: RIGHT_WIDGET_BASE.h,
-                };
-                const lRw = this._ensureOrLocal('right_widget', Object.assign({ target: 'panel', visible: true, z: 11 }, rwRect));
-                if (rightWidgetPage === 'charging') {
-                    const hvVKey = (typeof t.hvVolts === 'number' && isFinite(t.hvVolts)) ? Math.round(t.hvVolts) : -1;
-                    const battTKey = (typeof t.battTempC === 'number' && isFinite(t.battTempC)) ? Math.round(t.battTempC) : -99;
-                    const rwKey = 'C|' + getLanguage() + '|' + [
-                        chg ? chg.finishTimeText : '--:--',
-                        chg ? chg.remainText : '',
-                        chg && chg.plugLocked ? 1 : 0,
-                        chg && chg.preconActive ? 1 : 0,
-                        hvVKey,
-                        battTKey,
-                        units.tempUnit,
-                    ].join('|');
-                    if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-                        this._paintRightCharging(lRw.cv, chg, t, units);
-                        this.lastRightWidgetKey = rwKey;
-                    }
-                } else if (rightWidgetPage === 'media') {
-                    const remKey = media && typeof media.remainSec === 'number' ? Math.ceil(media.remainSec) : -1;
-                    const totKey = media && typeof media.totalSec === 'number' ? Math.floor(media.totalSec) : -1;
-                    const hasAlbumLine = Boolean(showMediaAlbum && media && media.active && media.title && media.album);
-                    const tElapsed = media ? Math.max(0, now - (media.titleSinceMs || media.trackSinceMs || 0)) : 0;
-                    const titleInfo = (media && media.active && media.title)
-                        ? computeTitleMarquee(lRw.cv, media.title, hasAlbumLine ? 390 : 392, hasAlbumLine ? [33, 30, 28] : [38, 35, 32], hasAlbumLine ? 28 : 32, tElapsed)
-                        : null;
-                    this.mediaMarqueeActive = Boolean(titleInfo && titleInfo.scrolling && media.playing !== false);
-                    const offKey = titleInfo ? (titleInfo.scrolling ? Math.round(titleInfo.offsetPx / 2) : 0) : 0;
-                    const rwKey = 'M|' + getLanguage() + '|' + rwRect.x + ',' + rwRect.y + '|' + (showMediaBackdrop ? 1 : 0) + '|' + (isIceCar ? 1 : 0) + '|' + (hasAlbumLine ? media.album : '') + '|' + (media
-                        ? [media.active ? 1 : 0, media.playing ? 1 : 0, media.title, media.artist, media.coverRev,
-                            media.cover && media.cover.id ? media.cover.id : '',
-                            offKey, remKey, totKey].join('|')
-                        : 'none');
-                    if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-                        this._paintRightMedia(lRw.cv, media, titleInfo, rwRect.x, rwRect.y, showMediaBackdrop, { isIce: isIceCar, showAlbum: hasAlbumLine });
-                        this.lastRightWidgetKey = rwKey;
-                    }
-                    this._lastMediaCtx = { rwRect, showMediaBackdrop, showMediaAlbum, isIce: isIceCar, page: rightWidgetPage, panelAllowed: true };
-                } else if (rightWidgetPage === 'tpms') {
-                    this.mediaMarqueeActive = false;
-                    const tp = (rawAlert && rawAlert.previewTpms) || t.tpms || {};
-                    const cKey = ['FL', 'FR', 'RL', 'RR'].map((c) => {
-                        const it = tp[c];
-                        if (!it) return '-';
-                        const pb = typeof it.pressureBar === 'number' ? Math.round(it.pressureBar * 20) : -1;
-                        const tc = typeof it.tempC === 'number' ? Math.round(it.tempC) : -99;
-                        return pb + ':' + tc;
-                    }).join(',');
-                    const rwKey = 'P|' + getLanguage() + '|' + (profile ? profile.vehicleType : '') + '|' + [
-                        units.pressUnit, units.tempUnit, cKey,
-                        rawAlert ? [rawAlert.id, rawAlert.severity, rawAlert.title || rawAlert.label, rawAlert.heroVal || '', rawAlert.detail || ''].join(':') : 'ok',
-                        Math.round(t.oilTempC || -99), Math.round(t.coolantTempC || -99),
-                        Math.round(t.gearboxOilC || -99), Math.round(t.battTempC || -99),
-                        typeof t.hvVolts === 'number' ? Math.round(t.hvVolts) : -1,
-                        typeof t.hvSocPct === 'number' ? Math.round(t.hvSocPct) : -1,
-                        typeof t.v12 === 'number' ? t.v12.toFixed(1) : '--',
-                        typeof t.soc12 === 'number' ? Math.round(t.soc12) : -1,
-                        tempThresh.coldOilC, tempThresh.oilWarnC, tempThresh.gearboxWarnC,
-                    ].join('|');
-                    if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-                        this._paintRightTpmsAlerts(lRw.cv, t, rawAlert, units, { profile, thresholds: tempThresh });
-                        this.lastRightWidgetKey = rwKey;
-                    }
-                } else {
-                    this.mediaMarqueeActive = false;
-                    const isEvNow = Boolean(profile && profile.isEv);
-                    const dispEff = this._smoothTripEfficiency(eff, profile, now);
-                    const dispHero = isEvNow
-                        ? formatEvEff(dispEff.evKmPerKwh, units)
-                        : formatFuelEff(dispEff.fuelLPer100km, dispEff.isDfco, units);
-                    const isRegenNow = isEvNow
-                        ? Boolean((profile && profile.mode === 'ev_regen') || (typeof t.hvKw === 'number' && t.hvKw <= -0.5))
-                        : Boolean(dispEff.isDfco || (typeof t.hvKw === 'number' && t.hvKw <= -1.0));
-                    const tripAvgL100 = (typeof t.avgFuelL100 === 'number' && isFinite(t.avgFuelL100) && t.avgFuelL100 > 0)
-                        ? t.avgFuelL100
-                        : ((typeof t.bcFuelLPer100km === 'number' && isFinite(t.bcFuelLPer100km) && t.bcFuelLPer100km > 0)
-                            ? t.bcFuelLPer100km
-                            : (dispEff && typeof dispEff.tripAvgFuelL100 === 'number' && isFinite(dispEff.tripAvgFuelL100) && dispEff.tripAvgFuelL100 > 0
-                                ? dispEff.tripAvgFuelL100 : -1));
-                    const rwKey = 'T|' + getLanguage() + '|' + (profile ? profile.vehicleType : '') + '|' + [
-                        isEvNow ? 'E' : 'F', isRegenNow ? 1 : 0, t.sailing ? 1 : 0, t.iceStartReason || '',
-                        typeof t.regenRecoveryPct === 'number' ? t.regenRecoveryPct : '-',
-                        units.system, units.tempUnit, units.distUnit, units.speedUnit, units.evEffUnit, units.fuelEffUnit,
-                        Math.round(t.erangeKm || -1), Math.round(t.frangeKm || -1),
-                        Math.round((t.tripDistKm || -1) * 10), t.tripMinutes || -1,
-                        typeof t.bcEdriveKm === 'number' ? t.bcEdriveKm.toFixed(1) : '-',
-                        typeof t.bcCoastingKm === 'number' ? t.bcCoastingKm.toFixed(1) : '-',
-                        typeof t.bcAvgSpeedKmh === 'number' ? Math.round(t.bcAvgSpeedKmh) : '-',
-                        t.bcResetLabel || '',
-                        Math.round(tripAvgL100 * 10),
-                        typeof t.avgEvKmPerKwh === 'number' ? t.avgEvKmPerKwh.toFixed(2) : '-',
-                        isRegenNow && typeof t.hvKw === 'number' ? Math.round(t.hvKw) : 0,
-                        isEvNow
-                            ? (typeof dispEff.evBarKmPerKwh === 'number' ? Math.round(dispEff.evBarKmPerKwh * 4) : '-')
-                            : (typeof dispEff.fuelBarLPer100km === 'number' ? Math.round(dispEff.fuelBarLPer100km * 4) : '-'),
-                        dispHero.value, dispHero.unit,
-                    ].join('|');
-                    if (rwKey !== this.lastRightWidgetKey || !lRw.prevBuf) {
-                        this._paintRightTrip(lRw.cv, t, dispHero, profile, units, dispEff);
-                        this.lastRightWidgetKey = rwKey;
-                    }
-                }
-                this._setVisible('right_widget', true);
-                this._upload('right_widget');
-            } else {
-                this.mediaMarqueeActive = false;
-                this._setVisible('right_widget', false);
-            }
+            this.mediaMarqueeActive = false;
+            this._setVisible('right_widget', false);
         } else {
             this.mediaMarqueeActive = false;
             PANEL_ALL_LAYERS.forEach((n) => this._setVisible(n, false));
@@ -1903,21 +1801,23 @@ class OverlayRenderer {
         const drawL2 = showLine2 !== false;
         const baseRx = typeof heroRightX === 'number' ? heroRightX : 108;
         const heroValStr = String(hero.value || '');
-        const heroValW = cv.textWidth(heroValStr, 44, { font: 'num' });
-        const heroBoltH = 28;
+        const compact = cv.h < 84;
+        const numberSize = compact ? 28 : 44;
+        const heroValW = cv.textWidth(heroValStr, numberSize, { font: 'num' });
+        const heroBoltH = compact ? 19 : 28;
         const heroBoltW = hero.bolt ? (boltWidth(heroBoltH) + 5) : 0;
         const rx = drawL1 ? Math.max(baseRx, 6 + heroBoltW + Math.ceil(heroValW)) : baseRx;
         if (drawL1) {
             if (hero.bolt) {
                 const bx = Math.max(4, Math.round(rx - heroValW - heroBoltW));
-                drawLightningBolt(cv, bx, 13, heroCol, heroBoltH);
+                drawLightningBolt(cv, bx, compact ? 6 : 13, heroCol, heroBoltH);
             }
-            drawTextOutline(cv, heroValStr, rx, 43, 44, heroCol, { font: 'num', align: 'right' });
+            drawTextOutline(cv, heroValStr, rx, compact ? 25 : 43, numberSize, heroCol, { font: 'num', align: 'right' });
             const unitSize = String(hero.unit || '').length > 6 ? 17 : 21;
-            drawTextOutline(cv, hero.unit, rx + 7, 39, unitSize, heroUnitCol || COL.softBlue, { font: 'bold', align: 'left' });
+            drawTextOutline(cv, hero.unit, rx + 7, compact ? 24 : 39, compact ? 16 : unitSize, heroUnitCol || COL.softBlue, { font: 'bold', align: 'left' });
         }
 
-        const line2Y = drawL1 ? 75 : 44;
+        const line2Y = compact ? (drawL1 ? 50 : 36) : (drawL1 ? 75 : 44);
         if (drawL2) {
             const subBoltH = 17;
             const subBoltPad = subBolt ? (boltWidth(subBoltH) + 4) : 0;
@@ -3022,7 +2922,7 @@ class OverlayRenderer {
         }
     }
 
-    _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt) {
+    _paintClusterTurnCard(cv, guide, units, plateOpt, scaleOpt, alignOpt, textOffsetXOpt, wide) {
         cv.clear(COL.clear);
         if (!guide) return false;
 
@@ -3033,7 +2933,7 @@ class OverlayRenderer {
         const alignMode = (alignOpt === 'center' || alignOpt === 'left') ? alignOpt : 'auto_fit';
         const txtOff = clamp(Math.round(Number(textOffsetXOpt) || 0), -80, 80);
 
-        const padX = Math.max(10, Math.round(14 * sc));
+        const padX = turnPadding(sc);
         const arrowSlotW = Math.round(52 * sc);
         const innerGap = Math.max(6, Math.round(10 * sc));
 
@@ -3113,6 +3013,52 @@ class OverlayRenderer {
 
         const distSizes = [36, 30, 26, 22].map((v) => Math.max(15, Math.round(v * sc)));
         const roadSizes = [22, 19, 17, 15].map((v) => Math.max(12, Math.round(v * sc)));
+        if (alignOpt === 'right') {
+            // Keep the text edge fixed across turn shapes and street lengths.
+            const end = wide ? wideTextEnd(cv.w) : cv.w-padX;
+            const bottom = Math.round(cv.h*0.81);
+            let scale = Math.min(1.25, (cv.h-14*sc)/96);
+            let icon, bounds;
+            for (let n=0;n<2;n++) {
+                const side=Math.ceil(144*scale)+6;
+                if (!this._routeIcon || this._routeIcon.w!==side) this._routeIcon=new Canvas(side,side);
+                icon=this._routeIcon.clear();
+                drawArrow(icon,guide,side/2,side/2,scale,[244,248,255,255],[108,126,150,225]);
+                bounds=inkBounds(icon);
+                if (!bounds || bounds.b-bounds.t<=bottom-8) break;
+                scale*=(bottom-10)/(bounds.b-bounds.t);
+            }
+            const iconW=bounds ? bounds.r-bounds.l+1 : 0;
+            const gap=iconW ? innerGap : 0;
+            const minX=padX+gap+iconW;
+            const tx=clamp(end+txtOff, minX+Math.min(74,end-minX),cv.w-6);
+            const avail=tx-minX;
+            const road=guide.road && String(guide.road).trim() ||
+                (guide.kind==='destination' ? tr('Destination') : guide.dir==='STRAIGHT_ON' ? tr('Continue straight') : tr('Ahead'));
+            const rf=fitTextLine(cv,road,avail,roadSizes,'bold');
+            const df=fitTextLine(cv,distStr,Math.max(28,avail-unitReserve-bw-badgeGap),distSizes,'bold');
+            if (!this._street || this._street.w!==cv.w || this._street.h!==cv.h)
+                this._street=new Canvas(cv.w,cv.h);
+            const buf=this._street.clear();
+            drawTxt(buf,rf.text,cv.w-6,bottom,rf.size,COL.white,{font:'bold',align:'right'});
+            const rb=inkBounds(buf);
+            const streetW=rb ? rb.r-rb.l+1 : 0;
+            const topW=Math.ceil(cv.textWidth(df.text,df.size,{font:'bold'}))+unitReserve+bw+badgeGap;
+            const left=Math.max(padX,tx-Math.max(streetW,topW)-gap-iconW);
+            if (plateStyle!=='none') {
+                const x=Math.max(0,left-padX);
+                paintNaturalGlassPlate(cv,Math.round(18*sc),{style:plateStyle,alpha:255,
+                    box:{x,y:0,w:Math.min(cv.w,tx+padX)-x,h:cv.h}});
+            }
+            if (rb) cv.blit(buf,tx-rb.r,0);
+            if (bounds) cv.blit(icon,left-bounds.l,(rb ? rb.b : bottom)-bounds.b);
+            const dy=Math.round(cv.h*0.46);
+            const ex=tx-bw-badgeGap;
+            if (badge) drawExitBadge(cv,badge,tx-bw,Math.round(14*sc),badgeH,badgeFont);
+            drawTxt(cv,df.text,ex-unitReserve,dy,df.size,COL.white,{font:'bold',align:'right'});
+            if (unitStr) drawTxt(cv,unitStr,ex,dy-1,unitFont,COL.white,{font:'bold',align:'right'});
+            return true;
+        }
         const maxFullTextW = Math.max(60, cv.w - padX * 2 - arrowSlotW - innerGap);
         const maxDistW = Math.max(40, maxFullTextW - (bw + badgeGap) - unitReserve);
         const dFit = fitTextLine(cv, distStr, maxDistW, distSizes, 'bold');
@@ -3182,7 +3128,7 @@ class OverlayRenderer {
         return true;
     }
 
-    _paintClusterEtaPill(cv, eta, units, plateOpt, scaleOpt) {
+    _paintClusterEtaPill(cv, eta, units, plateOpt, scaleOpt, wide) {
         cv.clear(COL.clear);
         if (!eta || (!eta.text && !eta.duration && !eta.distance && typeof eta.remainMeters !== 'number')) return false;
 
@@ -3202,17 +3148,12 @@ class OverlayRenderer {
         if (!rawFull) return false;
 
         const etaSizes = [25, 23, 21, 19, 17, 15].map((v) => Math.max(12, Math.round(v * sc)));
-        const fit = fitTextLine(cv, rawFull, Math.max(80, cv.w - Math.round(28 * sc)), etaSizes, 'bold');
+        const end = wide ? wideTextEnd(cv.w) : Math.round(cv.w/2);
+        const fit = fitTextLine(cv, rawFull, wide ? end-8 : Math.max(80, cv.w - Math.round(28 * sc)), etaSizes, 'bold');
         const baseY = Math.round(cv.h / 2 + fit.size * 0.35);
-        if (etaPrefix && fit.text.indexOf(etaPrefix) === 0) {
-            const fullW = cv.textWidth(fit.text, fit.size, { font: 'bold' });
-            const startX = Math.max(10, Math.round((cv.w - fullW) / 2));
-            const pw = drawTxt(cv, etaPrefix, startX, baseY, fit.size, '#5bc8ff', { font: 'bold', align: 'left' });
-            const rem = fit.text.slice(etaPrefix.length);
-            if (rem) drawTxt(cv, rem, startX + pw, baseY, fit.size, COL.white, { font: 'bold', align: 'left' });
-        } else {
-            drawTxt(cv, fit.text, Math.round(cv.w / 2), baseY, fit.size, COL.white, { font: 'bold', align: 'center' });
-        }
+        // A single text run keeps arrival, duration and distance the
+        // same white. Pin its right edge to the BMW underline in wide mode.
+        drawTxt(cv, fit.text, end, baseY, fit.size, COL.white, { font:'bold', align:wide ? 'right' : 'center' });
         return true;
     }
 

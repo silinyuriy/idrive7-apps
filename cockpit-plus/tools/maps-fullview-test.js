@@ -15,13 +15,13 @@ let now = 0, on = false;
 route.usePanel = enabled => { on = enabled; };
 route.snapshot = () => tracker.snapshot(now);
 function update() { route.emit('change'); }
-function startTrip() {
+function startTrip(points=waypoints,hour=18,minute=30) {
     tracker.available('projected', true);
     tracker.available('carplay', true);
     tracker.field('guidance', 'guidingProvider', 'CAR_PLAY', now);
     tracker.field('carplay', 'projectedGuidanceActive', true, now);
-    tracker.field('clock', 'statusShowTimeDate', {statusDisplayClockTimeDate:1,displayHour:18,displayMinute:30,displaySecond:0}, now);
-    tracker.field('projected', 'waypoints', waypoints, now);
+    tracker.field('clock', 'statusShowTimeDate', {statusDisplayClockTimeDate:1,displayHour:hour,displayMinute:minute,displaySecond:0}, now);
+    tracker.field('projected', 'waypoints', points, now);
     update();
 }
 const { PanelTracker } = require(path.join(src, 'panel_navigation'));
@@ -185,6 +185,28 @@ async function run() {
     const generation = shared.generation;
     await shared.usePanel(true); await shared.stop();
     assert(shared.running && shared.generation === generation);
+    // Re-entry never doubles the HUD poller, starts a connection or
+    // short-circuits the backoff for missing/failed/occupied readers.
+    const poll=shared.timer, reads=[];
+    const bySource=k=>shared.records.find(r=>r.service.source===k);
+    shared._read=r=>{reads.push(r.service.source);};
+    shared.resumePanel();
+    assert.deepStrictEqual(reads,[]);
+    const cp=bySource('carplay'), guid=bySource('guidance');
+    cp.proxy=guid.proxy={};
+    cp.losses=1; guid.busy=true;
+    shared.resumePanel();
+    assert.deepStrictEqual(reads,[]);
+    cp.losses=0; guid.busy=false;
+    shared.resumePanel();
+    assert.deepStrictEqual(reads.sort(),['carplay','guidance']);
+    reads.length=0;
+    bySource('projected').proxy={};
+    shared.tracker._guide=()=>true;
+    shared.resumePanel();
+    assert.deepStrictEqual(reads,['projected']);
+    assert.strictEqual(shared.timer,poll);
+    console.log('PASS single HUD poller and eligible panel reads after re-entry');
     await shared.start(); await shared.usePanel(false); assert(shared.running);
     await shared.stop(); assert(!shared.running);
     fs.writeFileSync(file('cluster-render.local.conf'),'panel_slot=0x202\n');
@@ -249,6 +271,8 @@ async function run() {
     assert([...cr.layers.values()].every(l=>l.opts.target==='panel'));
     const bytes = cr.layers.get(row()).image;
     assert(bytes.length === eta.w * eta.h * 4 && bytes.some(b=>b===255));
+    full.configure({mapBezelFeather:'wide',turnCardPlate:'none',etaPillPlate:'none'});
+    await until('wide mask for capture',()=>cr.layerHosts.get('map').msg.mask_feather===1);
     const scene = {mapsPanel:true, pin:816, crop:{x:234,y:102,w:1164,h:514}, host:cr.layerHosts.get('map').msg, modes:{}};
     function capture(mode) {
         if (!process.argv[4]) return;
@@ -264,6 +288,7 @@ async function run() {
         fs.writeFileSync(path.join(process.argv[4], 'layers.json'), JSON.stringify(scene));
     }
     capture('fullview_dials');
+    full.configure({mapBezelFeather:'standard',turnCardPlate:'glass',etaPillPlate:'glass_light'});
     const beforeMoveAnchor = full.anchor;
     full.configure({wideEtaX:422, wideEtaY:-235,wideTurnX:400,wideTurnY:84});
     const restored = new ClusterFullview(opts);
@@ -283,6 +308,10 @@ async function run() {
     const originalAnchor = full.anchor;
     // Keep both navigation cards on the same host as speed comes and
     // goes. A legacy speed option must not introduce a duplicate layer.
+    full.configure({mapBezelFeather:'wide'});
+    await until('solid wide edge',()=>cr.layerHosts.get('map').msg.mask_feather===1);
+    full.configure({mapBezelFeather:'custom',mapBezelFeatherCustomPx:84});
+    await until('legacy custom 84',()=>cr.layerHosts.get('map').msg.mask_feather===84);
     const widths=require(path.join(src,'panel_settings')).fields.mapBezelFeatherCustomPx.options;
     for (const width of widths) {
         full.configure({mapBezelFeather:'custom',mapBezelFeatherCustomPx:width,clusterSpeedOverlay:'on'});
@@ -393,12 +422,13 @@ async function run() {
             if (target === 'map') hiddenHost = ev.into === 'panel' && !ev.shown;
         };
         maps.on('host',visibility);
-        const pause = async reason => {
+        const pause = async (reason,hasRoute=true) => {
             await until('yield to BMW ' + reason, () => full.paused && hiddenHost && !full.video &&
                 full.state === reason && !row() && !row('guidance_turn_card'));
             const m = cr.layerHosts.get('map').msg;
             assert(m.hide === 1 && m.shown === 0 && !m.mask_mode);
-            assert(on && full.enabled() && route.snapshot());
+            assert(on && full.enabled());
+            assert.strictEqual(Boolean(route.snapshot()),hasRoute);
         };
         const resume = async () => {
             full._draw();
@@ -410,6 +440,37 @@ async function run() {
         const power = n => priority.condition({statusConditionVehicle:n}, true);
         view(2);
         power(10);
+        // IMG_0739. No BMW view change, GPS movement, new route or
+        // manual draw. Simulate an accepted but lost first upload.
+        for (let cycle=0;cycle<2;cycle++) {
+            const originalAnchor=full.anchor, send=cr.pixels;
+            priority.door({statusDoorSwitchDRD:1});
+            await pause('door');
+            const counts={guidance_turn_card:0,eta_pill:0};
+            const seen=new Set();
+            cr.pixels=function(ref,rects,px) {
+                for (const k of Object.keys(counts)) {
+                    const l=full.renderer && full.renderer.layers[k];
+                    if (!l || l.ref!==ref || rects) continue;
+                    assert(px.some(x=>x));
+                    if (++counts[k]===1) return true;
+                    seen.add(k);
+                }
+                return send.call(this,ref,rects,px);
+            };
+            try {
+                priority.door({statusDoorSwitchDRD:0});
+                tick+=1249;
+                await pause('starting');
+                tick++;
+                await until('first identical trip and turn restored',()=>seen.size===2);
+                await until('bounded navigation refresh',()=>!full.restore);
+                assert.strictEqual(full.anchor,originalAnchor);
+                assert.deepStrictEqual(counts,{guidance_turn_card:3,eta_pill:3});
+                assert(full.video && row() && row('guidance_turn_card'));
+            } finally { cr.pixels=send; }
+        }
+        console.log('PASS repeated door close, unchanged trip, lost turn and ETA, two bounded retries');
         priority.door({statusDoorSwitchDRD:1});
         await pause('door');
         priority.door({statusDoorSwitchPSDR:1,statusDoorSwitchDRD:0});
@@ -438,6 +499,45 @@ async function run() {
         await pause('starting');
         tick++;
         await resume();
+        // A cancelled or replaced trip during the pause must never
+        // flash a saved bitmap from the old session on re-entry.
+        full.configure({mapBezelFeather:'wide',turnCardPlate:'none',etaPillPlate:'none'});
+        await until('wide mask before opening',()=>cr.layerHosts.get('map').msg.mask_feather===1);
+        priority.door({statusDoorSwitchPSD:1});
+        await pause('door');
+        tracker.field('carplay','projectedGuidanceActive',false,++now);
+        navTracker.gate(tracker.navigationState());
+        update();
+        priority.door({statusDoorSwitchPSD:0});
+        tick+=1250;
+        await until('resume empty after cancellation',()=>full.video && !full.restore);
+        assert(!row() && !row('guidance_turn_card'));
+        priority.door({statusDoorSwitchDRDR:1});
+        await pause('door',false);
+        tracker.clear();
+        const replacement=JSON.parse(JSON.stringify(waypoints));
+        const destination=replacement.find(w=>w.isCheckeredFlag);
+        destination.travelTime=46*60;
+        destination.formattedDistance.distance='37';
+        Object.assign(destination.estimatedArrivalTime.time,{hour:1,minute:3});
+        startTrip(replacement,0,17);
+        turn.intersection.direction='LEFT';
+        turn.intersection.formattedDistance.distance='210';
+        turn.intersection.description.elements[0].text='Заозёрная ул.';
+        maneuver();
+        assert(!row() && !row('guidance_turn_card'));
+        priority.door({statusDoorSwitchDRDR:0});
+        tick+=1250;
+        await resume();
+        const guide=full.telemetry.model(Date.now()).telemetry.hudNav.show;
+        assert.strictEqual(guide.road,'Заозёрная ул.');
+        assert.strictEqual(guide.dist,'210');
+        assert.strictEqual(guide.dir,'LEFT');
+        const trip=tracker.snapshot(now);
+        assert.deepStrictEqual([trip.arrival,trip.duration,trip.distance],['01:03','46 мин','37 км']);
+        assert.strictEqual(cr.layerHosts.get('map').msg.mask_feather,1);
+        capture('resumed');
+        console.log('PASS cancellation and replacement while a door is open');
         maps.removeListener('host',visibility);
         console.log('PASS cluster yields for door, view, shutdown and startup, same CarPlay trip resumes');
     }
@@ -536,6 +636,8 @@ async function run() {
     for(const k of Object.keys(fields)) {
         const f=fields[k];
         if (f.readOnly || f.button || k==='section') continue;
+        // Exercise the full nominal range with the centred layout.
+        if (k==='turnCardTextOffsetX') full.configure({turnCardAlign:'route_center'},false);
         for (const val of f.options||[true,false]) {
             full.configure({[k]:val},false);
             const cold=new ClusterFullview(opts);
@@ -544,7 +646,11 @@ async function run() {
             count++;
         }
     }
-    assert.strictEqual(count,162);
+    assert.strictEqual(count,148);
+    for(const wideAlign of fields.turnCardAlign.options) {
+        full.configure({mapHostMode:'fullview_dials',wideAlign},false);
+        assert.strictEqual(new ClusterFullview(opts).values.wideAlign,wideAlign);
+    }
     console.log('PASS',count,'cold-start preference round trips');
     assert.deepStrictEqual(error,[]);
     console.log('PASS',process.version,'standalone map / early ETA / late phone / first trip / four modes / call / cancel / restart / expiry / freeze / reconnect / HUD only / Cockpit+ conflict / preference');

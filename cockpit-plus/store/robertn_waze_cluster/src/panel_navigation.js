@@ -61,6 +61,11 @@ class SharedNavigation extends HudNavRoute {
         if (on) return super.start();
         if (!this.hud) return super.stop();
     }
+    resumePanel() {
+        if (!this.panel || !this.running || !this.tracker.active || this.guidance()) return;
+        this.nextExtra = 0;
+        if (!this.failures && !this.busy && this.raw) return this._read();
+    }
     _primary() {
         const t = this.tracker, age = this.now() - t.guideAt;
         return t.guide && t.guideAt !== null && age >= 0 && age < STALE_MS ? t.guide : null;
