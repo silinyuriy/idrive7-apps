@@ -16,6 +16,7 @@ class PanelReaders {
         if (!rule || rule.inst !== inst || !b || !b.buildTypedProxy) return null;
         const names = Object.keys(handlers).filter(n => rule.attrs[n]);
         if (!names.length) return null;
+        const priority = options && options.priority;
         let retry, attempt, stopped = false;
         const valid = a => a && a === attempt && !stopped;
         const safe = fn => Promise.resolve().then(fn).catch(() => {});
@@ -43,16 +44,18 @@ class PanelReaders {
         function lost(a) {
             if (!valid(a)) return;
             release();
-            retry = setTimeout(connect, names.includes('statusCarSpeed2') ? 1100 : 30000);
+            retry = setTimeout(connect, priority || names.includes('statusCarSpeed2') ? 1100 : 30000);
         }
         async function listen(a, n) {
             const field = a.p[n], speed = n === 'statusCarSpeed2';
-            if (!field) { if (speed) lost(a); return; }
+            if (!field) { if (speed || (priority && names.length === 1)) lost(a); return; }
             let rev = 0, busy = false, missed = 0, subscribed = false;
             const update = value => {
                 if (!valid(a)) return;
                 rev++; missed = 0;
-                try { handlers[n](value); } catch (_) { /* malformed optional field */ }
+                try {
+                    if (handlers[n](value) !== false && priority) a.lastGood = mono();
+                } catch (_) { /* malformed optional field */ }
             };
             const poll = () => {
                 if (busy || !valid(a)) return;
@@ -63,7 +66,8 @@ class PanelReaders {
                     if (rev === since) update(v);
                 }, () => {
                     busy = false;
-                    if (rev === since && ++missed >= 3 && (speed || !subscribed)) lost(a);
+                    if (rev === since && ++missed >= 3 && (speed || !subscribed || priority) &&
+                        !(priority && names.length > 1 && a.lastGood && mono() - a.lastGood < 5500)) lost(a);
                 });
             };
             if (rule.attrs[n].includes('s') && typeof field.subscribe === 'function') {
@@ -80,7 +84,7 @@ class PanelReaders {
             if (!valid(a)) return;
             if (rule.attrs[n].includes('r') && field.getValue) {
                 if (!rev) poll();
-                const ms = speed ? (subscribed ? 750 : 150) : (options && options.pollMs) || (!subscribed ? 4000 : 0);
+                const ms = priority ? (subscribed ? 2000 : 350) : speed ? (subscribed ? 750 : 150) : (options && options.pollMs) || (!subscribed ? 4000 : 0);
                 if (ms) a.timers.push(setInterval(poll, ms));
             } else if (speed && !subscribed) lost(a);
         }
@@ -98,15 +102,97 @@ class PanelReaders {
                 await route._native(() => valid(a) && a.p.init());
                 if (!valid(a)) return;
                 await timed(() => a.p.waitUntilAvailable(route.readMs));
+                if (priority && !names.some(n => a.p[n])) return lost(a);
                 for (const n of names) { if (valid(a)) await listen(a, n); }
             } catch (_) { lost(a); }
         }
         // Speed first. Stagger the other bindings so 20 unavailable optional
         // services cannot queue in front of guidance or each other at boot.
-        retry = setTimeout(connect, names.includes('statusCarSpeed2') ? 0 : 70 * this.subs.size);
+        retry = setTimeout(connect, priority || names.includes('statusCarSpeed2') ? 0 : 70 * this.subs.size);
         return sub;
     }
     close() { this.subs.forEach(s => s.shutdown()); }
+}
+
+// Only the cluster yields. Never reset CarPlay, the HUD or the route
+// tracker to remove a map from BMW's Check Control / welcome scene.
+const VIEWS = ['AUS', 'TAFELANSICHT', 'KARTENANSICHT', 'FAHRZEUGUMGEBUNG'];
+const CONDITIONS = { PARKEN_BN_NIO:1, PARKEN_BN_IO:2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG:3,
+    WOHNEN:5, PRUEFEN_ANALYSE_DIAGNOSE:7, FAHRBEREITSCHAFT_HERSTELLEN:8,
+    FAHREN:10, FAHRBEREITSCHAFT_BEENDEN:12 };
+const SWITCHES = ['DRD','PSD','DRDR','PSDR'].map(k => 'statusDoorSwitch' + k);
+class PanelPriority {
+    constructor(route, refresh, now) {
+        this.now = now || mono;
+        this.readers = new PanelReaders(route, false);
+        this.refresh = refresh;
+        this.doors = new Set();
+        this.until = 0;
+        this.primaryAt = -Infinity;
+    }
+    start() {
+        const route = this.readers.route;
+        if (!route.builders || !route.builders.buildTypedProxy) return;
+        // A short quiet period covers an already running application at wake.
+        // Unsupported optional properties must not prevent use on older units.
+        this.until = this.now() + 2100;
+        const read = (iface, fields) => this.readers.watch('de.bmw.' + iface, '1', fields, null, {priority:true});
+        read('infotainment.KombiIF', { statusConfigurationKombi5: v => this.view(v) });
+        read('body.DoorsWindowsRoofMirrors', { CentralLockingSystemAndPanelStatus: v => this.door(v) });
+        read('infrastructure.VehicleCondition', {
+            VehicleCondition: v => this.condition(v, true), vehicleConditionNoCrc: v => this.condition(v, false)
+        });
+    }
+    hold(ms) { this.until = Math.max(this.until, this.now() + ms); }
+    view(v) {
+        if (!v) return;
+        const raw = v.statusNavigationDisplayType;
+        const n = typeof raw === 'string' && !/^[0-3]$/.test(raw)
+            ? VIEWS.findIndex(k => raw === 'ANZEIGE_RADIOBUTTON_' + k + '_AKTIV')
+            : (typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : -1);
+        // 14 is “no change” and 15 is “not filled”.
+        if (!Number.isInteger(n) || n < 0 || n >= VIEWS.length || n === this.selection) return;
+        this.selection = n;
+        this.refresh();
+    }
+    door(v) {
+        if (!v) return;
+        const wasOpen = this.doors.size > 0;
+        SWITCHES.forEach(k => {
+            const raw = v[k];
+            if (raw === 1 || raw === true || raw === '1' || typeof raw === 'string' && /(?:^|_)OFFEN$/.test(raw)) this.doors.add(k);
+            if (raw === 0 || raw === false || raw === '0' || typeof raw === 'string' && /(?:^|_)(GESCHLOSSEN|ZU)$/.test(raw)) this.doors.delete(k);
+        });
+        if (wasOpen === (this.doors.size > 0)) return;
+        if (wasOpen) this.hold(1250);
+        this.refresh();
+    }
+    condition(v, primary) {
+        if (!v) return false;
+        const raw = v.statusConditionVehicle;
+        if (typeof raw !== 'number' && typeof raw !== 'string') return false;
+        const n = typeof raw === 'number' || /^\d+$/.test(raw) ? Number(raw) : CONDITIONS[raw];
+        if (![1,2,3,5,7,8,10,12].includes(n)) {
+            if (primary && (raw === 15 || raw === 'SIGNAL_UNBEFUELLT')) this.primaryAt = -Infinity;
+            return false;
+        }
+        if (primary) this.primaryAt = this.now();
+        // Do not delay a safety transition reported first on the second
+        // feed. Only a fresh primary reply can override it until timeout.
+        else if ((n === 7 || n === 10) && this.now() - this.primaryAt < 2500) return;
+        if (n === this.power) return;
+        const old = this.power;
+        this.power = n;
+        if ((n === 7 || n === 10) && old !== undefined && old !== 10 && old !== 7) this.hold(2100);
+        this.refresh();
+    }
+    reason() {
+        if (this.doors.size) return 'door';
+        if (this.selection !== undefined && this.selection !== 2) return 'bmwView';
+        if ([1,2,3,5,8,12].includes(this.power)) return 'vehicle';
+        return this.now() < this.until ? 'starting' : '';
+    }
+    close() { this.readers.close(); }
 }
 
 class PanelTelemetry {
@@ -152,4 +238,4 @@ class PanelTelemetry {
     }
     stop() { this.readers.close(); this.hub.stop(); }
 }
-module.exports = { PanelReaders, PanelTelemetry };
+module.exports = { PanelReaders, PanelPriority, PanelTelemetry };

@@ -1758,22 +1758,8 @@ class SignalHub {
             },
         });
 
-        const onVehicleCondition = (v) => {
-            const rawCond = v && v.statusConditionVehicle;
-            if (typeof rawCond === 'number') {
-                const locked = rawCond <= 3;
-                this.live.carLocked = locked;
-            } else if (typeof rawCond === 'string') {
-                const u = rawCond.toUpperCase();
-                const locked = /PARK|SLEEP|STANDBY|WOHNEN_AUS|PAD_OFF/.test(u) && !/FAHREN|DRIV|PAD_ON/.test(u);
-                this.live.carLocked = locked;
-            }
-        };
-        watch('de.bmw.infrastructure.VehicleCondition', {
-            VehicleCondition: onVehicleCondition,
-            vehicleConditionNoCrc: onVehicleCondition,
-        });
-
+        // A separate reader keeps the cluster priority signals active
+        // independently of this optional set of gauges.
         watch('de.bmw.infrastructure.analytics.BasicDataSet', {
             basicDataSet: (v) => {
                 if (!v || typeof v !== 'object') return;

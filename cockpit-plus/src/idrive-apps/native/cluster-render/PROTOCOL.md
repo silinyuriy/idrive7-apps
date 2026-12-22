@@ -914,21 +914,25 @@ ignores them, and draws no edge).
 
 ### Hosting from layers
 
-For the rim-to-rim G30 M map both peers must agree on `host_g30:2` in
-the service hello. Version 1 accepts only the older, inset geometry.
+For the rim-to-rim G30 M map both peers must agree on `host_g30:3` in
+the service hello. Version 1 requires inset bounds. Version 2 crops the bottom 120 rows.
 Clients using either geometry keep the map in its central window on
 a version mismatch or a rejected host. Only a host from layers may
 request `mask_mode:4`. Its source is `map:1088x480` cropped to
-(0, 40, 1088, 360). Its destination is (96, 40, 1728, 572) on the
+(0, 120, 1088, 360). Its destination is (96, 40, 1728, 572) on the
 1920x720 panel, slot 0x203, scene 0x010004f8. The service requires a
 visible host, no additional edge crop and both working mask shaders.
 
-The 1632x720 phone frame provides an even-aligned 1632x540 crop.
+The 1632x720 phone frame provides an even-aligned 1632x540 crop from row 180.
 The video texture retains this resolution. Both shaders evaluate the
 contour in panel pixels using the destination size. The map follows
-the silver arcs and wraps around the top housing. The bottom is level
-at y=595 (exclusive), with the speed-limit sign left clear. Only mode 4
-uses MAX blending on both atlas and packed video quads (2.9.1019).
+the silver arcs and the tapered shoulders of the camera housing.
+Its lower lip is level at y=125, followed by a two-pixel margin. The bottom is level
+at y=595 (exclusive), including the area above the speed sign. There is
+no static cutout. The central 88 pixels use decoded colours directly.
+The same fixed contrast limit protects white dial strokes for every
+phone palette. No theme detection or phone brightness change is used.
+Only mode 4 uses MAX blending on both atlas and packed video quads (2.9.1020).
 This does not change BMW scene order. With the dials already in the
 destination, MAX retains bright digits over a bounded map colour and
 replaces dark dial shading. Fade both RGB and alpha since MAX ignores

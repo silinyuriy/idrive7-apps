@@ -39,10 +39,10 @@ const DEFAULT_LAYOUT = {
     },
     eta_pill: {
         enabled: true,
-        x: 760,
-        y: 628,
-        w: 400,
-        h: 46,
+        x: 370,
+        y: 453,
+        w: 356,
+        h: 50,
     },
     speed: {
         enabled: true,

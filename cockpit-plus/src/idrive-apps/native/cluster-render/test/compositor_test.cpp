@@ -202,7 +202,7 @@ static void g30_map(bool packed)
 {
     Host h;
     h.rect = R(96, 40, 1728, 572);
-    h.src = R(0, 40, 1088, 360);
+    h.src = R(0, 120, 1088, 360);
     h.edge.mask_mode = 4;
     std::string err;
     Rig other;
@@ -222,6 +222,7 @@ static void g30_map(bool packed)
     old.src = R(0, 50, 1088, 360);
     ok("G30 refuses previous host bounds", !r.comp->host_layers(1, r.panel, r.map, old, &err));
     old.rect = R(96, 40, 1728, 572);
+    old.src = R(0, 40, 1088, 360);
     ok("G30 refuses stale crop in new host", !r.comp->host_layers(1, r.panel, r.map, old, &err));
     h.rect.x--;
     ok("G30 cannot host on HUD", !r.comp->host_layers(1, r.hud, r.map, h, &err));
@@ -302,6 +303,18 @@ static void g30_map(bool packed)
     vl->offer(img.data(), r.now);
     r.run(100);
     ok("G30 re-enters with MAX before the next frame", safe(36, true));
+    Host pause = h;
+    pause.edge = {};
+    pause.shown = false;
+    pause.hide = true;
+    ok("G30 accepts hidden map host", r.comp->host_layers(1, r.panel, r.map, pause, &err));
+    vl->offer(img.data(), r.now);
+    r.run(100);
+    ok("G30 hides pending video while BMW owns the cluster", hidden());
+    r.comp->host_layers(1, r.panel, r.map, h, &err);
+    vl->offer(img.data(), r.now);
+    r.run(100);
+    ok("G30 restores guarded frame after BMW takeover", safe(36, true));
     r.comp->unhost_layers(1, r.map);
     r.run(100);
     ok("G30 no unmasked frame after unhost", safe(0, false));

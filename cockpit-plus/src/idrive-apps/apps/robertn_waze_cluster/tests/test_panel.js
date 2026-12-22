@@ -2,7 +2,7 @@
 // Off-car regression tests. No network, vehicle, native proxies or files written.
 'use strict';
 const assert = require('assert');
-const { PanelTelemetry } = require('../src/panel_telemetry');
+const { PanelPriority, PanelTelemetry } = require('../src/panel_telemetry');
 const { SharedNavigation, PanelTracker } = require('../src/panel_navigation');
 const { fields, validate, feather, move } = require('../src/panel_settings');
 const { allow } = require('../src/panel_inputs');
@@ -69,6 +69,83 @@ async function alternate() {
     assert.strictEqual(n.guidance(),null);
 }
 
+async function prioritySignals() {
+    let now=0, updates=0, closed=0, late;
+    const push={};
+    const route={_native:fn=>Promise.resolve().then(fn),_within:p=>p,
+        builders:{buildTypedProxy:(name,inst)=>{
+            assert.strictEqual(allow[name].inst,inst);
+            const p={init(){},waitUntilAvailable(){},shutdown(){closed++;}};
+            for(const k of Object.keys(allow[name].attrs)) {
+                p[k]={
+                    subscribe(cb){push[k]=cb;return k;}, unsubscribe(id){assert.strictEqual(id,k);},
+                    getValue(){
+                        if(k==='statusConfigurationKombi5') return new Promise(resolve=>{late=resolve;});
+                        if(k==='VehicleCondition') return {statusConditionVehicle:'FAHREN'};
+                        return {};
+                    }
+                };
+            }
+            return p;
+        }}};
+    const g=new PanelPriority(route,()=>updates++,()=>now);
+    g.start();
+    try {
+        assert.strictEqual(g.reason(),'starting');
+        for(let i=0;i<60 && (!late || !push.vehicleConditionNoCrc);i++) await wait(10);
+        const view=v=>push.statusConfigurationKombi5({statusNavigationDisplayType:v});
+        const door=v=>push.CentralLockingSystemAndPanelStatus(v);
+        const power=v=>push.VehicleCondition({statusConditionVehicle:v});
+        view('ANZEIGE_RADIOBUTTON_AUS_AKTIV');
+        late({statusNavigationDisplayType:2});
+        await wait(5);
+        now=2250;
+        for(const bad of [14,15,undefined,null,'',' ',1.5,{},false]) {
+            view(bad);
+            assert.strictEqual(g.reason(),'bmwView');
+        }
+        view('2');
+        assert.strictEqual(g.reason(),'');
+        assert.strictEqual(g.power,10);
+        for(const k of ['DRD','PSD','DRDR','PSDR']) {
+            const field='statusDoorSwitch'+k;
+            door({[field]:'TUER_OFFEN'});
+            door({[field]:3});
+            assert.strictEqual(g.reason(),'door');
+            door({[field]:'TUER_GESCHLOSSEN'});
+            now+=1249;
+            assert.strictEqual(g.reason(),'starting');
+            now++;
+            assert.strictEqual(g.reason(),'');
+        }
+        for(const k of [1,2,3,5,'FAHRBEREITSCHAFT_HERSTELLEN','FAHRBEREITSCHAFT_BEENDEN']) {
+            power(k);
+            assert.strictEqual(g.reason(),'vehicle');
+        }
+        power(10);
+        assert.strictEqual(g.reason(),'starting');
+        now+=2100;
+        assert.strictEqual(g.reason(),'');
+        power(10);
+        push.vehicleConditionNoCrc({statusConditionVehicle:12});
+        assert.strictEqual(g.reason(),'vehicle');
+        power(5);
+        push.vehicleConditionNoCrc({statusConditionVehicle:10});
+        assert.strictEqual(g.reason(),'vehicle');
+        power('SIGNAL_UNBEFUELLT');
+        push.vehicleConditionNoCrc({statusConditionVehicle:'FAHREN'});
+        assert.strictEqual(g.reason(),'starting');
+        now+=2100;
+        assert.strictEqual(g.reason(),'');
+    } finally { g.close(); }
+    const before=updates;
+    push.statusConfigurationKombi5({statusNavigationDisplayType:1});
+    await wait(5);
+    assert.strictEqual(updates,before);
+    assert.strictEqual(closed,3);
+    console.log('PASS BMW priority signals, four doors, stale read, no-change values, release and shutdown');
+}
+
 async function speed() {
     let now = 0, push, closed = 0, last;
     const iface = 'de.bmw.infotainment.vehicle.Vehicle2';
@@ -114,7 +191,7 @@ async function speed() {
 function layout(){
     const tracker = new PanelTracker();
     tracker.gate({active:true,epoch:1});
-    const cfg = validate(), clock=Date.now();
+    const cfg = validate({mapHostMode:'fullview_dials'}), clock=Date.now();
     const eta = {arrival:'19:23',duration:'25 мин',distance:'15 км'};
     const panel = new PanelTelemetry({snapshot:()=>eta},{guidance:()=>tracker.guide},Object.assign({},cfg),log,()=>{});
     panel.hub.ctx.speed(72);
@@ -159,7 +236,7 @@ function layout(){
         const box=renderer.layers.guidance_turn_card.rect;
         assert(box.x+box.w/2===960 && box.y>=130);
         const etaBox = renderer.layers.eta_pill.rect;
-        assert(etaBox.x+etaBox.w/2===960 && etaBox.y>=626 && etaBox.y+etaBox.h<=716);
+        assert(etaBox.x+etaBox.w<=888 && etaBox.y>=429 && etaBox.y+etaBox.h<=530);
     }
     assert.deepStrictEqual(seen,{turn:90,branch:41,roundabout:13,destination:5});
     const corner=turn(85,'RIGHT');
@@ -261,10 +338,14 @@ function layout(){
         }
     }
     for (const scale of fields.etaPillScale.options) for(const offset of [-500,500]) {
-        const a = validate({etaPillScale:scale,etaPillNudgeY:offset,clusterNudgeY:offset,etaPillNudgeX:offset});
+        const a = validate({mapHostMode:'fullview_dials',etaPillScale:scale,etaPillNudgeY:offset,clusterNudgeY:offset,etaPillNudgeX:offset});
         paint(a);
         const pill=renderer.layers.eta_pill.rect;
-        assert(pill.y>=626 && pill.y+pill.h<=716 && pill.x+pill.w<=1378);
+        assert(pill.y>=429 && pill.y+pill.h<=530 && pill.x+pill.w<=888 && pill.x>=307);
+        paint(Object.assign({},a,{instruments:true,gearDisplay:'below_speed'}));
+        const top=renderer.layers.eta_pill.rect;
+        assert(top.x>=320 && top.x+top.w<=618 && top.y>=216 && top.y+top.h<=295);
+        assert(top.x+top.w < renderer.layers.guidance_turn_card.rect.x);
     }
     // The pure stock dial mode is a real 1088x480 map surface, not OFF.
     paint(validate({mapHostMode:'native'}));
@@ -351,6 +432,7 @@ async function run(){
     });
     await alternate();
     await speed();
+    await prioritySignals();
     upstream();
     layout();
     console.log('PASS panel',process.version,'navigation, stale data, speed, settings and layout');

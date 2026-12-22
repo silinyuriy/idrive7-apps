@@ -623,7 +623,17 @@ async function main() {
         await sleep(450);
         byName.wocFullview.press();
         assert(!panel.enabled() && !panel.cr && !byName.wocFullview.selected);
-        assert.deepStrictEqual(requests, [true, false]);
+        for (let section=0; section<7; section++) {
+            byName.panel_section.pick(section);
+            assert(byName.panel_enablePanel.visible);
+            assert(!byName.panel_clusterTurnCard.visible && !byName.panel_right.visible);
+            assert.strictEqual(byName.panel_mapHostMode.visible,section===1);
+        }
+        byName.panel_enablePanel.press();
+        assert(panel.enabled() && !byName.panel_enablePanel.visible && byName.panel_resetAll.visible);
+        await sleep(450);
+        byName.wocFullview.press();
+        assert.deepStrictEqual(requests, [true, false, true, false]);
         panel.route.usePanel = usePanel;
         fs.unlinkSync(panel.file);
         fs.rmdirSync(temp);

@@ -92,7 +92,8 @@
         "statusBordcomputerElectricData": "rs",
         "statusConsumptionAverageElectricVehicle": "rs",
         "statusKombiSelection": "rs",
-        "timeDateUTC": "rs"
+        "timeDateUTC": "rs",
+        "statusConfigurationKombi5": "rs"
       }
     },
     "de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding": {
@@ -344,6 +345,23 @@
         "currentItemMetadata": "rs",
         "currentItemTime": "rs",
         "playerState": "rs"
+      }
+    },
+    "de.bmw.body.DoorsWindowsRoofMirrors": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "CentralLockingSystemAndPanelStatus": "rs"
+      }
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "VehicleCondition": "rs",
+        "vehicleConditionNoCrc": "rs"
       }
     }
   },

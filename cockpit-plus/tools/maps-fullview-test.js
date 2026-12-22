@@ -225,7 +225,7 @@ async function run() {
     assert.strictEqual(cr.layers.size, 1);
     assert(cr.layers.get(full.anchor).image.every(x=>!x));
     assert.deepStrictEqual(cr.layerHosts.get('map').msg, {op:'host',into:'panel',target:'map',x:96,y:40,w:1728,h:572,
-        src_x:0,src_y:40,src_w:1088,src_h:360,shown:1,mask_mode:4,mask_feather:52});
+        src_x:0,src_y:120,src_w:1088,src_h:360,shown:1,mask_mode:4,mask_feather:52});
     assert.strictEqual(cr.cutouts.size, 0);
     maps.connect();
     await until('map not hosted',()=>host==='panel');
@@ -245,7 +245,7 @@ async function run() {
     const card = full.renderer.layers.guidance_turn_card.rect;
     const eta = full.renderer.layers.eta_pill.rect;
     assert(card.y >= 130 && card.x+card.w/2===960);
-    assert(eta.y>=626 && eta.y+eta.h<=716 && eta.x+eta.w/2===960);
+    assert(eta.y>=429 && eta.y+eta.h<=530 && eta.x+eta.w<=888);
     assert([...cr.layers.values()].every(l=>l.opts.target==='panel'));
     const bytes = cr.layers.get(row()).image;
     assert(bytes.length === eta.w * eta.h * 4 && bytes.some(b=>b===255));
@@ -351,6 +351,11 @@ async function run() {
     capture('native');
     await dualDisplay();
     assert.strictEqual(fs.readFileSync(opts.zoomFile,'utf8').trim(),'120');
+    fs.unlinkSync(opts.zoomFile);
+    full.lastZoomCheck=-Infinity;
+    full._poll();
+    await until('restore explicitly saved zoom after volatile file loss',()=>fs.existsSync(opts.zoomFile));
+    assert.strictEqual(fs.readFileSync(opts.zoomFile,'utf8').trim(),'120');
     assert.strictEqual(new ClusterFullview(opts).values.turnCardTextOffsetX,12);
     full.configure({clusterTurnCard:false, clusterEtaPill:false});
     assert(!row('map_turn_card') && !row('map_eta_pill') && on);
@@ -366,6 +371,65 @@ async function run() {
     layer = maps.video({target:'panel',hosted:'map',x:96,y:40,w:1728,h:572,vw:64,vh:32,stall_ms:1000});
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
     await until('restored phone and maneuver',()=>!row('speed') && row('guidance_turn_card'));
+    // Retain the same live producer and route. Drive only the read-only
+    // BMW state inputs. A hidden panel must not move this video to another
+    // visible slot or leave a stale ETA or maneuver above Check Control.
+    {
+        let tick = 4000, hiddenHost = false;
+        const priority = full.priority;
+        priority.now = () => tick;
+        const visibility = (target, ev) => {
+            if (target === 'map') hiddenHost = ev.into === 'panel' && !ev.shown;
+        };
+        maps.on('host',visibility);
+        const pause = async reason => {
+            await until('yield to BMW ' + reason, () => full.paused && hiddenHost && !full.video &&
+                full.state === reason && !row() && !row('guidance_turn_card'));
+            const m = cr.layerHosts.get('map').msg;
+            assert(m.hide === 1 && m.shown === 0 && !m.mask_mode);
+            assert(on && full.enabled() && route.snapshot());
+        };
+        const resume = async () => {
+            full._draw();
+            await until('resume same route', () => full.live && !hiddenHost && !full.paused &&
+                row() && row('guidance_turn_card') && !row('speed'));
+            assert.strictEqual(cr.layerHosts.get('map').msg.mask_mode,4);
+        };
+        const view = n => priority.view({statusNavigationDisplayType:n});
+        const power = n => priority.condition({statusConditionVehicle:n}, true);
+        view(2);
+        power(10);
+        priority.door({statusDoorSwitchDRD:1});
+        await pause('door');
+        priority.door({statusDoorSwitchPSDR:1,statusDoorSwitchDRD:0});
+        await pause('door');
+        view(0);
+        priority.door({statusDoorSwitchPSDR:0});
+        await pause('bmwView');
+        view(14);
+        tick+=1600;
+        await pause('bmwView');
+        view('ANZEIGE_RADIOBUTTON_KARTENANSICHT_AKTIV');
+        await resume();
+        for(const n of [1,3]) {
+            view(n);
+            await pause('bmwView');
+            view(2);
+            await resume();
+        }
+        power(12);
+        await pause('vehicle');
+        power(5);
+        power(8);
+        await pause('vehicle');
+        power(10);
+        tick+=2099;
+        await pause('starting');
+        tick++;
+        await resume();
+        maps.removeListener('host',visibility);
+        console.log('PASS cluster yields for door, view, shutdown and startup, same CarPlay trip resumes');
+    }
     full.telemetry.hub.callState = 1;
     full._draw();
     await until('phone call',()=>!host && !full.anchor);

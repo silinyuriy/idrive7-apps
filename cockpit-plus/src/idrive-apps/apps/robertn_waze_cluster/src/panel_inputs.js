@@ -93,9 +93,18 @@ module.exports = {
         "UnitBN2020": "rs"
       }
     },
+    "de.bmw.body.DoorsWindowsRoofMirrors": {
+      "inst": "1",
+      "attrs": { "CentralLockingSystemAndPanelStatus": "rs" }
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "inst": "1",
+      "attrs": { "VehicleCondition": "rs", "vehicleConditionNoCrc": "rs" }
+    },
     "de.bmw.infotainment.KombiIF": {
       "inst": "1",
       "attrs": {
+        "statusConfigurationKombi5": "rs",
         "statusRangeTankStatus": "rs",
         "displayRangeElectricVehicle": "rs",
         "statusBordcomputerAverage": "rs",

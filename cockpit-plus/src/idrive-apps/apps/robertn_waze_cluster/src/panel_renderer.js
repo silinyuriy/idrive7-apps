@@ -227,8 +227,8 @@ const RIGHT_WIDGET_BASE = { x: 1220, y: 228, w: 536, h: 520 };
 const GEAR_BADGE_BASE = { x: 460, y: 472, w: 76, h: 40 };
 // Top-center 5AU camera pocket iOS turn card (stock OEM KOMBI4 already renders bottom lane bar)
 const TURN_CARD_BASE = { x: 760, y: 18, w: 400, h: 96 };
-// The trip line sits below the silver separator.
-const ETA_PILL_BASE = { x: 760, y: 648, w: 400, h: 46 };
+// Keep BMW’s Check Control, trip odometer and speed-limit sign unobstructed.
+const ETA_PILL_BASE = { x: 370, y: 453, w: 356, h: 50 };
 
 // Strictly y=100..200 (<= 202 Assisted Driving / ACC set-speed & green car keep-out)
 const HUD_BASE = { x: 136, y: 100, w: 268, h: 100 };
@@ -1564,30 +1564,24 @@ class OverlayRenderer {
                 this._setVisible('guidance_turn_card', false);
             }
 
-            // 1a5. Bottom-Center iOS Arrival ETA Capsule (760..1160, 628..674 by default; scalable with GEAR_WIN guard)
+            // On the wide map the route runs through x=960. Keep the ETA to
+            // its left, outside both the factory speed and sign envelopes.
+            // If optional readouts occupy this space, use the upper shelf.
             if (showPanelEtaPill) {
-                const epNx = clamp(Number(s.etaPillNudgeX) || 0, -520, 520);
-                const epNy = clamp(Number(s.etaPillNudgeY) || 0, -560, 60);
-                const epCustom = Boolean(layoutState && layoutState.customKeys && layoutState.customKeys.eta_pill);
-                const epW = Math.round(ETA_PILL_BASE.w * etaPillScale);
-                const epH = Math.round(ETA_PILL_BASE.h * etaPillScale);
-                const epScaledBase = {
-                    x: 960 - Math.round(epW / 2),
-                    y: ETA_PILL_BASE.y - Math.round((epH - ETA_PILL_BASE.h) / 2),
-                    w: epW,
-                    h: epH,
+                const wide = s.mapHostMode === 'fullview_dials' && !s.tallPanel;
+                const upper = wide && s.instruments && (s.belowSpeedLine1 !== 'off' ||
+                    s.belowSpeedLine2 !== 'off' || s.gearDisplay === 'below_speed');
+                const midX = wide ? (upper ? 467 : 548) : 960;
+                const midY = wide ? (upper ? 243 : 478) : 525;
+                const w = upper ? Math.round(224 * etaPillScale) : Math.round(ETA_PILL_BASE.w * etaPillScale);
+                const h = Math.round(ETA_PILL_BASE.h * etaPillScale);
+                const x = midX - Math.round(w / 2) + cx + (Number(s.etaPillNudgeX) || 0);
+                const y = midY - Math.round(h / 2) + cy + (Number(s.etaPillNudgeY) || 0);
+                const epRect = {
+                    x: upper ? clamp(x, 320, 618 - w) : wide ? clamp(x, 307, 888 - w) : clamp(x, 724, 1196 - w),
+                    y: upper ? clamp(y, 216, 295 - h) : wide ? clamp(y, 429, 530 - h) : clamp(y, 459, 582 - h),
+                    w, h
                 };
-                const epRect = resolveWidgetRect(layoutState, 'eta_pill', epCustom ? ETA_PILL_BASE : epScaledBase, cx + epNx, cy + epNy, {
-                    minX: 654, maxX: 1266 - epScaledBase.w, minY: 632, maxY: 709 - epScaledBase.h,
-                });
-                // Never allow ETA capsule to enter KOMBI4 GEAR_WIN (x=1380..1460, y=648..720)
-                if (autoSafeBottom) {
-                    if (epRect.y + epRect.h > 642 && epRect.x + epRect.w > 1258) {
-                        epRect.x = Math.max(220, 1258 - epRect.w);
-                    }
-                } else if (epRect.y + epRect.h > 646 && epRect.x + epRect.w > 1378) {
-                    epRect.x = Math.max(220, 1378 - epRect.w);
-                }
                 const lEp = this._ensureOrLocal('eta_pill', Object.assign({ target: 'panel', visible: true, z: 14 }, epRect));
                 const remMinKey = typeof clusterEtaObj.remainSec === 'number' ? Math.round(clusterEtaObj.remainSec / 60) : -1;
                 const remKmKey = typeof clusterEtaObj.remainMeters === 'number' ? Math.round(clusterEtaObj.remainMeters / 100) : -1;
@@ -3079,7 +3073,7 @@ class OverlayRenderer {
             const halfSlot = Math.min(Math.round(52 * sc), Math.floor(cv.w / 5));
             const avail = Math.max(12, mid - halfSlot - padX);
             if (plateStyle !== 'none') {
-                paintNaturalGlassPlate(cv, Math.max(12, Math.round(18 * sc)), { style: plateStyle });
+                paintNaturalGlassPlate(cv, Math.max(12, Math.round(18 * sc)), { style: plateStyle, alpha: 255 });
             }
             const arrowScale = Math.min(1.25, (cv.h - 14 * sc) / 96, halfSlot / 52);
             // Redline symbols have different left and right bearings. Center the actual
@@ -3158,7 +3152,7 @@ class OverlayRenderer {
 
         if (plateStyle !== 'none') {
             paintNaturalGlassPlate(cv, Math.max(12, Math.round(18 * sc)), {
-                style: plateStyle,
+                style: plateStyle, alpha: 255,
                 box: { x: boxX, y: 0, w: boxW, h: cv.h },
             });
         }
@@ -3213,7 +3207,7 @@ class OverlayRenderer {
         const plateOn = plateStyle !== 'none' && plateStyle !== 'outline_only';
         if (plateStyle !== 'none') {
             const rad = Math.floor((cv.h - 6) / 2);
-            paintNaturalGlassPlate(cv, rad, { style: plateStyle });
+            paintNaturalGlassPlate(cv, rad, { style: plateStyle, alpha: 255 });
         }
         const drawTxt = plateOn ? drawTextClean : drawTextOutline;
         const sc = clamp(Number(scaleOpt) || 1.0, 0.75, 1.45);
@@ -3224,7 +3218,7 @@ class OverlayRenderer {
         const rawFull = etaPrefix + tailStr;
         if (!rawFull) return false;
 
-        const etaSizes = [22, 20, 18, 16].map((v) => Math.max(12, Math.round(v * sc)));
+        const etaSizes = [25, 23, 21, 19, 17, 15].map((v) => Math.max(12, Math.round(v * sc)));
         const fit = fitTextLine(cv, rawFull, Math.max(80, cv.w - Math.round(28 * sc)), etaSizes, 'bold');
         const baseY = Math.round(cv.h / 2 + fit.size * 0.35);
         if (etaPrefix && fit.text.indexOf(etaPrefix) === 0) {

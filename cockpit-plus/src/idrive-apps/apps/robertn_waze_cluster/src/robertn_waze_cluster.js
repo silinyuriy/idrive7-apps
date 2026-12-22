@@ -658,7 +658,7 @@ class WazeClusterApp extends OnlineApp {
         this._setSelected(PANEL_NAME, this._panel.enabled());
         const panelStatus = ru && this._panel.status();
         const problem = c.renderStatus && ['error', 'unsupported', 'frozen'].includes(c.renderStatus.state);
-        const attention = ['failed', 'conflict', 'unavailable', 'off'].includes(this._panel.state);
+        const attention = ['failed', 'conflict', 'unavailable', 'off', 'door', 'bmwView', 'vehicle', 'starting'].includes(this._panel.state);
         this._write(MAP_NAME, panelStatus && (attention || !problem) ? panelStatus : c.mapText());
         // No permanent status, statistics or extra help column in the wide menu.
         this._setVisibleComp(MAP_NAME, !!(attention || problem ||

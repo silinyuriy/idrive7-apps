@@ -1650,7 +1650,7 @@ bool Compositor::host_layers(uint64_t owner, int into, int hosted, const Host &h
     if (h.edge.mask_mode == 4) {
         const auto &m = specs[hosted];
         if (!g30_panel(specs[into]) || m.name != "map" || m.width != 1088 || m.height != 480 ||
-            h.rect != kG30Map || h.src != Rect{0, 40, 1088, 360} || h.edge.on() || !h.shown)
+            h.rect != kG30Map || h.src != Rect{0, 120, 1088, 360} || h.edge.on() || !h.shown)
             return refuse("unsupported G30 host geometry");
         if (!mask_effects())
             return refuse("G30 mask unavailable");
@@ -2293,6 +2293,9 @@ bool Compositor::video_blocked(const Entry &e) const
     const LayerParams &p = l.params;
     if (l.layer_kind() == LayerKind::Video && p.hosted == "map" && g30_panel(slots_->targets()[l.target()])) {
         const LayerHost *lh = layer_host_of(l.target(), e);
+        // The producer may still have the last hosted frame during BMW takeover.
+        if (lh && !lh->host.shown && lh->host.hide)
+            return true;
         if (lh && lh->host.edge.mask_mode == 4 &&
             (p.rect != kG30Map || p.rotate != 0 || p.sx != 1 || p.sy != 1 || l.animating()))
             return true;

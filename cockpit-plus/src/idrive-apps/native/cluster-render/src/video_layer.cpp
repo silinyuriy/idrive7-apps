@@ -167,41 +167,33 @@ void main() {
                 float side = 109.0 + d * (-49.437 + d * (254.921 + d * (-130.431 + d * 34.947)));
                 arc = px - side;
             }
-            // Round the two upper corners against the actual centre
-            // housing. The bottom is a single line above the silver baseline.
-            vec2 cut = vec2(ax - 164.0, wy - 84.0);
+            // The G30 driver camera has tapered shoulders, followed by
+            // tangent fillets into its level lower lip. Work in panel pixels
+            // (both frame formats) rather than scaling with the video crop.
+            float taperPx = -smin_m(0.0, wy - 87.0, 20.0);
+            float face = ax - 164.0 - 0.34 * taperPx;
+            vec2 cut = vec2(face, wy - 87.0);
             float housing = length(max(cut, vec2(0.0))) + min(max(cut.x, cut.y), 0.0) - 38.0;
             float rim = smin_m(arc - 3.5, housing - 2.0, 14.0);
             rim = smin_m(rim, 595.0 - wy, 26.0);
             float edge = smoothstep(0.0, min(0.17 * fPx, 18.0), rim);
-            // Keep the speed-limit sign and its outer red rim clear.
-            float signDist = length(vec2(wx - 547.0, wy - 593.0));
-            edge *= smoothstep(46.0, 60.0, signDist);
-            // MAX takes the lighter channel of map and destination. Use
-            // one tone curve across both dials. Lift deep shadows above
-            // the dial background and keep roads below the white readouts.
+            // The phone owns the palette. Preserve the decoded colours in
+            // the route corridor. No fixed marker or hole for the BMW sign.
             vec3 ink = clamp(rgb, 0.0, 1.0);
+            // The same fixed backing is used behind both white gauge faces,
+            // regardless of the phone's theme. Retain the source contrast up
+            // to the safe gauge limit. No theme detection or exposure control.
+            const vec3 black = vec3(0.154, 0.161, 0.205);
             const vec3 weights = vec3(0.299, 0.587, 0.114);
-            float lum = dot(ink, weights);
-            float chroma = max(max(ink.r, ink.g), ink.b) - min(min(ink.r, ink.g), ink.b);
-            vec3 night = mix(vec3(0.132, 0.190, 0.273), vec3(0.386, 0.413, 0.551),
-                             smoothstep(0.174, 0.390, lum));
-            vec3 day = mix(vec3(0.155, 0.179, 0.242), vec3(0.318, 0.358, 0.429),
-                           smoothstep(0.888, 1.0, lum));
-            float pale = smoothstep(0.61, 0.815, lum) * (1.0 - smoothstep(0.08, 0.147, chroma));
-            vec3 tile = mix(night, day, pale) + 0.76 * (ink - lum);
-            float vivid = smoothstep(0.33, 0.65, chroma);
-            tile = mix(tile, ink, vivid);
-            const vec3 floorRGB = vec3(0.154, 0.161, 0.205);
-            vec3 range = max(min(tile, vec3(0.644)) - floorRGB, vec3(0.0));
-            float headroom = 0.352 - dot(floorRGB, weights);
-            tile = floorRGB + range * (headroom / max(headroom, dot(range, weights)));
-            // Keep navigation colours near the centre and the phone's
-            // position marker at full strength. No speed input.
-            float core = 1.0 - smoothstep(52.0, 195.0, ax);
-            float marker = 1.0 - smoothstep(26.0, 37.0, length(vec2(ax, wy - 432.0)));
-            float accent = max(smoothstep(0.27, 0.51, chroma), marker * smoothstep(0.95, 1.0, lum));
-            vec3 target = mix(tile, ink, core * accent);
+            vec3 tile = max(ink, black);
+            float lum = dot(tile, weights);
+            float excess = max(lum - 0.275, 0.0);
+            float headroom = max(lum - dot(black, weights), 0.001);
+            tile = mix(black, tile, clamp(1.0 - 0.897 * excess / headroom, 0.0, 1.0));
+            // Wide continuous falloff outside the navigation corridor. The
+            // foreground and placement of the speed are entirely BMW's.
+            float side = smoothstep(44.0, 207.0, ax);
+            vec3 target = mix(ink, tile, side);
             // Bound source alpha over the readouts on a separate surface.
             // MAX ignores blend factors, so fade RGB and alpha together.
             float gain = 1.0 - 0.78 * smoothstep(156.0, 195.0, ax);
@@ -231,15 +223,12 @@ void main() {
                 float tBot = clamp(ax * (1.0 / 560.0), 0.0, 1.0);
                 float botY = 606.0 - 8.0 * tBot * tBot;
                 float sdBot = wy - botY;
-                float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
-                float dayBoost = smoothstep(0.60, 0.90, luma);
-                float fSide = fPx * (1.0 + 0.35 * dayBoost);
-                float fTop = clamp(fPx * (0.85 + 0.25 * dayBoost), 24.0, 92.0);
+                float fSide = fPx;
+                float fTop = clamp(fPx * 0.85, 24.0, 92.0);
                 float fBot = clamp(fPx * 0.85, 28.0, 64.0);
                 float nd = -smin_m(-(sdSide / fSide), -(sdTop / fTop), 0.45);
                 nd = -smin_m(-nd, -(sdBot / fBot), 0.45);
                 ma = 1.0 - smoothstep(-1.0, 0.0, nd);
-                ma = ma * (1.0 - 0.35 * dayBoost * (1.0 - ma));
             }
         } else {
             float dy = (wy - 360.0) / 248.0;
@@ -318,41 +307,33 @@ void main() {
                 float side = 109.0 + d * (-49.437 + d * (254.921 + d * (-130.431 + d * 34.947)));
                 arc = px - side;
             }
-            // Round the two upper corners against the actual centre
-            // housing. The bottom is a single line above the silver baseline.
-            vec2 cut = vec2(ax - 164.0, wy - 84.0);
+            // The G30 driver camera has tapered shoulders, followed by
+            // tangent fillets into its level lower lip. Work in panel pixels
+            // (both frame formats) rather than scaling with the video crop.
+            float taperPx = -smin_m(0.0, wy - 87.0, 20.0);
+            float face = ax - 164.0 - 0.34 * taperPx;
+            vec2 cut = vec2(face, wy - 87.0);
             float housing = length(max(cut, vec2(0.0))) + min(max(cut.x, cut.y), 0.0) - 38.0;
             float rim = smin_m(arc - 3.5, housing - 2.0, 14.0);
             rim = smin_m(rim, 595.0 - wy, 26.0);
             float edge = smoothstep(0.0, min(0.17 * fPx, 18.0), rim);
-            // Keep the speed-limit sign and its outer red rim clear.
-            float signDist = length(vec2(wx - 547.0, wy - 593.0));
-            edge *= smoothstep(46.0, 60.0, signDist);
-            // MAX takes the lighter channel of map and destination. Use
-            // one tone curve across both dials. Lift deep shadows above
-            // the dial background and keep roads below the white readouts.
+            // The phone owns the palette. Preserve the decoded colours in
+            // the route corridor. No fixed marker or hole for the BMW sign.
             vec3 ink = clamp(c, 0.0, 1.0);
+            // The same fixed backing is used behind both white gauge faces,
+            // regardless of the phone's theme. Retain the source contrast up
+            // to the safe gauge limit. No theme detection or exposure control.
+            const vec3 black = vec3(0.154, 0.161, 0.205);
             const vec3 weights = vec3(0.299, 0.587, 0.114);
-            float lum = dot(ink, weights);
-            float chroma = max(max(ink.r, ink.g), ink.b) - min(min(ink.r, ink.g), ink.b);
-            vec3 night = mix(vec3(0.132, 0.190, 0.273), vec3(0.386, 0.413, 0.551),
-                             smoothstep(0.174, 0.390, lum));
-            vec3 day = mix(vec3(0.155, 0.179, 0.242), vec3(0.318, 0.358, 0.429),
-                           smoothstep(0.888, 1.0, lum));
-            float pale = smoothstep(0.61, 0.815, lum) * (1.0 - smoothstep(0.08, 0.147, chroma));
-            vec3 tile = mix(night, day, pale) + 0.76 * (ink - lum);
-            float vivid = smoothstep(0.33, 0.65, chroma);
-            tile = mix(tile, ink, vivid);
-            const vec3 floorRGB = vec3(0.154, 0.161, 0.205);
-            vec3 range = max(min(tile, vec3(0.644)) - floorRGB, vec3(0.0));
-            float headroom = 0.352 - dot(floorRGB, weights);
-            tile = floorRGB + range * (headroom / max(headroom, dot(range, weights)));
-            // Keep navigation colours near the centre and the phone's
-            // position marker at full strength. No speed input.
-            float core = 1.0 - smoothstep(52.0, 195.0, ax);
-            float marker = 1.0 - smoothstep(26.0, 37.0, length(vec2(ax, wy - 432.0)));
-            float accent = max(smoothstep(0.27, 0.51, chroma), marker * smoothstep(0.95, 1.0, lum));
-            vec3 target = mix(tile, ink, core * accent);
+            vec3 tile = max(ink, black);
+            float lum = dot(tile, weights);
+            float excess = max(lum - 0.275, 0.0);
+            float headroom = max(lum - dot(black, weights), 0.001);
+            tile = mix(black, tile, clamp(1.0 - 0.897 * excess / headroom, 0.0, 1.0));
+            // Wide continuous falloff outside the navigation corridor. The
+            // foreground and placement of the speed are entirely BMW's.
+            float side = smoothstep(44.0, 207.0, ax);
+            vec3 target = mix(ink, tile, side);
             // Bound source alpha over the readouts on a separate surface.
             // MAX ignores blend factors, so fade RGB and alpha together.
             float gain = 1.0 - 0.78 * smoothstep(156.0, 195.0, ax);
@@ -382,15 +363,12 @@ void main() {
                 float tBot = clamp(ax * (1.0 / 560.0), 0.0, 1.0);
                 float botY = 606.0 - 8.0 * tBot * tBot;
                 float sdBot = wy - botY;
-                float luma = dot(c, vec3(0.299, 0.587, 0.114));
-                float dayBoost = smoothstep(0.60, 0.90, luma);
-                float fSide = fPx * (1.0 + 0.35 * dayBoost);
-                float fTop = clamp(fPx * (0.85 + 0.25 * dayBoost), 24.0, 92.0);
+                float fSide = fPx;
+                float fTop = clamp(fPx * 0.85, 24.0, 92.0);
                 float fBot = clamp(fPx * 0.85, 28.0, 64.0);
                 float nd = -smin_m(-(sdSide / fSide), -(sdTop / fTop), 0.45);
                 nd = -smin_m(-nd, -(sdBot / fBot), 0.45);
                 ma = 1.0 - smoothstep(-1.0, 0.0, nd);
-                ma = ma * (1.0 - 0.35 * dayBoost * (1.0 - ma));
             }
         } else {
             float dy = (wy - 360.0) / 248.0;

@@ -32,6 +32,7 @@ function limits(v,k) {
 function available(k,v,enabled) {
     const f = fields[k], extra = extras(v), tall = v.mapHostMode === 'fullview_dials' || v.mapHostMode === 'tall_panel';
     if (k === 'enablePanel') return !enabled;
+    if (!enabled) return k === 'mapHostMode' || k === 'section';
     if (k === 'instruments') return v.mapHostMode !== 'native';
     if (k === 'nativeMapZoom') return !tall;
     if (k === 'mapBezelFeather') return tall;
@@ -151,7 +152,7 @@ class PanelMenu {
                 });
             } else app._bind(n, () => {
                 delete app._written['selected:' + n];
-                if (f.group !== this.section || !available(k,this.panel.values,this.panel.enabled())) return;
+                if ((k !== 'enablePanel' && f.group !== this.section) || !available(k,this.panel.values,this.panel.enabled())) return;
                 if (k === 'enablePanel') {
                     this.panel.setEnabled(true);
                     app._reportVisibilityStatus(app._visible);
@@ -169,7 +170,7 @@ class PanelMenu {
         const app = this.app, v = this.panel.values;
         Object.keys(fields).forEach(k => {
             const f = fields[k], n = 'panel_' + k;
-            const shown = (f.group === -1 || f.group === this.section) && available(k,v,this.panel.enabled());
+            const shown = (f.group === -1 || f.group === this.section || k === 'enablePanel') && available(k,v,this.panel.enabled());
             app._setVisibleComp(n, shown);
             if (!shown) return;
             if (f.options) {
