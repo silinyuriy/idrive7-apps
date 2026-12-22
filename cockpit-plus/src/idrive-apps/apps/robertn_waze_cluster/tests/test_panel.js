@@ -133,6 +133,17 @@ function layout(){
         renderer.render(panel.model(clock),values,clock);
         for(const name of Object.keys(renderer.layers)){
             const r=sent[renderer.layers[name].ref];
+            if (renderer.layers[name].visible && r.target === 'panel') {
+                // Check every panel widget (including optional instruments)
+                // against the OEM readout and tachometer. Compare
+                // display bounds, not the unscaled drawing buffer.
+                assert(r.x+r.w<=292 || r.x>=737 || r.y+r.h<=298 || r.y>=427,
+                    'BMW speed collision: '+name+' '+JSON.stringify(r));
+                assert(r.x+r.w<=1590 || r.x>=1750 || r.y+r.h<=199 || r.y>=490,
+                    'tachometer collision: '+name+' '+JSON.stringify(r));
+                assert(r.x+r.w<=478 || r.x>=622 || r.y+r.h<=532 || r.y>=673,
+                    'speed sign collision: '+name+' '+JSON.stringify(r));
+            }
             assert.strictEqual(r.iw*r.ih*4,renderer.layers[name].cv.d.length,name+' texture size');
             if (name==='right_widget') assert(r.x>=1200 && r.y>=210 && r.x+r.w<1540 && r.y+r.h<=535);
             assert(r.x>=0 && r.y>=0 && r.x+r.w<=1920 && r.y+r.h<=720, name+JSON.stringify(r));
@@ -273,10 +284,10 @@ function layout(){
     paint(validate({mapHostMode:'native',clusterTurnCard:false,clusterEtaPill:false}));
     assert(!renderer.layers.map_turn_card.visible && !renderer.layers.map_eta_pill.visible);
     paint(cfg);
-    for(const mode of fields.mapHostMode.options) for(const speed of [0,null,72,238]){
+    for(const mode of fields.mapHostMode.options) for(const speed of [0,9,72,99,100,238,330,null]){
         panel.hub.ctx.speed(speed);
         paint(Object.assign({},cfg,{mapHostMode:mode,clusterSpeedOverlay:'on',instruments:true}));
-        assert(!renderer.layers.speed && !renderer.lastSummary.showClusterSpeed);
+        assert(!renderer.layers.speed && !renderer.layers.map_speed && !renderer.lastSummary.showClusterSpeed);
     }
     const zero=validate();
     for(const target of fields.posTarget.options) {

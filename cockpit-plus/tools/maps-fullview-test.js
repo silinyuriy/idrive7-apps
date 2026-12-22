@@ -270,9 +270,21 @@ async function run() {
     full.configure({turnCardTriggerM:'always'});
     assert(row('guidance_turn_card'));
     const originalAnchor = full.anchor;
-    full.configure({mapBezelFeather:'custom',mapBezelFeatherCustomPx:44});
-    await until('feather updated',()=>cr.layerHosts.get('map').msg.mask_feather===44);
-    assert.strictEqual(full.anchor,originalAnchor);
+    // Keep both navigation cards on the same host as speed comes and
+    // goes. A legacy speed option must not introduce a duplicate layer.
+    const widths=require(path.join(src,'panel_settings')).fields.mapBezelFeatherCustomPx.options;
+    for (const width of widths) {
+        full.configure({mapBezelFeather:'custom',mapBezelFeatherCustomPx:width,clusterSpeedOverlay:'on'});
+        await until('feather updated '+width,()=>cr.layerHosts.get('map').msg.mask_feather===width);
+        for(const v of [0,9,72,99,100,238,330,null]) {
+            speed(v);
+            full._draw();
+            assert.strictEqual(full.anchor,originalAnchor);
+            assert.strictEqual(cr.layerHosts.get('map').msg.mask_mode,4);
+            assert(!row('speed') && !row('map_speed') && row() && row('guidance_turn_card'));
+        }
+    }
+    console.log('PASS',widths.length,'protected edges with live, missing and three-digit speed');
     clearInterval(frames);
     maps.drop(layer);
     // Deliver both requests together. A cached 'live' response must never

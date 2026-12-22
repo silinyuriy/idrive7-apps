@@ -148,18 +148,24 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            // Fixed KOMBI coordinates. Feather only into the safe region.
-            float dy = wy - 355.0;
-            float side = 671.0 - ax - 0.0033 * dy * dy;
+            // Fixed 1920x720 KOMBI coordinates. Both video paths fade
+            // inward only. Clear the full OEM readouts even if the speed
+            // signal is delayed, missing or spans three digits.
+            float dy = wy - 354.0;
+            float side = 695.0 - ax - 0.0048 * dy * dy;
             float t = ax * 0.001;
-            float top = wy - (137.0 + (115.0 + 350.0 * t * t) * t * t);
-            float bottom = 566.0 - 0.00022 * ax * ax - wy;
-            vec2 pad = max(vec2(350.0 - ax, (abs(wy - 362.0) - 34.0) * 2.15), vec2(0.0));
-            float pocket = (length(pad) - 130.0) * (0.50 + 0.50 * smoothstep(0.0, 130.0, pad.x));
-            float readout = length(max(vec2(abs(wx - 1483.0) - 62.0, abs(wy - 287.0) - 23.0), vec2(0.0))) - 12.0;
-            float safe = smin_m(min(side, top), bottom, 36.0);
-            safe = smin_m(safe, smin_m(pocket, readout, 48.0), 42.0);
-            ma = smoothstep(0.0, fPx * 0.70, safe);
+            float top = wy - (135.0 + (58.0 + 535.0 * t * t) * t * t);
+            float bottom = 588.0 - 61.0 * smoothstep(192.0, 335.0, ax)
+                         - 19.0 * smoothstep(340.0, 478.0, ax)
+                         - 55.0 * smoothstep(537.0, 690.0, ax) - wy;
+            float rim = smin_m(smin_m(side, top, 50.0), bottom, 38.0);
+            // Speed with km/h and underline on the left, gear on the right.
+            float inset = wx < 960.0 ? 250.0 : 265.0;
+            vec2 pad = max(vec2(inset - ax, abs(wy - 362.5) - 46.5), vec2(0.0));
+            float pocket = length(pad) - 37.0;
+            float readout = length(max(vec2(abs(wx - 1483.0) - 62.0, abs(wy - 287.0) - 23.0), vec2(0.0))) - 16.0;
+            float clear = smin_m(pocket, readout, 42.0);
+            ma = smoothstep(0.0, fPx * 0.70, rim) * smoothstep(0.0, 8.0 + 0.54 * fPx, clear);
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
                 ma = 1.0;
@@ -250,18 +256,24 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            // Fixed KOMBI coordinates. Feather only into the safe region.
-            float dy = wy - 355.0;
-            float side = 671.0 - ax - 0.0033 * dy * dy;
+            // Fixed 1920x720 KOMBI coordinates. Both video paths fade
+            // inward only. Clear the full OEM readouts even if the speed
+            // signal is delayed, missing or spans three digits.
+            float dy = wy - 354.0;
+            float side = 695.0 - ax - 0.0048 * dy * dy;
             float t = ax * 0.001;
-            float top = wy - (137.0 + (115.0 + 350.0 * t * t) * t * t);
-            float bottom = 566.0 - 0.00022 * ax * ax - wy;
-            vec2 pad = max(vec2(350.0 - ax, (abs(wy - 362.0) - 34.0) * 2.15), vec2(0.0));
-            float pocket = (length(pad) - 130.0) * (0.50 + 0.50 * smoothstep(0.0, 130.0, pad.x));
-            float readout = length(max(vec2(abs(wx - 1483.0) - 62.0, abs(wy - 287.0) - 23.0), vec2(0.0))) - 12.0;
-            float safe = smin_m(min(side, top), bottom, 36.0);
-            safe = smin_m(safe, smin_m(pocket, readout, 48.0), 42.0);
-            ma = smoothstep(0.0, fPx * 0.70, safe);
+            float top = wy - (135.0 + (58.0 + 535.0 * t * t) * t * t);
+            float bottom = 588.0 - 61.0 * smoothstep(192.0, 335.0, ax)
+                         - 19.0 * smoothstep(340.0, 478.0, ax)
+                         - 55.0 * smoothstep(537.0, 690.0, ax) - wy;
+            float rim = smin_m(smin_m(side, top, 50.0), bottom, 38.0);
+            // Speed with km/h and underline on the left, gear on the right.
+            float inset = wx < 960.0 ? 250.0 : 265.0;
+            vec2 pad = max(vec2(inset - ax, abs(wy - 362.5) - 46.5), vec2(0.0));
+            float pocket = length(pad) - 37.0;
+            float readout = length(max(vec2(abs(wx - 1483.0) - 62.0, abs(wy - 287.0) - 23.0), vec2(0.0))) - 16.0;
+            float clear = smin_m(pocket, readout, 42.0);
+            ma = smoothstep(0.0, fPx * 0.70, rim) * smoothstep(0.0, 8.0 + 0.54 * fPx, clear);
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
                 ma = 1.0;

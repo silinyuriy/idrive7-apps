@@ -132,26 +132,44 @@ function render({ scene, shaders }) {
     const metrics = {};
     // 1920 x 720 M-style fixture matched to G30 dial positions. Guard entire
     // label boxes, including blank pixels, before drawing any mock instruments.
-    const kmh = [[435,590],[328,586],[242,521],[180,430],[153,342],[208,258],
+    // Account for both the original calibration and the physical M dial
+    // seen while the phone map was absent. Check blank pixels as well as ink.
+    const kmh = [[455,582],[350,582],[282,512],[236,420],[197,333],[247,255],
+        [321,196],[382,147],[464,124],[552,108],[640,102],[723,96]];
+    const rpm = [[1494,583],[1605,563],[1674,454],[1712,344],[1659,253],
+        [1568,180],[1463,135],[1347,116],[1227,104]];
+    const kmhRef = [[435,590],[328,586],[242,521],[180,430],[153,342],[208,258],
         [275,202],[344,159],[435,128],[525,113],[615,100],[699,95]];
-    const rpm = [[1490,577],[1590,560],[1660,443],[1699,340],[1630,235],
+    const rpmRef = [[1490,577],[1590,560],[1660,443],[1699,340],[1630,235],
         [1537,175],[1425,135],[1307,112],[1214,100]];
     const protectedAreas = [
-        ...kmh.map(([x,y])=>[x-34,y-17,68,34]), ...rpm.map(([x,y])=>[x-18,y-18,36,36]),
-        [320,300,390,125], [1210,300,390,125], [758,76,404,48],
-        [515,560,92,56], [1330,555,105,46], [1438,524,105,30], [1414,264,139,36],
-        [360,598,1200,18]
+        ...kmh.concat(kmhRef).map(([x,y])=>[x-44,y-21,88,42]),
+        ...rpm.concat(rpmRef).map(([x,y])=>[x-26,y-25,52,50]),
+        [292,298,445,129], [1205,298,407,129], [758,76,404,48],
+        [478,532,144,141], [1320,543,128,64], [1420,514,137,47], [1414,264,139,36],
+        [360,598,1200,18], [1320,637,142,71]
     ];
-    function checkProtected(visit) {
-        let count=0;
+    // Count the union so that overlaps between the two calibrations
+    // cannot inflate the number of checked pixels.
+    const guardedPixels = [];
+    {
+        const seen=new Uint8Array(1920*720);
         for(const [x,y,w,h] of protectedAreas) {
             for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) {
-                if(!visit(i,j)) throw Error('instrument covered at '+i+','+j+' in '+[x,y,w,h]);
-                count++;
+                const pos=j*1920+i;
+                if (!seen[pos]) guardedPixels.push(pos);
+                seen[pos]=1;
             }
         }
-        return count;
     }
+    function checkProtected(visit) {
+        for (const pos of guardedPixels) {
+            const x=pos%1920,y=Math.floor(pos/1920);
+            if(!visit(x,y)) throw Error('instrument covered at '+x+','+y);
+        }
+        return guardedPixels.length;
+    }
+    const blockAlpha = new Map();
     function draw(mode, rect) {
 
         const isStd=mode==='standard', host=rect.mask_mode ? rect : scene.host;
@@ -215,6 +233,21 @@ function render({ scene, shaders }) {
             if (gl.getError()) throw Error(mode + ' GL error');
             if (wide) {
                 metrics.protected = checkProtected((x,y)=>alpha(x,y)===0);
+                // A change of packing between stationary and moving frames
+                // must never expose a different part of the panel.
+                const pixels = block ? new Uint8Array(W*H) : blockAlpha.get(width);
+                let visible=0;
+                for (let i=0;i<W*H;i++) {
+                    const a=buf[i*4+3];
+                    if (block) pixels[i]=a;
+                    else if (a!==pixels[i]) throw Error('video masks differ at '+i);
+                    if (a>=128) visible++;
+                }
+                if (block) blockAlpha.set(width,pixels);
+                else if (width===52) {
+                    metrics.visible=visible;
+                    if (visible<250000) throw Error('lost wide map area');
+                }
                 if (alpha(960,360)!==255 || [[440,235],[1480,235],[440,502],[1480,502]].some(([x,y])=>!alpha(x,y)))
                     throw Error('lost full-width picture '+width);
             } else if (!isStd && (alpha(960,360)!==255 || (scene.mapsPanel ?
@@ -230,14 +263,115 @@ function render({ scene, shaders }) {
         return surface;
     }
 
+    if(scene.mapsPanel && (scene.host.mask_mode!==4 || scene.cutouts))
+        throw Error('expected protected G30 host without legacy cutouts');
     draw('block',scene.host);
+    // The mock car is parked. These outlines exercise the wide, upright
+    // glyph boxes from a G30 M cluster. No font or speed data goes to Maps.
+    function parkedCluster(c) {
+        const pearl='#fbfaf7', silver='#b6bac3';
+        // A simple geometry fixture for the 0–330 and 0–8 scales.
+        const digits = [
+            'M0 11Q0 0 13 0H87Q100 0 100 11V89Q100 100 87 100H13Q0 100 0 89ZM28 20V80H72V20Z',
+            'M12 13L53 0H80V100H50V24L12 31Z',
+            'M0 0H88Q100 0 100 12V48Q100 60 88 60H28V80H100V100H0V52Q0 40 12 40H72V20H0Z',
+            'M0 0H88Q100 0 100 12V39Q100 48 91 50Q100 52 100 61V88Q100 100 88 100H0V80H72V60H15V40H72V20H0Z',
+            'M0 0H28V56H64V0H92V56H100V76H92V100H64V76H0Z',
+            'M0 0H100V20H28V40H88Q100 40 100 52V88Q100 100 88 100H0V80H72V60H0Z',
+            'M12 0H100V20H28V40H88Q100 40 100 52V88Q100 100 88 100H12Q0 100 0 88V12Q0 0 12 0ZM28 60V80H72V60Z',
+            'M0 0H100V20L53 100H22L69 20H0Z',
+            'M12 0H88Q100 0 100 12V38Q100 48 91 50Q100 52 100 62V88Q100 100 88 100H12Q0 100 0 88V62Q0 52 9 50Q0 48 0 38V12Q0 0 12 0ZM28 19V40H72V19ZM28 60V81H72V60Z',
+            'M12 0H88Q100 0 100 12V88Q100 100 88 100H0V80H72V60H12Q0 60 0 48V12Q0 0 12 0ZM28 20V40H72V20Z'
+        ].map(d=>new Path2D(d));
+        function number(value,x,y,w,h,gap) {
+            const str=String(value);
+            c.save();
+            c.translate(x-(str.length*(w+gap)-gap)/2,y-h/2);
+            c.fillStyle=pearl;
+            c.scale(w/100,h/100);
+            for (const ch of str) {
+                c.fill(digits[Number(ch)],'evenodd');
+                c.translate((w+gap)*100/w,0);
+            }
+            c.restore();
+        }
+        for (const right of [false,true]) {
+            c.save();
+            if(right){ c.translate(1920,0); c.scale(-1,1); }
+            const ring='M730 48 C615 53 490 59 390 85 C320 103 126 231 109 316 Q90 409 219 559 Q260 613 290 614 H385';
+            const dial = new Path2D(ring + ' H610 Q570 513 534 392 Q494 302 690 126 L730 48Z');
+            const shade = c.createLinearGradient(110,0,700,0);
+            shade.addColorStop(0,'#0c0e15'); shade.addColorStop(.24,'#262733');
+            shade.addColorStop(.76,'#161821'); shade.addColorStop(1,'#070a10');
+            c.fillStyle=shade; c.fill(dial);
+            c.shadowBlur=9; c.shadowColor='#8798b875';
+            line(c,ring,'#51545d',10);
+            line(c,ring,pearl,3);
+            c.shadowBlur=0;
+            line(c,right?'M252 586 H322 Q350 585 378 551':'M373 582 H425','#ba1332',4);
+            line(c,right?'M330 608 L382 584 H402':'M333 608 L390 584 H425','#ff203d',5);
+            if(right){
+                line(c,'M717 58 L626 63 M614 64 L557 69','#fb2341',8);
+                line(c,'M544 71 L499 76','#ffb332',6);
+            }
+            c.restore();
+        }
+
+        const tickEnds = [
+            [[455,589],[353,587],[226,537],[133,442],[108,332],[165,237],
+                [241,158],[315,111],[418,79],[538,63],[633,54],[725,48]],
+            [[1494,588],[1580,573],[1753,479],[1811,344],[1770,234],
+                [1669,149],[1522,83],[1366,62],[1224,49]]
+        ];
+        for (const right of [false,true]) {
+            const edge=tickEnds[Number(right)], ticks=right?rpm:kmh;
+            ticks.forEach(([u,v],k)=>{
+                if (k>=2) {
+                    const [x,y]=edge[k];
+                    const dx=u-x,dy=v-y;
+                    const len=Math.hypot(dx,dy);
+                    const stop=Math.max(0.24,1-(right?24:Math.abs(dx)>Math.abs(dy)?41:20)/len);
+                    line(c,'M'+x+' '+y+'l'+(dx*stop)+' '+(dy*stop),silver,3);
+                    if (k>=3) {
+                        const [a,b]=edge[k-1];
+                        for(let j=1;j<3;j++) {
+                            line(c,'M'+(a+(x-a)*j/3)+' '+(b+(y-b)*j/3)+'l'+(dx*7/len)+' '+(dy*7/len),silver,1.6);
+                        }
+                    }
+                }
+                number(right?k:k*30,u,v,right?30:21,right?30:21,3);
+            });
+        }
+        // Upright parked zero, left unit, speed underline and lower status strip.
+        number(0,589,356,77,60,0);
+        label(c,641,375,'km/h',27,pearl,600,'left');
+        line(c,'M305 402 H717',silver,3);
+        c.fillStyle=pearl; c.fill(new Path2D('M298 396H353L361 404H306Z'));
+        label(c,463,603,'km/h',19,silver,500);
+        label(c,1410,602,'1/min x1000',20,silver,500);
+        const bar='M293 614 H704 L730 598 H849 M1071 598 H1190 L1216 614 H1627';
+        line(c,bar,'#54535d',9); line(c,bar,'#e0deda',3);
+        for(const [size,colour] of [[44,'#ed1231'],[36,pearl]]) {
+            c.fillStyle=colour; c.beginPath(); c.arc(547,593,size,0,2*Math.PI); c.fill();
+        }
+        label(c,547,594,'– – –',21,'#191923',700);
+        line(c,'M135 666 V640 H151 V666 M131 667 H155 M154 647 L161 652 V662 Q157 665 155 661 V657 H151',silver,3);
+        box(c,137,643,12,8,1,silver);
+        label(c,230,656,'643 км',37,pearl,600);
+        label(c,391,656,'18:30',37,pearl,500);
+        c.fillStyle=pearl;
+        c.fill(new Path2D('M1443 673V641H1478Q1487 641 1487 648V655Q1487 662 1478 662H1455V673ZM1455 648V655H1475V648Z'),'evenodd');
+        for(let j=0;j<3;j++)line(c,'M1495 '+(649+j*8)+'h16l12 5',silver,4);
+        label(c,1638,656,'+7,5 °C',36,pearl,500);
+        box(c,758,-46,404,168,38,'#030507');
+    }
+
     function cluster(mode, rect, preset) {
         const W=rect.w,H=rect.h;
         const c = canvas(1920,720,preset==='native'?'native':preset==='tall_panel'?'tall':mode).getContext('2d');
         box(c,0,0,1920,720,0,gradient(c,'#060b12','#010205'));
         const video = draw(mode,rect);
         const guarded = rect.mask_mode===4;
-        const m = scene.host.mask_mode===4;
         // The OEM cutout is not in the map shader. Simulate it only for standard.
         if (mode === 'standard') {
             const flat = canvas(W,H).getContext('2d');
@@ -262,28 +396,9 @@ function render({ scene, shaders }) {
             c.drawImage(video,rect.x,rect.y);
             c.restore();
         } else if (!guarded) c.drawImage(video,rect.x,rect.y);
-        const white='#f4fbff', cool='#acc4d5', blue='#48d4fa';
-        if (m) {
-            // OEM scale and speed stand-in. Draw BEFORE the wide video.
-            for(const right of [false,true]){
-                const x = t=>right?1920-t:t;
-                c.save();
-                if (right) { c.translate(1920,0); c.scale(-1,1); }
-                const ring='M730 52 Q455 57 350 99 C188 158 70 274 82 360 Q92 450 246 611 L289 614 H391';
-                line(c,ring,'#262d35',12);
-                line(c,ring,'#e1e4eb',4);
-                line(c,'M193 552 L248 609 H374','#fa2644',5);
-                c.restore();
-                const ticks=right?rpm:kmh;
-                ticks.forEach(([u,v],k)=>{
-                    const angle=Math.atan2(365-v, x(519)-u);
-                    const dx=Math.cos(angle),dy=Math.sin(angle);
-                    const r=right?24:k>=4&&k<=7?37:25;
-                    line(c,'M'+(u-dx*(r+15))+' '+(v-dy*(r+15))+' L'+(u-dx*r)+' '+(v-dy*r),white,3);
-                    label(c,u,v,String(right?k:k*30),right?34:27,white,700);
-                });
-            }
-        } else {
+        if (scene.mapsPanel) parkedCluster(c);
+        else {
+            const white="#f4fbff", cool="#acc4d5", blue="#48d4fa";
             for (const right of [false,true]) {
                 const X = x => right ? 1920-x : x;
                 c.save();
@@ -301,37 +416,28 @@ function render({ scene, shaders }) {
                     const angle = Math.atan2(353-y,450-x);
                     const dx=Math.cos(angle),dy=Math.sin(angle);
                     line(c,'M'+X(x-dx*36)+' '+(y-dy*36)+' L'+X(x-dx*21)+' '+(y-dy*21),white,3);
-                    const nums=scene.mapsPanel ? (right ? ['1','2','3','4','5','6','7','8'] : ['30','60','90','120','150','180','210','240']) : right ? ['0','5','10','15','20','','',''] : ['0','40','80','120','160','200','240','260'];
+                    const nums=right ? ['0','5','10','15','20','','',''] : ['0','40','80','120','160','200','240','260'];
                     if (nums[k]) label(c,X(x),y,nums[k],26,cool,600);
                 }
             }
-        }
-        if(scene.mapsPanel) {
-            label(c,548,360,'72',94,white,600);
-            label(c,662,378,'km/h',22,cool);
-            line(c,'M355 407 H704',white,2);
-        } else if(mode==='standard' || scene.cutouts){
-            label(c,378,380,'72',108,white,600);
-            label(c,486,353,'км/ч',24,cool);
-        }
-        if(scene.mapsPanel || preset==='native' || scene.cutouts) {
-            label(c,1560,385,'D',106,white,600);
-            label(c,1482,282,'Ø  7,8',30,white,600);
-            label(c,1490,537,'л/100 км',21,cool,500);
-        }
-        label(c,292,657,'417 км',34,white,500);
-        label(c,610,657,scene.cutouts||scene.mapsPanel?'18:30':'14:26',34,white,500);
-        label(c,1585,657,'+8,5 °C',34,white,500);
-        if (scene.mapsPanel) {
-            // Simulated M-style top recess and bottom divider. The road and
-            // OEM frame are fixtures. The overlays come from the packaged app.
-            box(c,758,-46,404,168,38,'#030507');
-            line(c,'M384 614 H667 L696 598 H840 M1080 598 H1224 L1253 614 H1536','#ecf7ff',4);
+
+            if (mode==='standard' || scene.cutouts) {
+                label(c,378,380,'72',108,white,600);
+                label(c,486,353,'км/ч',24,cool);
+            }
+            if(preset==='native' || scene.cutouts) {
+                label(c,1560,385,'D',106,white,600);
+                label(c,1482,282,'Ø  7,8',30,white,600);
+                label(c,1490,537,'л/100 км',21,cool,500);
+            }
+            label(c,292,657,'417 км',34,white,500);
+            label(c,610,657,scene.cutouts?'18:30':'14:26',34,white,500);
+            label(c,1585,657,'+8,5 °C',34,white,500);
         }
         const stock = guarded && c.getImageData(0,0,1920,720).data;
         if (guarded) c.drawImage(video,rect.x,rect.y);
         for (const layer of scene.modes[preset]){
-            if (guarded && /speed/.test(layer.key)) throw Error('speed overlay');
+            if (scene.mapsPanel && /^(map_)?speed$/.test(layer.key)) throw Error('speed overlay');
             const {x,y,w,h}=layer.rect, panel=layer.target==='panel';
             const a=Uint8ClampedArray.from(atob(layer.data),ch=>ch.charCodeAt(0));
             const pix=canvas(w,h).getContext('2d');
