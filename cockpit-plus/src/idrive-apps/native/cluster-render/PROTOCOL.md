@@ -921,7 +921,9 @@ Only a host from layers may request `mask_mode:4`. Its source is
 The service requires a visible host, no additional edge crop and a
 working mask shader. If these conditions fail, the client must keep the
 map in its regular window. Both video layouts leave the perimeter
-numbers clear. The map is continuous across the dial interiors, with
+numbers clear. The G30 M contour has one upper arch and a horizontal
+baseline at y=511 with rounded ends. The fade stays within the contour.
+The map is continuous across the dial interiors, with
 alpha capped at 0.22 over the factory speed and gear readouts. Since
 the panel slot is above the instruments, their colours may be tinted.
 The application adds no speed layer. The mask is independent of speed

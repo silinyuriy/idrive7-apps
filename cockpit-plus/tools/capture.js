@@ -174,6 +174,32 @@ function render({ scene, shaders }) {
         return guardedPixels.length;
     }
     const readouts = [[292,298,445,129],[1205,298,407,129],[1414,264,139,36]];
+    // The map must narrow monotonically towards each tip, with a straight
+    // lower edge. Test the rasterised mask, including feathering and rounding.
+    function checkContour(alpha,width) {
+        let highestTop=0, lowestBottom=720;
+        for (let dx=0;dx<668;++dx) {
+            const x=960+dx;
+            let top=76,bottom=615;
+            while (top<360 && !alpha(x,top)) ++top;
+            while (bottom>360 && !alpha(x,bottom)) --bottom;
+            if (top>=bottom || top+1<highestTop || bottom>lowestBottom+1)
+                throw Error('reversing edge '+[x,top,bottom,width]);
+            if (dx<460 && (bottom<508 || bottom>510))
+                throw Error('uneven baseline '+[x,bottom,width]);
+            highestTop=Math.max(highestTop,top);
+            lowestBottom=Math.min(lowestBottom,bottom);
+            for (let y=top;y<=bottom;++y) {
+                if (!alpha(x,y)) throw Error('cutout at '+[x,y,width]);
+            }
+        }
+        // Check the tips too. A one-level tolerance allows rounding of
+        // mirrored texture coordinates at subpixel boundaries.
+        for (let y=76;y<616;++y) for (let x=144;x<960;++x) {
+            if (Math.abs(alpha(x,y)-alpha(1919-x,y))>1)
+                throw Error('unequal arcs '+[x,y,width]);
+        }
+    }
     const blockAlpha = new Map();
     function draw(mode, rect) {
 
@@ -270,16 +296,49 @@ function render({ scene, shaders }) {
                     if (a) coverage++;
                     if (a>=128) visible++;
                 }
-                if (block) blockAlpha.set(width,pixels);
-                else if (width===52) {
+                if (block) {
+                    checkContour(alpha,width);
+                    blockAlpha.set(width,pixels);
+                } else if (width===52) {
                     metrics.coverage=coverage;
                     metrics.halfOpacity=visible;
-                    if (coverage<500000 || visible<190000) throw Error('lost wide map area');
+                    // A level baseline at y=511 replaces the old central
+                    // lobe down to y=596. Keep width and opaque area intact.
+                    if (coverage<456000 || visible<190000) throw Error('lost wide map area');
                 }
                 if (alpha(960,360)!==255 || [[440,235],[1480,235],[440,502],[1480,502]].some(([x,y])=>!alpha(x,y)))
                     throw Error('lost full-width picture '+width);
             } else if (!isStd && (alpha(960,360)!==255 || (scene.mapsPanel ?
                 (rect.x<724 || rect.x+W>1196 || alpha(960,112)!==0) : alpha(145,350)!==0))) throw Error('map mask '+mode);
+        }
+        if (block && wide) {
+            // A flat field can expose the readout guard even when the map
+            // has no holes. Check the blended colour on the dark panel between
+            // the arcs. Use equal RGB565 endpoints for every four-pixel block.
+            const packed=new Uint8Array(W*H/2);
+            let worst=0;
+            for (const colour of [0x222e,0xef5d,0x0000]) {
+                for (let j=0;j<packed.length;j+=8) {
+                    packed[j]=packed[j+2]=colour&255;
+                    packed[j+1]=packed[j+3]=colour>>8;
+                }
+                gl.texImage2D(tex,0,gl.RGBA,W/2,H/4,0,gl.RGBA,gl.UNSIGNED_BYTE,packed);
+                gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+                gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+                if (gl.getError()) throw Error('flat field GL error');
+                const blended=(x,y,k)=>{
+                    const j=offset(x,y), a=buf[j+3]/255;
+                    return a*buf[j+k]+(1-a)*[4,6,9][k];
+                };
+                for (const x of [643,672,1247,1276]) for(let k=0;k<3;++k) {
+                    const ref=blended(x,352,k);
+                    for(let y=230;y<=463;++y) {
+                        worst=Math.max(worst,Math.abs(ref-blended(x,y,k)));
+                    }
+                }
+            }
+            metrics.flatDelta=Math.ceil(worst);
+            if(worst>10) throw Error('visible readout band '+worst);
         }
         if (wide) metrics[mode+'Widths'] = widths.length;
         if (!block) {
