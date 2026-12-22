@@ -174,10 +174,11 @@ function render({ scene, shaders }) {
         return guardedPixels.length;
     }
     const readouts = [[292,298,445,129],[1205,298,407,129],[1414,264,139,36]];
-    // The map must narrow monotonically towards each tip, with a straight
-    // lower edge. Test the rasterised mask, including feathering and rounding.
+    // Measure the rasterised boundary, including the inward fade. Both
+    // edges must narrow smoothly from the centre to the outer columns.
     function checkContour(alpha,width) {
         let highestTop=0, lowestBottom=720;
+        const upper=[], lower=[];
         for (let dx=0;dx<668;++dx) {
             const x=960+dx;
             let top=76,bottom=615;
@@ -185,8 +186,28 @@ function render({ scene, shaders }) {
             while (bottom>360 && !alpha(x,bottom)) --bottom;
             if (top>=bottom || top+1<highestTop || bottom>lowestBottom+1)
                 throw Error('reversing edge '+[x,top,bottom,width]);
-            if (dx<460 && (bottom<508 || bottom>510))
-                throw Error('uneven baseline '+[x,bottom,width]);
+            if (dx===0 && width===52) {
+                metrics.centreTop=top;
+                metrics.centreBottom=bottom;
+            }
+            // Keep space below the pin without running through the lower
+            // instruments. A small tip extending down alone must not pass.
+            if ((dx<=60 && (bottom<592 || top>130)) ||
+                (dx<=244 && bottom<553) || (dx<=570 && bottom<508) ||
+                (dx<=520 && top>196) || (dx<=600 && top>241))
+                throw Error('cropped map '+[x,top,bottom,width]);
+            upper.push(top);
+            lower.push(bottom);
+            // No notches or staircases where the lower arc meets the
+            // shoulders. Compare adjacent spans to tolerate pixel rounding.
+            if (dx>=32 && dx<=570) {
+                for (const edge of [upper,lower]) {
+                    const slope=edge[dx]-edge[dx-16];
+                    const previous=edge[dx-16]-edge[dx-32];
+                    if (Math.abs(slope)>(edge===upper ? 11 : 7) || Math.abs(slope-previous)>4)
+                        throw Error('abrupt edge '+[x,slope,previous,width]);
+                }
+            }
             highestTop=Math.max(highestTop,top);
             lowestBottom=Math.min(lowestBottom,bottom);
             for (let y=top;y<=bottom;++y) {
@@ -282,7 +303,7 @@ function render({ scene, shaders }) {
                     if (x>=360 && x<=736 && alpha(x,y)!==56)
                         throw Error('speed backing '+[x,y,width,alpha(x,y)]);
                 }
-                if (start>266 || last<1653) throw Error('map too narrow');
+                if (start>253 || last<1666) throw Error('map too narrow');
                 metrics.middle=last-start+1;
                 metrics.peak=peak;
                 // A change of packing between stationary and moving frames
@@ -302,14 +323,42 @@ function render({ scene, shaders }) {
                 } else if (width===52) {
                     metrics.coverage=coverage;
                     metrics.halfOpacity=visible;
-                    // A level baseline at y=511 replaces the old central
-                    // lobe down to y=596. Keep width and opaque area intact.
-                    if (coverage<456000 || visible<190000) throw Error('lost wide map area');
+                    // An almost transparent border alone must not count
+                    // as opening the picture up.
+                    if (coverage<509000 || visible<254000) throw Error('lost wide map area');
                 }
                 if (alpha(960,360)!==255 || [[440,235],[1480,235],[440,502],[1480,502]].some(([x,y])=>!alpha(x,y)))
                     throw Error('lost full-width picture '+width);
             } else if (!isStd && (alpha(960,360)!==255 || (scene.mapsPanel ?
                 (rect.x<724 || rect.x+W>1196 || alpha(960,112)!==0) : alpha(145,350)!==0))) throw Error('map mask '+mode);
+        }
+        // Pan the phone image below the fixed instruments. Exercise the
+        // real planar atlas, including its half-resolution U and V rows.
+        if (wide && !block && !metrics.panFrames) {
+            const original=new Uint8Array(yuv.buffer), shifted=original.slice();
+            const mask=blockAlpha.get(52);
+            const centre=offset(960,431);
+            let changed=false;
+            metrics.panFrames=0;
+            for (const step of [4,16,32,64,96,128,64,0]) {
+                for (let p=0; p<original.length;) {
+                    const row=p<W*H ? W : W/2;
+                    const shift=step*row/W;
+                    shifted.set(original.subarray(p+shift,p+row),p);
+                    shifted.set(original.subarray(p,p+shift),p+row-shift);
+                    p+=row;
+                }
+                gl.texSubImage2D(tex,0,0,0,W,H*1.5,gl.LUMINANCE,gl.UNSIGNED_BYTE,shifted);
+                gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+                gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+                if (gl.getError()) throw Error('pan GL error');
+                for (let i=0; i<mask.length; ++i) {
+                    if (buf[i*4+3]!==mask[i]) throw Error('moving boundary '+[step,i]);
+                }
+                if (step && buf[centre]<180) changed=true;
+                ++metrics.panFrames;
+            }
+            if (!changed) throw Error('stationary image during pan');
         }
         if (block && wide) {
             // A flat field can expose the readout guard even when the map
