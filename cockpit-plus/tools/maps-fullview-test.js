@@ -224,12 +224,12 @@ async function run() {
     assert(on && full.enabled() && !row());
     assert.strictEqual(cr.layers.size, 1);
     assert(cr.layers.get(full.anchor).image.every(x=>!x));
-    assert.deepStrictEqual(cr.layerHosts.get('map').msg, {op:'host',into:'panel',target:'map',x:144,y:76,w:1632,h:540,
-        src_x:0,src_y:50,src_w:1088,src_h:360,shown:1,mask_mode:4,mask_feather:52});
+    assert.deepStrictEqual(cr.layerHosts.get('map').msg, {op:'host',into:'panel',target:'map',x:96,y:40,w:1728,h:572,
+        src_x:0,src_y:40,src_w:1088,src_h:360,shown:1,mask_mode:4,mask_feather:52});
     assert.strictEqual(cr.cutouts.size, 0);
     maps.connect();
     await until('map not hosted',()=>host==='panel');
-    layer = maps.video({target:'panel',hosted:'map',x:144,y:76,w:1632,h:540,vw:64,vh:32,stall_ms:1000});
+    layer = maps.video({target:'panel',hosted:'map',x:96,y:40,w:1728,h:572,vw:64,vh:32,stall_ms:1000});
     const atlas = Buffer.alloc(maps.frameBytes(layer),107);
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
     await until('first trip missing',()=>shown && row());
@@ -363,7 +363,7 @@ async function run() {
     maps.drop(layer);
     full.configure({mapHostMode:'fullview_dials',clusterSpeedOverlay:'auto'});
     await until('new full view',()=>host==='panel');
-    layer = maps.video({target:'panel',hosted:'map',x:144,y:76,w:1632,h:540,vw:64,vh:32,stall_ms:1000});
+    layer = maps.video({target:'panel',hosted:'map',x:96,y:40,w:1728,h:572,vw:64,vh:32,stall_ms:1000});
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
     await until('restored phone and maneuver',()=>!row('speed') && row('guidance_turn_card'));
     full.telemetry.hub.callState = 1;

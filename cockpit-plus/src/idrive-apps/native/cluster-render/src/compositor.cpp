@@ -87,15 +87,15 @@ const char *layer_state_name(LayerState s)
 
 namespace {
 
-/* Drawn by a composite: unturned, at its frame's size, at even x and y, so
- * its planes line up with the canvas's. */
-const Rect kG30Map{144, 76, 1632, 540};
+const Rect kG30Map{96, 40, 1728, 572};
 
 bool g30_panel(const TargetSpec &s)
 {
     return s.name == "panel" && s.slot == 0x203 && s.scene_id == 0x010004f8 && s.width == 1920 && s.height == 720;
 }
 
+/* Drawn by a composite: unturned, at its frame's size, at even x and y, so
+ * its planes line up with the canvas's. */
 bool composable(const LayerParams &p, const VideoParams &vp)
 {
     // A scaled-to-fit (VPP) map still needs its own masked shader.
@@ -1650,7 +1650,7 @@ bool Compositor::host_layers(uint64_t owner, int into, int hosted, const Host &h
     if (h.edge.mask_mode == 4) {
         const auto &m = specs[hosted];
         if (!g30_panel(specs[into]) || m.name != "map" || m.width != 1088 || m.height != 480 ||
-            h.rect != kG30Map || h.src != Rect{0, 50, 1088, 360} || h.edge.on() || !h.shown)
+            h.rect != kG30Map || h.src != Rect{0, 40, 1088, 360} || h.edge.on() || !h.shown)
             return refuse("unsupported G30 host geometry");
         if (!mask_effects())
             return refuse("G30 mask unavailable");

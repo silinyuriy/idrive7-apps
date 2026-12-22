@@ -7,13 +7,15 @@
 int main()
 {
     woc::MapRect crop{}, place{};
-    const woc::MapRect source{0, 50, 1088, 360}, dest{144, 76, 1632, 540};
+    const woc::MapRect source{0, 40, 1088, 360}, dest{96, 40, 1728, 572};
     if (!woc::host_crop({0, 0, 1088, 480}, 1632, 720, source, dest, &crop, &place))
         return 1;
-    assert(crop.x == 0 && crop.y == 74 && crop.w == 1632 && crop.h == 542);
+    assert(crop.x == 0 && crop.y == 60 && crop.w == 1632 && crop.h == 540);
+    assert(place.h == (crop.h * place.w + crop.w / 2) / crop.w);
+    assert(place.y + ((430 - crop.y) * place.h + crop.h / 2) / crop.h == 432);
     assert(place.x == dest.x && place.y == dest.y && place.w == dest.w && place.h == dest.h);
     assert(place.x + (816 - crop.x) * place.w / crop.w == 960);
-    std::puts("PASS: FullView decodes 1632x542 at (0,74), marker x=960");
+    std::puts("PASS: FullView decodes 1632x540 at (0,60) into 1728x572, marker (960,432)");
     const woc::MapRect centre{316, 0, 456, 480}, tall{724, 112, 472, 496};
     assert(woc::host_crop({0, 0, 1088, 480}, 1632, 720, centre, tall, &crop, &place));
     assert(crop.x == 474 && crop.y == 0 && crop.w == 684 && crop.h == 720);

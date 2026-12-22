@@ -201,8 +201,8 @@ static Rect R(int x, int y, uint32_t w, uint32_t h)
 static void g30_map(bool packed)
 {
     Host h;
-    h.rect = R(144, 76, 1632, 540);
-    h.src = R(0, 50, 1088, 360);
+    h.rect = R(96, 40, 1728, 572);
+    h.src = R(0, 40, 1088, 360);
     h.edge.mask_mode = 4;
     std::string err;
     Rig other;
@@ -217,6 +217,12 @@ static void g30_map(bool packed)
     r.comp->set_fade_ms(0);
     h.rect.x++;
     ok("G30 refuses shifted map", !r.comp->host_layers(1, r.panel, r.map, h, &err));
+    Host old = h;
+    old.rect = R(144, 76, 1632, 540);
+    old.src = R(0, 50, 1088, 360);
+    ok("G30 refuses previous host bounds", !r.comp->host_layers(1, r.panel, r.map, old, &err));
+    old.rect = R(96, 40, 1728, 572);
+    ok("G30 refuses stale crop in new host", !r.comp->host_layers(1, r.panel, r.map, old, &err));
     h.rect.x--;
     ok("G30 cannot host on HUD", !r.comp->host_layers(1, r.hud, r.map, h, &err));
     ok("G30 guarded panel", r.comp->host_layers(1, r.panel, r.map, h, &err));
@@ -245,7 +251,9 @@ static void g30_map(bool packed)
         for (auto &q : g->shown.quads) {
             if (!q.second.visible || q.second.r != h.rect) continue;
             const auto &m = q.second.uniforms["u_mask"];
-            if (m.size() != 4 || m[0] != 4 || (feather && m[1] != feather) || m[2] != 144 || m[3] != 76) return false;
+            const auto &size = q.second.uniforms["u_mask_sz"];
+            if (size.size() != 2 || size[0] != 1728 || size[1] != 572) return false;
+            if (m.size() != 4 || m[0] != 4 || (feather && m[1] != feather) || m[2] != 96 || m[3] != 40) return false;
             seen = true;
         }
         return seen || !required;

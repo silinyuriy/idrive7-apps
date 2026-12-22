@@ -23,10 +23,10 @@ class SharedRoute extends HudEtaRoute {
     }
 }
 
-// Keep the developer's FullView viewport. Only request it when both video
-// shaders can protect the physical dials without a replacement speed layer.
-const HOST = { target:'map', x:144, y:76, w:1632, h:540,
-    src_x:0, src_y:50, src_w:1088, src_h:360, shown:true };
+// Scale the even 1632x540 crop uniformly to reach both G30 M bezels.
+// The service validates these bounds and requires both mask shaders.
+const HOST = { target:'map', x:96, y:40, w:1728, h:572,
+    src_x:0, src_y:40, src_w:1088, src_h:360, shown:true };
 const TALL = { target:'map', x:724, y:112, w:472, h:496,
     src_x:316, src_y:0, src_w:456, src_h:480, shown:true };
 
@@ -34,7 +34,8 @@ class FullViewClient extends ClusterRender {
     _event(ev) {
         if (ev.ev === 'hello') {
             this.mask = ev.host_mask === 1;
-            this.g30 = ev.host_g30 === 1;
+            // Version 1 accepts only the previous 1632x540 destination.
+            this.g30 = ev.host_g30 === 2;
         }
         super._event(ev);
     }

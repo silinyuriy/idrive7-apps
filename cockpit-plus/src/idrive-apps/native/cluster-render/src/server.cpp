@@ -1347,7 +1347,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"always_packed", "1"},
                                  {"host_edge", "1"},
                                  {"host_mask", "1"},
-                                 {"host_g30", backend_ == "id7" || backend_ == "host" ? "1" : "0"},
+                                 {"host_g30", backend_ == "id7" || backend_ == "host" ? "2" : "0"},
                                  {"preload", "1"},
                                  {"guide_prepare", backend_ == "id7" ? "1" : "0"},
                                  {"others_fps", "1"},

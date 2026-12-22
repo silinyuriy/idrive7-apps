@@ -914,24 +914,24 @@ ignores them, and draws no edge).
 
 ### Hosting from layers
 
-The G30 M full-width map requires `host_g30:1` in the service hello.
-Only a host from layers may request `mask_mode:4`. Its source is
-`map:1088x480` cropped to (0, 50, 1088, 360). Its destination is
-(144, 76, 1632, 540) on the 1920x720 panel, slot 0x203, scene 0x010004f8.
-The service requires a visible host, no additional edge crop and a
-working mask shader. If these conditions fail, the client must keep the
-map in its regular window. Both video layouts leave the perimeter
-numbers clear. The G30 M contour is defined in physical panel pixels.
-The speed and RPM scales use different tangents. The crown starts at
-y=124 under the housing. The bottom is level at y=540 (exclusive)
-except where it meets the two sides. The sign and lower row lie below
-it. Both the rounding and the feather are applied inside the boundary.
-The map is continuous across the dial interiors, with
-alpha capped at 0.22 over the factory speed and gear readouts. Since
-the panel slot is above the instruments, their colours may be tinted.
-The application adds no speed layer. The mask is independent of speed
-data, including when those data are unavailable.
+For the rim-to-rim G30 M map both peers must agree on `host_g30:2` in
+the service hello. Version 1 accepts only the older, inset geometry.
+Clients using either geometry keep the map in its central window on
+a version mismatch or a rejected host. Only a host from layers may
+request `mask_mode:4`. Its source is `map:1088x480` cropped to
+(0, 40, 1088, 360). Its destination is (96, 40, 1728, 572) on the
+1920x720 panel, slot 0x203, scene 0x010004f8. The service requires a
+visible host, no additional edge crop and both working mask shaders.
 
+The 1632x720 phone frame provides an even-aligned 1632x540 crop.
+The video texture retains this resolution. Both shaders evaluate the
+contour in panel pixels using the destination size. The map follows
+the silver arcs and wraps around the top housing. The bottom is level
+at y=595 (exclusive), with the speed-limit sign left clear. The panel
+slot is above the instruments, so the map is limited to 22% opacity
+across the scale numbers, speed and gear readouts. They can take on a
+slight tint. The application adds no speed layer. The mask is independent
+of speed data, including when those data are unavailable.
 
 A client that draws a target with layers only (a cluster theme on `panel`)
 hosts another target there with no scene file: `host` with `into`, the
