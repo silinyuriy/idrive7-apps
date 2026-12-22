@@ -148,24 +148,31 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            // Fixed 1920x720 KOMBI coordinates. Both video paths fade
-            // inward only. Clear the full OEM readouts even if the speed
-            // signal is delayed, missing or spans three digits.
-            float dy = wy - 354.0;
-            float side = 695.0 - ax - 0.0048 * dy * dy;
+            // 1920x720 G30 M. Inner boundary of the dial numbers, notch
+            // and speed sign. All feathering stays inside this contour.
+            float dy = wy - 338.0;
+            float side = 709.0 - ax - (dy < 0.0
+                ? 0.00736 * dy * dy + 26.0 * smoothstep(0.0, 79.0, -dy)
+                : 0.00236 * dy * dy + 30.0 * smoothstep(0.0, 74.0, dy));
             float t = ax * 0.001;
-            float top = wy - (135.0 + (58.0 + 535.0 * t * t) * t * t);
-            float bottom = 588.0 - 61.0 * smoothstep(192.0, 335.0, ax)
-                         - 19.0 * smoothstep(340.0, 478.0, ax)
-                         - 55.0 * smoothstep(537.0, 690.0, ax) - wy;
-            float rim = smin_m(smin_m(side, top, 50.0), bottom, 38.0);
-            // Speed with km/h and underline on the left, gear on the right.
-            float inset = wx < 960.0 ? 250.0 : 265.0;
-            vec2 pad = max(vec2(inset - ax, abs(wy - 362.5) - 46.5), vec2(0.0));
-            float pocket = length(pad) - 37.0;
-            float readout = length(max(vec2(abs(wx - 1483.0) - 62.0, abs(wy - 287.0) - 23.0), vec2(0.0))) - 16.0;
-            float clear = smin_m(pocket, readout, 42.0);
-            ma = smoothstep(0.0, fPx * 0.70, rim) * smoothstep(0.0, 8.0 + 0.54 * fPx, clear);
+            float top = wy - (127.0 + (62.0 + 490.0 * t * t) * t * t);
+            float bottom = 596.0 - 66.0 * smoothstep(114.0, 338.0, ax)
+                         - 19.0 * smoothstep(340.0, 458.0, ax) - wy;
+            float rim = smin_m(smin_m(side, top, 34.0), bottom, 32.0);
+            // 0x203 is above the instruments. Share a continuous map with
+            // the factory readouts without redrawing or tracking speed.
+            float edge = smoothstep(0.0, fPx * 0.60, rim);
+            float wings = smoothstep(44.0, 222.0, ax);
+            float shoulder = smoothstep(86.0, 203.0, abs(wy - 348.0));
+            float dial = wings * (1.0 - 0.90 * shoulder);
+            vec3 ink = clamp(rgb, 0.0, 1.0);
+            // Maintain local contrast through dark and light areas. The
+            // entire centre including the navigation arrow is untouched.
+            vec3 roads = 0.20 * ink + 0.48 * smoothstep(vec3(0.06), vec3(0.37), ink)
+                       + 0.32 * smoothstep(vec3(0.58), vec3(1.0), ink);
+            vec3 lit = mix(roads, vec3(dot(roads, vec3(0.299, 0.587, 0.114))), 0.32);
+            rgb = mix(ink, lit, dial);
+            ma = edge * (1.0 - 0.78 * dial);
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
                 ma = 1.0;
@@ -256,24 +263,31 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            // Fixed 1920x720 KOMBI coordinates. Both video paths fade
-            // inward only. Clear the full OEM readouts even if the speed
-            // signal is delayed, missing or spans three digits.
-            float dy = wy - 354.0;
-            float side = 695.0 - ax - 0.0048 * dy * dy;
+            // 1920x720 G30 M. Inner boundary of the dial numbers, notch
+            // and speed sign. All feathering stays inside this contour.
+            float dy = wy - 338.0;
+            float side = 709.0 - ax - (dy < 0.0
+                ? 0.00736 * dy * dy + 26.0 * smoothstep(0.0, 79.0, -dy)
+                : 0.00236 * dy * dy + 30.0 * smoothstep(0.0, 74.0, dy));
             float t = ax * 0.001;
-            float top = wy - (135.0 + (58.0 + 535.0 * t * t) * t * t);
-            float bottom = 588.0 - 61.0 * smoothstep(192.0, 335.0, ax)
-                         - 19.0 * smoothstep(340.0, 478.0, ax)
-                         - 55.0 * smoothstep(537.0, 690.0, ax) - wy;
-            float rim = smin_m(smin_m(side, top, 50.0), bottom, 38.0);
-            // Speed with km/h and underline on the left, gear on the right.
-            float inset = wx < 960.0 ? 250.0 : 265.0;
-            vec2 pad = max(vec2(inset - ax, abs(wy - 362.5) - 46.5), vec2(0.0));
-            float pocket = length(pad) - 37.0;
-            float readout = length(max(vec2(abs(wx - 1483.0) - 62.0, abs(wy - 287.0) - 23.0), vec2(0.0))) - 16.0;
-            float clear = smin_m(pocket, readout, 42.0);
-            ma = smoothstep(0.0, fPx * 0.70, rim) * smoothstep(0.0, 8.0 + 0.54 * fPx, clear);
+            float top = wy - (127.0 + (62.0 + 490.0 * t * t) * t * t);
+            float bottom = 596.0 - 66.0 * smoothstep(114.0, 338.0, ax)
+                         - 19.0 * smoothstep(340.0, 458.0, ax) - wy;
+            float rim = smin_m(smin_m(side, top, 34.0), bottom, 32.0);
+            // 0x203 is above the instruments. Share a continuous map with
+            // the factory readouts without redrawing or tracking speed.
+            float edge = smoothstep(0.0, fPx * 0.60, rim);
+            float wings = smoothstep(44.0, 222.0, ax);
+            float shoulder = smoothstep(86.0, 203.0, abs(wy - 348.0));
+            float dial = wings * (1.0 - 0.90 * shoulder);
+            vec3 ink = clamp(c, 0.0, 1.0);
+            // Maintain local contrast through dark and light areas. The
+            // entire centre including the navigation arrow is untouched.
+            vec3 roads = 0.20 * ink + 0.48 * smoothstep(vec3(0.06), vec3(0.37), ink)
+                       + 0.32 * smoothstep(vec3(0.58), vec3(1.0), ink);
+            vec3 lit = mix(roads, vec3(dot(roads, vec3(0.299, 0.587, 0.114))), 0.32);
+            c = mix(ink, lit, dial);
+            ma = edge * (1.0 - 0.78 * dial);
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
                 ma = 1.0;

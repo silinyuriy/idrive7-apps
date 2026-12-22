@@ -920,8 +920,12 @@ Only a host from layers may request `mask_mode:4`. Its source is
 (144, 76, 1632, 540) on the 1920x720 panel, slot 0x203, scene 0x010004f8.
 The service requires a visible host, no additional edge crop and a
 working mask shader. If these conditions fail, the client must keep the
-map in its regular window. Both video layouts leave the dial numbers,
-speed and gear areas transparent. The application adds no speed layer.
+map in its regular window. Both video layouts leave the perimeter
+numbers clear. The map is continuous across the dial interiors, with
+alpha capped at 0.22 over the factory speed and gear readouts. Since
+the panel slot is above the instruments, their colours may be tinted.
+The application adds no speed layer. The mask is independent of speed
+data, including when those data are unavailable.
 
 
 A client that draws a target with layers only (a cluster theme on `panel`)

@@ -62,6 +62,7 @@
 #include "../kit/yuv_atlas.h"
 #include "../src/compositor.h"
 #include "../src/curves.h"
+#include "../src/video_layer.h"
 #include "fake_graph.h"
 
 using namespace crs;
@@ -207,10 +208,10 @@ static void g30_map(bool packed)
     Rig other;
     ok("G30 cannot use a different panel scene", !other.comp->host_layers(1, other.panel, other.map, h, &err));
     Rig bad(0, CompositorLimits(), false, true);
-    bad.gpu.reject = "float pocket";
+    bad.gpu.reject = kMaskAtlasFragmentShader;
     ok("G30 refuses the wide host without both shaders", !bad.comp->host_layers(1, bad.panel, bad.map, h, &err));
     Rig packed_error(0, CompositorLimits(), false, true);
-    packed_error.gpu.reject = "float row = byte_of";
+    packed_error.gpu.reject = kMaskBlockFragmentShader;
     ok("G30 refuses an unavailable motion shader", !packed_error.comp->host_layers(1, packed_error.panel, packed_error.map, h, &err));
     Rig r(0, CompositorLimits(), false, true);
     r.comp->set_fade_ms(0);

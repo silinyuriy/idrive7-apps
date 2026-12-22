@@ -41,7 +41,7 @@ async function capture() {
         await page.setContent('<style>body{margin:0;background:#030609}canvas{display:block}</style><main></main>');
 
         const result = await page.evaluate(render, { scene, shaders });
-        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? ['tall'] : [])) {
+        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'] : ['tall']) : [])) {
             await page.locator('#' + id).screenshot({ path: path.join(out, id + '.png') });
         }
         console.log('PASS layer capture, centered vehicle, two mask shaders',result);
@@ -74,10 +74,10 @@ function render({ scene, shaders }) {
     }
 
     // A test street grid and a synthetic phone feed, no baked-in navigation cards.
-    function frame() {
+    function frame(light, crossing) {
         const W=1632,H=720;
         const map = canvas(W, H).getContext('2d');
-        box(map, 0, 0, W, H, 0, gradient(map, '#253b55', '#162840', 0, H));
+        box(map, 0, 0, W, H, 0, light ? '#e7eaed' : gradient(map, '#253b55', '#162840', 0, H));
 
         map.translate(scene.pin,430); map.scale(1.55,1.55); map.translate(-652,-304);
         let seed = 261;
@@ -85,17 +85,17 @@ function render({ scene, shaders }) {
         map.save(); map.translate(500, 300); map.rotate(-0.31);
         for (let x = -700; x < 820; x += 87) {
             for (let y = -600; y < 570; y += 63) {
-                box(map, x, y, 81, 57, 4, rand() > .92 ? '#234f4c' : '#1a304a');
+                box(map, x, y, 81, 57, 4, rand() > .92 ? (light ? '#c1e6c6' : '#234f4c') : (light ? '#f0efed' : '#1a304a'));
                 for (let i = 0; i < 10; i++) {
-                    box(map, x + 5 + rand() * 53, y + 6 + rand() * 36, 6 + rand() * 17, 7, 1, '#2b4259');
+                    box(map, x + 5 + rand() * 53, y + 6 + rand() * 36, 6 + rand() * 17, 7, 1, light ? '#dddcda' : '#2b4259');
                 }
-                line(map, 'M' + (x-3) + ' ' + y + ' v64 M' + x + ' ' + (y-3) + ' h88', '#3a506b', 3);
+                line(map, 'M' + (x-3) + ' ' + y + ' v64 M' + x + ' ' + (y-3) + ' h88', light ? '#ffffff' : '#3a506b', 3);
             }
         }
         map.restore();
         const river = 'M188 -15 C186 95 230 128 326 166 S454 320 339 530';
-        line(map, river, '#416f86', 82); line(map, river, '#0f5478', 74);
-        line(map, river, '#146086', 61);
+        line(map, river, light ? '#b5dce7' : '#416f86', 82); line(map, river, light ? '#84c9ed' : '#0f5478', 74);
+        line(map, river, light ? '#8dcff2' : '#146086', 61);
         const ways = [
             'M-45 316 L535 200 Q588 188 637 187 L876 166 Q902 163 916 141 L1040 -20',
             'M190 530 L538 397 L632 389 Q665 385 652 299 L648 116 L650 -10',
@@ -106,14 +106,18 @@ function render({ scene, shaders }) {
             'M728 -10 L720 114 L770 237 L770 510', 'M22 -20 L75 97 L160 268 L270 513'
         ];
         ways.forEach((road, i) => {
-            line(map, road, '#13253e', i < 3 ? 17 : 10);
-            line(map, road, i < 3 ? '#597492' : '#425e7a', i < 3 ? 12 : 7);
-            if (i < 3) line(map, road, '#384e6b', 1.5);
+            line(map, road, light ? '#d1ccca' : '#13253e', i < 3 ? 17 : 10);
+            line(map, road, light ? '#ffffff' : (i < 3 ? '#597492' : '#425e7a'), i < 3 ? 12 : 7);
+            if (i < 3) line(map, road, light ? '#e9e9eb' : '#384e6b', 1.5);
         });
+        if (crossing) {
+            line(map,'M-40 270 L530 253 L800 254 L1140 278','#fff',28);
+            line(map,'M-40 270 L530 253 L800 254 L1140 278','#ff6600',13);
+        }
         function street(x, y, name, angle) {
             map.save(); map.translate(x, y); map.rotate(angle);
-            map.shadowColor = '#031023'; map.shadowBlur = 3;
-            label(map, 0, 0, name, 13, '#c2d6ec'); map.restore();
+            map.shadowColor = light ? '#ffffff' : '#031023'; map.shadowBlur = 3;
+            label(map, 0, 0, name, 13, light ? '#273334' : '#c2d6ec'); map.restore();
         }
         street(582, 226, 'бульвар Мира', -.18);
         street(842, 148, scene.mapsPanel ? 'Невский проспект' : 'ул. Садовая', -.085);
@@ -128,7 +132,7 @@ function render({ scene, shaders }) {
         map.fillStyle='#fff'; map.fill(new Path2D('M652 285 L666 318 L652 312 L638 318 Z'));
         return map.canvas;
     }
-    const phone=frame();
+    let phone=frame();
     const metrics = {};
     // 1920 x 720 M-style fixture matched to G30 dial positions. Guard entire
     // label boxes, including blank pixels, before drawing any mock instruments.
@@ -145,8 +149,8 @@ function render({ scene, shaders }) {
     const protectedAreas = [
         ...kmh.concat(kmhRef).map(([x,y])=>[x-44,y-21,88,42]),
         ...rpm.concat(rpmRef).map(([x,y])=>[x-26,y-25,52,50]),
-        [292,298,445,129], [1205,298,407,129], [758,76,404,48],
-        [478,532,144,141], [1320,543,128,64], [1420,514,137,47], [1414,264,139,36],
+        [758,76,404,48],
+        [478,532,144,141], [1320,543,128,64], [1420,514,137,47],
         [360,598,1200,18], [1320,637,142,71]
     ];
     // Count the union so that overlaps between the two calibrations
@@ -169,6 +173,7 @@ function render({ scene, shaders }) {
         }
         return guardedPixels.length;
     }
+    const readouts = [[292,298,445,129],[1205,298,407,129],[1414,264,139,36]];
     const blockAlpha = new Map();
     function draw(mode, rect) {
 
@@ -233,20 +238,43 @@ function render({ scene, shaders }) {
             if (gl.getError()) throw Error(mode + ' GL error');
             if (wide) {
                 metrics.protected = checkProtected((x,y)=>alpha(x,y)===0);
+                let peak=0, start=-1, last=-1;
+                for(const [x,y,w,h] of readouts) for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) {
+                    const a=alpha(i,j);
+                    if (a>peak) peak=a;
+                    if(a>56)throw Error('map over instruments '+[i,j,a,width]);
+                }
+                for (let x=0;x<1920;++x) if (alpha(x,360)) {
+                    if (start<0) start=x;
+                    if (last>=0 && last!==x-1) throw Error('gap at '+x);
+                    last=x;
+                }
+                // Guard against even a single transparent pixel cutting
+                // through the lateral band, including the entire speed.
+                for (let y=298;y<=426;y++) for (let x=320;x<1600;x++) {
+                    if (!alpha(x,y)) throw Error('map hole '+[x,y,width]);
+                    if (x>=360 && x<=736 && alpha(x,y)!==56)
+                        throw Error('speed backing '+[x,y,width,alpha(x,y)]);
+                }
+                if (start>266 || last<1653) throw Error('map too narrow');
+                metrics.middle=last-start+1;
+                metrics.peak=peak;
                 // A change of packing between stationary and moving frames
                 // must never expose a different part of the panel.
                 const pixels = block ? new Uint8Array(W*H) : blockAlpha.get(width);
-                let visible=0;
+                let visible=0, coverage=0;
                 for (let i=0;i<W*H;i++) {
                     const a=buf[i*4+3];
                     if (block) pixels[i]=a;
                     else if (a!==pixels[i]) throw Error('video masks differ at '+i);
+                    if (a) coverage++;
                     if (a>=128) visible++;
                 }
                 if (block) blockAlpha.set(width,pixels);
                 else if (width===52) {
-                    metrics.visible=visible;
-                    if (visible<250000) throw Error('lost wide map area');
+                    metrics.coverage=coverage;
+                    metrics.halfOpacity=visible;
+                    if (coverage<500000 || visible<190000) throw Error('lost wide map area');
                 }
                 if (alpha(960,360)!==255 || [[440,235],[1480,235],[440,502],[1480,502]].some(([x,y])=>!alpha(x,y)))
                     throw Error('lost full-width picture '+width);
@@ -266,9 +294,9 @@ function render({ scene, shaders }) {
     if(scene.mapsPanel && (scene.host.mask_mode!==4 || scene.cutouts))
         throw Error('expected protected G30 host without legacy cutouts');
     draw('block',scene.host);
-    // The mock car is parked. These outlines exercise the wide, upright
+    // The speed values in this fixture exercise the wide, upright
     // glyph boxes from a G30 M cluster. No font or speed data goes to Maps.
-    function parkedCluster(c) {
+    function mockCluster(c,velocity) {
         const pearl='#fbfaf7', silver='#b6bac3';
         // A simple geometry fixture for the 0–330 and 0–8 scales.
         const digits = [
@@ -342,8 +370,8 @@ function render({ scene, shaders }) {
                 number(right?k:k*30,u,v,right?30:21,right?30:21,3);
             });
         }
-        // Upright parked zero, left unit, speed underline and lower status strip.
-        number(0,589,356,77,60,0);
+        // Upright readout, units, underline and lower status strip.
+        number(velocity,589-(String(velocity).length-1)*42,356,77,60,7);
         label(c,641,375,'km/h',27,pearl,600,'left');
         line(c,'M305 402 H717',silver,3);
         c.fillStyle=pearl; c.fill(new Path2D('M298 396H353L361 404H306Z'));
@@ -360,15 +388,32 @@ function render({ scene, shaders }) {
         label(c,230,656,'643 км',37,pearl,600);
         label(c,391,656,'18:30',37,pearl,500);
         c.fillStyle=pearl;
-        c.fill(new Path2D('M1443 673V641H1478Q1487 641 1487 648V655Q1487 662 1478 662H1455V673ZM1455 648V655H1475V648Z'),'evenodd');
+        const drive='M1443 673V641H1477Q1487 641 1487 651V663Q1487 673 1477 673ZM1455 648V666H1475V648Z';
+        const park='M1443 673V641H1478Q1487 641 1487 648V655Q1487 662 1478 662H1455V673ZM1455 648V655H1475V648Z';
+        c.fill(new Path2D(velocity ? drive : park),'evenodd');
         for(let j=0;j<3;j++)line(c,'M1495 '+(649+j*8)+'h16l12 5',silver,4);
         label(c,1638,656,'+7,5 °C',36,pearl,500);
         box(c,758,-46,404,168,38,'#030507');
     }
 
-    function cluster(mode, rect, preset) {
+    // Check readout contrast after compositing, including a bright
+    // road crossing the speed. This measures fixture pixels, not nits.
+    function readoutContrast(before, after) {
+        const luma = (v,i) => 0.299*v[i]+0.587*v[i+1]+0.114*v[i+2];
+        let ink=255, bg=0, bright=0, dark=0;
+        for(let y=322;y<=390;y++) for(let x=375;x<=711;x++) {
+            const i=4*(y*1920+x), base=luma(before,i), pixel=luma(after,i);
+            if(base>=232) { ink=Math.min(ink,pixel); bright++; }
+            if(base<=45) { bg=Math.max(bg,pixel); dark++; }
+        }
+        if(!bright || !dark || ink<178 || ink-bg<95 || bg>93)
+            throw Error('instrument contrast '+[bright,dark,ink,bg]);
+        return [Math.floor(ink),Math.ceil(bg)];
+    }
+
+    function cluster(mode, rect, preset, id, velocity=0) {
         const W=rect.w,H=rect.h;
-        const c = canvas(1920,720,preset==='native'?'native':preset==='tall_panel'?'tall':mode).getContext('2d');
+        const c = canvas(1920,720,id || (preset==='native'?'native':preset==='tall_panel'?'tall':mode)).getContext('2d');
         box(c,0,0,1920,720,0,gradient(c,'#060b12','#010205'));
         const video = draw(mode,rect);
         const guarded = rect.mask_mode===4;
@@ -396,7 +441,7 @@ function render({ scene, shaders }) {
             c.drawImage(video,rect.x,rect.y);
             c.restore();
         } else if (!guarded) c.drawImage(video,rect.x,rect.y);
-        if (scene.mapsPanel) parkedCluster(c);
+        if (scene.mapsPanel) mockCluster(c,velocity);
         else {
             const white="#f4fbff", cool="#acc4d5", blue="#48d4fa";
             for (const right of [false,true]) {
@@ -450,6 +495,7 @@ function render({ scene, shaders }) {
                 const i=4*(y*1920+x);
                 return stock[i]===final[i] && stock[i+1]===final[i+1] && stock[i+2]===final[i+2];
             });
+            if (scene.mapsPanel) metrics['inkBg'+velocity]=readoutContrast(stock,final);
         }
     }
     const rect={x:416,y:120,w:1088,h:480};
@@ -457,6 +503,12 @@ function render({ scene, shaders }) {
     cluster('fullscreen',scene.host,'fullview_dials');
     if(scene.tall) cluster('fullscreen',scene.tall,'tall_panel');
     cluster('standard',rect,'native');
+    if (scene.mapsPanel && scene.tall) {
+        phone=frame(true,false);
+        cluster('fullscreen',scene.host,'fullview_dials','day',108);
+        phone=frame(false,true);
+        cluster('fullscreen',scene.host,'fullview_dials','crossing',88);
+    }
     return metrics;
 }
 capture().catch(e=>{console.error(e);process.exitCode=1;});

@@ -159,7 +159,7 @@ def main():
         for name, ver in c.get('requires', {}).items():
             # Only the standalone Maps app requires the guarded G30 host.
             old_host = (c['id'] in ('id7_cockpit_plus', 'waze-on-cluster') and name == 'cluster-render'
-                        and ver == '2.9.1011' and versions.get(name) == '2.9.1013')
+                        and ver == '2.9.1011' and versions.get(name) == '2.9.1014')
             check(versions.get(name) == ver or old_host or name == 'mgu-deploy', name + ' ' + ver)
     check({f.name for f in DIST.glob('*.tgz')} == {c['artifact']['name'] for c in entries}, 'stale package')
     target = DIST / 'catalog.json'
