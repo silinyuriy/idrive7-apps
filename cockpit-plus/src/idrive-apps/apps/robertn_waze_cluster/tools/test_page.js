@@ -502,12 +502,12 @@ async function main() {
         assert(byName.panel_up.visible && byName.panel_down.visible);
         byName.panel_posStep.pick(0);
         byName.panel_right.press();
-        assert.strictEqual(panel.values.turnCardTextOffsetX,42);
-        assert(byName.panel_position.text.includes('X +42') && byName.panel_position.text.includes('Y +118'));
+        assert.strictEqual(panel.values.turnCardTextOffsetX,41);
+        assert(byName.panel_position.text.includes('X +41') && byName.panel_position.text.includes('Y +118'));
         capturePanel('.pos');
         byName.panel_section.pick(0);
         assert.strictEqual(byName.panel_turnCardTextOffsetX.cells.SelectedItem,7);
-        assert(byName.panel_turnCardTextOffsetX.shown().includes('+42'));
+        assert(byName.panel_turnCardTextOffsetX.shown().includes('+41'));
         byName.panel_navToPos.press();
         byName.panel_posTarget.pick(0);
         byName.panel_posStep.pick(1);
@@ -562,10 +562,36 @@ async function main() {
         assert.strictEqual(panel.values.mapBezelFeatherCustomPx,44);
         byName.panel_section.pick(6);
         byName.panel_down.press();
-        assert.strictEqual(panel.values.turnCardNudgeY,128);
+        assert.strictEqual(panel.values.wideTurnY,4); // lower travel stops above the BMW speed
+        byName.panel_reset.press();
+        byName.panel_posStep.pick(2);
+        for (let i=0;i<5;i++) {
+            await sleep(110);
+            byName.panel_right.press();
+            byName.panel_right.press(); // duplicate ACTION
+        }
+        assert.strictEqual(panel.values.wideTurnX,400);
+        byName.panel_down.press();
+        assert.strictEqual(panel.values.wideTurnY,80);
+        byName.panel_posStep.pick(0);
+        await sleep(110);
+        byName.panel_right.press();
+        assert.strictEqual(panel.values.wideTurnX,401);
+        capturePanel('.wide');
+        assert.strictEqual(JSON.parse(fs.readFileSync(panel.file)).values.wideTurnX,401);
+        byName.panel_posTarget.pick(2);
+        byName.panel_down.press();
+        assert.strictEqual(panel.values.wideEtaY,1);
+        assert.strictEqual(panel.values.wideTurnY,80);
+        byName.panel_reset.press();
+        assert.strictEqual(panel.values.wideEtaY,0);
+        assert.strictEqual(panel.values.wideTurnX,401);
+        await sleep(440);
+        byName.panel_posTarget.pick(0);
+        byName.panel_posStep.pick(1);
         byName.panel_reset.press();
         assert.strictEqual(panel.values.turnCardNudgeY,118);
-        assert.strictEqual(panel.values.turnCardTextOffsetX,42);
+        assert.strictEqual(panel.values.turnCardTextOffsetX,41);
         byName.panel_resetAll.press();
         assert.strictEqual(panel.values.turnCardTextOffsetX,0);
         assert.strictEqual(JSON.parse(fs.readFileSync(panel.file)).values.mapBezelFeatherCustomPx,44);

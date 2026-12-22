@@ -134,7 +134,13 @@ float smin_m(float a, float b, float k) {
     return mix(b, a, h) - k * h * (1.0 - h);
 }
 void main() {
+    // Only the G30 fullscreen picture. Its 572 px host ends at y=612,
+    // but the opaque map ends at 595 - 18 = 577 in the widest feather.
+    // Fit the entire phone crop above that line, including its last row.
+    // The filter clamps at the last texel under the rim. Keep v_uv for
+    // the fixed instrument mask (and its camera cutout).
     vec2 l = v_uv * u_size;
+    if (u_mask.x > 3.5) l.y *= 572.0 / 536.0;
     float th = u_size.y * 1.5;
     vec2 c = clamp(vec2(l.x * 0.5 + 0.25, l.y * 0.5), vec2(0.5), u_size * 0.5 - 0.5);
     float y = texture2D(u_image, vec2(v_uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th)).r;
@@ -269,7 +275,14 @@ vec3 rgb565(float lo, float hi) {
     return vec3(r / 31.0, g / 63.0, b / 31.0);
 }
 void main() {
-    vec2 p = clamp(floor(v_uv * u_size), vec2(0.0), u_size - 1.0);
+    // Only the G30 fullscreen picture. Its 572 px host ends at y=612,
+    // but the opaque map ends at 595 - 18 = 577 in the widest feather.
+    // Fit the entire phone crop above that line, including its last row.
+    // The filter clamps at the last texel under the rim. Keep v_uv for
+    // the fixed instrument mask (and its camera cutout).
+    vec2 l = v_uv * u_size;
+    if (u_mask.x > 3.5) l.y *= 572.0 / 536.0;
+    vec2 p = clamp(floor(l), vec2(0.0), u_size - 1.0);
     vec2 blk = floor(p / 4.0);
     vec2 q = p - blk * 4.0;
     vec2 tex = vec2(u_size.x * 0.5, u_size.y * 0.25);

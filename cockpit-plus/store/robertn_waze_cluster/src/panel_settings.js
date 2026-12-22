@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 'use strict';
 const fields = require('./panel_fields.js');
+const { wideNav } = require('./panel_layout_config.js');
+const wideOffsets = ['wideTurnX','wideTurnY','wideEtaX','wideEtaY'];
 const state = 'ST_OnlineApps_WazeClusterPanel';
 const targets = {
     turn_card: ['turnCardNudgeX','turnCardNudgeY'],
@@ -26,6 +28,19 @@ function positionAvailable(v) {
     return v.clusterTurnCard;
 }
 function limits(v,k) {
+    if (wideOffsets.includes(k)) return wideNav(v,k.startsWith('wideTurn'))[k.slice(-1)];
+    if (v.mapHostMode === 'fullview_dials' && (k === 'clusterNudgeX' || k === 'clusterNudgeY')) {
+        // Group travel ends when either visible card reaches an obstacle.
+        // Leave the two individual positions intact on group reset.
+        const axis=k.slice(-1), range=bounds[k].slice();
+        for (const turn of [true,false]) {
+            if (!(turn ? v.clusterTurnCard : v.clusterEtaPill)) continue;
+            const nav=wideNav(Object.assign({},v,{clusterEtaPill:false}),turn), from=v[k]-nav['offset'+axis];
+            range[0]=Math.max(range[0],nav[axis][0]+from);
+            range[1]=Math.min(range[1],nav[axis][1]+from);
+        }
+        return range;
+    }
     // BMW owns the area immediately to the left of D.
     return k === 'gearNudgeX' && v.gearDisplay === 'next_to_d' ? [0,52] : bounds[k];
 }
@@ -63,6 +78,11 @@ function available(k,v,enabled) {
 // The 1088x480 stock map starts below the camera housing. Keep its Y
 // adjustment separate so the panel's G30 offset does not move it down twice.
 function axes(v) {
+    if (v.mapHostMode === 'fullview_dials') {
+        if (v.posTarget === 'turn_card') return ['wideTurnX','wideTurnY'];
+        if (v.posTarget === 'turn_card_text') return ['turnCardTextOffsetX','wideTurnY'];
+        if (v.posTarget === 'eta_pill') return ['wideEtaX','wideEtaY'];
+    }
     const [x,y] = targets[v.posTarget];
     return [x, v.mapHostMode === 'native' && y === 'turnCardNudgeY' ? 'nativeTurnCardNudgeY' : y];
 }
@@ -83,10 +103,23 @@ function validate(input) {
         out[k] = (f.options ? f.options.includes(v[k]) : typeof v[k] === 'boolean') ? v[k] : f.value;
     });
     Object.keys(bounds).forEach(k => {
-        const range = limits(out,k);
+        const range = k.startsWith('clusterNudge') ? bounds[k] : limits(out,k);
         out[k] = Number.isInteger(v[k]) ? Math.max(range[0], Math.min(range[1], v[k])) :
             origin(k);
     });
+    // Retain the selected step category across upgrades. The old
+    // narrow-mode offsets stay local to those modes.
+    if (v.posStep === '2') out.posStep = '1';
+    if (v.posStep === '30') out.posStep = '80';
+    for (const k of wideOffsets) out[k] = Number.isInteger(v[k]) ? v[k] : 0;
+    if (out.mapHostMode === 'fullview_dials') {
+        for (const turn of [true,false]) {
+            const name = turn ? 'wideTurn' : 'wideEta';
+            const nav = wideNav(out,turn);
+            out[name+'X'] = nav.offsetX;
+            out[name+'Y'] = nav.offsetY;
+        }
+    }
     return out;
 }
 function feather(v) {
@@ -98,13 +131,15 @@ function move(v, key) {
         const g30 = key === 'g30Turn';
         return { clusterTurnCard:true, turnCardScale:'standard', turnCardTriggerM:g30 ? 'always' : '350',
             turnCardAlign:g30 ? 'route_center' : 'auto_fit', turnCardPlate:g30 ? 'glass' : 'glass_light',
-            turnCardTextOffsetX:0, turnCardNudgeX:0, nativeTurnCardNudgeY:0, turnCardNudgeY:118 };
+            wideTurnX:0, wideTurnY:0, turnCardTextOffsetX:0, turnCardNudgeX:0, nativeTurnCardNudgeY:0, turnCardNudgeY:118 };
     }
     if (key === 'reset' || key === 'resetAll') {
-        (key === 'reset' ? on : Object.keys(bounds)).forEach(k => { delta[k] = origin(k); });
+        (key === 'reset' ? on : Object.keys(bounds).concat(wideOffsets)).forEach(k => { delta[k] = origin(k); });
     } else if (['up','down','left','right'].includes(key)) {
         const axis = on[key === 'left' || key === 'right' ? 0 : 1];
-        if (axis) delta[axis] = v[axis] + (key === 'up' || key === 'left' ? -1 : 1) * Number(v.posStep);
+        const [min,max] = limits(v,axis);
+        const dir = key === 'up' || key === 'left' ? -1 : 1;
+        delta[axis] = Math.max(min, Math.min(max, v[axis] + dir * Number(v.posStep)));
     }
     return delta;
 }

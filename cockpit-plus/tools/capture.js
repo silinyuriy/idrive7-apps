@@ -126,11 +126,22 @@ function render({ scene, shaders }) {
         street(732, 279, 'ул. Мостовая', -.16);
         street(418, 155, 'набережная', .18);
         const route = 'M652 304 L649 201 Q648 187 666 185 L870 166 Q902 163 916 141 L1040 -20';
-        line(map, route, '#003a87', 15); line(map, route, '#07cdff', 10); line(map, route, '#7cefff', 3);
+        // Input pixels only. The client never places a substitute GPS pin.
+        const yellow=scene.mapsPanel && pinY>500;
+        line(map, route, yellow?'#155535':'#003a87',15);
+        line(map, route, yellow?'#69dc42':'#07cdff',10);
+        line(map, route, yellow?'#a1f858':'#7cefff',3);
         line(map, 'M649 227 L649 200 Q648 187 666 185 L710 181 M699 171 L710 181 L701 192', '#fff', 5);
-        map.beginPath(); map.arc(652, 304, 25, 0, Math.PI*2); map.fillStyle='#135cde'; map.fill();
-        map.strokeStyle='#72c9ff'; map.lineWidth=2; map.stroke();
-        map.fillStyle='#fff'; map.fill(new Path2D('M652 285 L666 318 L652 312 L638 318 Z'));
+        if (yellow) {
+            const arrow = new Path2D('M652 280 L671 322 L652 314 L633 322 Z');
+            map.strokeStyle='#1b2230'; map.lineJoin='round'; map.lineWidth=7; map.stroke(arrow);
+            map.strokeStyle='#fff'; map.lineWidth=3.5; map.stroke(arrow);
+            map.fillStyle='#ffce00'; map.fill(arrow);
+        } else {
+            map.beginPath(); map.arc(652, 304, 25, 0, Math.PI*2); map.fillStyle='#135cde'; map.fill();
+            map.strokeStyle='#72c9ff'; map.lineWidth=2; map.stroke();
+            map.fillStyle='#fff'; map.fill(new Path2D('M652 285 L666 318 L652 312 L638 318 Z'));
+        }
         return map.canvas;
     }
     let phone=frame();
@@ -394,7 +405,7 @@ function render({ scene, shaders }) {
         if (wide && !block && !metrics.panFrames) {
             const original=new Uint8Array(yuv.buffer), shifted=original.slice();
             const mask=blockAlpha.get(52);
-            const centre=offset(960,Math.round(rect.y+(pinY-src.y)*rect.h/src.h));
+            const centre=offset(960,Math.round(rect.y+(pinY-src.y)*536/src.h));
             let changed=false;
             metrics.panFrames=0;
             for (const step of [4,16,32,64,96,128,64,0]) {
@@ -447,6 +458,23 @@ function render({ scene, shaders }) {
             gl.deleteTexture(base);
         }
         if (block && wide) {
+            // Alternating RGB565 bands near the bottom of the phone picture.
+            // A full-height UV transform would clip both of the last bands.
+            const test=new Uint8Array(W*H/2);
+            for (let py=H-24;py<H;py+=4) {
+                const colour=py===H-4 ? 0xffe0 : 0x07e0;
+                for(let k=py*W/2;k<(py+4)*W/2;k+=8) {
+                    test[k]=colour&255;
+                    test[k+1]=colour>>8;
+                }
+            }
+            gl.texSubImage2D(tex,0,0,0,W/2,H/4,gl.RGBA,gl.UNSIGNED_BYTE,test);
+            gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+            gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+            for (const [y,r,g] of [[548,0,0],[566,0,255],[574,255,255]]) {
+                const p=offset(960,y);
+                if (buf[p]!==r || buf[p+1]!==g || buf[p+2]!==0) throw Error('packed lower edge '+[y,...buf.slice(p,p+3)]);
+            }
             // A flat field can expose the readout guard even when the map
             // has no holes. Check the blended colour on the dark panel between
             // the arcs. Use equal RGB565 endpoints for every four-pixel block.
@@ -477,9 +505,9 @@ function render({ scene, shaders }) {
         }
         if (wide) metrics[mode+'Widths'] = widths.length;
         if (!block) {
-            const x=rect.x+(scene.pin-src.x)*rect.w/src.w, y=Math.round(rect.y+(pinY-src.y)*rect.h/src.h);
+            const x=rect.x+(scene.pin-src.x)*rect.w/src.w, y=Math.round(rect.y+(pinY-src.y)*(wide?536:rect.h)/src.h);
             const j=offset(960,y);
-            if(x!==960 || buf[j]<230 || buf[j+2]<230) throw Error('vehicle marker '+mode+' '+[x,y,buf[j]]);
+            if(x!==960 || buf[j]<230 || (wide && scene.mapsPanel ? buf[j+1]<180 || buf[j+2]>45 : buf[j+2]<230)) throw Error('vehicle marker '+mode+' '+[x,y,buf[j]]);
         }
         metrics[rect===scene.tall?'tall':mode]=[surface.width,surface.height];
         if (wide && !metrics[mode+'Fields']) {
@@ -830,8 +858,18 @@ function render({ scene, shaders }) {
                 const i=4*(y*1920+x);
                 return stock[i]===final[i] && stock[i+1]===final[i+1] && stock[i+2]===final[i+2];
             });
-            const x=960, y=Math.round(rect.y+(pinY-180)*rect.h/540), j=4*(y*1920+x);
-            if (final[j]<225 || final[j+2]<225 || y+43>594) throw Error('marker covered '+[velocity,y]);
+            const x=960, y=Math.round(rect.y+(pinY-180)*536/540), j=4*(y*1920+x);
+            // Inspect the tip and both rear corners after the final composite.
+            for (const [dx,dy] of [[0,0],[0,-26],[-23,22],[23,22]]) {
+                const k=j+4*(dy*1920+dx);
+                if (final[k]<225 || final[k+1]<175 || final[k+2]>50 || y+33>576)
+                    throw Error('marker covered '+[velocity,y,dx,dy,...final.slice(k,k+3)]);
+            }
+            for (let py=298;py<=405;py++) for (let px=292;px<737;px++) {
+                const i=4*(py*1920+px);
+                for(let c=0;c<3;c++) if (stock[i+c]>180 && final[i+c]<stock[i+c])
+                    throw Error('speed or BMW underline covered '+[px,py]);
+            }
             metrics['marker'+velocity]=[pinY,y];
             for (let sy=588;sy<598;sy++) {
                 const f=4*(sy*1920+547);
@@ -844,13 +882,13 @@ function render({ scene, shaders }) {
     }
     const rect={x:416,y:120,w:1088,h:480};
     cluster('standard',rect,'center_panel');
-    if (scene.mapsPanel) { pinY=624; phone=frame(); }
+    if (scene.mapsPanel) { pinY=657; phone=frame(); }
     cluster('fullscreen',scene.host,'fullview_dials');
     pinY=430; phone=frame();
     if(scene.tall) cluster('fullscreen',scene.tall,'tall_panel');
     cluster('standard',rect,'native');
     if (scene.mapsPanel && scene.tall) {
-        pinY=650; phone=frame(true,false);
+        pinY=686; phone=frame(true,false);
         cluster('fullscreen',scene.host,'fullview_dials','day',108);
         pinY=570; phone=frame(false,true);
         cluster('fullscreen',scene.host,'fullview_dials','crossing',88);

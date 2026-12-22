@@ -4,7 +4,7 @@
 const assert = require('assert');
 const { PanelPriority, PanelTelemetry } = require('../src/panel_telemetry');
 const { SharedNavigation, PanelTracker } = require('../src/panel_navigation');
-const { fields, validate, feather, move } = require('../src/panel_settings');
+const { fields, validate, feather, move, available } = require('../src/panel_settings');
 const { allow } = require('../src/panel_inputs');
 const { OverlayRenderer } = require('../src/panel_renderer');
 const { samples } = require('./fixtures/recorded-carplay-maneuvers.json');
@@ -278,7 +278,9 @@ function layout(){
                 // Check every panel widget (including optional instruments)
                 // against the OEM readout and tachometer. Compare
                 // display bounds, not the unscaled drawing buffer.
-                assert(r.x+r.w<=292 || r.x>=737 || r.y+r.h<=298 || r.y>=427,
+                // The G30 underline ends on row 404. Keep a clear pixel below it.
+                const low = name==='eta_pill' || name==='guidance_turn_card' ? 406 : 427;
+                assert(r.x+r.w<=292 || r.x>=737 || r.y+r.h<=298 || r.y>=low,
                     'BMW speed collision: '+name+' '+JSON.stringify(r));
                 assert(r.x+r.w<=1590 || r.x>=1750 || r.y+r.h<=199 || r.y>=490,
                     'tachometer collision: '+name+' '+JSON.stringify(r));
@@ -298,9 +300,9 @@ function layout(){
         seen[tracker.guide.kind]=(seen[tracker.guide.kind]||0)+1;
         paint(cfg);
         const box=renderer.layers.guidance_turn_card.rect;
-        assert(box.x+box.w/2===960 && box.y>=130);
+        assert.deepStrictEqual([box.x+box.w/2,box.y+box.h],[589,294]);
         const etaBox = renderer.layers.eta_pill.rect;
-        assert(etaBox.x+etaBox.w<=888 && etaBox.y>=429 && etaBox.y+etaBox.h<=530);
+        assert.deepStrictEqual([etaBox.x+etaBox.w/2,etaBox.y],[589,409]);
     }
     assert.deepStrictEqual(seen,{turn:90,branch:41,roundabout:13,destination:5});
     const corner=turn(85,'RIGHT');
@@ -337,7 +339,7 @@ function layout(){
         paint(validate(Object.assign({},base,{clusterEtaPill:false})));
         assert(digest(top)===initialTop && !digest(bottom));
         for (const target of ['turn_card','turn_card_text','eta_pill','cluster_all']) {
-            const a=Object.assign({},base,{posTarget:target,posStep:'2'});
+            const a=Object.assign({},base,{posTarget:target,posStep:'1'});
             for(const step of ['left','right','up','down']) {
                 const b=validate(Object.assign({},a,move(a,step)));
                 paint(b);
@@ -405,12 +407,70 @@ function layout(){
         const a = validate({mapHostMode:'fullview_dials',etaPillScale:scale,etaPillNudgeY:offset,clusterNudgeY:offset,etaPillNudgeX:offset});
         paint(a);
         const pill=renderer.layers.eta_pill.rect;
-        assert(pill.y>=429 && pill.y+pill.h<=530 && pill.x+pill.w<=888 && pill.x>=307);
+        assert(pill.y>=406 && pill.y+pill.h<=530 && pill.x+pill.w<=888 && pill.x>=386);
         paint(Object.assign({},a,{instruments:true,gearDisplay:'below_speed'}));
         const top=renderer.layers.eta_pill.rect;
-        assert(top.x>=320 && top.x+top.w<=618 && top.y>=216 && top.y+top.h<=295);
-        assert(top.x+top.w < renderer.layers.guidance_turn_card.rect.x);
+        assert(top.x>=644 && top.y>=406 && top.y+top.h<=530);
+        assert(top.y > renderer.layers.guidance_turn_card.rect.y+renderer.layers.guidance_turn_card.rect.h);
     }
+    // Exercise both quads on the real renderer and compare the panel
+    // layer sent to the compositor, including the 1 px adjustments.
+    let moves=0;
+    for (const turn of [true,false]) for (const scale of fields.turnCardScale.options) {
+        const name = turn ? 'guidance_turn_card' : 'eta_pill';
+        const other = turn ? 'eta_pill' : 'guidance_turn_card';
+        const posTarget = turn ? 'turn_card' : 'eta_pill';
+        const prefix = turn ? 'wideTurn' : 'wideEta';
+        const start = validate({mapHostMode:'fullview_dials',turnCardScale:scale,etaPillScale:scale,posTarget});
+        const read = () => Object.assign({},sent[renderer.layers[name].ref]);
+        paint(start);
+        const first=read(), fixed=digest(other);
+        for (const step of ['1','10','80']) {
+            let v=Object.assign({},start,{posStep:step});
+            // Travel away from the initial position, then back toward it.
+            for (const dir of ['right',turn?'down':'up','left',turn?'up':'down']) {
+                const horiz=dir==='right'||dir==='left';
+                const key=horiz?'x':'y', side=horiz?'y':'x';
+                const before=read();
+                const d=move(v,dir);
+                v=validate(Object.assign({},v,d));
+                paint(v);
+                const after=read(), delta=after[key]-before[key];
+                assert(Math.abs(delta)<=Number(step) && before[side]===after[side]);
+                if (dir==='right') assert.strictEqual(delta,Number(step));
+                assert.strictEqual(digest(other),fixed);
+                ++moves;
+            }
+            paint(start);
+        }
+        let v=Object.assign({},start,{posStep:'80'});
+        for (let n=0;n<12;n++) v=validate(Object.assign({},v,move(v,'right')));
+        paint(v);
+        assert(read().x-first.x>=400, [posTarget,scale,read().x,first.x].join(' '));
+        assert(!available('right',v,true));
+        assert.deepStrictEqual(validate(Object.assign({},v,move(v,'right'))),v);
+        const saved=validate(JSON.parse(JSON.stringify(v)));
+        assert.strictEqual(saved[prefix+'X'],v[prefix+'X']);
+        assert.strictEqual(validate(Object.assign({},saved,move(saved,'reset')))[prefix+'X'],0);
+        assert.strictEqual(validate(Object.assign({},saved,{mapHostMode:'native'}))[prefix+'X'],v[prefix+'X']);
+        for (const instruments of [true,false]) for (const x of [-5000,0,350,489,5000]) {
+            for (const y of [-5000,-150,0,130,5000]) {
+                const state=validate(Object.assign({},start,{instruments,[prefix+'X']:x,[prefix+'Y']:y}));
+                assert.deepStrictEqual(validate(state),state,'layout must survive restart');
+                paint(state);
+                const r=read();
+                const t=sent[renderer.layers[other].ref];
+                assert(r.x>=t.x+t.w || t.x>=r.x+r.w || r.y>=t.y+t.h || t.y>=r.y+r.h,
+                    'overlapping guidance '+JSON.stringify([posTarget,scale,instruments,x,y,r,t]));
+                assert(r.x>=386 && r.x+r.w<=1408 && r.y>=166 && r.y+r.h<=530);
+                assert(r.x>=1028 || r.x+r.w<=892 || r.y+r.h<=472,'covers low GPS pointer');
+                assert(!instruments || r.x>=644 || r.y+r.h<=406,'over optional readings');
+                assert(r.x+r.w<=1200 || r.y+r.h<=298 || r.y>=430,'over right dial');
+                ++moves;
+            }
+        }
+    }
+    console.log('PASS',moves,'G30 position, boundary and scale cases');
     // The pure stock dial mode is a real 1088x480 map surface, not OFF.
     paint(validate({mapHostMode:'native'}));
     for (const n of ['map_turn_card','map_eta_pill']) {
@@ -478,6 +538,12 @@ function upstream() {
         const spec=ref.settings[key];
         assert.strictEqual(original[key],key==='mapHostMode'?'center_panel':spec.default,key);
         const options=(f.options||[false,true]).filter(x=>x!=='route_center' && x!=='tall_panel');
+        if (key==='posStep') {
+            assert.deepStrictEqual(options,['1','10','80']);
+            assert.strictEqual(validate({posStep:'2'}).posStep,'1');
+            assert.strictEqual(validate({posStep:'30'}).posStep,'80');
+            continue;
+        }
         assert.deepStrictEqual(options,spec.choices.filter(x=>!['hud_all','speed_overlay','v12','iat'].includes(x) && !(key==='mapBezelFeatherCustomPx' && x>96)),key);
     }
     assert.strictEqual(fields.charging.readOnly,true);

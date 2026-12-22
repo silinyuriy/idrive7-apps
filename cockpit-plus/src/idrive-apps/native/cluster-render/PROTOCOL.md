@@ -924,7 +924,11 @@ request `mask_mode:4`. Its source is `map:1088x480` cropped to
 visible host, no additional edge crop and both working mask shaders.
 
 The 1632x720 phone frame provides an even-aligned 1632x540 crop from row 180.
-The video texture retains this resolution. Both shaders evaluate the
+The video texture retains this resolution. Since 2.9.1021 both mode 4
+shaders fit the crop into the first 536 destination rows. The last row
+is visible at y=575 in the centre, above the 18 px lower feather. Only
+the texture coordinates change. The samples beneath the rim clamp to
+the lower edge. Both shaders evaluate the
 contour in panel pixels using the destination size. The map follows
 the silver arcs and the tapered shoulders of the camera housing.
 Its lower lip is level at y=125, followed by a two-pixel margin. The bottom is level

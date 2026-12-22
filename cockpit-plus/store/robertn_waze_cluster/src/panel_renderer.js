@@ -18,7 +18,7 @@ const { buildStockBackdrop } = require('./panel_image_decode.js');
 const { getCarTopSchematic } = require('./panel_car_schematic.js');
 const { COVER_SIDE, computeTitleMarquee, resolveRightWidgetPage } = require('./panel_media_tracker.js');
 const { computeIceBatteryCharge } = require('./panel_signals.js');
-const { mergeExternalLayout, resolveWidgetRect } = require('./panel_layout_config.js');
+const { mergeExternalLayout, resolveWidgetRect, scaleFactorOf, wideNav } = require('./panel_layout_config.js');
 
 const DEFAULT_CONF_DIR = '/var/opt/cluster-render';
 const DEFAULT_CR_STATUS = '/run/cluster-render/status.txt';
@@ -289,13 +289,6 @@ function resolvePlateStyle(val, defStyle) {
     if (val === 'glass' || val === 'glass_light' || val === 'glass_frost' || val === 'outline_only') return val;
     if (val === true) return defStyle || 'glass_light';
     return defStyle || 'glass_light';
-}
-
-function scaleFactorOf(v) {
-    if (v === 'compact') return 0.85;
-    if (v === 'large') return 1.15;
-    if (v === 'xlarge') return 1.30;
-    return 1.0;
 }
 
 function cabinHvacPalette(hvacMode) {
@@ -1536,7 +1529,8 @@ class OverlayRenderer {
                 this._setVisible('below_speed', false);
             }
 
-            // 1a3. Top-Center 5AU Pocket iOS Turn Card (760..1160, 18..114 by default; scalable & alignable above GEAR_WIN)
+            // Only the hosted G30 map uses the speed-relative positions.
+            const wide = s.mapHostMode === 'fullview_dials' && !s.tallPanel;
             if (showPanelTurnCard) {
                 const tcNx = clamp(Number(s.turnCardNudgeX) || 0, -520, 520);
                 const tcNy = clamp(Number(s.turnCardNudgeY) || 0, -18, 500);
@@ -1549,7 +1543,7 @@ class OverlayRenderer {
                     w: tcW,
                     h: tcH,
                 };
-                const tcRect = resolveWidgetRect(layoutState, 'guidance_turn_card', tcCustom ? TURN_CARD_BASE : tcScaledBase, cx + tcNx, cy + tcNy, {
+                const tcRect = wide ? wideNav(s, true).rect : resolveWidgetRect(layoutState, 'guidance_turn_card', tcCustom ? TURN_CARD_BASE : tcScaledBase, cx + tcNx, cy + tcNy, {
                     minX: 620, maxX: 1300 - tcScaledBase.w, minY: 126, maxY: 294 - tcScaledBase.h,
                 });
                 const lTc = this._ensureOrLocal('guidance_turn_card', Object.assign({ target: 'panel', visible: true, z: 15 }, tcRect));
@@ -1564,22 +1558,12 @@ class OverlayRenderer {
                 this._setVisible('guidance_turn_card', false);
             }
 
-            // On the wide map the route runs through x=960. Keep the ETA to
-            // its left, outside both the factory speed and sign envelopes.
-            // If optional readouts occupy this space, use the upper shelf.
             if (showPanelEtaPill) {
-                const wide = s.mapHostMode === 'fullview_dials' && !s.tallPanel;
-                const upper = wide && s.instruments && (s.belowSpeedLine1 !== 'off' ||
-                    s.belowSpeedLine2 !== 'off' || s.gearDisplay === 'below_speed');
-                const midX = wide ? (upper ? 467 : 548) : 960;
-                const midY = wide ? (upper ? 243 : 478) : 525;
-                const w = upper ? Math.round(224 * etaPillScale) : Math.round(ETA_PILL_BASE.w * etaPillScale);
+                const w = Math.round(ETA_PILL_BASE.w * etaPillScale);
                 const h = Math.round(ETA_PILL_BASE.h * etaPillScale);
-                const x = midX - Math.round(w / 2) + cx + (Number(s.etaPillNudgeX) || 0);
-                const y = midY - Math.round(h / 2) + cy + (Number(s.etaPillNudgeY) || 0);
-                const epRect = {
-                    x: upper ? clamp(x, 320, 618 - w) : wide ? clamp(x, 307, 888 - w) : clamp(x, 724, 1196 - w),
-                    y: upper ? clamp(y, 216, 295 - h) : wide ? clamp(y, 429, 530 - h) : clamp(y, 459, 582 - h),
+                const epRect = wide ? wideNav(s, false).rect : {
+                    x: clamp(960 - Math.round(w / 2) + cx + (Number(s.etaPillNudgeX) || 0), 724, 1196 - w),
+                    y: clamp(525 - Math.round(h / 2) + cy + (Number(s.etaPillNudgeY) || 0), 459, 582 - h),
                     w, h
                 };
                 const lEp = this._ensureOrLocal('eta_pill', Object.assign({ target: 'panel', visible: true, z: 14 }, epRect));
@@ -3066,7 +3050,6 @@ class OverlayRenderer {
         const unitGap = Math.max(4, Math.round(6 * sc));
         const unitReserve = unitStr ? (unitW + unitGap) : 0;
 
-        // The OEM panel origin for the card is x=760, width=400.
         // Anchor the vector itself to its midpoint, regardless of text length.
         if (alignOpt === 'route_center') {
             const mid = Math.round(cv.w / 2);

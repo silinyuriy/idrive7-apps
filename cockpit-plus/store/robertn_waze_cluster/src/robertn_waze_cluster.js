@@ -461,7 +461,10 @@ class WazeClusterApp extends OnlineApp {
 
     _press(name, handler) {
         const now = Date.now();
-        if (now - (this._lastPress[name] || 0) < PRESS_DEDUPE_MS) {
+        // RHMI sends both component and action events. Retain the duplicate
+        // guard, but allow repeated adjustments without a 400 ms pause.
+        const interval = /^panel_(left|right|up|down)$/.test(name) ? 80 : PRESS_DEDUPE_MS;
+        if (now - (this._lastPress[name] || 0) < interval) {
             return;
         }
         this._lastPress[name] = now;

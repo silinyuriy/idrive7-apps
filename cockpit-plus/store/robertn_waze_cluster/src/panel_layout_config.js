@@ -205,4 +205,87 @@ function resolveWidgetRect(layoutState, name, fallbackRect, nudgeX, nudgeY, defa
 }
 
 
-module.exports = { mergeExternalLayout, resolveWidgetRect };
+function scaleFactorOf(v) {
+    if (v === 'compact') return 0.85;
+    if (v === 'large') return 1.15;
+    if (v === 'xlarge') return 1.30;
+    return 1.0;
+}
+
+// Keep RHMI, persisted offsets and the actual panel quads in the same
+// coordinate system. The BMW underline on the G30 ends at y=404. The
+// lower status strip, including Check Control, starts below the map.
+function wideNav(s, turn) {
+    // When moving a card, also stop at the edge of the other card.
+    // On profile/size changes resolve the turn first, then the trip.
+    if (!s.clusterTurnCard || !s.clusterEtaPill) return wideSlot(s,turn);
+    const top = wideSlot(s,true);
+    const bottom = wideSlot(s,false,top.rect);
+    return turn ? wideSlot(s,true,bottom.rect) : bottom;
+}
+
+function wideSlot(s, turn, other) {
+    const scale = scaleFactorOf(turn ? s.turnCardScale : s.etaPillScale);
+    const extra = s.instruments && (s.belowSpeedLine1 !== 'off' || s.belowSpeedLine2 !== 'off' ||
+        (s.gearDisplay === 'below_speed' && s.vehicle !== 'bev'));
+    // Keep even the largest size movable through the space between dials.
+    // The painter fits the labels to the available width.
+    const w = turn ? Math.min(440, Math.round(400*scale)) :
+        Math.min(410, Math.round((extra ? 224 : 356)*scale));
+    const h = Math.round((turn ? 96 : 50) * scale);
+    const prefix = turn ? 'wideTurn' : 'wideEta';
+    const baseX = !turn && extra ? 650 : Math.max(386, 589 - Math.round(w / 2));
+    const baseY = turn ? 294 - h : Math.min(409, 472 - h);
+    const ox = baseX + (s.clusterNudgeX || 0), oy = baseY + (s.clusterNudgeY || 0);
+    const minX = 386, maxX = 1408 - w, minY = 166, maxY = 530 - h;
+    const requestedX = clampNum(ox + (s[prefix+'X'] || 0), minX, maxX);
+    const requestedY = clampNum(oy + (s[prefix+'Y'] || 0), minY, maxY);
+    // Convert physical keep-out areas (right/bottom exclusive) into
+    // forbidden top-left positions for the selected size. Preserve the
+    // lower route corridor and the factory gear and speed-limit displays.
+    const avoid = [];
+    function reserve(left, top, right, bottom) {
+        avoid.push([left-w+1, top-h+1, right-1, bottom-1]);
+    }
+    reserve(292,298,740,406);    // BMW speed digits, units and underline
+    reserve(1200,298,1612,430);  // right dial and gear
+    reserve(892,472,1028,595);   // phone position pointer
+    if (extra) reserve(360,406,644,540);
+    if (s.instruments && (s.widgetTrip || s.widgetMedia || s.widgetTpms || s.smartAlerts))
+        reserve(1200,210,1536,540);
+    if (other) reserve(other.x-2,other.y-2,other.x+other.w+2,other.y+other.h+2);
+    const inside = (x,y) => avoid.some(([l,t,r,b]) => x>=l && x<=r && y>=t && y<=b);
+    let x=requestedX, y=requestedY;
+    if (inside(x,y)) {
+        // A changed scale, a group nudge or a restored profile may now
+        // overlap a gauge. Find the nearest free point on obstacle edges.
+        const xs=[x], ys=[y];
+        for (const [l,t,r,b] of avoid) {
+            xs.push(l-1,r+1);
+            ys.push(t-1,b+1);
+        }
+        let best=Infinity;
+        for (const px of xs) for (const py of ys) {
+            if (px<minX || px>maxX || py<minY || py>maxY || inside(px,py)) continue;
+            const score=(px-requestedX)**2 + (py-requestedY)**2;
+            if (score<best) { best=score; x=px; y=py; }
+        }
+    }
+    // A one-pixel step never jumps over a readout. RHMI uses exactly
+    // the same reachable interval as the renderer for each axis.
+    let left=minX, right=maxX, top=minY, bottom=maxY;
+    for (const [l,t,r,b] of avoid) {
+        if (y>=t && y<=b) {
+            if (x>r) left=Math.max(left,r+1);
+            if (x<l) right=Math.min(right,l-1);
+        }
+        if (x>=l && x<=r) {
+            if (y>b) top=Math.max(top,b+1);
+            if (y<t) bottom=Math.min(bottom,t-1);
+        }
+    }
+    return {rect:{x,y,w,h}, X:[left-ox,right-ox], Y:[top-oy,bottom-oy],
+        offsetX:x-ox, offsetY:y-oy};
+}
+
+module.exports = { mergeExternalLayout, resolveWidgetRect, scaleFactorOf, wideNav };

@@ -242,10 +242,10 @@ async function run() {
     maneuver();
     assert(row('guidance_turn_card'));
     assert.strictEqual(navTracker.guide.road,'Невский проспект');
-    const card = full.renderer.layers.guidance_turn_card.rect;
-    const eta = full.renderer.layers.eta_pill.rect;
-    assert(card.y >= 130 && card.x+card.w/2===960);
-    assert(eta.y>=429 && eta.y+eta.h<=530 && eta.x+eta.w<=888);
+    const card = Object.assign({}, full.renderer.layers.guidance_turn_card.rect);
+    const eta = Object.assign({}, full.renderer.layers.eta_pill.rect);
+    assert.deepStrictEqual([card.x+card.w/2,card.y+card.h],[589,294]);
+    assert.deepStrictEqual([eta.x+eta.w/2,eta.y],[589,409]);
     assert([...cr.layers.values()].every(l=>l.opts.target==='panel'));
     const bytes = cr.layers.get(row()).image;
     assert(bytes.length === eta.w * eta.h * 4 && bytes.some(b=>b===255));
@@ -264,6 +264,17 @@ async function run() {
         fs.writeFileSync(path.join(process.argv[4], 'layers.json'), JSON.stringify(scene));
     }
     capture('fullview_dials');
+    const beforeMoveAnchor = full.anchor;
+    full.configure({wideEtaX:422, wideEtaY:-235,wideTurnX:400,wideTurnY:84});
+    const restored = new ClusterFullview(opts);
+    assert.deepStrictEqual([restored.values.wideEtaX,restored.values.wideEtaY,
+        restored.values.wideTurnX,restored.values.wideTurnY],[422,-235,400,84]);
+    const moved = full.renderer.layers.guidance_turn_card.rect;
+    assert.deepStrictEqual([moved.x,moved.y],[card.x+400,card.y+84]);
+    assert.deepStrictEqual([full.renderer.layers.eta_pill.rect.x,full.renderer.layers.eta_pill.rect.y],
+        [eta.x+422,eta.y-235]);
+    full.configure({wideEtaX:0,wideEtaY:0,wideTurnX:0,wideTurnY:0});
+    assert.strictEqual(full.anchor,beforeMoveAnchor);
     await dualDisplay();
     full.configure({turnCardTriggerM:'200'});
     assert(!row('guidance_turn_card'), 'trigger distance applied without waiting for next turn');
