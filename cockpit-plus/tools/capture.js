@@ -257,7 +257,7 @@ function render({ scene, shaders }) {
         }
     }
     const blockAlpha = new Map();
-    function draw(mode, rect) {
+    function draw(mode, rect, backdrop) {
 
         const isStd=mode==='standard', host=rect.mask_mode ? rect : scene.host;
         // woc::host_crop grows the edges to the next even coordinates (4:2:0).
@@ -307,7 +307,7 @@ function render({ scene, shaders }) {
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0,0, 1,0, 0,1, 1,1]), gl.STATIC_DRAW);
         gl.enableVertexAttribArray(pos); gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
         const tex = gl.TEXTURE_2D, block = mode === 'block';
-        gl.bindTexture(tex,gl.createTexture());
+        const feed=gl.createTexture(); gl.bindTexture(tex,feed);
         for (const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(tex,key,gl.CLAMP_TO_EDGE);
         for (const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(tex,key,block ? gl.NEAREST : gl.LINEAR);
         if (block) gl.texImage2D(tex,0,gl.RGBA,W/2,H/4,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(W*H/2).fill(255));
@@ -401,6 +401,35 @@ function render({ scene, shaders }) {
             }
             if (!changed) throw Error('stationary image during pan');
         }
+        // Draw against the unchanged instrument fixture. This models a
+        // shared framebuffer, not a software reordering of the two layers.
+        function display(stock) {
+            const ext=gl.getExtension('EXT_blend_minmax');
+            if(!ext) throw Error('missing MAX blend equation');
+            const base=gl.createTexture(), fb=gl.createFramebuffer();
+            gl.bindTexture(tex,base);
+            gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+            gl.texParameteri(tex,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+            gl.texParameteri(tex,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+            gl.texParameteri(tex,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+            gl.texImage2D(tex,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stock);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+            gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,base,0);
+            if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error('bad display');
+            gl.bindTexture(tex,feed);
+            gl.enable(gl.BLEND);
+            gl.blendEquationSeparate(ext.MAX_EXT,ext.MAX_EXT);
+            gl.blendFunc(gl.ONE,gl.ONE);
+            gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+            gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+            if(gl.getError()) throw Error('MAX composite GL error');
+            gl.disable(gl.BLEND);
+            gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+            gl.deleteFramebuffer(fb);
+            gl.deleteTexture(base);
+        }
         if (block && wide) {
             // A flat field can expose the readout guard even when the map
             // has no holes. Check the blended colour on the dark panel between
@@ -437,6 +466,102 @@ function render({ scene, shaders }) {
             if(x!==960 || buf[j]<230 || buf[j+2]<230) throw Error('vehicle marker '+mode+' '+[x,y,buf[j]]);
         }
         metrics[rect===scene.tall?'tall':mode]=[surface.width,surface.height];
+        if (wide && !metrics[mode+'Fields']) {
+            // Flat plates uncover the two dark shoulders even where there
+            // are no holes in the map. Include both sides of the actual
+            // colour transitions in the instrument fixture.
+            const panel=canvas(1920,720).getContext('2d');
+            box(panel,0,0,1920,720,0,gradient(panel,'#060b12','#010205'));
+            mockCluster(panel,108);
+            const stock=panel.getImageData(rect.x,rect.y,rect.w,rect.h);
+            const fields=[0x222e,0xef5d,0,0xffff,0x07ff,0x07e0,0xf800,0x001f];
+            let delta=0, checked=0;
+            for (const colour of fields) {
+                if (block) {
+                    const packed=new Uint8Array(W*H/2);
+                    for(let j=0;j<packed.length;j+=8) {
+                        packed[j]=packed[j+2]=colour&255;
+                        packed[j+1]=packed[j+3]=colour>>8;
+                    }
+                    gl.texImage2D(tex,0,gl.RGBA,W/2,H/4,0,gl.RGBA,gl.UNSIGNED_BYTE,packed);
+                } else {
+                    const r=(colour>>11)*255/31,g=((colour>>5)&63)*255/63,b=(colour&31)*255/31;
+                    const lum=.299*r+.587*g+.114*b;
+                    const field=new Uint8ClampedArray(yuv.length);
+                    field.fill(lum,0,W*H);
+                    for(let p=W*H;p<field.length;p+=W) {
+                        field.fill((b-lum)*.564+128,p,p+W/2);
+                        field.fill((r-lum)*.713+128,p+W/2,p+W);
+                    }
+                    gl.texSubImage2D(tex,0,0,0,W,H*1.5,gl.LUMINANCE,gl.UNSIGNED_BYTE,new Uint8Array(field.buffer));
+                }
+                display(stock);
+                const ref=offset(704,250);
+                for (let y=162;y<=524;++y) for(let x=360;x<=752;++x) for(const u of [x,1919-x]) {
+                    const i=4*((y-rect.y)*rect.w+u-rect.x);
+                    // Exclude the ink and anti-aliased edges of the instruments.
+                    if(stock.data[i]>39 || stock.data[i+1]>40 || stock.data[i+2]>52) continue;
+                    const j=offset(u,y);
+                    for(let k=0;k<3;++k) delta=Math.max(delta,Math.abs(buf[ref+k]-buf[j+k]));
+                    checked++;
+                }
+            }
+            if(delta>1 || checked<2000000) throw Error('visible dial background '+[mode,delta,checked]);
+            metrics[mode+'Fields']={count:fields.length,checked,delta};
+            // MAX ignores blend factors. At zero opacity even RGB must be
+            // dark, including on the bright marker and at the feather.
+            gl.uniform1f(loc('u_opacity'),0);
+            display(stock);
+            for(let y=0;y<rect.h;++y) for(let x=0;x<rect.w;++x) {
+                const i=4*(y*rect.w+x), j=offset(x+rect.x,y+rect.y);
+                for(let k=0;k<4;++k) if (buf[j+k]!==stock.data[i+k]) throw Error('leaking fade '+[x,y,k]);
+            }
+            gl.uniform1f(loc('u_opacity'),1);
+            if (!block) gl.texSubImage2D(tex,0,0,0,W,H*1.5,gl.LUMINANCE,gl.UNSIGNED_BYTE,new Uint8Array(yuv.buffer));
+        }
+        if (wide && backdrop) {
+            const stock=backdrop.getImageData(rect.x,rect.y,rect.w,rect.h);
+            // Some heads could composite the panel on a second pass. Bound
+            // the contrast of bright instrument strokes even if that pass
+            // uses straight or premultiplied source-over instead of MAX.
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+            gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+            if(gl.getError()) throw Error('panel surface GL error');
+            const lum = (p,i)=>.299*p[i]+.587*p[i+1]+.114*p[i+2];
+            let weakest=255, straight=0, premul=0, strokes=0, backgrounds=0;
+            for (const [left,top,w,h] of readouts) {
+                for (let y=top;y<top+h;y++) for(let x=left;x<left+w;x++) {
+                    if (x<rect.x || y<rect.y || x>=rect.x+rect.w || y>=rect.y+rect.h) continue;
+                    const i=4*((y-rect.y)*rect.w+x-rect.x), j=offset(x,y);
+                    const a=buf[j+3]/255, ink=lum(stock.data,i), tile=lum(buf,j);
+                    if (a>.22 || tile>91 || (!a && tile>1)) throw Error('unbounded source '+[x,y,a,tile]);
+                    if (!a) continue;
+                    if (ink>=232) {
+                        weakest=Math.min(weakest,ink*(1-a)+tile*a);
+                        ++strokes;
+                    }
+                    if (ink<45) {
+                        straight=Math.max(straight,ink*(1-a)+tile*a);
+                        premul=Math.max(premul,ink*(1-a)+tile);
+                        ++backgrounds;
+                    }
+                }
+            }
+            const bounds=[Math.floor(weakest),Math.ceil(straight),Math.ceil(premul)];
+            if (strokes<5000 || backgrounds<50000 || weakest<180 ||
+                weakest-straight<120 || weakest-premul<50)
+                throw Error('second pass contrast '+[strokes,backgrounds,...bounds]);
+            if (!metrics.secondPass) metrics.secondPass=[];
+            metrics.secondPass.push(bounds);
+
+            display(stock);
+            const pixels=canvas(rect.w,rect.h).getContext('2d');
+            const row=rect.w*4;
+            for(let j=0;j<rect.h;++j) stock.data.set(buf.subarray(j*row,(j+1)*row),(rect.h-1-j)*row);
+            pixels.putImageData(stock,0,0);
+            return pixels.canvas;
+        }
         return surface;
     }
 
@@ -547,7 +672,7 @@ function render({ scene, shaders }) {
 
     function checkPerimeter(before,after) {
         const luma = (v,i) => 0.299*v[i]+0.587*v[i+1]+0.114*v[i+2];
-        let count=0, minContrast=255;
+        let count=0, minContrast=255, original=0;
         for (const [x,y,w,h] of [...speedBoxes(kmh), ...rpm.map(([x,y])=>[x-18,y-18,36,36])]) {
             let ink=255, bg=0, bright=0, dark=0;
             for(let j=y;j<y+h;j++) for(let k=x;k<x+w;k++) {
@@ -565,12 +690,18 @@ function render({ scene, shaders }) {
         for (let y=40;y<616;++y) for (let x=96;x<1824;++x) {
             const i=4*(y*1920+x);
             if(Math.max(before[i],before[i+1],before[i+2])<96) continue;
+            if (Math.min(before[i],before[i+1],before[i+2])>=225) {
+                for(let k=0;k<3;++k)
+                    if(after[i+k]!==before[i+k]) throw Error('changed white dial ink '+[x,y,k]);
+                original++;
+            }
             for(let c=0;c<3;c++)
                 if(after[i+c]+1<before[i+c]*0.78) throw Error('dimmed instrument '+[x,y,before[i+c],after[i+c]]);
             count++;
         }
         if (count<26000) throw Error('missing dial fixture '+count);
-        return [count,Math.floor(minContrast)];
+        if (original<12000) throw Error('missing original dial ink '+original);
+        return [count,Math.floor(minContrast),original];
     }
 
     // Check readout contrast after compositing, including a bright
@@ -592,8 +723,8 @@ function render({ scene, shaders }) {
         const W=rect.w,H=rect.h;
         const c = canvas(1920,720,id || (preset==='native'?'native':preset==='tall_panel'?'tall':mode)).getContext('2d');
         box(c,0,0,1920,720,0,gradient(c,'#060b12','#010205'));
-        const video = draw(mode,rect);
         const guarded = rect.mask_mode===4;
+        const video = !guarded && draw(mode,rect);
         // The OEM cutout is not in the map shader. Simulate it only for standard.
         if (mode === 'standard') {
             const flat = canvas(W,H).getContext('2d');
@@ -657,7 +788,7 @@ function render({ scene, shaders }) {
             label(c,1585,657,'+8,5 °C',34,white,500);
         }
         const stock = guarded && c.getImageData(0,0,1920,720).data;
-        if (guarded) c.drawImage(video,rect.x,rect.y);
+        if (guarded) c.drawImage(draw(mode,rect,c),rect.x,rect.y);
         for (const layer of scene.modes[preset]){
             if (scene.mapsPanel && /^(map_)?speed$/.test(layer.key)) throw Error('speed overlay');
             const {x,y,w,h}=layer.rect, panel=layer.target==='panel';

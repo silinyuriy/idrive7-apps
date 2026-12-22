@@ -148,7 +148,7 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            // 1920x720 G30 M. Follow the silver arcs, including the region
+            // 1920x720 G30 M. Trace the silver arcs, including the region
             // behind their labels. Mirror about the vehicle centre.
             // In (x-y,x+y) the entire shoulder is single-valued, even
             // at a vertical tangent. Its joins are at (390,85), (109,316).
@@ -177,47 +177,38 @@ void main() {
             // Keep the speed-limit sign and its outer red rim clear.
             float signDist = length(vec2(wx - 547.0, wy - 593.0));
             edge *= smoothstep(46.0, 60.0, signDist);
-            // 0x203 composites above the gauges. Use a single continuous
-            // low-opacity band, without cutouts for individual glyphs.
-            float h = wy - 348.0;
-            float instruments = smoothstep(143.0, 222.0, ax)
-                              * (1.0 - smoothstep(85.0, 145.0, abs(h)));
-            float lower = mix(smoothstep(507.0, 575.0, wy), smoothstep(466.0, 514.0, wy),
-                              smoothstep(143.0, 300.0, ax));
-            float shelf = wy - 48.0 - max(0.0, ax - 260.0) * 0.125;
-            float flank = px - 106.0 - 0.0025 * h * h;
-            // Ease the whole outer band continuously. This profile is
-            // independent of which part of the arc forms the silhouette.
-            float scale = 1.0 - smoothstep(158.0, 197.0, smin_m(shelf, flank, 130.0));
-            float gain = 1.0 - 0.78 * max(scale, max(instruments, lower));
-
-            // Compensate for the two dark OEM dials. Tone-map both
-            // kinds of phone tiles in the readable range of the band.
+            // MAX takes the lighter channel of map and destination. Use
+            // one tone curve across both dials. Lift deep shadows above
+            // the dial background and keep roads below the white readouts.
             vec3 ink = clamp(rgb, 0.0, 1.0);
-            float bow = 433.0 - 0.26 * abs(h) - 0.0019 * h * h;
-            vec3 back = mix(vec3(0.014, 0.024, 0.035),vec3(0.106, 0.109, 0.139),
-                            smoothstep(bow - 28.0, bow + 39.0, ax));
-            float luma = dot(ink, vec3(0.30, 0.59, 0.11));
-            float day = smoothstep(0.43, 0.86, luma);
-            float vivid = max(max(ink.r, ink.g), ink.b) - min(min(ink.r, ink.g), ink.b);
-            vec3 tint = ink - vec3(luma);
-            vec3 dark = mix(vec3(0.062, 0.159, 0.239), vec3(0.244, 0.287, 0.308),
-                            smoothstep(0.105, 0.342, luma));
-            vec3 pale = mix(vec3(0.076, 0.133, 0.176), vec3(0.277, 0.305, 0.368),
-                            smoothstep(0.791, 1.0, luma));
-            vec3 base = mix(dark, pale, day) + 0.48 * tint + 0.39 * back;
-            vec3 tone = clamp(base, vec3(0.0), vec3(0.22) + 0.78 * back);
-            float centre = 1.0 - smoothstep(0.0, 294.0, ax);
-            float light = smoothstep(0.34, 0.86, luma);
-            float colour = smoothstep(0.28, 0.58, vivid);
-            vec3 lit = min(vec3(1.0), ink * vec3(1.64, 2.35, 2.94));
-            float clear = smoothstep(112.0, 179.0, abs(h));
-            vec3 target = mix(tone, lit, (1.0 - scale) * (1.0 - lower) * clear * (0.52 - 0.43 * light));
-            target = mix(target, lit, centre * (0.59 - 0.47 * light));
-            float mark = max(colour, smoothstep(0.96, 1.0, luma));
-            target = mix(target, ink, max(0.60 * colour, centre * mark));
-            rgb = clamp((target - (1.0 - gain) * back) / gain, 0.0, 1.0);
-            ma = edge * gain;
+            const vec3 weights = vec3(0.299, 0.587, 0.114);
+            float lum = dot(ink, weights);
+            float chroma = max(max(ink.r, ink.g), ink.b) - min(min(ink.r, ink.g), ink.b);
+            vec3 night = mix(vec3(0.132, 0.190, 0.273), vec3(0.386, 0.413, 0.551),
+                             smoothstep(0.174, 0.390, lum));
+            vec3 day = mix(vec3(0.155, 0.179, 0.242), vec3(0.318, 0.358, 0.429),
+                           smoothstep(0.888, 1.0, lum));
+            float pale = smoothstep(0.61, 0.815, lum) * (1.0 - smoothstep(0.08, 0.147, chroma));
+            vec3 tile = mix(night, day, pale) + 0.76 * (ink - lum);
+            float vivid = smoothstep(0.33, 0.65, chroma);
+            tile = mix(tile, ink, vivid);
+            const vec3 floorRGB = vec3(0.154, 0.161, 0.205);
+            vec3 range = max(min(tile, vec3(0.644)) - floorRGB, vec3(0.0));
+            float headroom = 0.352 - dot(floorRGB, weights);
+            tile = floorRGB + range * (headroom / max(headroom, dot(range, weights)));
+            // Keep navigation colours near the centre and the phone's
+            // position marker at full strength. No speed input.
+            float core = 1.0 - smoothstep(52.0, 195.0, ax);
+            float marker = 1.0 - smoothstep(26.0, 37.0, length(vec2(ax, wy - 432.0)));
+            float accent = max(smoothstep(0.27, 0.51, chroma), marker * smoothstep(0.95, 1.0, lum));
+            vec3 target = mix(tile, ink, core * accent);
+            // Bound source alpha over the readouts on a separate surface.
+            // MAX ignores blend factors, so fade RGB and alpha together.
+            float gain = 1.0 - 0.78 * smoothstep(156.0, 195.0, ax);
+            float fade = u_opacity * edge;
+            if (fade <= 0.002) discard;
+            gl_FragColor = vec4(target * fade, gain * fade);
+            return;
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
                 ma = 1.0;
@@ -308,7 +299,7 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            // 1920x720 G30 M. Follow the silver arcs, including the region
+            // 1920x720 G30 M. Trace the silver arcs, including the region
             // behind their labels. Mirror about the vehicle centre.
             // In (x-y,x+y) the entire shoulder is single-valued, even
             // at a vertical tangent. Its joins are at (390,85), (109,316).
@@ -337,47 +328,38 @@ void main() {
             // Keep the speed-limit sign and its outer red rim clear.
             float signDist = length(vec2(wx - 547.0, wy - 593.0));
             edge *= smoothstep(46.0, 60.0, signDist);
-            // 0x203 composites above the gauges. Use a single continuous
-            // low-opacity band, without cutouts for individual glyphs.
-            float h = wy - 348.0;
-            float instruments = smoothstep(143.0, 222.0, ax)
-                              * (1.0 - smoothstep(85.0, 145.0, abs(h)));
-            float lower = mix(smoothstep(507.0, 575.0, wy), smoothstep(466.0, 514.0, wy),
-                              smoothstep(143.0, 300.0, ax));
-            float shelf = wy - 48.0 - max(0.0, ax - 260.0) * 0.125;
-            float flank = px - 106.0 - 0.0025 * h * h;
-            // Ease the whole outer band continuously. This profile is
-            // independent of which part of the arc forms the silhouette.
-            float scale = 1.0 - smoothstep(158.0, 197.0, smin_m(shelf, flank, 130.0));
-            float gain = 1.0 - 0.78 * max(scale, max(instruments, lower));
-
-            // Compensate for the two dark OEM dials. Tone-map both
-            // kinds of phone tiles in the readable range of the band.
+            // MAX takes the lighter channel of map and destination. Use
+            // one tone curve across both dials. Lift deep shadows above
+            // the dial background and keep roads below the white readouts.
             vec3 ink = clamp(c, 0.0, 1.0);
-            float bow = 433.0 - 0.26 * abs(h) - 0.0019 * h * h;
-            vec3 back = mix(vec3(0.014, 0.024, 0.035),vec3(0.106, 0.109, 0.139),
-                            smoothstep(bow - 28.0, bow + 39.0, ax));
-            float luma = dot(ink, vec3(0.30, 0.59, 0.11));
-            float day = smoothstep(0.43, 0.86, luma);
-            float vivid = max(max(ink.r, ink.g), ink.b) - min(min(ink.r, ink.g), ink.b);
-            vec3 tint = ink - vec3(luma);
-            vec3 dark = mix(vec3(0.062, 0.159, 0.239), vec3(0.244, 0.287, 0.308),
-                            smoothstep(0.105, 0.342, luma));
-            vec3 pale = mix(vec3(0.076, 0.133, 0.176), vec3(0.277, 0.305, 0.368),
-                            smoothstep(0.791, 1.0, luma));
-            vec3 base = mix(dark, pale, day) + 0.48 * tint + 0.39 * back;
-            vec3 tone = clamp(base, vec3(0.0), vec3(0.22) + 0.78 * back);
-            float centre = 1.0 - smoothstep(0.0, 294.0, ax);
-            float light = smoothstep(0.34, 0.86, luma);
-            float colour = smoothstep(0.28, 0.58, vivid);
-            vec3 lit = min(vec3(1.0), ink * vec3(1.64, 2.35, 2.94));
-            float clear = smoothstep(112.0, 179.0, abs(h));
-            vec3 target = mix(tone, lit, (1.0 - scale) * (1.0 - lower) * clear * (0.52 - 0.43 * light));
-            target = mix(target, lit, centre * (0.59 - 0.47 * light));
-            float mark = max(colour, smoothstep(0.96, 1.0, luma));
-            target = mix(target, ink, max(0.60 * colour, centre * mark));
-            c = clamp((target - (1.0 - gain) * back) / gain, 0.0, 1.0);
-            ma = edge * gain;
+            const vec3 weights = vec3(0.299, 0.587, 0.114);
+            float lum = dot(ink, weights);
+            float chroma = max(max(ink.r, ink.g), ink.b) - min(min(ink.r, ink.g), ink.b);
+            vec3 night = mix(vec3(0.132, 0.190, 0.273), vec3(0.386, 0.413, 0.551),
+                             smoothstep(0.174, 0.390, lum));
+            vec3 day = mix(vec3(0.155, 0.179, 0.242), vec3(0.318, 0.358, 0.429),
+                           smoothstep(0.888, 1.0, lum));
+            float pale = smoothstep(0.61, 0.815, lum) * (1.0 - smoothstep(0.08, 0.147, chroma));
+            vec3 tile = mix(night, day, pale) + 0.76 * (ink - lum);
+            float vivid = smoothstep(0.33, 0.65, chroma);
+            tile = mix(tile, ink, vivid);
+            const vec3 floorRGB = vec3(0.154, 0.161, 0.205);
+            vec3 range = max(min(tile, vec3(0.644)) - floorRGB, vec3(0.0));
+            float headroom = 0.352 - dot(floorRGB, weights);
+            tile = floorRGB + range * (headroom / max(headroom, dot(range, weights)));
+            // Keep navigation colours near the centre and the phone's
+            // position marker at full strength. No speed input.
+            float core = 1.0 - smoothstep(52.0, 195.0, ax);
+            float marker = 1.0 - smoothstep(26.0, 37.0, length(vec2(ax, wy - 432.0)));
+            float accent = max(smoothstep(0.27, 0.51, chroma), marker * smoothstep(0.95, 1.0, lum));
+            vec3 target = mix(tile, ink, core * accent);
+            // Bound source alpha over the readouts on a separate surface.
+            // MAX ignores blend factors, so fade RGB and alpha together.
+            float gain = 1.0 - 0.78 * smoothstep(156.0, 195.0, ax);
+            float fade = u_opacity * edge;
+            if (fade <= 0.002) discard;
+            gl_FragColor = vec4(target * fade, gain * fade);
+            return;
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
                 ma = 1.0;
@@ -717,6 +699,16 @@ bool VideoLayer::ensure_block_resources()
     return true;
 }
 
+// Only the guarded G30 host targets the dial surface. Supply the actual
+// MAX state on both video paths, including a motion quad made on demand.
+// A shader written for MAX must never be shown with ordinary alpha blending.
+static bool g30_blend(Graph *g, int quad)
+{
+    PartLook look = quad_look();
+    look.blend = Blend::Max;
+    return g->style(quad, look);
+}
+
 bool VideoLayer::make_atlas_quads(Graph *g)
 {
     const Rect r = drawn_params().rect;
@@ -728,6 +720,8 @@ bool VideoLayer::make_atlas_quads(Graph *g)
     bool ok = atlas_quad_ && g->turn(atlas_quad_, drawn_params().turn()) && g->texture(atlas_quad_, "u_image", atlas_buf_) &&
               g->uniform(atlas_quad_, "u_size", size, 2) && g->uniform(atlas_quad_, "u_opacity", &zero, 1) &&
               g->show(atlas_quad_, false) && g->order(atlas_quad_, order_);
+    if (ok && edge_.mask_mode == 4)
+        ok = g30_blend(g, atlas_quad_);
     if (ok && masked) {
         const float mask[4] = {(float)edge_.mask_mode, (float)edge_.mask_feather, (float)r.x, (float)r.y};
         const float mask_sz[2] = {(float)r.w, (float)r.h};
@@ -752,6 +746,8 @@ bool VideoLayer::make_block_quads(Graph *g)
     bool ok = block_quad_ && g->turn(block_quad_, drawn_params().turn()) && g->texture(block_quad_, "u_image", block_buf_[0]) &&
               g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&
               g->show(block_quad_, false) && g->order(block_quad_, order_ + 1);
+    if (ok && edge_.mask_mode == 4)
+        ok = g30_blend(g, block_quad_);
     if (ok && masked) {
         const float mask[4] = {(float)edge_.mask_mode, (float)edge_.mask_feather, (float)r.x, (float)r.y};
         const float mask_sz[2] = {(float)r.w, (float)r.h};
@@ -797,6 +793,9 @@ bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect
     if (e == edge_ && (e.mask_mode != 4 || masked_quads_) && (!e.on() || (atlas_effect == edge_fx_[0] && block_effect == edge_fx_[1])) &&
         (!e.has_mask() || (mask_atlas == mask_fx_[0] && mask_block == mask_fx_[1])))
         return false;
+    // Mask uniforms can change in place. Entering or leaving G30 also
+    // changes the blend equation, so rebuild the quads before showing.
+    const bool change_blend = (edge_.mask_mode == 4) != (e.mask_mode == 4);
     edge_ = e;
     edge_fx_[0] = atlas_effect;
     edge_fx_[1] = block_effect;
@@ -804,7 +803,7 @@ bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect
     mask_fx_[1] = mask_block;
     if (g_) {
         const bool want_mask = edge_.has_mask() && (p_.always_packed ? (mask_fx_[1] != 0) : (mask_fx_[0] != 0 && (!p_.pan_blocks || mask_fx_[1] != 0)));
-        if (want_mask != masked_quads_ && (atlas_quad_ || block_quad_ ||
+        if ((change_blend || want_mask != masked_quads_) && (atlas_quad_ || block_quad_ ||
                 (e.mask_mode == 4 && want_mask && (atlas_buf_ || block_buf_[0])))) {
             if (atlas_quad_) {
                 g_->drop_quad(atlas_quad_);
@@ -817,7 +816,8 @@ bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect
             if (!p_.always_packed && atlas_buf_)
                 make_atlas_quads(g_);
             if ((p_.always_packed || p_.pan_blocks) && block_buf_[0]) {
-                make_block_quads(g_);
+                if (!make_block_quads(g_) && e.mask_mode == 4)
+                    masked_quads_ = false;
                 if (block_quad_ && block_bank_)
                     g_->texture(block_quad_, "u_image", block_buf_[block_bank_]);
             }

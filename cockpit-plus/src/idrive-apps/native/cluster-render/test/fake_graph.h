@@ -264,7 +264,7 @@ public:
     bool turn(int quad, const Turn &t) override { return has(quad) && (pending.quads[quad].turn = t, true); }
     bool style(int quad, const PartLook &look) override
     {
-        if (!has(quad))
+        if (!has(quad) || (reject_max && look.blend == Blend::Max))
             return false;
         pending.quads[quad].look = look;
         pending.quads[quad].look.depth = false;
@@ -604,6 +604,7 @@ public:
         return true;
     }
 
+    bool reject_max = false;
     std::string unknown_uniform;
     std::string unknown_sampler;
     size_t geometry_bytes = 0;   /* geometry made, over the scene's life */

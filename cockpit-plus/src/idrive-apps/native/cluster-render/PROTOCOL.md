@@ -927,11 +927,18 @@ The 1632x720 phone frame provides an even-aligned 1632x540 crop.
 The video texture retains this resolution. Both shaders evaluate the
 contour in panel pixels using the destination size. The map follows
 the silver arcs and wraps around the top housing. The bottom is level
-at y=595 (exclusive), with the speed-limit sign left clear. The panel
-slot is above the instruments, so the map is limited to 22% opacity
-across the scale numbers, speed and gear readouts. They can take on a
-slight tint. The application adds no speed layer. The mask is independent
-of speed data, including when those data are unavailable.
+at y=595 (exclusive), with the speed-limit sign left clear. Only mode 4
+uses MAX blending on both atlas and packed video quads (2.9.1019).
+This does not change BMW scene order. With the dials already in the
+destination, MAX retains bright digits over a bounded map colour and
+replaces dark dial shading. Fade both RGB and alpha since MAX ignores
+blend factors. Recreate both quads when entering or leaving this mode.
+
+A later source-over pass on a separate panel surface may still reveal
+the dial background. Bound source alpha to 22% and luma to 0.352 at
+the readouts for this case. Whether the panel and gauges share a
+framebuffer on a given head unit is unverified. The application adds
+no speed layer and the mask does not depend on speed data.
 
 A client that draws a target with layers only (a cluster theme on `panel`)
 hosts another target there with no scene file: `host` with `into`, the

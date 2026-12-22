@@ -250,6 +250,7 @@ static void g30_map(bool packed)
         bool seen = false;
         for (auto &q : g->shown.quads) {
             if (!q.second.visible || q.second.r != h.rect) continue;
+            if (!(q.second.look.blending() == blend_state(Blend::Max))) return false;
             const auto &m = q.second.uniforms["u_mask"];
             const auto &size = q.second.uniforms["u_mask_sz"];
             if (size.size() != 2 || size[0] != 1728 || size[1] != 572) return false;
@@ -270,11 +271,37 @@ static void g30_map(bool packed)
     r.run(100);
     ok("G30 hides the quad when uniforms fail", safe(44, false));
     r.g("panel")->unknown_uniform.clear();
+    r.g("panel")->reject_max = true;
+    h.edge.mask_feather = 60;
+    r.comp->host_layers(1, r.panel, r.map, h, &err);
+    vl->offer(img.data(), r.now);
+    r.run(100);
+    const auto hidden = [&]() {
+        auto *g = r.g("panel");
+        if (g) for (const auto &q : g->shown.quads)
+            if (q.second.visible && q.second.r == h.rect) return false;
+        return true;
+    };
+    ok("G30 never substitutes alpha when MAX is refused", hidden());
+    r.g("panel")->reject_max = false;
     h.edge.mask_feather = 36;
     r.comp->host_layers(1, r.panel, r.map, h, &err);
     vl->offer(img.data(), r.now);
     r.run(100);
-    ok("G30 recovers guarded after the uniform returns", safe(36, true));
+    ok("G30 recovers with MAX when render state returns", safe(36, true));
+    h.edge.mask_mode = 2;
+    r.comp->host_layers(1, r.panel, r.map, h, &err);
+    vl->offer(img.data(), r.now);
+    r.run(100);
+    bool alpha = false;
+    for (const auto &q : r.g("panel")->shown.quads)
+        if (q.second.visible && q.second.r == h.rect && q.second.look == quad_look()) alpha = true;
+    ok("G30 restores ordinary blending for another mask", alpha);
+    h.edge.mask_mode = 4;
+    r.comp->host_layers(1, r.panel, r.map, h, &err);
+    vl->offer(img.data(), r.now);
+    r.run(100);
+    ok("G30 re-enters with MAX before the next frame", safe(36, true));
     r.comp->unhost_layers(1, r.map);
     r.run(100);
     ok("G30 no unmasked frame after unhost", safe(0, false));
