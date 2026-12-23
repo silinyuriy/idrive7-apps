@@ -322,13 +322,13 @@ class Lights extends EventEmitter {
     }
 
     /** What a light shows now. */
-    at(light, scene, t) {
+    at(light, scene, t, behindDoor) {
         const now = this.now();
         if (this.carOwns(light)) return null;
         if (this._flash && now < this._flash.until) return { rgb: this._flash.rgb, bright: 100 };
         // A saved region selected while the door is open must not hide
         // the warning. Closing restores the latest selection for that zone.
-        const overlays = this._overs && Array.from(this._overs.values()).reverse();
+        const overlays = this._overs && Array.from(this._overs.values()).reverse().filter(o => !behindDoor || !o.door);
         const ov = overlays && (overlays.find(o => o.door && o.test(light)) || overlays.find(o => o.test(light)));
         // (an overlay, a turn signal's glow or an open door, still shows while the lights are off by day)
         if (ov) {
@@ -356,7 +356,7 @@ class Lights extends EventEmitter {
         this._doorReturns.clear();
     }
 
-    show(scene, hasRegions, afterWhite, recovered, quickEntry, renewOnStop) {
+    show(scene, hasRegions, afterWhite, recovered, quickEntry, renewOnStop, arrival) {
         const start = scene.g30 && !this._doorReturns.size && !this._openDoors.length && !this._starting;
         this._cancelReturn();
         Start.cancel(this);
@@ -364,6 +364,7 @@ class Lights extends EventEmitter {
         // the prior steady scene until staging actually changes the bus.
         if (this.autoStart && scene.g30 && !hasRegions && scene.kind === 'solid' && !scene.own) {
             this._groupChange = {scene, afterWhite: !!afterWhite, recovered: !!recovered, quickEntry, renewOnStop,
+                arrival: !!arrival && !this.scene && G30.pairIndex(scene) >= 0,
                 previous: this.scene && this.scene.kind === 'solid' ? this.scene : null,
                 t0: this.t0, touched: false};
         }

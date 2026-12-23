@@ -371,7 +371,24 @@ path.join = (...parts) => {
             lock(1);
             await sleep(400);
             assert.strictEqual(sent.length,last,'no wake on unlock alone while parked');
+            // This mock still has all 19 saved colours after the short
+            // lock. Reread twice, check fault memory, renew brightness
+            // once and never send a zero frame to a lit cabin.
+            const kept=cabinSeen.length, seen=lightReads;
             state(5); speed(0);
+            await until('renew retained scene after wake',()=>cabinSeen.length>kept,3500);
+            await sleep(500);
+            assert(lightReads>=seen+2);
+            assert.strictEqual(memoryReads,1);
+            assert.deepStrictEqual(cabinSeen.slice(kept).map(w=>[w.nad,w.on,w.bright,w.rgb]),
+                [[0,1,70,'255,255,255']]);
+            intact();
+            // The same transition after a real factory reset must still
+            // prepare every colour at zero and reveal the group exactly once.
+            state(3); lock(2); state(2);
+            await sleep(400);
+            displace();
+            lock(1); state(5); speed(0);
             await revealed(cabinSeen.length);
         }
         assert.deepStrictEqual(refused,[]);
@@ -482,7 +499,12 @@ path.join = (...parts) => {
         if (process.argv[2]==='provider' && !this.up) return Promise.resolve('APP_REQUEST_TEMPORARILY_NOT_ACCEPTED');""")
     # Full application and actual kit queue. Model the photo with all 12
     # lower addresses, the recorded map latency, and independent DTC replies.
-    boot = once(boot, "    if (sid === 0x10)", """    if (process.argv[2]==='slow-paired' && target===0x40 && sid===0x19) {
+    boot = once(boot, "    if (sid === 0x10)", """    if (process.argv[2]==='parkbg' && target===0x40 && sid===0x19) {
+        assert.strictEqual(d.join(), '2,13');
+        memoryReads++;
+        return [89,2,255];
+    }
+    if (process.argv[2]==='slow-paired' && target===0x40 && sid===0x19) {
         assert.strictEqual(d.join(), '2,13');
         assert.strictEqual(cabinSeen.length, memoryReads ? 9 : 8);
         memoryReads++;

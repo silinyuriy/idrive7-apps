@@ -55,6 +55,12 @@ async function run(scenario, pair, lockDuringWait, drive) {
     const saved = {scene:G.make(pair,70), regions:{}, sent:true};
     const store = {ambientKept:saved, g30Start:load('g30_start').PROOF, g30DoorV4:true, doorRed:['exit-door','busy-door'].includes(drive) ? 'on' : 'off',
         lightsKnown:locs.map((loc,i) => Object.assign(lin.place(loc), {bus:0,nad:i+1}))};
+    if (scenario === 'arrival') {
+        if (drive === 'discovery') delete store.lightsKnown;
+        if (!['silent','missing','unknown','bad-speed','offline','locked','no-speed','white-wait'].includes(drive))
+            store.doorRed = 'on';
+    }
+    let firstAt;
     const settings = {get:k=>store[k], set:(k,v)=>{store[k]=v;}, onChange(){}};
     const listeners = {}, ids = [], writes = [], watches = [];
     let recv, ready = false, calls = 0, confirmed = 0, rawSpeed = 0;
@@ -100,6 +106,8 @@ async function run(scenario, pair, lockDuringWait, drive) {
                 for (let i=0; i<flagged; i++) response[9+10*i]=response[11+10*i]=7;
             } else {
                 writes.push(d);
+                if (drive === 'welcome' && !d[2] && !d[4]) white = false;
+                if (!d[2] && d[3] && d[4] && !firstAt) firstAt = ms;
                 if (scenario === 'hold' && !d[2]) {
                     if (lease && ms >= lease) gap = true;
                     lease = d[3] && d[4] ? ms + d[8]*1000 : 0;
@@ -110,7 +118,7 @@ async function run(scenario, pair, lockDuringWait, drive) {
                     if (d[5] !== 255) v.splice(1,3,...d.slice(5,8));
                 });
             }
-            setTimeout(() => recv({udsResponse:[0,0,0,0,0,0,64,0,0].concat(response)}), 30);
+            setTimeout(() => recv({udsResponse:[0,0,0,0,0,0,64,0,0].concat(response)}), drive === 'slow-open' ? 200 : 30);
             return 'NO_ERROR';
         }
     };
@@ -122,6 +130,208 @@ async function run(scenario, pair, lockDuringWait, drive) {
     await app.background({app:{startReason:'AUTOSTART'}, dataDir:__dirname, settings, signals, log});
     for (const fn of process.listeners('exit')) if (!existing.has(fn)) process.removeListener('exit',fn);
     await advance(100);
+    if (scenario === 'arrival') {
+        const state = n => emit('VehicleCondition',{statusConditionVehicle:n});
+        const panel = mask => emit('CentralLockingSystemAndPanelStatus',{
+            statusDoorSwitchDRD:mask&1, statusDoorSwitchPSD:mask>>1&1,
+            statusDoorSwitchDRDR:mask>>2&1, statusDoorSwitchPSDR:mask>>3&1
+        });
+        const starts = () => writes.filter(d => !d[2] && d[3] && !d[4]).length;
+        const reveals = () => writes.filter(d => !d[2] && d[3] && d[4]).length;
+        const target = locs.map((_,i) => [70].concat(
+            G.pairs[pair][G.accents.includes(i+1)?1:2].map(n => Math.min(n,254))));
+        const one = () => {
+            assert.strictEqual(starts(),1,'one dark preparation');
+            assert.strictEqual(reveals(),1,'one visible group');
+            assert.strictEqual(confirmed,1);
+            const first = writes.findIndex(d => !d[2]);
+            const commands = writes.slice(first,first+9);
+            assert.deepStrictEqual(commands.map(d=>d[2]),[0,3,6,9,12,15,16,18,0]);
+            assert(commands.slice(0,8).every(d=>d[3] && !d[4]));
+            assert.deepStrictEqual(commands[8].slice(3,8),[1,70,255,255,255]);
+            assert.strictEqual(store.ambientKept,saved);
+        };
+        const before = ['gain','rolling','flags','solo','rgb','level','brightness','reset','changing','busy-dtc','fault-dtc'];
+        ready = !['late-open','locked'].includes(drive);
+        white = ['welcome','white-wait'].includes(drive);
+        if (drive === 'paired-open') flagged = 12;
+        if (drive === 'discovery') assert(!store.lightsKnown);
+        if (drive.startsWith('restart')) {
+            live.forEach((v,i)=>v.splice(0,4,...target[i]));
+            if (drive === 'restart-07') flagged = 9;
+            if (drive === 'restart-dtc') { flagged = 9; busyUntil = ms + 2000; }
+            if (drive === 'restart-wrong') live[4][1] = live[4][1] ? 0 : 254;
+        }
+        if (drive === 'wake') {
+            state(2); lock(2); panel(1);
+            await advance(1000);
+            assert.strictEqual(calls,0);
+        }
+        if (drive !== 'unknown') lock(1);
+        state(5);
+        if (drive === 'missing') {
+            emit('CentralLockingSystemAndPanelStatus',{statusDoorSwitchDRD:1});
+            speed();
+            await advance(1100);
+            assert.strictEqual(starts(),0);
+            assert.strictEqual(ids.length,0);
+        }
+        let mask = drive.startsWith('restart') || before.includes(drive) || drive === 'opens' ? 0 : drive === 'four' ? 15 :
+            drive === 'two' ? 6 : drive === 'rear' ? 8 : 1;
+        panel(mask);
+        const waiting = ['speed-late','no-speed','bad-speed','unknown','offline','white-wait'].includes(drive);
+        if (!waiting) speed();
+        if (drive === 'bad-speed') {
+            rawSpeed = 65535;
+            speed();
+        }
+        if (drive === 'offline') speedSource.available = false;
+        if (['unknown','bad-speed','offline'].includes(drive)) {
+            await advance(1400);
+            assert.strictEqual(starts(),0);
+            rawSpeed = 0;
+            speedSource.available = true;
+            speed();
+        }
+        if (drive === 'white-wait') {
+            await advance(1500);
+            assert.strictEqual(starts(),0,'no guessed zero speed over white');
+            white = false;
+            speed();
+        }
+        if (drive === 'speed-late') {
+            await advance(140);
+            assert.strictEqual(starts(),1);
+            state(7);
+            await advance(900);
+            speed();
+        }
+        if (drive !== 'no-speed') setInterval(speed,2000);
+        if (drive.startsWith('restart') && drive !== 'restart-wrong') {
+            await advance(7500);
+            assert.strictEqual(starts(),0,'still lit on restart');
+            assert.strictEqual(reveals(),1,'one RGB-preserving lease');
+            assert.deepStrictEqual(writes.map(w=>w.slice(2,8)),[[0,1,70,255,255,255]]);
+            assert(memoryReads > 0);
+            state(7); state(10);
+            await advance(4200);
+            assert.strictEqual(writes.length,1);
+            assert.deepStrictEqual(live,target);
+            return;
+        }
+        if (drive === 'late-open' || drive === 'locked') {
+            await advance(7500);
+            assert(ids.length >= 2 && !starts());
+            if (drive === 'locked') {
+                lock(2);
+                const count = calls;
+                ready = true;
+                await advance(65000);
+                assert.strictEqual(calls,count);
+                assert.strictEqual(starts(),0);
+                return;
+            }
+            ready = true;
+            await advance(11500);
+        }
+        if (drive === 'repeated') {
+            const duplicate = setInterval(()=>panel(mask),25);
+            await advance(1500);
+            clearInterval(duplicate);
+        }
+        if (drive === 'preflight') {
+            await advance(40);
+            mask=2;
+            panel(mask);
+        }
+        if (['opens','closes','reveal-close','lock-mid'].includes(drive)) {
+            for (let i=0; i<200 && !(drive==='reveal-close' ? reveals() : starts()); i++) await advance(5);
+            assert.strictEqual(starts(),1);
+            if (drive === 'lock-mid') {
+                lock(2);
+                const count = calls;
+                await advance(62000);
+                assert.strictEqual(calls,count);
+                assert.strictEqual(reveals(),0);
+                return;
+            }
+            mask = mask ? 0 : 1;
+            panel(mask);
+        }
+        await advance(drive === 'slow-open' ? 4200 : 3600);
+        one();
+        if (drive === 'no-speed') speed();
+        if (before.includes(drive)) {
+            if (drive === 'flags' || drive.endsWith('-dtc')) flagged = 9;
+            if (drive === 'solo') flagged = 1;
+            if (drive === 'gain') live.forEach(row=>row.splice(1,3,...row.slice(1).map(x=>Math.round(x*0.9))));
+            if (drive === 'rolling') {
+                live.forEach(row=>row[0]=53);
+                setTimeout(()=>live.forEach(row=>row[0]=48),200);
+            }
+            if (drive === 'rgb') live[4][1]+=live[4][1] > 4 ? -2 : 2;
+            if (drive === 'level') live[4][0]--;
+            if (drive === 'brightness') live.forEach(row=>row[0]=52);
+            if (drive === 'reset') live.forEach(row=>row.splice(0,4,35,127,7,88));
+            if (drive === 'busy-dtc') busyUntil = ms+5100;
+            if (drive === 'fault-dtc') fault = true;
+            if (drive === 'changing') {
+                live[4][0] = 0;
+                setTimeout(()=>{live[4][0]=70;},200);
+            }
+            state(7); state(8); state(10);
+            await advance(8000);
+            if (drive === 'reset') {
+                assert.strictEqual(starts(),2);
+                assert.strictEqual(confirmed,2);
+                assert.deepStrictEqual(writes.slice(9),writes.slice(0,9));
+                assert.deepStrictEqual(live,target);
+                return;
+            }
+            if (drive === 'fault-dtc') {
+                assert(memoryReads && writes.length>9);
+                assert(writes.slice(9).every(d=>!d[2] && !d[3]));
+                return;
+            }
+            if (drive === 'busy-dtc') assert(memoryReads>=2);
+            if (flagged) assert(memoryReads>0);
+            if (drive === 'brightness' || drive === 'rolling') {
+                assert.deepStrictEqual(writes.slice(9),[writes[8]]);
+                assert.deepStrictEqual(live,target);
+            } else {
+                one();
+                assert.strictEqual(writes.length,9,'no write on unchanged live data');
+            }
+            return;
+        }
+        const warning = [9,3,12,6].filter((n,i)=>mask & (1<<i) && store.doorRed==='on');
+        live.forEach((v,i)=>{
+            if (warning.includes(i+1)) {
+                assert.deepStrictEqual(v.slice(1),[254,0,0]);
+                const flashes=writes.slice(writes.findIndex(w=>!w[2] && w[3] && w[4])+1).filter(w=>w[2]===i+1 && w[8]===5);
+                assert(flashes.length>=2);
+                for (let j=0;j<flashes.length;j++) assert.strictEqual(flashes[j][4], j%2 ? 0 : 100);
+            } else assert.deepStrictEqual(v,target[i], 'wrong zone ' + (i+1));
+        });
+        if (drive==='slow-open') assert(firstAt-100 < 3100);
+        if (drive==='silent') assert.strictEqual(writes.length,9);
+        if (drive==='no-speed') setInterval(speed,2000);
+        state(7); state(10);
+        await advance(3500);
+        one();
+        panel(0);
+        await advance(drive==='slow-open' ? 11000 : 4000);
+        assert.deepStrictEqual(live,target,'door close restores pair');
+        state(12); state(5);
+        await advance(5500);
+        assert.strictEqual(starts(),1,'no repeat blackout after close or stop');
+        assert.deepStrictEqual(live,target);
+        lock(2);
+        const count=calls;
+        await advance(61000);
+        assert.strictEqual(calls,count,'late traffic after lock');
+        return;
+    }
     lock(1);
     emit('VehicleCondition',{statusConditionVehicle:5});
     emit('CentralLockingSystemAndPanelStatus',{statusDoorSwitchDRD:0,statusDoorSwitchPSD:0,
@@ -417,6 +627,18 @@ async function run(scenario, pair, lockDuringWait, drive) {
 }
 
 (async () => {
+    if (process.argv.includes('--arrival')) {
+        const cases = ['restart','restart-07','restart-dtc','restart-wrong','speed-late','gain','rolling','open','silent','four','two','rear','no-speed','bad-speed','unknown','offline','missing',
+            'preflight','discovery','slow-open','welcome','white-wait','wake','late-open','locked','lock-mid',
+            'repeated','opens','closes','reveal-close','paired-open','flags','solo','rgb','level','brightness',
+            'changing','busy-dtc','fault-dtc','reset'];
+        for (const drive of cases) for (let pair=0;pair<G.pairs.length;pair++) {
+            try { await run('arrival',pair,false,drive); }
+            catch (e) { console.error('G30 arrival',drive,pair,ms); throw e; }
+        }
+        console.log('G30 entry, door warnings, ignition and verified maintenance: '+cases.length*G.pairs.length+' cases OK');
+        return;
+    }
     if (process.argv.includes('--hold')) {
         for (const drive of ['busy','timeout','quiet','lock','fault','outage','reserve','busy-door',
             'expired','ride','edge','refused','malformed'])

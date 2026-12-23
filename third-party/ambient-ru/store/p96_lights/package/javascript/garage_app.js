@@ -99,6 +99,7 @@ const app = {
         // An actual unlock while parked can advance dark preparation once.
         // Never treat a generic white reading as evidence of arrival.
         let quickUnlock = null, atRest = false, firstPanel = true;
+        let doorsKnown = false, arrivalScene = null, speedSeen = false;
         function waitForEntry(scene, released) {
             if (left || park.sealed || scene !== V.scene || !savedG30()) return;
             const prior = entryRetry && entryRetry.scene === scene ? entryRetry : null;
@@ -169,6 +170,7 @@ const app = {
         watchStart('de.bmw.infotainment.vehicle.Vehicle2', {
             statusCarSpeed2: (v) => {
                 still.take(v);
+                speedSeen = true;
                 const speed = v && v.speedVehicleCentreOfGravity;
                 speedAt = Number.isInteger(speed) && speed >= 0 && speed < 65535 ? now() : null;
                 atRest = speed === 0;
@@ -186,6 +188,7 @@ const app = {
                 restorePending = false;
                 park.exitAt = null;
                 speedAt = null;
+                speedSeen = atRest = false;
                 checkAfterStop = null;
             }
             if (left && lights) syncPresence();
@@ -275,6 +278,11 @@ const app = {
         // One path for static G30 pairs at every valid speed. Shows and
         // exterior lighting retain their separate stationary checks.
         const doorsReady = () => !!(doorsClosed && doorWatch && doorWatch.available && !openDoors.length);
+        // Open-door entry belongs only to the initial restore of a saved
+        // static pair. Never give a live change, a show or a test this gate.
+        const arriving = () => !!(lights && !left && !park.sealed && [5,7,8,10].includes(vstate) &&
+            V.scene === arrivalScene && G30.pairIndex(V.scene, V.regionColours) >= 0 &&
+            (!lights.scene || (lights._groupChange && lights._groupChange.arrival)));
         const startGate = () => {
             if (!armed() || bmw || (left && !finishing()) || comfort || (lamps && lamps.running) || V.run ||
                 !V.ours || !V.sceneSent || !V.scene.g30 || V.scene.kind !== 'solid' || V.scene.own ||
@@ -282,11 +290,22 @@ const app = {
             if (!shown && vstate === null) return 'Ждём данных от автомобиля…';
             if (diag && !diag.available) return 'Ждём подключения к блоку подсветки…';
             const fresh = at => at !== null && now() >= at && now() - at <= 6500;
-            if (!fresh(speedAt) || (speedWatch && speedWatch.available === false)) {
+            const entry = arriving() && doorsKnown && doorWatch && doorWatch.available;
+            // WOHNEN is occupied with ignition off. A live subscription
+            // may not have supplied its first speed sample yet. Never
+            // substitute zero or infer motion, or relax the white-light gate.
+            // If ignition changes after the first dark command, finish
+            // this same short transaction. No new start on ignition alone.
+            const underway = lights && lights._groupChange && lights._groupChange.touched;
+            const beforeSpeed = entry && (vstate === 5 || underway) && park.lock === false && !speedSeen &&
+                speedWatch && speedWatch.available && quickUnlock && quickUnlock.scene === V.scene &&
+                now() >= quickUnlock.at && now() - quickUnlock.at <= 20000;
+            if ((!fresh(speedAt) && !beforeSpeed) || (speedWatch && speedWatch.available === false)) {
                 requestSpeed();
                 return 'Ждём данных о скорости…';
             }
-            if (!doorsReady()) return 'Закройте все двери и дождитесь данных от автомобиля.';
+            if (!doorsReady() && !entry) return doorsKnown ? 'Закройте двери для смены схемы.' :
+                'Ждём данных о дверях…';
             return null;
         };
         const savedG30 = () => armed() && !bmw && !comfort && V.ours && V.sceneSent && V.scene.g30 && !V.scene.own;
@@ -320,7 +339,6 @@ const app = {
                 if (await lights.wakeG30(ready)) {
                     wakeFails = wakeDue = 0;
                     search.due = null;
-                    if (openDoors.length) syncDoorSignal();
                     return;
                 }
             } catch (e) { log.warn('lights: G30 wake read ' + e); }
@@ -381,8 +399,14 @@ const app = {
                     restoreDoorSignal();
                     lights.on('entryWait', waitForEntry);
                     lights.on('startWait', waitForStart);
+                    lights.on('entryDone', () => {
+                        // A complete panel may have changed during the short
+                        // dark transaction. Apply only the latest warning.
+                        if (openDoors.join() !== lights._openDoors.join()) syncDoorSignal();
+                    });
                     lights.on('found', () => {
                         restoreDoorSignal();
+                        if (openDoors.length) syncDoorSignal();
                         if ((!lights.scene || restorePending) && savedG30() && g30Ready()) applyAmbient();
                     });
                     lights.on('found', () => { if (!lights.blind && settings.get('frontHung') && asked) settings.set('frontHung', false, 'app'); asked = false; if (UI.look.ambient && !V.ours && !comfort) UI.look.ambient.read(lights.lights, now() - 30000); try { settings.set('lightsKnown', lights.lights, 'app'); } catch (e) { /* not saved */ } });
@@ -396,8 +420,8 @@ const app = {
                     // the colour chosen last is put on again (kept until The car's own colour or Stop all)
                     wasLeft = left;
                     lights.hold('left', left);
-                    if (V.ours) applyAmbient();
                     if (openDoors.length) syncDoorSignal();
+                    if (V.ours) applyAmbient();
                     lamps.on('beat', (b) => { if (V.playAt != null && V.run) V.playAt = now() - ((b + V.run.from) % PF.BEATS) * V.run.ms; });
                     if (!savedG30() && !headless) findLamps();
                     else requestSpeed();
@@ -446,7 +470,11 @@ const app = {
             if (savedG30()) requestSpeed();
             if (!lights) { if (savedG30()) link(); return; }
             lights._last.clear();
-            if (V.ours && V.scene.g30) { lights.scene = lights._frame = null; applyAmbient(); }
+            if (V.ours && V.scene.g30) {
+                arrivalScene = V.scene;
+                lights.scene = lights._frame = null;
+                applyAmbient();
+            }
             else lights.redraw();
             lights.hold('left', false);
             if (savedG30()) scan().catch(e => log.warn('lights: ' + e));
@@ -518,6 +546,7 @@ const app = {
             try { settings.set('ambientKept', on ? { scene: V.scene, sent: !!V.sceneSent, regions: V.regionColours } : null, 'app'); } catch (e) { /* not saved */ }
         };
         V.sceneSent = !!(kept && kept.sent);
+        if (V.sceneSent) arrivalScene = V.scene;
         // A stored G30 look, or a new selection, can precede both door
         // notifications and speed. Leave the old look alone until ready.
         // Never time out into a visible sweep of the cabin. Only V.scene
@@ -542,15 +571,16 @@ const app = {
                 // discovery or the first read must not waste the unlock.
                 const early = wake && !entryRetry && wake.scene === V.scene && !lights.scene &&
                     G30.pairIndex(V.scene, V.regionColours) >= 0 ? () => {
-                        if (quickUnlock !== wake) return false;
+                        if (quickUnlock !== wake || !speedSeen) return false;
                         quickUnlock = null;
                         const age = now() - wake.at;
                         return age >= 0 && age <= 20000 && !left && !park.sealed && park.lock === false &&
                             [5,7,8,10].includes(vstate) && atRest && V.scene === wake.scene && !startGate();
                     } : null;
-                if (!early) quickUnlock = null;
+                const arrival = arriving();
+                if (!early && !arrival) quickUnlock = null;
                 lights.show(V.scene, Object.keys(V.regionColours).length > 0, entryRetry && entryRetry.confirm,
-                    entryRetry && entryRetry.recovered, early);
+                    entryRetry && entryRetry.recovered, early, null, arrival);
             }
             Object.keys(V.regionColours).forEach(overRegion);
         };
@@ -570,7 +600,7 @@ const app = {
                 old.due = Math.min(old.due, t);
                 return;
             }
-            checkAfterStop = { scene: V.scene, at: t, due: t + delay, startup, reserve, renew: !startup && !delay };
+            checkAfterStop = { scene: V.scene, at: t, due: t + delay, startup, reserve, renew: !startup && !delay && !reserve };
         }
         // Protect the drive-end transition with the existing serialized
         // writer. The same cancellation and sleep guards apply at every
@@ -618,7 +648,8 @@ const app = {
                 (!restorePending && lights && !lights._starting && !lights._startPending))) entryRetry = null;
             if (restorePending && lights && V.ours && !left && !comfort && g30Ready()) {
                 if (entryRetry && now() >= entryRetry.at && now() < entryRetry.due) return;
-                if (lights.held || lights.writing || lights._release.length || lights._doorReturns.size) return;
+                if (lights.held || lights._release.length || lights._doorReturns.size || lights._starting ||
+                    lights._startPending || (lights.writing && !(arriving() && openDoors.length))) return;
                 applyAmbient();
             }
             else if (checkAfterStop) return recheckAfterStop();
@@ -636,6 +667,7 @@ const app = {
         };
         // from ({ rgb, bright }, a change of drive mode with Fade into the new colour on): 1.5 s from it into the scene, then the scene
         const sendScene = (from) => {
+            arrivalScene = null;
             quickUnlock = entryRetry = null;
             restorePending = false;
             if (bmw || (V.scene.g30 && !g30Ready() && !canQueueG30(V.scene, V.regionColours))) return;
@@ -832,7 +864,10 @@ const app = {
             lights.doors(openDoors, doorSignalOn(), val('doorTwo') === 'on', restore, doorsClosed);
         }
         settings.onChange((k) => {
-            if (openDoors.length && (k === 'doorRed' || k === 'doorTwo' || k === 'demo')) syncDoorSignal();
+            if (openDoors.length && (k === 'doorRed' || k === 'doorTwo' || k === 'demo')) {
+                interruptStart();
+                syncDoorSignal();
+            }
         });
         watchStart('de.bmw.body.DoorsWindowsRoofMirrors', {
             CentralLockingSystemAndPanelStatus: (v) => {
@@ -853,12 +888,21 @@ const app = {
                     !Object.keys(DR.DOORS).some(k => k in v)) return;
                 // A missing switch in a partial notification is not a close.
                 const shut = k => v && (v[k] === 0 || /^(?:[A-Z0-9_]+_)?(?:GESCHLOSSEN|ZU)$/.test(String(v[k])));
-                doorsClosed = Object.keys(DR.DOORS).every(shut);
-                if (!doorsClosed) interruptStart();
-                const now2 = Object.keys(DR.DOORS).filter(k => !shut(k) && (openDoors.includes(k) ||
-                    (v && (v[k] === 1 || /^(?:[A-Z0-9_]+_)?OFFEN$/.test(String(v[k]))))));
+                const opened = k => v && (v[k] === 1 || /^(?:[A-Z0-9_]+_)?OFFEN$/.test(String(v[k])));
+                const keys = Object.keys(DR.DOORS);
+                doorsClosed = keys.every(shut);
+                doorsKnown = keys.every(k => shut(k) || opened(k));
+                const now2 = keys.filter(k => !shut(k) && (openDoors.includes(k) || opened(k)));
+                if (!doorsKnown) interruptStart();
                 if (now2.join() === openDoors.join()) return;
                 openDoors = now2;
+                // Do not turn a close/open during the shared reveal into
+                // a second blackout. Lock, stop, sleep or lost data still
+                // interrupt immediately. Until the first write, re-plan.
+                const group = lights && lights._groupChange;
+                if (doorsKnown && group && group.arrival && group.touched && arriving()) return;
+                interruptStart();
+                if (doorsKnown && arriving()) resumeStart();
                 if (checkAfterStop && openDoors.length) checkAfterStop.due = now() + 150;
                 if (lights) syncDoorSignal();
                 else if (openDoors.length && doorSignalOn()) link();
@@ -872,7 +916,7 @@ const app = {
                 quickUnlock = null;
                 park.disconnected();
                 presence();
-                doorsClosed = false;
+                doorsKnown = doorsClosed = false;
                 interruptStart();
             }
         }), 500);

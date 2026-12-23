@@ -4,6 +4,7 @@
 // request in flight. A 6E alone proves neither RGB retention nor light output.
 const G = require('./g30');
 const Lin = require('./lin');
+const DR = require('./door');
 const { exclusive } = require('./turns');
 const ID = [0xf1, 0x50], READ = Lin.BUSES[0].read, WRITE = Lin.BUSES[0].write;
 const PROOF = '0F2680-LIN1-19-v1';
@@ -31,21 +32,32 @@ function waitForWhite(out, scene, released) {
     out.emit('entryWait', scene, released);
 }
 
-// Only the actual 19 lights can participate. An app overlay, BMW-owned
+// Only the actual 19 lights can participate. A user overlay, BMW-owned
 // region, flash or dimmer change must never leak into a frozen plan.
 function plan(out) {
     const s = out.scene;
+    const entry = !!(out.autoStart && out._groupChange && out._groupChange.arrival &&
+        !out._groupChange.previous && !out._startTest && G.pairIndex(s) >= 0);
+    // Only the built-in red door strip may temporarily cover a saved
+    // pair. Freeze its colour, never an arbitrary overlay or its phase.
+    const warnings = new Set();
+    if (out._overs) for (const [key, o] of out._overs) {
+        if (!entry || !o.door || o.at !== DR.blink || !out._openDoors.some(k => key === 'door|' + k)) return null;
+        const strips = out.lights.filter(o.test);
+        if (!strips.length || strips.some(l => !G.accents.includes(l.nad))) return null;
+        strips.forEach(l => warnings.add(l.nad));
+    }
     if (!s || s.own || s.kind !== 'solid' || !s.g30 || out._own.size ||
-        (out._overs && out._overs.size) || out._moving(50) || out.blind ||
+        out._moving(50, entry) || out.blind ||
         out.bdc !== Lin.BDC || !G.matches(out.lights) || !s.upper || !s.lower ||
         !bytes(s.upper.rgb) || !bytes(s.lower.rgb) || exact(clamp(s.upper.rgb), clamp(s.lower.rgb))) return null;
     const all = out.lights.slice().sort((a, b) => a.nad - b.nad);
-    const wants = all.map(l => out.at(l));
+    const wants = all.map(l => out.at(l, null, null, entry));
     const level = wants[0] && wants[0].bright;
     if (!Number.isInteger(level) || level < 10 || level > 100 ||
         !wants.every((w, i) => w && w.bright === level &&
             exact(w.rgb, G.accents.includes(i + 1) ? s.upper.rgb : s.lower.rgb))) return null;
-    return { all, wants, level, accent: s.upper.rgb.slice(), base: s.lower.rgb.slice() };
+    return { all, wants, level, entry, warnings, accent: s.upper.rgb.slice(), base: s.lower.rgb.slice() };
 }
 
 // During wake a valid positive response may contain just a header,
@@ -161,6 +173,8 @@ const scale = rgb => rgb.map(c => c / Math.max(1, ...rgb));
 // Restore the 0.6.172 two-colour check. LIN returns corrected RGB per LED.
 // A third, unrequested emerald reference could reject valid petrol.
 function hue(l, p) {
+    if (p.warnings && p.warnings.has(l.nad))
+        return l.rgb[0] > 0 && Math.max(l.rgb[1], l.rgb[2]) <= l.rgb[0] / 10;
     const upper = G.accents.includes(l.nad);
     const target = upper ? p.accent : p.base, other = upper ? p.base : p.accent;
     return closer(l.rgb, target, other);
@@ -193,6 +207,15 @@ function sameLit(a,b) {
 function closeRgb(a,b) {
     const limit = Math.min(3, Math.floor(Math.min(Math.max(...a.rgb),Math.max(...b.rgb)) / 10));
     return a.rgb.every((v,i) => Math.abs(v - b.rgb[i]) <= limit);
+}
+// Only for rechecking an already verified output. Small proportional
+// changes to LED gain should not look like a colour selection. Never
+// accept black, a channel swap or the wrong side of the two-colour test.
+function sameOutput(a,b) {
+    if (closeRgb(a,b)) return true;
+    const m = Math.max(...a.rgb), n = Math.max(...b.rgb);
+    if (Math.min(m,n) < 32 || Math.min(m,n) < 0.8 * Math.max(m,n)) return false;
+    return a.rgb.every((v,i) => Math.abs(v/m - b.rgb[i]/n) <= 0.02);
 }
 // Only identical, paired 07/00/07/00 reports can reach this
 // check. Both full maps have already passed the zero and hue checks.
@@ -341,7 +364,11 @@ async function attempt(out, hold) {
     const differentLevel = out.startCalibration && out.startCalibration.level !== p.level;
     // BMW can reclaim the LEDs on ignition without stopping the app.
     // Our last accepted writes are not evidence of the current output.
-    const recheck = !test && out.autoStart && complete;
+    const last = out._groupSample;
+    const heldSample = last && last.level === p.level && exact(last.base,p.base) &&
+        exact(last.accent,p.accent) ? last.zones : null;
+    const autoCheck = !!(group && group.previous === out.scene && heldSample && !test && out.autoStart);
+    const recheck = !test && out.autoStart && (complete || autoCheck);
     if (!test && !group && !(out.autoStart ? changed || expired || recheck : out.startVerified && changed)) return false;
     if (!test && !out.autoStart && differentLevel) {
         status(out, 'Общий старт проверен при яркости ' + out.startCalibration.level + ' %.');
@@ -361,10 +388,10 @@ async function attempt(out, hold) {
     let profile = test || learn ? null : out.startCalibration, phase = 'Блок';
     const valid = () => {
         if (out._stopped || out.held || out._startId !== token || out.scene !== scene ||
-            out._release.length || out._cmds.length || out._moving(50) || out._own.size ||
-            (out._overs && out._overs.size) || out.lights.length !== 19 || out.bdc !== Lin.BDC ||
+            out._release.length || out._cmds.length || out._moving(50, p.entry) || out._own.size ||
+            (!p.entry && out._overs && out._overs.size) || out.lights.length !== 19 || out.bdc !== Lin.BDC ||
             out.blind || !G.matches(out.lights) || p.all.some((l, i) => !out.lights.includes(l) ||
-                l.nad !== i + 1 || !same(out.at(l), p.wants[i]))) fail('Общий старт прерван.');
+                l.nad !== i + 1 || !same(out.at(l, null, null, p.entry), p.wants[i]))) fail('Общий старт прерван.');
         const reason = out.startGate();
         if (reason) throw Object.assign(new Error(reason), {wait:'gate'});
         const t = out.now();
@@ -389,7 +416,8 @@ async function attempt(out, hold) {
                 // Never replay an ambiguous write or stretch a dark interval.
                 const probe = !write && !touched && !settling;
                 const wakingUp = probe && out.autoStart && !test;
-                const waits = wakingUp ? [500,1000,2000] : [500];
+                // Let a waiting door signal use the link between busy probes.
+                const waits = p.warnings.size && wakingUp ? [] : wakingUp ? [500,1000,2000] : [500];
                 for (let pass = 0; ; pass++) {
                     valid();
                     // Preserve a full write window for the shared reveal.
@@ -511,7 +539,7 @@ async function attempt(out, hold) {
                             return e.footlights;
                         }
                         // A deferred retry waits outside the shared transport.
-                        if (group && group.afterWhite && !touched && e.white) {
+                        if (group && (group.afterWhite || p.warnings.size) && !touched && e.white) {
                             // A short final look after an acknowledged handback
                             // can catch the end of the fade without a new ID
                             // request. Still require the second full map below.
@@ -566,14 +594,48 @@ async function attempt(out, hold) {
                 reference = await read('confirm');
             }
             const solitary = !!(zeroOnly && zeroOnly.single);
-            const last = out._groupSample;
-            const heldSample = last && last.level === p.level && exact(last.base,p.base) &&
-                exact(last.accent,p.accent) ? last.zones : null;
-            const matches = ls => !discrepancy(ls,p,profile && profile.levels,heldSample);
-            // Do not mistake a new selection, a changed car output or a
-            // failed staging write for maintenance of a known live scene.
-            maintaining = !!(group && group.renewOnStop && group.previous === scene &&
-                recheck && heldSample && matches(reference) && (!zeroOnly || matches(zeroOnly.first)));
+            const issueAt = ls => discrepancy(ls,p,profile && profile.levels,heldSample);
+            // The process may restart with a live override and no local
+            // cache. Require two actual maps at the exact requested RGB
+            // (including the FE ceiling), the known levels and clean DTCs.
+            const retained = ls => ls.every((l,i) => l.bright === (profile ? profile.levels[i] : p.level) &&
+                exact(clamp(l.rgb),clamp(p.wants[i].rgb)));
+            if (p.entry && !early && !learn && !group.recovered && retained(reference)) {
+                if (!zeroOnly) await pause(350);
+                const other = zeroOnly ? zeroOnly.first : await read('confirm');
+                if (!retained(other))
+                    throw Object.assign(new Error('Уточняем сохранённые цвета.'), {wait:'map'});
+                checkingLive = true;
+                try { await memory(); }
+                catch (e) {
+                    if (e.memoryBusy) e.wait = 'probe';
+                    throw e;
+                } finally { checkingLive = false; }
+                const at = out.now();
+                await exchange(0x2e, brightness(0));
+                out._groupSample = {base:p.base,accent:p.accent,level:p.level,zones:reference,
+                    paired:zeroOnly && zeroOnly.paired};
+                p.all.forEach((l,i) => out._last.set(l, Object.assign({}, p.wants[i], {at, hold})));
+                intact = true;
+                return;
+            }
+            // Compare the actual 19 readings with the last verified scene,
+            // not the cached command timestamps or the old 07 address list.
+            // A warning strip rejoins the accent after close. Its last red
+            // measurement cannot serve as the reference for that colour.
+            const sameColours = ls => autoCheck && ls.every((l,i) =>
+                l.bright > 0 && l.bright <= 100 && hue(l,p) &&
+                ((last.warnings && last.warnings.has(l.nad)) || sameOutput(l,heldSample[i])));
+            let prior = zeroOnly && zeroOnly.first;
+            if (autoCheck && !prior && (!complete || issueAt(reference) || (last.warnings && last.warnings.size))) {
+                prior = reference;
+                await pause(350);
+                reference = await read('confirm');
+            }
+            const stable = prior && sameColours(prior) && sameColours(reference) &&
+                reference.every((l,i) => sameOutput(l,prior[i]));
+            const matches = !issueAt(reference) && (!prior || !issueAt(prior));
+            maintaining = !!(autoCheck && (matches || stable));
             // A missing DTC reply must be resolved even if 07 vanishes or
             // the next request is for a different colour.
             const checkFirst = solitary || out._memoryPending;
@@ -585,42 +647,46 @@ async function attempt(out, hold) {
                 checkingLive = false;
             }
             if (recheck) {
-                // Drive end can consume the rest of a running lease. Renew
-                // the existing brightness once with RGB left untouched. No
-                // new colour, no handback on a lost ACK, no optimistic cache.
-                const keep = async () => {
-                    intact = true;
-                    if (!heldSample || !group || group.previous !== scene || !group.renewOnStop) return;
-                    const at = out.now();
-                    // Beat the ordinary 40 s per-module renewal even on the
-                    // slower 12 s occupied cadence. Never extend a stale hold.
-                    if (current.some(v => at < v.at || at - v.at >= v.hold * 1000)) return;
-                    const oldest = Math.max(...current.map(v => at - v.at));
-                    if (!group.renewOnStop(oldest) || oldest < 5000) return;
-                    await exchange(0x2e, brightness(0));
-                    p.all.forEach((l,i) => out._last.set(l, Object.assign({}, current[i], {at, hold})));
-                };
-                // Only an already verified, unchanged scene may be kept
-                // without another blackout. The sample lives only in RAM.
-                // At drive end the paired status can differ from the
-                // original start. Require stable live maps, matching output
-                // and a clean fault check even in this case.
-                if (zeroOnly && heldSample && ((last.paired && exact(zeroOnly.paired,last.paired)) ||
-                    (group && group.previous === scene && group.renewOnStop)) &&
-                    matches(reference) && matches(zeroOnly.first)) {
-                    if (!checkFirst) {
+                // A flag by itself is never permission to send a command.
+                // Require a clean fault memory on an intact paired map,
+                // or before renewing a stale cache from fresh measurements.
+                const pairedMatch = !zeroOnly || (heldSample && last.paired && exact(zeroOnly.paired,last.paired));
+                if (maintaining || (complete && matches && pairedMatch)) {
+                    const adjust = stable && reference.some((l,i) => Math.abs(l.bright-heldSample[i].bright) > 1);
+                    if (!checkFirst && (zeroOnly || !complete || adjust)) {
                         checkingLive = true;
                         await memory();
                         checkingLive = false;
                     }
-                    return keep();
+                    intact = true;
+                    if (!autoCheck) return;
+                    if (last.warnings && last.warnings.size && stable) {
+                        for (const n of last.warnings) heldSample[n-1] = reference[n-1];
+                        last.warnings.clear();
+                    }
+                    const at = out.now();
+                    const oldest = complete ? Math.max(...current.map(v => at - v.at)) : Infinity;
+                    const renew = group.renewOnStop && group.renewOnStop(oldest) && oldest >= 5000;
+                    // If only brightness changed, keep all RGB bytes. Do
+                    // not cycle a lit cabin to zero to correct the level.
+                    if (!adjust) last.levelSent = null;
+                    const recent = last.levelSent != null && at >= last.levelSent && at - last.levelSent < 26000;
+                    if (complete && !renew && (!adjust || recent)) return;
+                    if (adjust) last.levelSent = at;
+                    await exchange(0x2e, brightness(0));
+                    p.all.forEach((l,i) => out._last.set(l, Object.assign({}, p.wants[i], {at, hold})));
+                    return;
                 }
-                if (!zeroOnly && !matches(reference)) {
+                if (!zeroOnly && !prior && issueAt(reference)) {
                     await pause(350);
                     reference = await read('confirm');
+                    if (!issueAt(reference)) { intact = true; return; }
                 }
-                if (!zeroOnly && matches(reference)) return keep();
-                // The old cache is stale. Never renew it after cancellation.
+                if (autoCheck && prior && (sameColours(reference) || sameColours(prior))) {
+                    // A single inconsistent reading cannot justify a blackout.
+                    throw Object.assign(new Error('Проверяем изменение подсветки.'), {wait:'map'});
+                }
+                out.log.info('lights: G30 повторная подготовка. ' + (issueAt(reference) || 'Смена схемы.'));
                 if (group) group.previous = null;
                 out._last.clear();
             }
@@ -704,7 +770,10 @@ async function attempt(out, hold) {
             status(out, 'Подготовка цветов при нулевой яркости…');
             darkAt = out.now();
             await put(Lin.writeFrame(0, 0, p.base, 0, STAGE_S));
-            for (const nad of G.accents) await put(Lin.writeFrame(0, nad, p.accent, 0, STAGE_S));
+            for (const nad of G.accents) {
+                const rgb = p.warnings.has(nad) ? DR.blink(0,true).rgb : p.accent;
+                await put(Lin.writeFrame(0, nad, rgb, 0, STAGE_S));
+            }
             // The broadcast already staged every lower strip. Repeating
             // it per flagged address burns the common dark window on G30.
             if (zeroOnly) await pause(200);
@@ -837,18 +906,23 @@ async function attempt(out, hold) {
         valid();
         out._groupChange = null;
         if (intact) {
-            // Only a positive reply in keep() refreshed the physical hold.
+            // A matching read alone never extends the physical hold.
             out._checkAt = out._checks = 0;
             out._fails = 0; out.error = null;
             status(out, 'Схема уже включена. Проверены все 19 зон.');
             return true;
         }
-        out._groupSample = {base:p.base,accent:p.accent,level:p.level,zones:verified,paired:pairedLive};
+        out._groupSample = {base:p.base,accent:p.accent,level:p.level,zones:verified,paired:pairedLive,warnings:p.warnings};
         if (test || learn) saved(out, true, profile);
         // Refresh the short calibration hold individually, once. For a
         // verified start, schedule ordinary renewals from the send time.
         out._last.clear();
-        p.all.forEach((l, i) => out._last.set(l, Object.assign({}, p.wants[i], { at: test ? -Infinity : darkAt, hold })));
+        p.all.forEach((l, i) => {
+            const warn = p.warnings.has(l.nad);
+            const want = warn ? {rgb:DR.blink(0,true).rgb, bright:p.level} : p.wants[i];
+            out._last.set(l, Object.assign({}, want, { at: test ? -Infinity : darkAt, hold }));
+            if (warn) out._beats.delete(l);
+        });
         out._checks = 0; out._checkAt = 0; out._sentNow.clear();
         out._fails = 0; out.error = null; out._frame = null;
         status(out, test ? 'Проверка пройдена. Цвета совпали во всех 19 зонах.' :
@@ -863,7 +937,7 @@ async function attempt(out, hold) {
             // Never report an older failure over its status or replay its RGB.
             if (out._groupChange !== group) return true;
             if (!interrupted && e.memoryBusy && (maintaining ||
-                (out._memoryPending && group.renewOnStop && group.previous === scene))) {
+                (out._memoryPending && autoCheck))) {
                 // Keep only the unexpired lease. The same scheduler retries
                 // outside this bus turn. No writes or optimistic renewal.
                 out._memoryPending = true;
@@ -892,7 +966,7 @@ async function attempt(out, hold) {
             // Relinquish a partially staged override as a single unit if the
             // car still permits it. Otherwise its bounded hold expires.
             if ((touched || checkingLive) && !interrupted && !out._release.length && !out._cmds.length &&
-                !out._openDoors.length && !out._own.size && !out.startGate()) {
+                (!out._openDoors.length || p.entry) && !out._own.size && !out.startGate()) {
                 const release = {bus:0, again:true};
                 // The colour writes were acknowledged, but the welcome
                 // channel came on before the shared reveal. Allow just one
@@ -916,7 +990,10 @@ async function attempt(out, hold) {
             out._frame = null;
             if (!out.scene && !out._release.length && !out._stopped) out._release.push({bus: 0});
         }
-    } finally { out._starting = false; }
+    } finally {
+        out._starting = false;
+        if (p.entry) out.emit('entryDone');
+    }
     return true;
 }
 module.exports = { PROOF, calibration, attempt, cancel, request, plan, inventory, same, waitForWhite };
