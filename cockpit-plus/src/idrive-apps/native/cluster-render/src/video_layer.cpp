@@ -199,50 +199,46 @@ void main() {
                     arc = mix(dist, arc, smoothstep(-225.0,-189.0,diag));
                 }
             }
-            // Follow the silver radius into the lower shelf.
-            // Hermite arc from (219,559) tangent to the side
-            // at 300/258, ending horizontally at (330,650).
+            // The stationary tick above 7 is ~12 px inside the silver
+            // line. Start the fixed bottom turn at (219,559) tangent to
+            // the side, and finish flat at (392,650). The nominal silver
+            // curve reaches the shelf at 330, but the tips by 1/30 turn
+            // earlier. Use one convex arc, independent of the needle.
             if (wy > 500.0 && px > 200.0) {
-                float u = clamp((px - 219.0) / 111.0, -0.18, 1.0);
-                float y = 559.0 + u * (129.07 + u * (14.86 - 52.93*u));
-                float slope = (129.07 + u * (29.72 - 158.79*u)) / 111.0;
+                float u = clamp((px - 219.0) / 173.0, -0.12, 1.0);
+                float y = 559.0 + u * (201.163 + u * (-129.326 + 19.163*u));
+                float slope = (201.163 + u * (-258.652 + 57.489*u)) / 173.0;
                 float corner = (y - wy) * inversesqrt(1.0 + slope*slope);
                 arc = mix(arc, corner, smoothstep(200.0, 230.0, px));
             }
-            // The short ticks end ~10 px inside the silver trim. Keep
-            // the 50% contour fixed when adjusting the feather width.
             float soft = solid ? 1.5 : min(0.17 * fPx, 18.0);
             soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
                        1.0 - smoothstep(20.0,42.0,housing)));
-            float rim = smin_m(arc - 10.25 + 0.5 * soft, housing - 2.0, 14.0);
-            // Join the y=640 tick tips to the stock bevel (42:28).
-            // Stop at the first silver pixel y=622 under the pointer.
-            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 18.5);
+            float rim = smin_m(arc - 12.0 + 0.5 * soft, housing - 2.0, 14.0);
+            // The centre still meets the factory silver bevel at y=622.
+            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 16.75);
             rim = min(rim, 622.0 + rise - wy);
             float edge = smoothstep(0.0, soft, rim);
-            // The phone owns the palette. Preserve the decoded colours in
-            // the route corridor. No fixed marker or hole for the BMW sign.
-            vec3 ink = clamp(rgb, 0.0, 1.0);
-            // The same fixed backing is used behind both white gauge faces,
-            // regardless of the phone's theme. Retain the source contrast up
-            // to the safe gauge limit. No theme detection or exposure control.
+            // One transfer function for both dials and the middle. Lift
+            // the black point above the dark OEM dial backing for MAX.
+            // Roll off bright roads to preserve white instrument strokes.
             const vec3 black = vec3(0.154, 0.161, 0.205);
             const vec3 weights = vec3(0.299, 0.587, 0.114);
-            vec3 tile = max(ink, black);
-            float lum = dot(tile, weights);
-            float excess = max(lum - 0.275, 0.0);
-            float headroom = max(lum - dot(black, weights), 0.001);
-            tile = mix(black, tile, clamp(1.0 - 0.897 * excess / headroom, 0.0, 1.0));
-            // Wide continuous falloff outside the navigation corridor. The
-            // foreground and placement of the speed are entirely BMW's.
-            float side = smoothstep(44.0, 207.0, ax);
-            vec3 target = mix(ink, tile, side);
-            // Bound source alpha over the readouts on a separate surface.
-            // MAX ignores blend factors, so fade RGB and alpha together.
-            float gain = 1.0 - 0.78 * smoothstep(156.0, 195.0, ax);
+            vec3 ink = clamp(rgb, 0.0, 1.0);
+            float lum = dot(ink, weights);
+            float hi = max(lum - 0.28, 0.0);
+            // Preserve hue and local contrast even on a light street grid.
+            // Never mix the road with the colour of the instrument backing.
+            float tone = lum - 0.855 * hi + 0.05 * smoothstep(0.86, 1.0, lum);
+            vec3 target = max(black, ink * (tone / max(lum, 0.001)));
+            // Reserve the phone's saturated yellow position icon below
+            // the centreline. No synthetic icon, fixed hole or side tint.
+            float yellow = smoothstep(0.36, 0.66, min(ink.r, ink.g) - ink.b);
+            float icon = (1.0 - smoothstep(70.0, 110.0, ax)) * smoothstep(310.0, 365.0, wy);
+            target = mix(target, ink, yellow * icon);
             float fade = u_opacity * edge;
             if (fade <= 0.002) discard;
-            gl_FragColor = vec4(target * fade, gain * fade);
+            gl_FragColor = vec4(target * fade, 0.22 * fade);
             return;
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
@@ -383,50 +379,46 @@ void main() {
                     arc = mix(dist, arc, smoothstep(-225.0,-189.0,diag));
                 }
             }
-            // Follow the silver radius into the lower shelf.
-            // Hermite arc from (219,559) tangent to the side
-            // at 300/258, ending horizontally at (330,650).
+            // The stationary tick above 7 is ~12 px inside the silver
+            // line. Start the fixed bottom turn at (219,559) tangent to
+            // the side, and finish flat at (392,650). The nominal silver
+            // curve reaches the shelf at 330, but the tips by 1/30 turn
+            // earlier. Use one convex arc, independent of the needle.
             if (wy > 500.0 && px > 200.0) {
-                float u = clamp((px - 219.0) / 111.0, -0.18, 1.0);
-                float y = 559.0 + u * (129.07 + u * (14.86 - 52.93*u));
-                float slope = (129.07 + u * (29.72 - 158.79*u)) / 111.0;
+                float u = clamp((px - 219.0) / 173.0, -0.12, 1.0);
+                float y = 559.0 + u * (201.163 + u * (-129.326 + 19.163*u));
+                float slope = (201.163 + u * (-258.652 + 57.489*u)) / 173.0;
                 float corner = (y - wy) * inversesqrt(1.0 + slope*slope);
                 arc = mix(arc, corner, smoothstep(200.0, 230.0, px));
             }
-            // The short ticks end ~10 px inside the silver trim. Keep
-            // the 50% contour fixed when adjusting the feather width.
             float soft = solid ? 1.5 : min(0.17 * fPx, 18.0);
             soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
                        1.0 - smoothstep(20.0,42.0,housing)));
-            float rim = smin_m(arc - 10.25 + 0.5 * soft, housing - 2.0, 14.0);
-            // Join the y=640 tick tips to the stock bevel (42:28).
-            // Stop at the first silver pixel y=622 under the pointer.
-            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 18.5);
+            float rim = smin_m(arc - 12.0 + 0.5 * soft, housing - 2.0, 14.0);
+            // The centre still meets the factory silver bevel at y=622.
+            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 16.75);
             rim = min(rim, 622.0 + rise - wy);
             float edge = smoothstep(0.0, soft, rim);
-            // The phone owns the palette. Preserve the decoded colours in
-            // the route corridor. No fixed marker or hole for the BMW sign.
-            vec3 ink = clamp(c, 0.0, 1.0);
-            // The same fixed backing is used behind both white gauge faces,
-            // regardless of the phone's theme. Retain the source contrast up
-            // to the safe gauge limit. No theme detection or exposure control.
+            // One transfer function for both dials and the middle. Lift
+            // the black point above the dark OEM dial backing for MAX.
+            // Roll off bright roads to preserve white instrument strokes.
             const vec3 black = vec3(0.154, 0.161, 0.205);
             const vec3 weights = vec3(0.299, 0.587, 0.114);
-            vec3 tile = max(ink, black);
-            float lum = dot(tile, weights);
-            float excess = max(lum - 0.275, 0.0);
-            float headroom = max(lum - dot(black, weights), 0.001);
-            tile = mix(black, tile, clamp(1.0 - 0.897 * excess / headroom, 0.0, 1.0));
-            // Wide continuous falloff outside the navigation corridor. The
-            // foreground and placement of the speed are entirely BMW's.
-            float side = smoothstep(44.0, 207.0, ax);
-            vec3 target = mix(ink, tile, side);
-            // Bound source alpha over the readouts on a separate surface.
-            // MAX ignores blend factors, so fade RGB and alpha together.
-            float gain = 1.0 - 0.78 * smoothstep(156.0, 195.0, ax);
+            vec3 ink = clamp(c, 0.0, 1.0);
+            float lum = dot(ink, weights);
+            float hi = max(lum - 0.28, 0.0);
+            // Preserve hue and local contrast even on a light street grid.
+            // Never mix the road with the colour of the instrument backing.
+            float tone = lum - 0.855 * hi + 0.05 * smoothstep(0.86, 1.0, lum);
+            vec3 target = max(black, ink * (tone / max(lum, 0.001)));
+            // Reserve the phone's saturated yellow position icon below
+            // the centreline. No synthetic icon, fixed hole or side tint.
+            float yellow = smoothstep(0.36, 0.66, min(ink.r, ink.g) - ink.b);
+            float icon = (1.0 - smoothstep(70.0, 110.0, ax)) * smoothstep(310.0, 365.0, wy);
+            target = mix(target, ink, yellow * icon);
             float fade = u_opacity * edge;
             if (fade <= 0.002) discard;
-            gl_FragColor = vec4(target * fade, gain * fade);
+            gl_FragColor = vec4(target * fade, 0.22 * fade);
             return;
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {

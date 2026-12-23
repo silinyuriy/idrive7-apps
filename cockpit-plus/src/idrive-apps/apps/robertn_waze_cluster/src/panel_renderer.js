@@ -1221,7 +1221,8 @@ class OverlayRenderer {
         this._standbyRescueActive = false;
         this.standbyRescue = false;
         const nativePanelReleased = Boolean(basePanelAvailable && !isOuterOnlyMode && isPureNativeMode);
-        const phoneCallYield = Boolean(t.callHoldActive || t.callActive);
+        const keepFull = rawMapMode === 'fullview_dials' && !s.tallPanel && this.hostingState === 'live';
+        const phoneCallYield = !keepFull && Boolean(t.callHoldActive || t.callActive);
         const hudCallYield = Boolean(
             t.callRinging ||
             (typeof t.callEndedAt === 'number' && t.callEndedAt > 0 && now >= t.callEndedAt && (now - t.callEndedAt) < 2000)

@@ -4,11 +4,31 @@
 const { HudNavRoute, NavigationTracker, decodeNext, STALE_MS } = require('./hud_nav_route.js');
 const { distanceOf } = require('./hud_eta_route.js');
 const { decodeDescription } = require('./panel_description.js');
+const { HudEtaRuntime } = require('./hud_eta_runtime.js');
 const redline = require('./redline_nav.js');
 
-// Keep HUD validation and shape unchanged. Never use a later turn when the
-// nearest maneuver cannot be decoded. Some CarPlay versions fill a second
-// TurnDirection field on the same intersection instead of direction.
+// A second CarPlay SDK spelling on the same nearest intersection.
+// Validate the union, status, distance and reliability using the original
+// decoder for BOTH displays, including the first metadata probe.
+function normalizedTurn(reply) {
+    try {
+        if (!reply || !redline.decodeEvents(reply).ok) return reply;
+        const events = reply.viewContent[0].eventsInView;
+        for (const raw of events) {
+            const ev = raw.maneuver || raw;
+            const keys = Object.keys(ev).filter(k => ev[k] && typeof ev[k] === 'object');
+            if (keys.length !== 1) break;
+            if (Object.prototype.hasOwnProperty.call(redline.SKIP, keys[0])) continue;
+            const body = ev.intersection;
+            if (keys[0] !== 'intersection' || body.turnDirection === undefined ||
+                !(body.direction == null || body.direction === 0 || body.direction === 'NONE')) break;
+            const turn = Object.assign({}, body, {direction:body.turnDirection});
+            return {viewContent:[{eventsInView:[{intersection:turn}]}]};
+        }
+    } catch (_) { /* invalid reply, keep ordinary decoder behaviour */ }
+    return reply;
+}
+
 function panelGuide(reply, primary) {
     try {
         if (!reply || !redline.decodeEvents(reply).ok) return null;
@@ -18,12 +38,7 @@ function panelGuide(reply, primary) {
             if (keys.length !== 1) return null;
             const key = keys[0];
             if (Object.prototype.hasOwnProperty.call(redline.SKIP, key)) continue;
-            let turn = primary, body = ev[key];
-            if (!turn && key === 'intersection' && body.turnDirection !== undefined &&
-                (body.direction == null || body.direction === 0 || body.direction === 'NONE')) {
-                body = Object.assign({}, body, { direction:body.turnDirection });
-                turn = decodeNext({viewContent:[{eventsInView:[{intersection:body}]}]});
-            }
+            const turn = primary, body = ev[key];
             if (!turn) return null;
             const m = redline.decodeEvent({[key]:body});
             if (!m || m.kind !== turn.kind || m.unreliable) return null;
@@ -39,6 +54,7 @@ function panelGuide(reply, primary) {
 class PanelTracker extends NavigationTracker {
     clear() { super.clear(); this.guide = this.guideAt = null; }
     receive(reply, now, seq) {
+        reply = normalizedTurn(reply);
         if (!super.receive(reply, now, seq)) return false;
         this.guide = panelGuide(reply, this.current);
         this.guideAt = this.guide ? now : null;
@@ -60,6 +76,18 @@ class SharedNavigation extends HudNavRoute {
         this.nextExtra = 0;
         if (on) return super.start();
         if (!this.hud) return super.stop();
+    }
+    _drop() {
+        // The event list can accept a proxy before its method is ready.
+        // Reconnect once per route after the first exhausted group of
+        // queries. Keep normal backoff for incompatible or dead services.
+        const t = this.tracker;
+        if (this.running && t.active && this.raw && this.failures >= 5 &&
+            t.lastTurn === null && this.recoveredSequence !== t.sequence) {
+            this.recoveredSequence = t.sequence;
+            this.due = this.now() + 1000;
+        }
+        return super._drop();
     }
     resumePanel() {
         if (!this.panel || !this.running || !this.tracker.active || this.guidance()) return;
@@ -91,7 +119,7 @@ class SharedNavigation extends HudNavRoute {
                 this.now() - now >= STALE_MS) return;
             let guide = prior;
             if (!guide && pair[0] && pair[0].maneuver) {
-                const reply = {viewContent:[{eventsInView:[pair[0].maneuver]}]};
+                const reply = normalizedTurn({viewContent:[{eventsInView:[pair[0].maneuver]}]});
                 guide = panelGuide(reply, decodeNext(reply));
             }
             this.extra = null;
@@ -116,4 +144,32 @@ class SharedNavigation extends HudNavRoute {
         return guide ? Object.assign({}, guide) : null;
     }
 }
-module.exports = { SharedNavigation, PanelTracker };
+// Keep placement, map freshness, overlap checks and ownership in X400.
+// Only retry visibility of current rows that have no renderer confirmation.
+class SharedHud extends HudEtaRuntime {
+    refresh() {
+        super.refresh();
+        if (this.status !== 'sending') {
+            this.pendingRows = null;
+            return;
+        }
+        // A late ETA and an early turn must each get their own budget.
+        // Never resend hidden text or an acknowledged layer.
+        const now = this.now();
+        if (!this.pendingRows) this.pendingRows = new Map();
+        this.refs.forEach((ref, i) => {
+            const row = this.lastRows[i];
+            if (!row || !row.visible || this.renderShown.has(ref) || this.renderBlocked.has(ref)) {
+                this.pendingRows.delete(ref);
+                return;
+            }
+            if (!this.pendingRows.has(ref)) this.pendingRows.set(ref, {start:now, count:0});
+            const retry = this.pendingRows.get(ref);
+            if (retry.count >= 2 || now - retry.start < (retry.count ? 1500 : 500)) return;
+            ++retry.count;
+            this.cr.set(ref, {visible:true});
+        });
+    }
+}
+
+module.exports = { SharedNavigation, PanelTracker, SharedHud };

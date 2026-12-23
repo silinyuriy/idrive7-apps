@@ -816,6 +816,10 @@ async function main() {
         /* the HUD map over BMW's pop-ups: gives way by default; a press keeps it shown, the render's answer ticks it, patchd saves it */
         const keep = byName.wocHudKeep;
         await until('the move at the render', () => render.hudX === -10);
+        // The size/offset write finishes on a separate socket. Account
+        // for its acknowledgement before isolating the keep-shown command.
+        await until('HUD size and position persisted', () =>
+            patch.map.hud_width_pct === 50 && patch.map.hud_offset_x === -10);
         assert(keep.enabled === true && keep.selected === false && keep.text === "Keep HUD map over BMW's pop-ups", 'gives way by default');
         render.received.length = 0;
         keep.press();

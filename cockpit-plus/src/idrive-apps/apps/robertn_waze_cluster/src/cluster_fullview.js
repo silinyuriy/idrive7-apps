@@ -16,6 +16,65 @@ const { mono } = require('./redline_nav.js');
 class SharedRoute extends HudEtaRoute {
     start() { this.hud = true; return super.start(); }
     stop() { this.hud = false; if (!this.panel) return super.stop(); }
+    _tick() {
+        // The adapter's one existing timer owns ALL reads. On some first
+        // connections NONE / false are the only subscription events. Look
+        // for CarPlay even then. Never move a failed service's retry deadline.
+        const now = this.now(), t = this.tracker;
+        const eligible = !t.flags.androidauto.active &&
+            (!t.provider || t.provider === 'NONE' || t.provider === 'CAR_PLAY');
+        if (this.running && eligible) {
+            const active = t.carPlayActive();
+            for (const r of this.records) {
+                if (!r.proxy || r.busy || r.losses) continue;
+                const src = r.service.source;
+                const cold = !this.hadRoute && now < r.coldUntil;
+                let gap = 0;
+                if (src === 'carplay' && !active) gap = cold ? 1000 : 3000;
+                if (src === 'guidance' && active && t.provider !== 'CAR_PLAY') gap = 2000;
+                if (src === 'projected' && t._guide() && !t.current) gap = 3000;
+                if (gap && now >= r.readAt + gap) r.due = now;
+            }
+        }
+        super._tick();
+    }
+    _attribute(rec, name, field, gen, epoch, revision) {
+        const result = super._attribute(rec, name, field, gen, epoch, revision);
+        if (rec.service.source !== 'carplay' || name !== 'projectedGuidanceMetadataAvailable') return result;
+        // An unavailable optional hint must not take the active flag down
+        // with it. False still requires a validated current turn + provider.
+        return result.catch(err => {
+            if (this._valid(rec, gen) && this.tracker.epoch === epoch &&
+                (rec.revisions[name] || 0) === revision) return false;
+            throw err;
+        });
+    }
+    _read(rec) {
+        if (this.running && rec.proxy && !rec.busy) {
+            rec.readAt = this.now();
+            if (rec.coldUntil === undefined) rec.coldUntil = rec.readAt + 8000;
+        }
+        return super._read(rec);
+    }
+    _receive(rec, name, value, epoch, notification) {
+        const t = this.tracker;
+        if (rec.service.source === 'projected' && !this.hadRoute && !t._guide() &&
+            !t.flags.androidauto.active && (epoch === undefined || epoch === t.epoch) &&
+            (!t.provider || t.provider === 'NONE' || t.provider === 'CAR_PLAY')) {
+            // Ignore an early, newly populated *getter* just like an early
+            // notification. Only after a known empty service and never for
+            // the initial idle cache. Display requires a second, current read.
+            if (Array.isArray(value) && !value.length) rec.emptyAtBoot = true;
+            if (rec.emptyAtBoot && Array.isArray(value) && value.length && !t.blockedKey) {
+                if (!rec.hinted) {
+                    rec.hinted = true;
+                    this.firstHintUntil = this.now() + 8000;
+                }
+                if (this.now() < this.firstHintUntil) return;
+            }
+        }
+        super._receive(rec, name, value, epoch, notification);
+    }
     resumePanel() {
         // Only wake connected, idle readers. Keep failed proxy backoff and
         // all provider, generation, cancellation and freshness checks.
@@ -343,6 +402,12 @@ class ClusterFullview extends EventEmitter {
         const hub = this.telemetry.hub;
         return hub.callState > 0 || (hub.callEndedAt > 0 && Date.now() - hub.callEndedAt < 2000);
     }
+    _holdFull() {
+        // Ringing and the two-second hang-up guard are audio transitions.
+        // Leave the selected G30 video reservation on the panel. Keep the
+        // existing yielding policy for all other layouts and BMW warnings.
+        return this.values.mapHostMode === 'fullview_dials' && this._wantsFull();
+    }
     _update(text) {
         const cr = this.cr;
         if (!cr || !this.supported || !cr.ready || mono() < this.retryAt) return;
@@ -350,7 +415,7 @@ class ClusterFullview extends EventEmitter {
         try { feed = JSON.parse(fs.readFileSync(this.statusFile, 'utf8')) || {}; } catch (_) {}
         const off = this.cluster() === false || feed.cluster === 0;
         const busy = /^layer \d+ \w+ of id7_cockpit_plus on panel, [^\n]*: shown(?:\s|$)/m.test(text);
-        if (off || busy || this._call()) {
+        if (off || busy || (this._call() && !this._holdFull())) {
             this._release();
             this.busy = busy || off;
             return this._state(off ? 'off' : busy ? 'conflict' : 'call');
@@ -370,14 +435,14 @@ class ClusterFullview extends EventEmitter {
         const px = feather(this.values);
         const view = this.values.mapHostMode === 'tall_panel' ? TALL : HOST;
         if (this.anchor && !full) this._release();
-        if (['error', 'unsupported'].includes(feed.state)) {
+        if (feed.state === 'unsupported' || (feed.state === 'error' && !(this._holdFull() && this.anchor && this._call()))) {
             this._release();
             return this._state('waiting', feed.state);
         }
         // The producer also reports idle between two decoded frames and
         // while joining a new host. Dropping that host forces a second
         // video rebind. Keep the reservation but never paint stale text.
-        if (feed.state === 'frozen' || feed.state === 'idle') {
+        if (['frozen', 'idle', 'error'].includes(feed.state)) {
             this.video = false;
             this._hide();
             return this._state('waiting', feed.state);
@@ -398,7 +463,7 @@ class ClusterFullview extends EventEmitter {
         // Recover an unchanged reservation even when the previous event
         // was coalesced. Require this client's exact visible geometry and
         // a shown video. A hidden or waiting host never qualifies.
-        if (full && this.anchor && !this.live && this.restore) {
+        if (full && this.anchor && !this.live) {
             const size = view.w+'x'+view.h+'+'+view.x+'+'+view.y;
             const crop = view.src_w+'x'+view.src_h+'+'+view.src_x+'+'+view.src_y;
             const own = 'maps_fullview hosts map from its layers on panel at '+size+' from '+crop+'; live';
@@ -470,7 +535,7 @@ class ClusterFullview extends EventEmitter {
     _draw() {
         if (!this.cr || !this.cr.ready || !this.telemetry || !this.supported) return;
         if (this.busy || mono() < this.retryAt) return;
-        if (this._call() || this.cluster() === false) {
+        if (this.cluster() === false || (this._call() && !this._holdFull())) {
             if (this.anchor || this.renderer) this._release();
             return;
         }
@@ -492,6 +557,12 @@ class ClusterFullview extends EventEmitter {
             const s = Object.assign({}, this.values, { mapHostMode: mode, tallPanel: this.values.mapHostMode === 'tall_panel', displayTarget:'cluster', fallbackMapBar:false });
             this.renderer.hostingState = this.anchor ? 'live' : '';
             this.renderer.wazeShowing = true;
+            // A first frame and a first turn can arrive in either order.
+            // Repaint newly visible content only, never on a speed change.
+            const nav = m.telemetry.hudNav;
+            const visible = (nav.show ? 1 : 0) | (nav.eta ? 2 : 0);
+            if (visible & ~this.navVisible) this.restore = { start:null, step:0 };
+            this.navVisible = visible;
             // Some head units accept a bitmap during the transition
             // out of Check Control but do not display it until it changes.
             // Send two bounded full refreshes of the CURRENT navigation
@@ -524,6 +595,7 @@ class ClusterFullview extends EventEmitter {
         this.overlaysAfter = mono() + 500;
     }
     _hide() {
+        this.navVisible = 0;
         if (!this.renderer) return;
         const layers = this.renderer.layers;
         this.renderer = null;

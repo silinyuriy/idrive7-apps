@@ -929,18 +929,21 @@ The video texture retains this resolution. Since 2.9.1023 both mode 4
 shaders fit the crop into the first 576 destination rows. The last row
 is visible at y=615 in the centre. Samples below it clamp to the last
 texel. Both shaders evaluate the contour in panel pixels independently
-of this texture transform. In 2.9.1024 the G30 camera profile has sloping
+of this texture transform. In 2.9.1025 the G30 camera profile has sloping
 sides tangent to 42 px fillets centred at (960 ± 161.30, 94). The flat
 part ends at y=136 with a further 2 px margin. Below the two dial zeroes
-the edge follows the short tick tips at y=640. The bevel runs
-from x=724.25 to x=752 on the left and is reflected about x=960 on the
+the edge follows the short tick tips at y=638. The bevel runs
+from approximately x=728 to x=752 on the left and is reflected about x=960 on the
 right. The centre meets the silver trim at y=622. There is no speed sign cutout.
 
 For mode 4 only, mask_feather=1 selects the wide frame. It exposes
-about 10 px of the stock bezel along the rim normal with 1.5 px of antialiasing.
+12 px of the stock bezel along the rim normal with 1.5 px of antialiasing.
+The stationary tick at 7 sets this inset. Near 1 and 30 the curve turns
+earlier to follow the tick tips. Neither RPM nor the OEM needle enters the mask.
 It does not overwrite factory graphics with black. Values 28 through
 160 retain the feathered edge and meet the same bottom contour.
-The central 88 pixels use decoded colours directly.
+Both dials and the middle use one colour curve. Saturated yellow near
+the lower centre retains the colour of the phone's position marker.
 The same fixed contrast limit protects white dial strokes for every
 phone palette. No theme detection or phone brightness change is used.
 Only mode 4 uses MAX blending on both atlas and packed video quads (2.9.1020).
@@ -950,8 +953,8 @@ replaces dark dial shading. Fade both RGB and alpha since MAX ignores
 blend factors. Recreate both quads when entering or leaving this mode.
 
 A later source-over pass on a separate panel surface may still reveal
-the dial background. Bound source alpha to 22% and luma to 0.352 at
-the readouts for this case. Whether the panel and gauges share a
+the dial background. Use a uniform 22% source alpha and roll off bright
+neutral tones to about 0.434 at the readouts. Whether the panel and gauges share a
 framebuffer on a given head unit is unverified. The application adds
 no speed layer and the mask does not depend on speed data.
 

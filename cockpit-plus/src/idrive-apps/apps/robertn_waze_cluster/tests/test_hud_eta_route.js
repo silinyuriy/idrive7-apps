@@ -694,7 +694,130 @@ async function transientReadTests() {
     await app.stop();
 }
 
+async function sharedStartupTests() {
+    // Exercise the real two-consumer adapters. The phone can supply typed
+    // values without sending *any* of the corresponding notifications.
+    const { SharedRoute } = require('../src/cluster_fullview');
+    const { SharedNavigation } = require('../src/panel_navigation');
+    const { SharedHud: HudEtaRuntime } = require('../src/panel_navigation');
+    const { PanelTelemetry } = require('../src/panel_telemetry');
+    const { validate } = require('../src/panel_settings');
+    const { Client, status } = require('./renderer_mock');
+    const fixture = require('./fixtures/recorded-carplay-maneuvers.json').samples[0].reply;
+    const cases = ['cold','metadata','idle','late','alternate','busy','stopped','other','cache','failed','empty','dropped','missingFlag','expired','lateEta','cancelPending'];
+    for (const scenario of cases) {
+        const c = new Clock(), b = mockBuilders({clock:c, androidauto:true});
+        const inputs = b.values;
+        inputs.guidance.guidingProvider = 'NONE';
+        inputs.carplay.projectedGuidanceMetadataAvailable = false;
+        if (scenario === 'cache') inputs.projected.waypoints = sample();
+        const route = new SharedRoute(b, {}, c.options());
+        const reply = copy(fixture), body = reply.viewContent[0].eventsInView[0].intersection;
+        if (scenario === 'alternate') {
+            body.turnDirection = body.direction;
+            body.direction = 'NONE';
+        }
+        let queries = 0;
+        const navigation = new SharedNavigation({buildTypedProxy() {
+            return {init() {},waitUntilAvailable() {},shutdown() {},callMethod(method) {
+                eq(method,'queryContent','only the read method is called');
+                queries++;
+                if (scenario === 'failed' && queries <= 5) throw Error('not registered yet');
+                return copy(reply);
+            }};
+        }}, {}, Object.assign(c.options(), {route}));
+        const panel = new PanelTelemetry(route, navigation, validate({mapHostMode:'fullview_dials'}), {}, () => {});
+        const cr = new Client(), hud = new HudEtaRuntime({client:cr,route,navigation,
+            settingsFile:false, now:() => c.time, setInterval:() => 1, clearInterval() {}});
+        const dropped = new Map(), send = cr.set.bind(cr);
+        if (['dropped','lateEta','cancelPending'].includes(scenario)) cr.set = (ref, opts) => {
+            if (opts.visible === true) {
+                dropped.set(ref, (dropped.get(ref)||0)+1);
+                if (dropped.get(ref) < 3) return;
+            }
+            send(ref, opts);
+        };
+        hud.start(); cr.emit('ready');
+        await route.usePanel(true); await navigation.usePanel(true); await settle(30);
+        async function waitFor(ms) {
+            for(let i=0;i<ms;i+=250) {
+                c.advance(250); await settle();
+                cr.emit('status', status());
+            }
+        }
+        if (scenario === 'idle') await waitFor(30000);
+        const wp = b.proxies.projected.waypoints;
+        const cp = b.proxies.carplay, provider = b.proxies.guidance.guidingProvider;
+        const pending = deferred();
+        if (scenario === 'busy') {
+            wp.next = pending;
+            route._read(route.records.find(r => r.service.source === 'projected'));
+            await settle();
+        }
+        if (!['empty','lateEta'].includes(scenario)) inputs.projected.waypoints = sample();
+        if (scenario === 'missingFlag') cp.projectedGuidanceMetadataAvailable.getValue = () => Promise.reject(Error('not available'));
+        if (scenario === 'expired') {
+            const record = route.records.find(r => r.service.source === 'projected');
+            await route._read(record);
+            await waitFor(9250);
+            await route._read(record);
+            eq(cr.visible().length,0,'no presentation from idle getter');
+        }
+        if (scenario === 'metadata') {
+            // Missed waypoint notification. The first idle poll races a
+            // real route. Its subsequent fresh notification must be usable.
+            await route._read(route.records.find(r => r.service.source === 'projected'));
+            wp.emit(sample());
+        }
+        const announced = !['cold','idle','missingFlag'].includes(scenario);
+        if (announced) cp.projectedGuidanceActive.emit(true);
+        inputs.carplay.projectedGuidanceActive = true;
+        inputs.carplay.projectedGuidanceMetadataAvailable = !['alternate','stopped'].includes(scenario);
+        if (scenario === 'late') await waitFor(9250);
+        inputs.guidance.guidingProvider = scenario === 'other' ? 'OTHER' : 'CAR_PLAY';
+        if (announced && scenario !== 'late') provider.emit(inputs.guidance.guidingProvider);
+        if (scenario === 'busy') pending.resolve([]);
+        if (scenario === 'stopped') cp.projectedGuidanceActive.emit(false);
+        const timeout = {failed:15750, idle:5000, late:5000, dropped:5000, missingFlag:5000,
+            lateEta:3500, cancelPending:1000};
+        await waitFor(timeout[scenario] || 2250);
+        if (scenario === 'lateEta') {
+            eq(cr.visible().length,1,'turn before ETA after two lost sends');
+            wp.emit(sample());
+            await waitFor(2000);
+        }
+        const visible = cr.visible().map(l => l.text), nav = panel.model(c.time).telemetry.hudNav;
+        if (scenario === 'cancelPending') {
+            eq(visible.length,0,'cancel while first HUD visibility is pending');
+            ok(nav.show && nav.eta,'cluster receives data before cancellation');
+        } else if (scenario === 'stopped' || scenario === 'other') {
+            eq(visible.length,0,scenario+' hides HUD'); ok(!nav.show && !nav.eta,scenario+' hides panel');
+        } else if (['cache','empty','expired'].includes(scenario)) {
+            eq(nav.eta,null,scenario+' may not supply ETA');
+            ok(nav.show && visible.length===1,scenario+' fresh turn is independent');
+        } else {
+            ok(nav.show && nav.show.dir === 'LEFT',scenario+' panel first turn');
+            ok(nav.eta && nav.eta.distance === '8,4 км',scenario+' panel first destination');
+            eq(visible.length,3,scenario+' HUD turn and ETA rows');
+            eq(visible.slice(1),['Прибытие 18:42','12 мин · 8,4 км'],scenario+' first HUD trip');
+        }
+        if (scenario === 'dropped' || scenario === 'lateEta') {
+            await waitFor(2000);
+            eq(Array.from(dropped.values()),[3,3,3],'exactly two retries per lost first HUD row');
+        }
+        cp.projectedGuidanceActive.emit(false);
+        await waitFor(2500);
+        eq(cr.visible().length,0,scenario+' cancelled HUD');
+        eq(panel.model(c.time).telemetry.hudNav.routeActive,false,scenario+' cancelled cluster');
+        panel.stop(); hud.stop();
+        await navigation.usePanel(false); await route.usePanel(false); await settle();
+        eq(Object.keys(c.jobs).length,0,scenario+' released both consumers');
+    }
+    console.log('PASS shared first trip on cluster / HUD ('+cases.join(', ')+')');
+}
+
 async function main() {
+    await sharedStartupTests();
     await transientReadTests();
     await firstRouteTests();
     await firstRouteDisplay();

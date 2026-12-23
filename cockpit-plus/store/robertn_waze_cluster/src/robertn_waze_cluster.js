@@ -73,9 +73,9 @@ const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
 /* MAPS_X400_HUD_ETA: drawing has its own lifecycle, independent of the control panel. */
 const { PanelMenu } = require('./panel_settings.js');
-const { SharedNavigation } = require('./panel_navigation.js');
+const { SharedNavigation, SharedHud } = require('./panel_navigation.js');
 const { ClusterFullview, SharedRoute } = require('./cluster_fullview.js');
-const { HudEtaRuntime, PLACES: ETA_PLACES } = require('./hud_eta_runtime.js');
+const { PLACES: ETA_PLACES } = require('./hud_eta_runtime.js');
 
 let qrPngFn = null;
 function getQrPng() {
@@ -187,7 +187,7 @@ class WazeClusterApp extends OnlineApp {
         this._shutdownPromise = null;
         const route = new SharedRoute(someipBuilders, logger);
         const navigation = new SharedNavigation(someipBuilders, logger, { route });
-        this._eta = new HudEtaRuntime({ someipBuilders, log: logger, route, navigation });
+        this._eta = new SharedHud({ someipBuilders, log: logger, route, navigation });
         this._panel = new ClusterFullview({ route, navigation, log: logger, cluster: () => this._control.clusterOn() });
         traceLoss(this._panel, 'panel', cause => {
             const state = this._panel.state;

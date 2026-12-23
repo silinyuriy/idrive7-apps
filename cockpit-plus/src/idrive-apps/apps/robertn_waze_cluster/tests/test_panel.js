@@ -45,6 +45,12 @@ async function alternate() {
     assert.strictEqual(n.guidance().road,'Мойка');
     assert.strictEqual(n.guidance().dir,'LEFT');
     now += 1000;
+    dart.maneuver.intersection.turnDirection='HARD_LEFT';
+    dart.maneuver.intersection.direction='NONE';
+    await n.readAlternate();
+    assert.strictEqual(n.guidance().dir,'HARD_LEFT');
+    assert.strictEqual(n.snapshot(),null);
+    now += 1000;
     t.receive(pair([turn(250,'RIGHT')]),now,t.sequence);
     await n.readAlternate();
     assert.strictEqual(n.guidance().road,'Направо');
@@ -56,8 +62,15 @@ async function alternate() {
     const alt = turn(140,'NONE');
     alt.intersection.turnDirection = 'HARD_LEFT';
     t.receive(pair([alt]),now,t.sequence);
-    assert.strictEqual(n.snapshot(),null);
+    assert.strictEqual(n.snapshot().dir,'HARD_LEFT');
     assert.strictEqual(n.guidance().dir,'HARD_LEFT');
+    for (const wrong of [pair([{bogus:{}},alt]),pair([{intersection:alt.intersection,other:{}}]),
+        pair([{intersection:Object.assign({},alt.intersection,{unreliable:true})}]),
+        Object.assign(pair([alt]),{GuidanceEventListError:'UNAVAILABLE'})]) {
+        t.receive(wrong, now, t.sequence);
+        assert.strictEqual(n.snapshot(),null);
+        assert.strictEqual(n.guidance(),null);
+    }
     t.receive(pair([{bogus:{}},turn(300,'RIGHT')]),now,t.sequence);
     assert.strictEqual(n.guidance(),null);
     t.gate({active:false,epoch:2});

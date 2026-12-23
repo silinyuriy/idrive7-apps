@@ -103,7 +103,7 @@ async function dualDisplay() {
         return Promise.resolve({viewContent:[{eventsInView:[turn80]}]});
     }};
     reader.on('change',()=>navigation.emit('change'));
-    const { HudEtaRuntime } = require(path.join(src, 'hud_eta_runtime'));
+    const { SharedHud: HudEtaRuntime } = require(path.join(src, 'panel_navigation'));
     const producer = new ClusterRender('waze-on-cluster-hud',opts.socketPath);
     const client = new ClusterRender('maps_x400_eta',opts.socketPath);
     route.start = route.stop = navigation.start = navigation.stop = () => {};
@@ -126,6 +126,11 @@ async function dualDisplay() {
         intercept(full.cr,true);
         intercept(client,false);
         producer.connect();
+        const lostRows=new Set(), deliver=client.set.bind(client);
+        client.set=(ref,opts)=>{
+            if (opts.visible===true && !lostRows.has(ref)) { lostRows.add(ref); return; }
+            return deliver(ref,opts);
+        };
         hud.start();
         await until('HUD producer',()=>producer.ready && client.ready);
         producer.on('layer',(ref, state)=>{if (ref===id) visible=state==='shown';});
@@ -133,6 +138,8 @@ async function dualDisplay() {
         const data = Buffer.alloc(producer.frameBytes(id),109);
         pumping = setInterval(()=>producer.frame(id,data,Date.now()),50);
         await until('HUD route and guidance',()=>hud.status==='shown' && hud.renderShown.size===3);
+        assert.strictEqual(lostRows.size,3);
+        client.set=deliver;
         await reader._read();
         const trip = row(tripKey), turn = row(cardKey), refs = hud.refs.slice();
         assert(trip && turn && refs.length === 3);
@@ -270,6 +277,19 @@ async function run() {
     assert.deepStrictEqual(cr.layerHosts.get('map').msg, {op:'host',into:'panel',target:'map',x:96,y:40,w:1728,h:600,
         src_x:0,src_y:120,src_w:1088,src_h:360,shown:1,mask_mode:4,mask_feather:52});
     assert.strictEqual(cr.cutouts.size, 0);
+    const earlyAnchor=full.anchor, firstSend=cr.pixels;
+    const initial={guidance_turn_card:0,eta_pill:0};
+    cr.pixels=function(ref,rects,px) {
+        for(const k of Object.keys(initial)) {
+            const l=full.renderer && full.renderer.layers[k];
+            if (l && l.ref===ref && !rects && ++initial[k]===1) return true;
+        }
+        return firstSend.call(this,ref,rects,px);
+    };
+    full.telemetry.hub.callState=1;
+    full._draw();
+    full._poll();
+    assert.strictEqual(full.anchor,earlyAnchor);
     maps.connect();
     await until('map not hosted',()=>host==='panel');
     layer = maps.video({target:'panel',hosted:'map',x:96,y:40,w:1728,h:600,vw:64,vh:32,stall_ms:1000});
@@ -277,6 +297,9 @@ async function run() {
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
     await until('first trip missing',()=>shown && row());
     assert(!row('speed'));
+    assert.strictEqual(full.anchor,earlyAnchor);
+    full.telemetry.hub.callState=0;
+    full.telemetry.hub.callEndedAt=Date.now();
     full.configure({instruments:false});
     assert(!full.telemetry.instruments);
     speed(72);
@@ -284,6 +307,12 @@ async function run() {
         ['18:42','12 мин','8,4 км']);
     maneuver();
     assert(row('guidance_turn_card'));
+    await until('initial dropped bitmaps',()=>initial.guidance_turn_card>=2 && initial.eta_pill>=2);
+    await until('bounded initial refresh',()=>!full.restore);
+    assert(initial.guidance_turn_card===3 && initial.eta_pill>=3 && initial.eta_pill<=4,JSON.stringify(initial));
+    cr.pixels=firstSend;
+    assert.strictEqual(full.anchor,earlyAnchor);
+    console.log('PASS call before first map frame, lost first bitmap on both cards, same full host');
     assert.strictEqual(navTracker.guide.road,'Невский проспект');
     const card = Object.assign({}, full.renderer.layers.guidance_turn_card.rect);
     const eta = Object.assign({}, full.renderer.layers.eta_pill.rect);
@@ -464,6 +493,7 @@ async function run() {
         // IMG_0739. No BMW view change, GPS movement, new route or
         // manual draw. Simulate an accepted but lost first upload.
         for (let cycle=0;cycle<2;cycle++) {
+            full.telemetry.hub.callState = cycle === 0 ? 1 : 0;
             const originalAnchor=full.anchor, send=cr.pixels;
             priority.door({statusDoorSwitchDRD:1});
             await pause('door');
@@ -599,23 +629,42 @@ async function run() {
         maps.removeListener('host',visibility);
         console.log('PASS cluster yields for door, view, shutdown and startup, same CarPlay trip resumes');
     }
-    full.telemetry.hub.callState = 1;
-    full._draw();
-    await until('phone call',()=>!host && !full.anchor);
-    assertReleased(cr);
-    full.telemetry.hub.callState = 0;
-    await until('call ended',()=>host==='panel' && row());
     const held=full.anchor, pill=row();
     const actualUnhost=cr.unhost.bind(cr);
     let transitions=0;
     cr.unhost = k => { transitions++; return actualUnhost(k); };
+    const originalHost = JSON.stringify(cr.layerHosts.get('map').msg);
+    const phone = full.telemetry.hub;
+    for (const sequence of [[1,0],[1,2,4,2,0],[3,2,0]]) {
+        for (const state of sequence) {
+            phone.callState = state;
+            phone.callEndedAt = state ? 0 : Date.now();
+            full._draw();
+            full._poll();
+            await wait(550);
+            assert.strictEqual(host,'panel');
+            assert.strictEqual(full.anchor,held);
+            assert.strictEqual(row(),pill);
+            assert(row('guidance_turn_card'));
+            assert.strictEqual(JSON.stringify(cr.layerHosts.get('map').msg),originalHost);
+            assert.strictEqual(transitions,0);
+        }
+        phone.callEndedAt -= 2100;
+        full._draw();
+        assert.strictEqual(full.anchor,held);
+    }
+    console.log('PASS incoming and declined, answered, held, ended CarPlay call without host changes');
     for(let i=0; i<120; ++i) {
+        full.telemetry.hub.live.rpm = i%10 === 9 ? null : i%10*1000;
         speed(i%2 ? null : i);
         full.telemetry.at=-Infinity;
         full._update('');
         full._draw();
         assert(host==='panel' && full.anchor===held && row()===pill && !row('speed'));
+        assert.strictEqual(JSON.stringify(cr.layerHosts.get('map').msg),originalHost);
     }
+    full.telemetry.hub.live.rpm = 1600;
+    console.log('PASS 120 RPM and speed changes without altering the map mask or rectangle');
     const snapshot=full.telemetry.model;
     full.telemetry.model=()=>{throw Error('test canvas input');};
     full._draw();
@@ -626,6 +675,13 @@ async function run() {
     full._poll();
     assert(!row() && full.anchor===held);
     await until('status recovered in place',()=>row());
+    phone.callState = 1;
+    status({state:'error',cluster:1});
+    await until('temporary stream interruption during call',()=>!row());
+    assert.strictEqual(full.anchor,held);
+    status({state:'showing',cluster:1});
+    await until('stream back during call',()=>row() && row('guidance_turn_card'));
+    phone.callState = 0;
     status({state:'idle',cluster:1});
     await until('between pictures',()=>!row());
     status({state:'showing',cluster:1});
