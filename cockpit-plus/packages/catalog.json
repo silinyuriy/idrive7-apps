@@ -6,11 +6,11 @@
       "kind": "tool",
       "title": "Cluster renderer",
       "description": "Draws every app's layers on the instrument cluster and the HUD, sharing the display slots and one upload budget",
-      "version": "2.9.1022",
+      "version": "2.9.1023",
       "artifact": {
-        "name": "cluster-render@2.9.1022.tgz",
-        "size": 1170890,
-        "sha256": "b024f1e43c790d48298a9be4c2b852995cd13a550eada7865defc5d0e5ccd256"
+        "name": "cluster-render@2.9.1023.tgz",
+        "size": 1171283,
+        "sha256": "6baeacf4e590f59a2297251a4076d775ab12b30d9402716c902398e630687ac8"
       },
       "requires": {
         "mgu-deploy": "0.4.0"
@@ -374,16 +374,16 @@
       "kind": "app",
       "title": "Maps on cluster",
       "description": "Shows the CarPlay or Android Auto map on the instrument cluster, and on the HUD if you choose. On supported cars it turns on by itself after you install it and restart the head unit.",
-      "version": "0.11.1017",
+      "version": "0.11.1018",
       "artifact": {
-        "name": "robertn_waze_cluster@0.11.1017.tgz",
-        "size": 797652,
-        "sha256": "175a5cf0bad47b412731f32c019c8730b051fc7ccfd3b7d7c2ddd66667990cc3"
+        "name": "robertn_waze_cluster@0.11.1018.tgz",
+        "size": 798347,
+        "sha256": "85502aba5bc723dab002bcb4e4c2ac850b9e50c530cf75d65031aef98cf91588"
       },
       "build": "unit",
       "requires": {
         "waze-on-cluster": "2.9.1008",
-        "cluster-render": "2.9.1022"
+        "cluster-render": "2.9.1023"
       },
       "mguHmi": [
         "ID7"

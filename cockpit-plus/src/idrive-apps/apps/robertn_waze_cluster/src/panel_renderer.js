@@ -3051,12 +3051,24 @@ class OverlayRenderer {
                     box:{x,y:0,w:Math.min(cv.w,tx+padX)-x,h:cv.h}});
             }
             if (rb) cv.blit(buf,tx-rb.r,0);
-            if (bounds) cv.blit(icon,left-bounds.l,(rb ? rb.b : bottom)-bounds.b);
+            // Canvas.text takes the baseline. The last body row of the
+            // street is one pixel above it. Descenders (р, у, д) must
+            // never pull a manoeuvre down as the street name changes.
+            const foot = wide ? bottom-1 : (rb ? rb.b : bottom);
+            if (bounds) cv.blit(icon,left-bounds.l,foot-bounds.b);
             const dy=Math.round(cv.h*0.46);
-            const ex=tx-bw-badgeGap;
-            if (badge) drawExitBadge(cv,badge,tx-bw,Math.round(14*sc),badgeH,badgeFont);
-            drawTxt(cv,df.text,ex-unitReserve,dy,df.size,COL.white,{font:'bold',align:'right'});
-            if (unitStr) drawTxt(cv,unitStr,ex,dy-1,unitFont,COL.white,{font:'bold',align:'right'});
+            // A font advance includes the last glyph's right bearing.
+            // Align the actual pixels of the complete row, like the street.
+            const dst=wide ? buf.clear() : cv;
+            const edge=wide ? cv.w-6 : tx;
+            const ex=edge-bw-badgeGap;
+            if (badge) drawExitBadge(dst,badge,edge-bw,Math.round(14*sc),badgeH,badgeFont);
+            drawTxt(dst,df.text,ex-unitReserve,dy,df.size,COL.white,{font:'bold',align:'right'});
+            if (unitStr) drawTxt(dst,unitStr,ex,dy-1,unitFont,COL.white,{font:'bold',align:'right'});
+            if (wide) {
+                const row=inkBounds(dst);
+                if (row) cv.blit(dst,tx-row.r,0);
+            }
             return true;
         }
         const maxFullTextW = Math.max(60, cv.w - padX * 2 - arrowSlotW - innerGap);
@@ -3153,7 +3165,16 @@ class OverlayRenderer {
         const baseY = Math.round(cv.h / 2 + fit.size * 0.35);
         // A single text run keeps arrival, duration and distance the
         // same white. Pin its right edge to the BMW underline in wide mode.
-        drawTxt(cv, fit.text, end, baseY, fit.size, COL.white, { font:'bold', align:wide ? 'right' : 'center' });
+        if (wide) {
+            if (!this._etaInk || this._etaInk.w!==cv.w || this._etaInk.h!==cv.h)
+                this._etaInk=new Canvas(cv.w,cv.h);
+            const buf=this._etaInk.clear();
+            drawTxt(buf, fit.text, cv.w-6, baseY, fit.size, COL.white, { font:'bold', align:'right' });
+            const bounds=inkBounds(buf);
+            if (bounds) cv.blit(buf,end-bounds.r,0);
+        } else {
+            drawTxt(cv, fit.text, end, baseY, fit.size, COL.white, { font:'bold', align:'center' });
+        }
         return true;
     }
 

@@ -380,38 +380,54 @@ function layout(){
     }
     console.log('PASS',effects,'frame updates across '+fields.mapHostMode.options.length+' views');
     // Check visible RGBA, independently of the card rectangles.
-    const demo=turn(230,'LEFT');
-    demo.intersection.description=street('Заозёрная ул.');
-    tracker.receive(pair([demo]),clock,tracker.sequence);
-    for (const size of fields.turnCardScale.options) {
-        paint(validate({mapHostMode:'fullview_dials',turnCardScale:size,etaPillScale:size,
-            turnCardPlate:'none',etaPillPlate:'none'}));
-        const l=renderer.layers.guidance_turn_card, ep=renderer.layers.eta_pill;
-        function ink(layer) {
-            const out=[],cv=layer.cv;
-            for (let i=0;i<cv.d.length;i+=4) if(cv.d[i+3]>=96 && cv.d[i+1]>=130)
-                out.push({x:i/4%cv.w,y:Math.floor(i/4/cv.w),red:cv.d[i],blue:cv.d[i+2]});
-            assert(out.length);
-            return out;
+    let checks=0;
+    for (const dir of ['LEFT','RIGHT']) for (const name of
+        ['Направо','Заозёрная ул.','Налево','Невский проспект','Подъезд к мосту','Мойка']) {
+        const demo=turn(230,dir);
+        if (dir==='RIGHT') demo.intersection.formattedDistance={distance:'3.2',unit:'KM'};
+        demo.intersection.description=street(name);
+        tracker.receive(pair([demo]),clock,tracker.sequence);
+        assert.strictEqual(tracker.guide.road,name);
+        assert.strictEqual(tracker.guide.unit,dir==='LEFT'?'m':'km');
+        for (const size of fields.turnCardScale.options) {
+            paint(validate({mapHostMode:'fullview_dials',turnCardScale:size,etaPillScale:size,
+                turnCardPlate:'none',etaPillPlate:'none'}));
+            const l=renderer.layers.guidance_turn_card, ep=renderer.layers.eta_pill;
+            function ink(layer) {
+                const out=[],cv=layer.cv;
+                for (let i=0;i<cv.d.length;i+=4) if(cv.d[i+3]>=96 && cv.d[i+1]>=130)
+                    out.push({x:i/4%cv.w,y:Math.floor(i/4/cv.w),red:cv.d[i],blue:cv.d[i+2]});
+                assert(out.length);
+                return out;
+            }
+            const data=ink(l), etaPixels=ink(ep);
+            assert(etaPixels.every(p=>p.blue-p.red<16),'no blue arrival');
+            const right=pts=>Math.max(...pts.map(p=>p.x));
+            const bottom=pts=>Math.max(...pts.map(p=>p.y));
+            assert.strictEqual(ep.rect.x+right(etaPixels),707,'ETA right ink '+size);
+            const columns=new Set(data.map(p=>p.x));
+            let gap=0, split=0;
+            for(let x=Math.min(...columns);x<=Math.max(...columns);x++) {
+                gap=columns.has(x)?0:gap+1;
+                if(gap>=Math.round(l.cv.h*0.075)) { split=x;break; }
+            }
+            assert(split>0,'visible gap at arrow '+size);
+            const arrow=data.filter(p=>p.x<split), text=data.filter(p=>p.x>split);
+            const top=text.filter(p=>p.y<l.cv.h*0.54), streetInk=text.filter(p=>p.y>=l.cv.h*0.54);
+            // Measure the most common bottom of the letter strokes, independently
+            // of the painter's baseline. The tail of р in Направо is lower.
+            const bottoms=new Map();
+            for (const p of streetInk) bottoms.set(p.x,Math.max(p.y,bottoms.get(p.x)||0));
+            const count=new Map();
+            for (const y of bottoms.values()) count.set(y,(count.get(y)||0)+1);
+            const body=[...count.keys()].sort((a,b)=>count.get(b)-count.get(a))[0];
+            assert.strictEqual(bottom(arrow),body,'arrow vs street '+[name,dir,size,bottom(arrow),body]);
+            if (name==='Направо') assert(bottom(streetInk)>body);
+            for (const group of [top,streetInk]) assert.strictEqual(l.rect.x+right(group),707,'align '+[dir,name,size]);
+            checks++;
         }
-        const data=ink(l), etaPixels=ink(ep);
-        assert(etaPixels.every(p=>p.blue-p.red<16),'no blue arrival');
-        const right=pts=>Math.max(...pts.map(p=>p.x));
-        const bottom=pts=>Math.max(...pts.map(p=>p.y));
-        assert(Math.abs(ep.rect.x+right(etaPixels)-717)<=4);
-        const columns=new Set(data.map(p=>p.x));
-        let gap=0, split=0;
-        for(let x=Math.min(...columns);x<=Math.max(...columns);x++) {
-            gap=columns.has(x)?0:gap+1;
-            if(gap>=Math.round(l.cv.h*0.075)) { split=x;break; }
-        }
-        assert(split>0,'visible gap at arrow '+size);
-        const arrow=data.filter(p=>p.x<split), text=data.filter(p=>p.x>split);
-        const top=text.filter(p=>p.y<l.cv.h*0.54), streetInk=text.filter(p=>p.y>=l.cv.h*0.54);
-        assert.strictEqual(bottom(arrow),bottom(streetInk),'street and arrow baseline '+size);
-        for (const group of [top,streetInk]) assert(Math.abs(l.rect.x+right(group)-717)<=4,'align '+size);
     }
-    console.log('PASS G30 right edges, arrow baseline and white ETA at all scales');
+    console.log('PASS',checks,'G30 right edges, arrow baseline and white ETA at all scales');
     tracker.receive(pair([corner]),clock,tracker.sequence);
     const hub=panel.hub, bc=hub.mediaTracker;
     const widgets=validate({instruments:true,widgetMedia:true,widgetTrip:true,widgetTpms:true,smartAlerts:true});

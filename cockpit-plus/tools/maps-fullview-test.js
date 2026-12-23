@@ -229,6 +229,27 @@ async function run() {
     assert.strictEqual(narrow.values.mapHostMode, 'tall_panel');
     narrow.configure({});
     assert.strictEqual(new ClusterFullview(opts).values.mapHostMode, 'tall_panel');
+    // Old profiles could add three offsets, even from a different mode.
+    for (const mode of ['fullview_dials','center_panel']) {
+        fs.writeFileSync(opts.file,JSON.stringify({enabled:false,layoutVersion:3,values:{
+            mapHostMode:mode,clusterNudgeX:8,turnCardTextOffsetX:41,wideTurnX:64,
+            wideEtaX:8,wideTurnY:-3,wideEtaY:5,turnCardScale:'large',wideAlign:'center'}}));
+        const prior=new ClusterFullview(opts);
+        prior.configure({mapHostMode:'fullview_dials'});
+        const pos=v=>[v.wideAlign,v.wideTurnX,v.wideEtaX,v.clusterNudgeX,v.turnCardTextOffsetX,
+            v.wideTurnY,v.wideEtaY,v.turnCardScale];
+        assert.deepStrictEqual(pos(prior.values),['right',0,0,0,0,-3,5,'large']);
+        prior.configure({wideTurnX:31,wideEtaX:7,turnCardTextOffsetX:1,clusterNudgeX:2});
+        const later=new ClusterFullview(opts);
+        assert.deepStrictEqual(pos(later.values),['right',31,7,2,1,-3,5,'large']);
+        later.configure({mapHostMode:'center_panel'});
+        assert.deepStrictEqual([later.values.clusterNudgeX,later.values.turnCardTextOffsetX],[8,41]);
+        later.configure({turnCardTextOffsetX:-20});
+        const again=new ClusterFullview(opts);
+        again.configure({mapHostMode:'fullview_dials'});
+        assert.deepStrictEqual(pos(again.values),pos(prior.values));
+    }
+    console.log('PASS v3 horizontal migration, independent manual offsets across cold starts');
     full.configure({mapHostMode:'fullview_dials',instruments:true},true);
     monitor();
     await until('connection',()=>full.cr.ready);
@@ -246,12 +267,12 @@ async function run() {
     assert(on && full.enabled() && !row());
     assert.strictEqual(cr.layers.size, 1);
     assert(cr.layers.get(full.anchor).image.every(x=>!x));
-    assert.deepStrictEqual(cr.layerHosts.get('map').msg, {op:'host',into:'panel',target:'map',x:96,y:40,w:1728,h:572,
+    assert.deepStrictEqual(cr.layerHosts.get('map').msg, {op:'host',into:'panel',target:'map',x:96,y:40,w:1728,h:600,
         src_x:0,src_y:120,src_w:1088,src_h:360,shown:1,mask_mode:4,mask_feather:52});
     assert.strictEqual(cr.cutouts.size, 0);
     maps.connect();
     await until('map not hosted',()=>host==='panel');
-    layer = maps.video({target:'panel',hosted:'map',x:96,y:40,w:1728,h:572,vw:64,vh:32,stall_ms:1000});
+    layer = maps.video({target:'panel',hosted:'map',x:96,y:40,w:1728,h:600,vw:64,vh:32,stall_ms:1000});
     const atlas = Buffer.alloc(maps.frameBytes(layer),107);
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
     await until('first trip missing',()=>shown && row());
@@ -408,7 +429,7 @@ async function run() {
     maps.drop(layer);
     full.configure({mapHostMode:'fullview_dials',clusterSpeedOverlay:'auto'});
     await until('new full view',()=>host==='panel');
-    layer = maps.video({target:'panel',hosted:'map',x:96,y:40,w:1728,h:572,vw:64,vh:32,stall_ms:1000});
+    layer = maps.video({target:'panel',hosted:'map',x:96,y:40,w:1728,h:600,vw:64,vh:32,stall_ms:1000});
     frames = setInterval(()=>maps.frame(layer,atlas,Date.now()), 50);
     await until('restored phone and maneuver',()=>!row('speed') && row('guidance_turn_card'));
     // Retain the same live producer and route. Drive only the read-only
@@ -537,6 +558,25 @@ async function run() {
         assert.deepStrictEqual([trip.arrival,trip.duration,trip.distance],['01:03','46 мин','37 км']);
         assert.strictEqual(cr.layerHosts.get('map').msg.mask_feather,1);
         capture('resumed');
+        const previousTurn=JSON.parse(JSON.stringify(turn.intersection));
+        const next=JSON.parse(JSON.stringify(replacement));
+        const end=next.find(w=>w.isCheckeredFlag);
+        end.travelTime=41*60;
+        end.formattedDistance.distance='35';
+        Object.assign(end.estimatedArrivalTime.time,{hour:2,minute:54});
+        startTrip(next,2,13);
+        turn.intersection.direction='RIGHT';
+        turn.intersection.formattedDistance={distance:'3.2',unit:'KM'};
+        turn.intersection.description.elements[0].text='Направо';
+        maneuver(); full._draw();
+        const aligned=tracker.snapshot(now);
+        assert.deepStrictEqual([aligned.arrival,aligned.duration,aligned.distance],['02:54','41 мин','35 км']);
+        assert.strictEqual(full.telemetry.model(Date.now()).telemetry.hudNav.show.road,'Направо');
+        assert.strictEqual(full.telemetry.model(Date.now()).telemetry.hudNav.show.unit,'km');
+        capture('aligned');
+        turn.intersection=previousTurn;
+        startTrip(replacement,0,17);
+        maneuver(); full._draw();
         console.log('PASS cancellation and replacement while a door is open');
         maps.removeListener('host',visibility);
         console.log('PASS cluster yields for door, view, shutdown and startup, same CarPlay trip resumes');

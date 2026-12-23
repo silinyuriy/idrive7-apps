@@ -134,13 +134,11 @@ float smin_m(float a, float b, float k) {
     return mix(b, a, h) - k * h * (1.0 - h);
 }
 void main() {
-    // Only the G30 fullscreen picture. Its 572 px host ends at y=612,
-    // the middle stays above the raised centre rule at 595 - 18 = 577.
-    // Fit the entire phone crop above that line, including its last row.
-    // The filter clamps at the last texel under the rim. Keep v_uv for
-    // the fixed instrument mask (and its camera cutout).
+    // G30 v4: display every decoded row above the centre trim. Only
+    // the two lower shelves extend past y=616. The samplers clamp there.
+    // Keep v_uv in host coordinates for the fixed, pixel-sized mask.
     vec2 l = v_uv * u_size;
-    if (u_mask.x > 3.5) l.y *= 572.0 / 536.0;
+    if (u_mask.x > 3.5) l.y *= u_mask_sz.y / 576.0;
     float th = u_size.y * 1.5;
     vec2 c = clamp(vec2(l.x * 0.5 + 0.25, l.y * 0.5), vec2(0.5), u_size * 0.5 - 0.5);
     float y = texture2D(u_image, vec2(v_uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th)).r;
@@ -173,14 +171,9 @@ void main() {
                 float side = 109.0 + d * (-49.437 + d * (254.921 + d * (-130.431 + d * 34.947)));
                 arc = px - side;
             }
-            // The G30 driver camera has tapered shoulders, followed by
-            // tangent fillets into its level lower lip. Work in panel pixels
-            // (both frame formats) rather than scaling with the video crop.
-            // Approximate G30 camera silhouette in panel pixels. The
-            // sloping flank meets a circular fillet *tangentially*. A
-            // rounded box with a y-dependent width leaves a second lip.
-            // Radius 42, centre (±165,84), slope -0.37 at the join.
-            vec2 cut = vec2(ax - 165.0, wy - 84.0);
+            // The physical camera lip reaches below the old mask. Lower
+            // the flat by 6 px without shifting the sloped sides (0.37:1).
+            vec2 cut = vec2(ax - 162.78, wy - 90.0);
             float housing = cut.y < 0.37 * max(cut.x, 0.0)
                 ? dot(cut, vec2(0.937862, 0.347009)) - 42.0
                 : length(vec2(max(0.0, cut.x),cut.y)) - 42.0;
@@ -212,15 +205,26 @@ void main() {
                     arc = mix(dist, arc, smoothstep(-225.0,-189.0,diag));
                 }
             }
-            float rim = smin_m(arc - (solid ? 7.75 : 3.5), housing - 2.0, 14.0);
-            // Stay above the raised BMW strip in the centre. Continue
-            // below both zeros on the dial shelves; keep their red hands,
-            // units, sign and scale markings in the stock foreground.
-            float shelf = smoothstep(260.0, 330.0, ax);
-            float bottom = 595.0 + 12.0 * shelf;
-            rim = smin_m(rim, bottom - wy, 26.0);
+            // Follow the silver radius into the broad end of the red
+            // needle. Hermite arc from (219,559) tangent to the side
+            // at 300/258, ending horizontally at (330,650).
+            if (wy > 500.0 && px > 200.0) {
+                float u = clamp((px - 219.0) / 111.0, -0.18, 1.0);
+                float y = 559.0 + u * (129.07 + u * (14.86 - 52.93*u));
+                float slope = (129.07 + u * (29.72 - 158.79*u)) / 111.0;
+                float corner = (y - wy) * inversesqrt(1.0 + slope*slope);
+                arc = mix(arc, corner, smoothstep(200.0, 230.0, px));
+            }
+            // The solid bezel keeps 16 px normal to the scale (including
+            // half of the 1.5 px AA). Feathered styles meet the same shelf.
+            float inset = solid ? 15.25 : mix(3.5, 15.25, smoothstep(510.0, 615.0, wy));
+            float rim = smin_m(arc - inset, housing - 2.0, 14.0);
+            // Horizontal to the intersection with the silver bevel, then
+            // parallel to its inner edge. Mirror the two straight segments.
+            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 15.0);
+            rim = min(rim, 619.75 + rise - wy);
             float soft = solid ? 1.5 : min(0.17 * fPx, 18.0);
-            soft = mix(soft, 1.5, max(smoothstep(570.0,592.0,wy),
+            soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
                        1.0 - smoothstep(20.0,42.0,housing)));
             float edge = smoothstep(0.0, soft, rim);
             // The phone owns the palette. Preserve the decoded colours in
@@ -315,13 +319,11 @@ vec3 rgb565(float lo, float hi) {
     return vec3(r / 31.0, g / 63.0, b / 31.0);
 }
 void main() {
-    // Only the G30 fullscreen picture. Its 572 px host ends at y=612,
-    // the middle stays above the raised centre rule at 595 - 18 = 577.
-    // Fit the entire phone crop above that line, including its last row.
-    // The filter clamps at the last texel under the rim. Keep v_uv for
-    // the fixed instrument mask (and its camera cutout).
+    // G30 v4: display every decoded row above the centre trim. Only
+    // the two lower shelves extend past y=616. The samplers clamp there.
+    // Keep v_uv in host coordinates for the fixed, pixel-sized mask.
     vec2 l = v_uv * u_size;
-    if (u_mask.x > 3.5) l.y *= 572.0 / 536.0;
+    if (u_mask.x > 3.5) l.y *= u_mask_sz.y / 576.0;
     vec2 p = clamp(floor(l), vec2(0.0), u_size - 1.0);
     vec2 blk = floor(p / 4.0);
     vec2 q = p - blk * 4.0;
@@ -360,14 +362,9 @@ void main() {
                 float side = 109.0 + d * (-49.437 + d * (254.921 + d * (-130.431 + d * 34.947)));
                 arc = px - side;
             }
-            // The G30 driver camera has tapered shoulders, followed by
-            // tangent fillets into its level lower lip. Work in panel pixels
-            // (both frame formats) rather than scaling with the video crop.
-            // Approximate G30 camera silhouette in panel pixels. The
-            // sloping flank meets a circular fillet *tangentially*. A
-            // rounded box with a y-dependent width leaves a second lip.
-            // Radius 42, centre (±165,84), slope -0.37 at the join.
-            vec2 cut = vec2(ax - 165.0, wy - 84.0);
+            // The physical camera lip reaches below the old mask. Lower
+            // the flat by 6 px without shifting the sloped sides (0.37:1).
+            vec2 cut = vec2(ax - 162.78, wy - 90.0);
             float housing = cut.y < 0.37 * max(cut.x, 0.0)
                 ? dot(cut, vec2(0.937862, 0.347009)) - 42.0
                 : length(vec2(max(0.0, cut.x),cut.y)) - 42.0;
@@ -399,15 +396,26 @@ void main() {
                     arc = mix(dist, arc, smoothstep(-225.0,-189.0,diag));
                 }
             }
-            float rim = smin_m(arc - (solid ? 7.75 : 3.5), housing - 2.0, 14.0);
-            // Stay above the raised BMW strip in the centre. Continue
-            // below both zeros on the dial shelves; keep their red hands,
-            // units, sign and scale markings in the stock foreground.
-            float shelf = smoothstep(260.0, 330.0, ax);
-            float bottom = 595.0 + 12.0 * shelf;
-            rim = smin_m(rim, bottom - wy, 26.0);
+            // Follow the silver radius into the broad end of the red
+            // needle. Hermite arc from (219,559) tangent to the side
+            // at 300/258, ending horizontally at (330,650).
+            if (wy > 500.0 && px > 200.0) {
+                float u = clamp((px - 219.0) / 111.0, -0.18, 1.0);
+                float y = 559.0 + u * (129.07 + u * (14.86 - 52.93*u));
+                float slope = (129.07 + u * (29.72 - 158.79*u)) / 111.0;
+                float corner = (y - wy) * inversesqrt(1.0 + slope*slope);
+                arc = mix(arc, corner, smoothstep(200.0, 230.0, px));
+            }
+            // The solid bezel keeps 16 px normal to the scale (including
+            // half of the 1.5 px AA). Feathered styles meet the same shelf.
+            float inset = solid ? 15.25 : mix(3.5, 15.25, smoothstep(510.0, 615.0, wy));
+            float rim = smin_m(arc - inset, housing - 2.0, 14.0);
+            // Horizontal to the intersection with the silver bevel, then
+            // parallel to its inner edge. Mirror the two straight segments.
+            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 15.0);
+            rim = min(rim, 619.75 + rise - wy);
             float soft = solid ? 1.5 : min(0.17 * fPx, 18.0);
-            soft = mix(soft, 1.5, max(smoothstep(570.0,592.0,wy),
+            soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
                        1.0 - smoothstep(20.0,42.0,housing)));
             float edge = smoothstep(0.0, soft, rim);
             // The phone owns the palette. Preserve the decoded colours in

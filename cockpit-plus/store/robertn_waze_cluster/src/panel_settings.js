@@ -198,6 +198,10 @@ class PanelMenu {
                     else {
                         const wide = k === 'turnCardAlign' && this.panel.values.mapHostMode === 'fullview_dials';
                         const delta = { [wide ? 'wideAlign' : k]:choices(k,this.panel.values).options[row] };
+                        // Re-selecting the right edge is also a way to undo
+                        // independent horizontal offsets without losing Y.
+                        if (wide && delta.wideAlign === 'right')
+                            Object.assign(delta,{wideTurnX:0,wideEtaX:0,clusterNudgeX:0,turnCardTextOffsetX:0});
                         if (k === 'mapBezelFeatherCustomPx') delta.mapBezelFeather = 'custom';
                         if (k === 'mapHostMode') {
                             this.panel.configure(delta, true);

@@ -40,7 +40,7 @@ class SharedRoute extends HudEtaRoute {
 // Bottom-align the 1632x540 window. Yandex can put the car beyond row
 // 600 in the 720-line phone frame. Only the panel uses this crop.
 // The service validates these bounds and requires both mask shaders.
-const HOST = { target:'map', x:96, y:40, w:1728, h:572,
+const HOST = { target:'map', x:96, y:40, w:1728, h:600,
     src_x:0, src_y:120, src_w:1088, src_h:360, shown:true };
 const TALL = { target:'map', x:724, y:112, w:472, h:496,
     src_x:316, src_y:0, src_w:456, src_h:480, shown:true };
@@ -51,8 +51,8 @@ class FullViewClient extends ClusterRender {
     _event(ev) {
         if (ev.ev === 'hello') {
             this.mask = ev.host_mask === 1;
-            // Versions 1 and 2 require different destination or source bounds.
-            this.g30 = ev.host_g30 === 3;
+            // Versions 1 through 3 require different destination or source bounds.
+            this.g30 = ev.host_g30 === 4;
         }
         super._event(ev);
     }
@@ -93,6 +93,13 @@ const STATES = {
     failed: 'Не удалось сохранить режим карты.'
 };
 
+// Group and text movements were shared across the narrow and G30 views.
+// Keep a separate horizontal adjustment for each coordinate system.
+function horizontal(v) {
+    return { clusterNudgeX:v && v.clusterNudgeX || 0,
+        turnCardTextOffsetX:v && v.turnCardTextOffsetX || 0 };
+}
+
 class ClusterFullview extends EventEmitter {
     constructor(opts) {
         super();
@@ -109,10 +116,21 @@ class ClusterFullview extends EventEmitter {
             '/dev/shm/cockpit-native-zoom' : '/tmp/cockpit-native-zoom');
         let saved;
         try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (_) {}
-        this.values = validate(saved && saved.values);
+        const prefs = Object.assign({}, saved && saved.values);
         // Only 1005 used the fullview key for a narrow, vertically extended view.
-        if (saved && saved.layoutVersion === 2 && this.values.mapHostMode === 'fullview_dials')
-            this.values.mapHostMode = 'tall_panel';
+        if (saved && saved.layoutVersion === 2 && prefs.mapHostMode === 'fullview_dials')
+            prefs.mapHostMode = 'tall_panel';
+        this.otherX = horizontal(saved && saved.otherX);
+        if (saved && !(saved.layoutVersion >= 4)) {
+            // Migrate only the old G30 horizontal calibration. Keep the
+            // narrow layout, vertical adjustments, sizes and HUD settings.
+            Object.assign(prefs, {wideAlign:'right', wideTurnX:0, wideEtaX:0});
+            if (prefs.mapHostMode === 'fullview_dials') {
+                this.otherX = horizontal(prefs);
+                Object.assign(prefs, horizontal(null));
+            } else this.otherX = horizontal(null);
+        }
+        this.values = validate(prefs);
         this.onPanel = !!saved && saved.enabled === true;
         this.charging = false;
         this.explicitZoom = !!(saved && saved.explicitZoom);
@@ -134,11 +152,14 @@ class ClusterFullview extends EventEmitter {
     }
     setEnabled(on) { this.configure({}, !!on); }
     configure(delta, enabled) {
-        const next = validate(Object.assign({}, this.values, delta));
+        const wide = this.values.mapHostMode === 'fullview_dials';
+        const switchX = delta.mapHostMode !== undefined && wide !== (delta.mapHostMode === 'fullview_dials');
+        const otherX = switchX ? horizontal(this.values) : this.otherX;
+        const next = validate(Object.assign({}, this.values, switchX ? this.otherX : {}, delta));
         const active = enabled !== undefined ? enabled : this.enabled();
         const zoom = this.explicitZoom || delta.nativeMapZoom !== undefined;
         try {
-            fs.writeFileSync(this.file + '.tmp', JSON.stringify({ layoutVersion: 3, enabled: active, values: next, explicitZoom: zoom }), { mode: 0o600 });
+            fs.writeFileSync(this.file + '.tmp', JSON.stringify({ layoutVersion: 4, enabled: active, values: next, otherX, explicitZoom: zoom }), { mode: 0o600 });
             fs.renameSync(this.file + '.tmp', this.file);
         } catch (_) { this._state('failed'); return; }
         // A map layer and a panel layer use different coordinate systems.
@@ -147,6 +168,7 @@ class ClusterFullview extends EventEmitter {
         if (this.cr && !this.paused && next.mapHostMode !== this.values.mapHostMode) this._release();
         const readersChanged = this.values.instruments !== next.instruments ||
             (this.values.mapHostMode === 'native') !== (next.mapHostMode === 'native');
+        this.otherX = otherX;
         Object.assign(this.values, next);
         this.explicitZoom = zoom;
         this.onPanel = active;

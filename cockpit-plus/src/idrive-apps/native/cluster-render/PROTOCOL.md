@@ -914,33 +914,32 @@ ignores them, and draws no edge).
 
 ### Hosting from layers
 
-For the rim-to-rim G30 M map both peers must agree on `host_g30:3` in
-the service hello. Version 1 requires inset bounds. Version 2 crops the bottom 120 rows.
-Clients using either geometry keep the map in its central window on
-a version mismatch or a rejected host. Only a host from layers may
-request `mask_mode:4`. Its source is `map:1088x480` cropped to
-(0, 120, 1088, 360). Its destination is (96, 40, 1728, 572) on the
-1920x720 panel, slot 0x203, scene 0x010004f8. The service requires a
-visible host, no additional edge crop and both working mask shaders.
+For the rim-to-rim G30 M map both peers must agree on `host_g30:4` in
+the service hello. Version 1 requires inset bounds. Version 2 crops the
+bottom 120 rows. Version 3 has a 572 px high destination. On a version
+mismatch or a rejected host the client keeps the map in its central
+window. Only a host from layers may request `mask_mode:4`. Its source
+is `map:1088x480` cropped to (0, 120, 1088, 360). Its destination is
+(96, 40, 1728, 600) on the 1920x720 panel, slot 0x203, scene 0x010004f8.
+The service requires a visible host, no additional edge crop and both
+working mask shaders.
 
 The 1632x720 phone frame provides an even-aligned 1632x540 crop from row 180.
-The video texture retains this resolution. Since 2.9.1021 both mode 4
-shaders fit the crop into the first 536 destination rows. The last row
-is visible at y=575 in the centre, above the lower edge. Only
-the texture coordinates change. The samples beneath the rim clamp to
-the lower edge. Both shaders evaluate the
-contour in panel pixels using the destination size. The map follows
-the silver arcs and the tapered shoulders of the camera housing.
-Since 2.9.1022 the estimated G30 camera profile has sloping sides tangent
-to 42 px fillets centred at (960 ± 165, 84). The flat part ends at y=126
-with a further 2 px margin. The edge ends at y=607 under both zeroes
-and y=595 in the centre, above the BMW bar. No speed sign cutout is used.
+The video texture retains this resolution. Since 2.9.1023 both mode 4
+shaders fit the crop into the first 576 destination rows. The last row
+is visible at y=615 in the centre. Samples below it clamp to the last
+texel. Both shaders evaluate the contour in panel pixels independently
+of this texture transform. The estimated G30 camera profile has sloping
+sides tangent to 42 px fillets centred at (960 ± 162.78, 90). The flat
+part ends at y=132 with a further 2 px margin. Below the two dial zeroes
+the edge follows the broad ends of the red marks at y=634. The bevel runs
+from x=729.5 to x=752 on the left and is reflected about x=960 on the
+right. The centre edge is at y=619. There is no speed sign cutout.
 
-For mode 4 only, mask_feather=1 selects the wide frame. It exposes the
-dark stock bezel up to the map edge with 1.5 px of antialiasing. It
-does not overwrite factory graphics with black. Values 28 through 160
-retain the feathered edge. Adjusting the camera and bottom boundary
-does not change the video crop, host or phone marker coordinates.
+For mode 4 only, mask_feather=1 selects the wide frame. It exposes
+about 16 px of the stock bezel at the rim with 1.5 px of antialiasing.
+It does not overwrite factory graphics with black. Values 28 through
+160 retain the feathered edge and meet the same bottom contour.
 The central 88 pixels use decoded colours directly.
 The same fixed contrast limit protects white dial strokes for every
 phone palette. No theme detection or phone brightness change is used.

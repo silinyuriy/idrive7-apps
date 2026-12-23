@@ -572,8 +572,12 @@ async function main() {
         }
         byName.panel_turnCardAlign.pick(2);
         assert.strictEqual(panel.values.wideAlign,'center');
+        assert.strictEqual(panel.values.turnCardTextOffsetX,0,'narrow text stays local');
+        panel.configure({wideTurnX:64,wideEtaX:8,clusterNudgeX:8,turnCardTextOffsetX:41});
         byName.panel_turnCardAlign.pick(4);
         assert.strictEqual(panel.values.wideAlign,'right');
+        assert.deepStrictEqual([panel.values.wideTurnX,panel.values.wideEtaX,
+            panel.values.clusterNudgeX,panel.values.turnCardTextOffsetX],[0,0,0,0]);
         byName.panel_section.pick(1);
         byName.panel_mapBezelFeather.pick(3);
         assert(byName.panel_mapBezelFeatherCustomPx.visible);
@@ -610,7 +614,7 @@ async function main() {
         byName.panel_posStep.pick(1);
         byName.panel_reset.press();
         assert.strictEqual(panel.values.turnCardNudgeY,118);
-        assert.strictEqual(panel.values.turnCardTextOffsetX,41);
+        assert.strictEqual(panel.values.turnCardTextOffsetX,0);
         byName.panel_resetAll.press();
         assert.strictEqual(panel.values.turnCardTextOffsetX,0);
         assert.strictEqual(JSON.parse(fs.readFileSync(panel.file)).values.mapBezelFeatherCustomPx,44);

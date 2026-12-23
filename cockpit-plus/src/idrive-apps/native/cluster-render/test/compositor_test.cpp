@@ -201,7 +201,7 @@ static Rect R(int x, int y, uint32_t w, uint32_t h)
 static void g30_map(bool packed)
 {
     Host h;
-    h.rect = R(96, 40, 1728, 572);
+    h.rect = R(96, 40, 1728, 600);
     h.src = R(0, 120, 1088, 360);
     h.edge.mask_mode = 4;
     std::string err;
@@ -222,6 +222,10 @@ static void g30_map(bool packed)
     old.src = R(0, 50, 1088, 360);
     ok("G30 refuses previous host bounds", !r.comp->host_layers(1, r.panel, r.map, old, &err));
     old.rect = R(96, 40, 1728, 572);
+    old.src = h.src;
+    ok("G30 refuses v3 destination", !r.comp->host_layers(1, r.panel, r.map, old, &err));
+    old.rect = h.rect;
+    old.rect.x--;
     old.src = R(0, 40, 1088, 360);
     ok("G30 refuses stale crop in new host", !r.comp->host_layers(1, r.panel, r.map, old, &err));
     h.rect.x--;
@@ -254,7 +258,7 @@ static void g30_map(bool packed)
             if (!(q.second.look.blending() == blend_state(Blend::Max))) return false;
             const auto &m = q.second.uniforms["u_mask"];
             const auto &size = q.second.uniforms["u_mask_sz"];
-            if (size.size() != 2 || size[0] != 1728 || size[1] != 572) return false;
+            if (size.size() != 2 || size[0] != 1728 || size[1] != 600) return false;
             if (m.size() != 4 || m[0] != 4 || (feather && m[1] != feather) || m[2] != 96 || m[3] != 40) return false;
             seen = true;
         }

@@ -224,10 +224,10 @@ function wideNav(s, turn) {
     return turn ? wideSlot(s,true,bottom.rect) : bottom;
 }
 
-// The G30 speed underline ends at x=717. Account for the left stop
+// The right edge of km/h and the G30 underline share x=707. Account for the left stop
 // on larger cards, while keeping user nudges relative to this position.
 function wideOrigin(w) { return Math.max(386,589-Math.round(w/2)); }
-function wideTextEnd(w) { return 717-wideOrigin(w); }
+function wideTextEnd(w) { return 707-wideOrigin(w); }
 function turnPadding(sc) { return Math.max(10,Math.round(14*sc)); }
 
 function wideSlot(s, turn, other) {

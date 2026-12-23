@@ -87,7 +87,14 @@ const char *layer_state_name(LayerState s)
 
 namespace {
 
-const Rect kG30Map{96, 40, 1728, 572};
+const Rect kG30Map{96, 40, 1728, 600};
+
+bool g30_frame(const Rect &rect)
+{
+    // During a rolling restart the producer can still hold a v3 frame.
+    // It may never bypass masking, even while the new host is negotiating.
+    return rect == kG30Map || rect == Rect{96, 40, 1728, 572};
+}
 
 bool g30_panel(const TargetSpec &s)
 {
@@ -99,7 +106,7 @@ bool g30_panel(const TargetSpec &s)
 bool composable(const LayerParams &p, const VideoParams &vp)
 {
     // A scaled-to-fit (VPP) map still needs its own masked shader.
-    if (p.hosted == "map" && p.rect == kG30Map)
+    if (p.hosted == "map" && g30_frame(p.rect))
         return false;
     return p.rotate == 0 && p.sx == 1 && p.sy == 1 && p.rect.w == vp.w && p.rect.h == vp.h && !(p.rect.x & 1) &&
            !(p.rect.y & 1);
@@ -2601,7 +2608,7 @@ VideoEdge Compositor::edge_for(int ti, const Entry &e) const
     }
     // A producer can retain its final wide frame after unhost, including
     // during a switch to the tall host. Never expose that frame unmasked.
-    if (e.layer->params.hosted == "map" && r == kG30Map && g30_panel(slots_->targets()[ti]) &&
+    if (e.layer->params.hosted == "map" && g30_frame(r) && g30_panel(slots_->targets()[ti]) &&
         (!lh || lh->host.rect != r)) {
         VideoEdge v;
         v.mask_mode = 4;
