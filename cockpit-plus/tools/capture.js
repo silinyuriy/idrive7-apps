@@ -41,7 +41,7 @@ async function capture() {
         await page.setContent('<style>body{margin:0;background:#030609}canvas{display:block}</style><main></main>');
 
         const result = await page.evaluate(render, { scene, shaders });
-        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : []) : ['tall']) : [])) {
+        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : [],scene.modes.left ? ['left','directions'] : []) : ['tall']) : [])) {
             await page.locator('#' + id).screenshot({ path: path.join(out, id + '.png') });
         }
         console.log('PASS layer capture, centered vehicle, two mask shaders',result);
@@ -202,7 +202,7 @@ function render({ scene, shaders }) {
         [478,532,144,104],[1420,514,137,122],[398,605,125,32],[1300,605,177,32]];
     // These parts of the instrument graphics must be unchanged, even after
     // drawing the turn card and the trip pill.
-    const protectedAreas = [[96,635,1728,85],[752,620,416,15]];
+    const protectedAreas = [[96,640,1728,80],[752,622,416,18]];
     const guardedPixels = [];
     {
         const seen=new Uint8Array(1920*720);
@@ -214,17 +214,17 @@ function render({ scene, shaders }) {
         for(const [x,y,w,h] of protectedAreas)
             for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) save(i,j);
         // Both bevels measured from the silver rule, not from the shader.
-        for(let x=729;x<752;x++) {
-            const start=Math.ceil(620+(752-x)*28/42);
-            for(let y=start;y<635;y++) { save(x,y); save(1919-x,y); }
+        for(let x=724;x<752;x++) {
+            const start=Math.ceil(622+(752-x)*28/42);
+            for(let y=start;y<640;y++) { save(x,y); save(1919-x,y); }
         }
         for(let x=758;x<1162;x++) for(let y=40;y<122;y++)
             if(Math.hypot(Math.max(0,Math.abs(x+0.5-960)-164),Math.max(0,y+0.5-84))<=38) save(x,y);
         // Independent, conservatively rounded samples of the camera body.
-        for(const [y,half] of [[52,219],[64,215],[76,210],[86,206],[97,202],[111,196],[120,185],[124,186],[128,178],[131,168],[133,162]]) {
+        for(const [y,half] of [[52,219],[64,215],[76,210],[86,206],[97,202],[111,196],[120,185],[124,186],[128,178],[131,168],[133,162],[135,162],[137,161]]) {
             for(let x=960-half;x<960+half;x++) save(x,y);
         }
-        for(const ray of rimProbes) save(...ray[0]);
+        for(const ray of rimProbes) for(let d=0;d<=1;d++) save(...ray[d]);
     }
     function checkProtected(visit) {
         for (const pos of guardedPixels) {
@@ -257,8 +257,7 @@ function render({ scene, shaders }) {
         for(const ray of rimProbes) {
             const first=ray.findIndex(([x,y])=>alpha(x,y)>=26);
             nearest=Math.min(nearest,first);
-            if(first<0 || first>18 || (width===1 && first<15) ||
-                (width!==1 && ray[0][1]<500 && first>(width===52 ? 11 : 15))) throw Error('margin at bezel '+[...ray[0],first,width]);
+            if(first<9 || first>12) throw Error('margin at bezel '+[...ray[0],first,width]);
             reach=Math.max(reach,first);
         }
         // Every scale value sits on map pixels, including 0, 30 and 1
@@ -272,16 +271,16 @@ function render({ scene, shaders }) {
             for (let x=96;x<1824;++x) {
                 const a=alpha(x,y);
                 if (a && !prev) {
-                    if(spans && !(y<=134 && x>=1118 && x<=1206) && !(y>=619 && y<635 && x>=1167 && x<=1193))
+                    if(spans && !(y<=138 && x>=1118 && x<=(y<68?1310:1206)) && !(y>=621 && y<640 && x>=1167 && x<=1199))
                         throw Error('gap '+[x,y,width]);
                     spans++;
                 }
                 prev=a;
             }
-            if (spans>2 || (y>=65 && y<=633 && !spans)) throw Error('split or missing row '+[y,spans,width]);
+            if (spans>2 || (y>=65 && y<=639 && !spans)) throw Error('split or missing row '+[y,spans,width]);
         }
         let lastHalf=230;
-        for(let y=68;y<=133;y++) {
+        for(let y=68;y<=137;y++) {
             let half=0;
             while(half<=230 && !alpha(960+half,y)) half++;
             if (half>lastHalf+1 || half<163) throw Error('camera taper '+[y,half]);
@@ -290,25 +289,26 @@ function render({ scene, shaders }) {
                     throw Error('asymmetric camera '+[width,y,k]);
             }
             if(y===68 && (half<213 || half>220)) throw Error('camera top '+half);
-            if(y===131 && half>184) throw Error('camera corner '+half);
+            if(y===135 && half>184) throw Error('camera corner '+half);
             lastHalf=half;
         }
         for(let x=799;x<=1120;x++)
-            if(alpha(x,133) || !alpha(x,135)) throw Error('lower camera lip '+[x,width]);
-        // The red hand ends on the shelf at 634. From there the edge
+            if(alpha(x,137) || !alpha(x,139)) throw Error('lower camera lip '+[x,width]);
+        // The short tick tips sit at y=640. From there the edge
         // follows the upper side of the silver trim, including both bends.
         for(let x=330;x<1590;x++) {
             const sx=Math.min(x,1919-x);
-            const ref=sx<730 ? 634 : sx>=752 ? 619 : 619+(752-sx-0.5)*28/42;
+            const ref=sx<724 ? 640 : sx>=752 ? 622 : 622+(752-sx-0.5)*28/42;
             let y=610;
             while (y<640 && alpha(x,y)) y++;
             if (Math.abs(y-ref)>1.1 || !alpha(x,y-2)) throw Error('bottom rail '+[x,y,ref,width]);
-            if (sx<729 && (alpha(x,632)!==56 || alpha(x,635))) throw Error('red hand '+[x,width]);
+            if (sx<724 && (alpha(x,638)!==56 || !alpha(x,639) || alpha(x,640))) throw Error('short tick '+[x,width]);
+            if (sx>=752 && (!alpha(x,621) || alpha(x,622))) throw Error('silver trim '+[x,width]);
         }
         if (width===1) {
             metrics.minWideMargin=nearest;
             metrics.wideMargin=reach;
-            metrics.housing=[52,68,100,124,131,133].map(y=>{
+            metrics.housing=[52,68,100,124,131,133,135,137].map(y=>{
                 let x=960;
                 while (x<1220 && !alpha(x,y)) x++;
                 return [y,2*(x-960)];
@@ -417,7 +417,7 @@ function render({ scene, shaders }) {
                     if (x>=360 && x<=736 && alpha(x,y)!==56)
                         throw Error('speed backing '+[x,y,width,alpha(x,y)]);
                 }
-                if (width===1 ? (start>124 || last<1795) : (start>116 || last<1803)) throw Error('map too narrow '+[width,start,last]);
+                if (start>119 || last<1800) throw Error('map too narrow '+[width,start,last]);
                 metrics.middle=last-start+1;
                 metrics.peak=peak;
                 // A change of packing between stationary and moving frames
@@ -736,9 +736,17 @@ function render({ scene, shaders }) {
                     const stop=Math.max(0.24,1-(right?24:Math.abs(dx)>Math.abs(dy)?41:20)/len);
                     line(c,'M'+x+' '+y+'l'+(dx*stop)+' '+(dy*stop),silver,3);
                     if (k>=3) {
+                        // Two short marks per interval on the curved dial.
+                        // Project their roots onto the independent SVG scale.
                         const [a,b]=edge[k-1];
                         for(let j=1;j<3;j++) {
-                            line(c,'M'+(a+(x-a)*j/3)+' '+(b+(y-b)*j/3)+'l'+(dx*7/len)+' '+(dy*7/len),silver,1.6);
+                            const u=a+(x-a)*j/3, v=b+(y-b)*j/3;
+                            let ray,best=Infinity;
+                            for (let q=Number(right);q<rimProbes.length;q+=2) {
+                                const r=rimProbes[q], d=(r[0][0]-u)**2+(r[0][1]-v)**2;
+                                if (d<best) { best=d; ray=r; }
+                            }
+                            line(c,'M'+ray[0]+' L'+ray[10],silver,2);
                         }
                     }
                 }
@@ -748,15 +756,16 @@ function render({ scene, shaders }) {
         // Upright readout, units, underline and lower status strip.
         number(velocity,589-(String(velocity).length-1)*42,356,77,60,7);
         // Reference photo projected to 1920x720: the last visible pixel of
-        // the h and the end of the BMW line both sit at x=707. The fixture
+        // the h and the end of the BMW line both sit at x=694. The fixture
         // font has a 3 px right bearing. Only BMW paints this on the car.
-        label(c,710,375,'km/h',27,pearl,600,'right');
-        line(c,'M305 405 H707',silver,3);
+        label(c,697,375,'km/h',27,pearl,600,'right');
+        line(c,'M305 405 H694',silver,3);
         c.fillStyle=pearl; c.fill(new Path2D('M298 400H353L361 407H306Z'));
         label(c,472,623,'km/h',19,silver,500);
         label(c,1410,622,'1/min x1000',20,silver,500);
         const bar='M330 650 H710 L752 622 H852 M1068 622 H1168 L1210 650 H1590';
         line(c,bar,'#54535d',9); line(c,bar,'#e0deda',3);
+        line(c,'M376 650 L378 641 H382 L384 650 M1536 650 L1538 641 H1542 L1544 650',pearl,2);
         if (sign) {
             for(const [size,colour] of [[35,'#ed1231'],[29,pearl]]) {
                 c.fillStyle=colour; c.beginPath(); c.arc(547,622,size,0,2*Math.PI); c.fill();
@@ -908,20 +917,20 @@ function render({ scene, shaders }) {
         }
         if (guarded) {
             const final = c.getImageData(0,0,1920,720).data;
-            if (preset==='aligned' || preset==='resumed') {
+            if (['aligned','resumed','left','right','straight','uturn'].includes(preset)) {
                 // Independent end-to-end check of the uploaded quads. Read
                 // the dark-background clock, street, distance and speed ink
                 // after the shader and the final compositing pass.
                 const end = (image, left, top, bottom) => {
                     for (let x=795;x>=left;--x) for (let y=top;y<bottom;++y) {
                         const i=4*(1920*y+x);
-                        if (Math.min(image[i],image[i+1],image[i+2])>=145) return x;
+                        if (Math.min(image[i],image[i+1],image[i+2])>=130) return x;
                     }
                     throw Error('missing text at '+[left,top,bottom]);
                 };
                 const speed=end(stock,640,354,392);
-                const ends=[end(final,630,208,250),end(final,630,253,290),end(final,490,416,455)];
-                if (speed!==707 || ends.some(x=>x!==707))
+                const ends=[end(final,630,226,264),end(final,630,269,308),end(final,490,416,455)];
+                if (speed!==694 || ends.some(x=>x!==speed))
                     throw Error('speed and guidance mismatch '+[preset,speed,...ends]);
                 metrics[preset+'RightEdges']=[speed,...ends];
             }
@@ -966,6 +975,16 @@ function render({ scene, shaders }) {
         if (scene.modes.aligned) {
             pinY=657; phone=frame();
             cluster('fullscreen',scene.host,'aligned','aligned');
+        }
+        if (scene.modes.left) {
+            const grid=canvas(1600,920,'directions').getContext('2d');
+            grid.fillStyle='#070a11'; grid.fillRect(0,0,1600,920);
+            pinY=657; phone=frame(false,false,true);
+            ['left','right','straight','uturn'].forEach((view,i)=>{
+                cluster('fullscreen',scene.host,view,view);
+                const x=8+(i%2)*800, y=8+Math.floor(i/2)*460;
+                grid.drawImage(document.getElementById(view),304,202,448,254,x,y,784,444);
+            });
         }
         pinY=686; phone=frame(true,false);
         cluster('fullscreen',scene.host,'fullview_dials','day',108);

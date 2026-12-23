@@ -304,6 +304,67 @@ async function run(scenario, pair, lockDuringWait, drive) {
             }
             return;
         }
+        if (drive.startsWith('close-')) {
+            // Complete the normal two door returns, then let the next live
+            // ignition check see a late warning frame from the BDC.
+            panel(0);
+            state(7); state(10);
+            await advance(drive === 'close-flags' ? 2780 : 2900);
+            assert.deepStrictEqual(live,target);
+            const from = writes.length, reads = memoryReads;
+            const doorIds = drive === 'close-four' ? [3,6,9,12] : drive === 'close-two' ? [3,9] : [9];
+            const full = drive === 'close-full';
+            if (full) live.forEach(row=>row.splice(0,4,35,127,7,88));
+            else for (const n of doorIds)
+                live[n-1].splice(0,4,...(drive === 'close-red' ? [70,254,0,0] : [0,0,0,0]));
+            if (drive === 'close-dim') live[8].splice(0,4,70,178,1,1);
+            if (drive === 'close-single') flagged = 1;
+            if (drive === 'close-flags' || drive === 'close-late-flags') flagged = 12;
+            if (drive === 'close-fault') fault = true;
+            if (drive === 'close-stale') setTimeout(()=>live[8].splice(0,4,...target[8]),720);
+            if (drive === 'close-reopen') setTimeout(()=>panel(1),450);
+            if (drive === 'close-lock') setTimeout(()=>{state(5);lock(2);},400);
+            await advance(8000);
+            const after = writes.slice(from);
+            if (full) {
+                assert.strictEqual(starts(),2);
+                assert.deepStrictEqual(after.map(w=>w[2]),[0,3,6,9,12,15,16,18,0]);
+                assert(after.slice(0,8).every(w=>w[3] && !w[4]));
+                assert.deepStrictEqual(after[8].slice(3,8),[1,70,255,255,255]);
+                assert.strictEqual(confirmed,2);
+                assert.deepStrictEqual(live,target);
+                return;
+            }
+            assert.strictEqual(starts(),1,'no repeat dark preparation after door close');
+            if (drive === 'close-fault') {
+                assert(memoryReads > reads && after.length && after.every(w=>!w[2] && !w[3]));
+                return;
+            }
+            if (drive === 'close-lock') {
+                assert.deepStrictEqual(after,[]);
+                return;
+            }
+            if (drive === 'close-dim' && target[8].slice(1).join() === '254,0,0') {
+                assert.deepStrictEqual(after,[]);
+                assert.deepStrictEqual(live[8],[70,178,1,1]);
+                return;
+            }
+            if (drive === 'close-reopen') {
+                assert(after.length && after.every(w=>w[2] === 9 && [0,100].includes(w[4])));
+                panel(0);
+                await advance(5500);
+                assert.strictEqual(starts(),1);
+            } else if (drive === 'close-stale' ||
+                       (drive === 'close-red' && target[8].slice(1).join() === '254,0,0')) {
+                assert.deepStrictEqual(after,[]);
+            } else {
+                assert(memoryReads > reads);
+                assert.deepStrictEqual(after.map(w=>w[2]),doorIds);
+                for (const w of after) assert.deepStrictEqual(w.slice(3,8),[1].concat(target[w[2]-1]));
+            }
+            assert.deepStrictEqual(live,target);
+            return;
+        }
         const warning = [9,3,12,6].filter((n,i)=>mask & (1<<i) && store.doorRed==='on');
         live.forEach((v,i)=>{
             if (warning.includes(i+1)) {
@@ -429,7 +490,14 @@ async function run(scenario, pair, lockDuringWait, drive) {
                 const from = writes.length, reads = memoryReads;
                 await advance(9000);
                 assert(memoryReads > reads);
-                assert.deepStrictEqual(writes.slice(from),first,'one fresh group after a real change');
+                if (door) {
+                    const recovery = writes.slice(from);
+                    assert(recovery.length > 0);
+                    assert(recovery.every(w => w[3] && w[4] === 70 &&
+                        (w[2] === 9 || (!w[2] && w.slice(5,8).every(v=>v === 255)))),
+                        'a late warning is not a cabin reset');
+                    assert(!gap);
+                } else assert.deepStrictEqual(writes.slice(from),first,'one fresh group after a real change');
                 assert.deepStrictEqual(live,target);
                 lock(2);
                 await advance(3500);
@@ -631,7 +699,9 @@ async function run(scenario, pair, lockDuringWait, drive) {
         const cases = ['restart','restart-07','restart-dtc','restart-wrong','speed-late','gain','rolling','open','silent','four','two','rear','no-speed','bad-speed','unknown','offline','missing',
             'preflight','discovery','slow-open','welcome','white-wait','wake','late-open','locked','lock-mid',
             'repeated','opens','closes','reveal-close','paired-open','flags','solo','rgb','level','brightness',
-            'changing','busy-dtc','fault-dtc','reset'];
+            'changing','busy-dtc','fault-dtc','reset',
+            'close-off','close-red','close-two','close-four','close-stale','close-reopen','close-lock','close-full',
+            'close-flags','close-late-flags','close-fault','close-dim','close-single'];
         for (const drive of cases) for (let pair=0;pair<G.pairs.length;pair++) {
             try { await run('arrival',pair,false,drive); }
             catch (e) { console.error('G30 arrival',drive,pair,ms); throw e; }

@@ -296,7 +296,7 @@ function layout(){
                 // display bounds, not the unscaled drawing buffer.
                 // The G30 underline ends on row 404. Keep a clear pixel below it.
                 const low = name==='eta_pill' || name==='guidance_turn_card' ? 406 : 427;
-                assert(r.x+r.w<=292 || r.x>=737 || r.y+r.h<=298 || r.y>=low,
+                assert(r.x+r.w<=292 || r.x>=737 || r.y+r.h<=(low===406?318:298) || r.y>=low,
                     'BMW speed collision: '+name+' '+JSON.stringify(r));
                 assert(r.x+r.w<=1590 || r.x>=1750 || r.y+r.h<=199 || r.y>=490,
                     'tachometer collision: '+name+' '+JSON.stringify(r));
@@ -309,18 +309,39 @@ function layout(){
         }
     }
     const seen={};
+    let guideChecks = 0;
+    function verticalInk(cv, icon) {
+        let first = cv.h, last = -1;
+        for (let i=0; i<cv.d.length; i+=4) {
+            if (cv.d[i+3]<96 || (!icon && cv.d[i+1]<130)) continue;
+            const row = Math.floor(i/(4*cv.w));
+            first = Math.min(first,row);
+            last = Math.max(last,row);
+        }
+        assert(last>=first);
+        return [first,last];
+    }
     for (const s of samples) {
         tracker.receive(s.reply,clock,tracker.sequence);
         assert(tracker.guide && tracker.guide.distance && tracker.guide.road,'missing guide line '+s.line);
         assert.strictEqual(tracker.guide.distance,tracker.current.distance);
         seen[tracker.guide.kind]=(seen[tracker.guide.kind]||0)+1;
+        for (const size of fields.turnCardScale.options) {
+            paint(validate({mapHostMode:'fullview_dials',turnCardScale:size,turnCardPlate:'none'}));
+            const icon=verticalInk(renderer._wideIcon,true);
+            const first=verticalInk(renderer._turnRows[0],false)[0];
+            const last=verticalInk(renderer._turnRows[1],false)[1];
+            assert.strictEqual(icon[1]-icon[0],last-first,[s.line,tracker.guide.kind,size].join(' '));
+            guideChecks++;
+        }
         paint(cfg);
         const box=renderer.layers.guidance_turn_card.rect;
-        assert.deepStrictEqual([box.x+box.w/2,box.y+box.h],[589,294]);
+        assert.deepStrictEqual([box.x+box.w/2,box.y+box.h],[589,314]);
         const etaBox = renderer.layers.eta_pill.rect;
         assert.deepStrictEqual([etaBox.x+etaBox.w/2,etaBox.y],[589,409]);
     }
     assert.deepStrictEqual(seen,{turn:90,branch:41,roundabout:13,destination:5});
+    console.log('PASS',guideChecks,'two-line symbol heights across recorded guidance and all scales');
     const corner=turn(85,'RIGHT');
     corner.intersection.description=street('Приморское шоссе, набережная реки Фонтанки');
     tracker.receive(pair([corner]),clock,tracker.sequence);
@@ -333,6 +354,14 @@ function layout(){
         const l=renderer.layers[name];
         return l && l.visible && JSON.stringify(l.rect)+require('crypto').createHash('sha256').update(l.cv.d).digest('hex');
     };
+    for (const wideAlign of fields.turnCardAlign.options) {
+        const signatures=new Set();
+        for (const turnCardTextOffsetX of [-1,0,1]) {
+            paint(validate({mapHostMode:'fullview_dials',wideAlign,turnCardTextOffsetX}));
+            signatures.add(digest('guidance_turn_card'));
+        }
+        assert.strictEqual(signatures.size,3,'single pixel adjustments '+wideAlign);
+    }
     let effects=0;
     for (const mode of fields.mapHostMode.options) {
         const map=mode==='native', top=map?'map_turn_card':'guidance_turn_card', bottom=map?'map_eta_pill':'eta_pill';
@@ -381,14 +410,14 @@ function layout(){
     console.log('PASS',effects,'frame updates across '+fields.mapHostMode.options.length+' views');
     // Check visible RGBA, independently of the card rectangles.
     let checks=0;
-    for (const dir of ['LEFT','RIGHT']) for (const name of
+    for (const dir of ['LEFT','RIGHT','SLIGHT_LEFT','SLIGHT_RIGHT','HARD_LEFT','HARD_RIGHT','UTURN_LEFT','UTURN_RIGHT','STRAIGHT_ON']) for (const name of
         ['Направо','Заозёрная ул.','Налево','Невский проспект','Подъезд к мосту','Мойка']) {
         const demo=turn(230,dir);
         if (dir==='RIGHT') demo.intersection.formattedDistance={distance:'3.2',unit:'KM'};
         demo.intersection.description=street(name);
         tracker.receive(pair([demo]),clock,tracker.sequence);
         assert.strictEqual(tracker.guide.road,name);
-        assert.strictEqual(tracker.guide.unit,dir==='LEFT'?'m':'km');
+        assert.strictEqual(tracker.guide.unit,dir==='RIGHT'?'km':'m');
         for (const size of fields.turnCardScale.options) {
             paint(validate({mapHostMode:'fullview_dials',turnCardScale:size,etaPillScale:size,
                 turnCardPlate:'none',etaPillPlate:'none'}));
@@ -404,7 +433,7 @@ function layout(){
             assert(etaPixels.every(p=>p.blue-p.red<16),'no blue arrival');
             const right=pts=>Math.max(...pts.map(p=>p.x));
             const bottom=pts=>Math.max(...pts.map(p=>p.y));
-            assert.strictEqual(ep.rect.x+right(etaPixels),707,'ETA right ink '+size);
+            assert.strictEqual(ep.rect.x+right(etaPixels),694,'ETA right ink '+size);
             const columns=new Set(data.map(p=>p.x));
             let gap=0, split=0;
             for(let x=Math.min(...columns);x<=Math.max(...columns);x++) {
@@ -414,20 +443,17 @@ function layout(){
             assert(split>0,'visible gap at arrow '+size);
             const arrow=data.filter(p=>p.x<split), text=data.filter(p=>p.x>split);
             const top=text.filter(p=>p.y<l.cv.h*0.54), streetInk=text.filter(p=>p.y>=l.cv.h*0.54);
-            // Measure the most common bottom of the letter strokes, independently
-            // of the painter's baseline. The tail of р in Направо is lower.
-            const bottoms=new Map();
-            for (const p of streetInk) bottoms.set(p.x,Math.max(p.y,bottoms.get(p.x)||0));
-            const count=new Map();
-            for (const y of bottoms.values()) count.set(y,(count.get(y)||0)+1);
-            const body=[...count.keys()].sort((a,b)=>count.get(b)-count.get(a))[0];
-            assert.strictEqual(bottom(arrow),body,'arrow vs street '+[name,dir,size,bottom(arrow),body]);
-            if (name==='Направо') assert(bottom(streetInk)>body);
-            for (const group of [top,streetInk]) assert.strictEqual(l.rect.x+right(group),707,'align '+[dir,name,size]);
+            const first=pts=>Math.min(...pts.map(p=>p.y));
+            assert.strictEqual(first(arrow),first(top),'tip vs distance '+[name,dir,size,first(arrow),first(top)]);
+            assert.strictEqual(bottom(arrow),bottom(streetInk),'foot vs street '+[name,dir,size,bottom(arrow),bottom(streetInk)]);
+            assert(first(streetInk)>bottom(top)+1,'separate rows '+[name,dir,size]);
+            assert(l.rect.y+bottom(streetInk)<314 && l.rect.y+bottom(streetInk)>277);
+            assert(text.every(p=>p.blue-p.red<16),'white text and units');
+            for (const group of [top,streetInk]) assert.strictEqual(l.rect.x+right(group),694,'align '+[dir,name,size]);
             checks++;
         }
     }
-    console.log('PASS',checks,'G30 right edges, arrow baseline and white ETA at all scales');
+    console.log('PASS',checks,'G30 right edges, full arrow height and white ETA at all scales');
     tracker.receive(pair([corner]),clock,tracker.sequence);
     const hub=panel.hub, bc=hub.mediaTracker;
     const widgets=validate({instruments:true,widgetMedia:true,widgetTrip:true,widgetTpms:true,smartAlerts:true});

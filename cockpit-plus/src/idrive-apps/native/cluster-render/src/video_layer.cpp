@@ -158,31 +158,25 @@ void main() {
             // at a vertical tangent. Its joins are at (390,85), (109,316).
             float px = 960.0 - ax;
             float diag = px - wy;
-            float t = clamp((305.0 - diag) / 512.0, 0.0, 1.0);
-            float shoulder = 475.0 + t * (-301.825 + t * (951.194 + t *
-                (-2994.67 + t * (5504.663 + t * (-4960.899 + t * 1751.536)))));
-            float arc = (px + wy - shoulder) / 1.48;
+            float arc = 0.0;
             if (diag > 305.0) {
                 float d = max(730.0 - px, 0.0) / 340.0;
                 float roof = 48.0 + d * (14.784 + d * (6.159 + d * (3.019 + d * 13.038)));
-                arc = wy - roof;
-            } else if (diag < -207.0) {
-                float d = (wy - 316.0) / 243.0;
-                float side = 109.0 + d * (-49.437 + d * (254.921 + d * (-130.431 + d * 34.947)));
-                arc = px - side;
+                float slope = (14.784 + d * (12.318 + d * (9.057 + d * 52.152))) / 340.0;
+                arc = (wy - roof) * inversesqrt(1.0 + slope*slope);
             }
-            // The physical camera lip reaches below the old mask. Lower
-            // the flat by 6 px without shifting the sloped sides (0.37:1).
-            vec2 cut = vec2(ax - 162.78, wy - 90.0);
+            // Drop the flat lip 4 px. Move the fillet centre inward by
+            // 4 * 0.37 to keep the sloping edges tangent to the housing.
+            vec2 cut = vec2(ax - 161.30, wy - 94.0);
             float housing = cut.y < 0.37 * max(cut.x, 0.0)
                 ? dot(cut, vec2(0.937862, 0.347009)) - 42.0
                 : length(vec2(max(0.0, cut.x),cut.y)) - 42.0;
-            // The wide frame has a solid inner edge. Offset the outline
+            // All frames meet the short tick tips. Offset the outline
             // along its normal; a horizontal inset changes width as it
             // turns the corner at 120 km/h. Blend the common tangent at
             // both joins instead of cutting along a diagonal.
             bool solid = u_mask.y == 1.0;
-            if (solid && diag < 320.0) {
+            if (diag < 320.0) {
                 if (diag > -225.0) {
                     // Invert x(t)-y(t) on the calibrated cubic shoulder.
                     float k = clamp((305.0 - diag) / 512.0, -0.06, 1.06);
@@ -205,8 +199,8 @@ void main() {
                     arc = mix(dist, arc, smoothstep(-225.0,-189.0,diag));
                 }
             }
-            // Follow the silver radius into the broad end of the red
-            // needle. Hermite arc from (219,559) tangent to the side
+            // Follow the silver radius into the lower shelf.
+            // Hermite arc from (219,559) tangent to the side
             // at 300/258, ending horizontally at (330,650).
             if (wy > 500.0 && px > 200.0) {
                 float u = clamp((px - 219.0) / 111.0, -0.18, 1.0);
@@ -215,17 +209,16 @@ void main() {
                 float corner = (y - wy) * inversesqrt(1.0 + slope*slope);
                 arc = mix(arc, corner, smoothstep(200.0, 230.0, px));
             }
-            // The solid bezel keeps 16 px normal to the scale (including
-            // half of the 1.5 px AA). Feathered styles meet the same shelf.
-            float inset = solid ? 15.25 : mix(3.5, 15.25, smoothstep(510.0, 615.0, wy));
-            float rim = smin_m(arc - inset, housing - 2.0, 14.0);
-            // Horizontal to the intersection with the silver bevel, then
-            // parallel to its inner edge. Mirror the two straight segments.
-            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 15.0);
-            rim = min(rim, 619.75 + rise - wy);
+            // The short ticks end ~10 px inside the silver trim. Keep
+            // the 50% contour fixed when adjusting the feather width.
             float soft = solid ? 1.5 : min(0.17 * fPx, 18.0);
             soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
                        1.0 - smoothstep(20.0,42.0,housing)));
+            float rim = smin_m(arc - 10.25 + 0.5 * soft, housing - 2.0, 14.0);
+            // Join the y=640 tick tips to the stock bevel (42:28).
+            // Stop at the first silver pixel y=622 under the pointer.
+            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 18.5);
+            rim = min(rim, 622.0 + rise - wy);
             float edge = smoothstep(0.0, soft, rim);
             // The phone owns the palette. Preserve the decoded colours in
             // the route corridor. No fixed marker or hole for the BMW sign.
@@ -349,31 +342,25 @@ void main() {
             // at a vertical tangent. Its joins are at (390,85), (109,316).
             float px = 960.0 - ax;
             float diag = px - wy;
-            float t = clamp((305.0 - diag) / 512.0, 0.0, 1.0);
-            float shoulder = 475.0 + t * (-301.825 + t * (951.194 + t *
-                (-2994.67 + t * (5504.663 + t * (-4960.899 + t * 1751.536)))));
-            float arc = (px + wy - shoulder) / 1.48;
+            float arc = 0.0;
             if (diag > 305.0) {
                 float d = max(730.0 - px, 0.0) / 340.0;
                 float roof = 48.0 + d * (14.784 + d * (6.159 + d * (3.019 + d * 13.038)));
-                arc = wy - roof;
-            } else if (diag < -207.0) {
-                float d = (wy - 316.0) / 243.0;
-                float side = 109.0 + d * (-49.437 + d * (254.921 + d * (-130.431 + d * 34.947)));
-                arc = px - side;
+                float slope = (14.784 + d * (12.318 + d * (9.057 + d * 52.152))) / 340.0;
+                arc = (wy - roof) * inversesqrt(1.0 + slope*slope);
             }
-            // The physical camera lip reaches below the old mask. Lower
-            // the flat by 6 px without shifting the sloped sides (0.37:1).
-            vec2 cut = vec2(ax - 162.78, wy - 90.0);
+            // Drop the flat lip 4 px. Move the fillet centre inward by
+            // 4 * 0.37 to keep the sloping edges tangent to the housing.
+            vec2 cut = vec2(ax - 161.30, wy - 94.0);
             float housing = cut.y < 0.37 * max(cut.x, 0.0)
                 ? dot(cut, vec2(0.937862, 0.347009)) - 42.0
                 : length(vec2(max(0.0, cut.x),cut.y)) - 42.0;
-            // The wide frame has a solid inner edge. Offset the outline
+            // All frames meet the short tick tips. Offset the outline
             // along its normal; a horizontal inset changes width as it
             // turns the corner at 120 km/h. Blend the common tangent at
             // both joins instead of cutting along a diagonal.
             bool solid = u_mask.y == 1.0;
-            if (solid && diag < 320.0) {
+            if (diag < 320.0) {
                 if (diag > -225.0) {
                     // Invert x(t)-y(t) on the calibrated cubic shoulder.
                     float k = clamp((305.0 - diag) / 512.0, -0.06, 1.06);
@@ -396,8 +383,8 @@ void main() {
                     arc = mix(dist, arc, smoothstep(-225.0,-189.0,diag));
                 }
             }
-            // Follow the silver radius into the broad end of the red
-            // needle. Hermite arc from (219,559) tangent to the side
+            // Follow the silver radius into the lower shelf.
+            // Hermite arc from (219,559) tangent to the side
             // at 300/258, ending horizontally at (330,650).
             if (wy > 500.0 && px > 200.0) {
                 float u = clamp((px - 219.0) / 111.0, -0.18, 1.0);
@@ -406,17 +393,16 @@ void main() {
                 float corner = (y - wy) * inversesqrt(1.0 + slope*slope);
                 arc = mix(arc, corner, smoothstep(200.0, 230.0, px));
             }
-            // The solid bezel keeps 16 px normal to the scale (including
-            // half of the 1.5 px AA). Feathered styles meet the same shelf.
-            float inset = solid ? 15.25 : mix(3.5, 15.25, smoothstep(510.0, 615.0, wy));
-            float rim = smin_m(arc - inset, housing - 2.0, 14.0);
-            // Horizontal to the intersection with the silver bevel, then
-            // parallel to its inner edge. Mirror the two straight segments.
-            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 15.0);
-            rim = min(rim, 619.75 + rise - wy);
+            // The short ticks end ~10 px inside the silver trim. Keep
+            // the 50% contour fixed when adjusting the feather width.
             float soft = solid ? 1.5 : min(0.17 * fPx, 18.0);
             soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
                        1.0 - smoothstep(20.0,42.0,housing)));
+            float rim = smin_m(arc - 10.25 + 0.5 * soft, housing - 2.0, 14.0);
+            // Join the y=640 tick tips to the stock bevel (42:28).
+            // Stop at the first silver pixel y=622 under the pointer.
+            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 18.5);
+            rim = min(rim, 622.0 + rise - wy);
             float edge = smoothstep(0.0, soft, rim);
             // The phone owns the palette. Preserve the decoded colours in
             // the route corridor. No fixed marker or hole for the BMW sign.

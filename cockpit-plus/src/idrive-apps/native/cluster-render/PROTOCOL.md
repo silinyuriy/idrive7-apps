@@ -929,15 +929,15 @@ The video texture retains this resolution. Since 2.9.1023 both mode 4
 shaders fit the crop into the first 576 destination rows. The last row
 is visible at y=615 in the centre. Samples below it clamp to the last
 texel. Both shaders evaluate the contour in panel pixels independently
-of this texture transform. The estimated G30 camera profile has sloping
-sides tangent to 42 px fillets centred at (960 ± 162.78, 90). The flat
-part ends at y=132 with a further 2 px margin. Below the two dial zeroes
-the edge follows the broad ends of the red marks at y=634. The bevel runs
-from x=729.5 to x=752 on the left and is reflected about x=960 on the
-right. The centre edge is at y=619. There is no speed sign cutout.
+of this texture transform. In 2.9.1024 the G30 camera profile has sloping
+sides tangent to 42 px fillets centred at (960 ± 161.30, 94). The flat
+part ends at y=136 with a further 2 px margin. Below the two dial zeroes
+the edge follows the short tick tips at y=640. The bevel runs
+from x=724.25 to x=752 on the left and is reflected about x=960 on the
+right. The centre meets the silver trim at y=622. There is no speed sign cutout.
 
 For mode 4 only, mask_feather=1 selects the wide frame. It exposes
-about 16 px of the stock bezel at the rim with 1.5 px of antialiasing.
+about 10 px of the stock bezel along the rim normal with 1.5 px of antialiasing.
 It does not overwrite factory graphics with black. Values 28 through
 160 retain the feathered edge and meet the same bottom contour.
 The central 88 pixels use decoded colours directly.

@@ -41,3 +41,4 @@ Lights RU 0.6.191. Keep the saved G30 shared start pending across a driving lock
 Lights RU 0.6.192. Renew the verified group at drive end. Guard late resets until parking lock or sleep.
 Lights RU 0.6.193. Maintain a reserve for drive end. Defer renewal on transient BDC memory reads without giving back a verified scene.
 Lights RU 0.6.194. Restore the saved G30 group at entry with the door open. Verify live colours before repeating a start and retain the door warning.
+Lights RU 0.6.195. Restore late door warnings without restarting an active cabin.

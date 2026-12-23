@@ -287,7 +287,7 @@ async function run() {
     assert.strictEqual(navTracker.guide.road,'Невский проспект');
     const card = Object.assign({}, full.renderer.layers.guidance_turn_card.rect);
     const eta = Object.assign({}, full.renderer.layers.eta_pill.rect);
-    assert.deepStrictEqual([card.x+card.w/2,card.y+card.h],[589,294]);
+    assert.deepStrictEqual([card.x+card.w/2,card.y+card.h],[589,314]);
     assert.deepStrictEqual([eta.x+eta.w/2,eta.y],[589,409]);
     assert([...cr.layers.values()].every(l=>l.opts.target==='panel'));
     const bytes = cr.layers.get(row()).image;
@@ -558,6 +558,24 @@ async function run() {
         assert.deepStrictEqual([trip.arrival,trip.duration,trip.distance],['01:03','46 мин','37 км']);
         assert.strictEqual(cr.layerHosts.get('map').msg.mask_feather,1);
         capture('resumed');
+        // Camera reference trip. Only the phone manoeuvre changes between
+        // samples, keeping the BMW scale and trip strip identical.
+        const reference=JSON.parse(JSON.stringify(replacement));
+        const stop=reference.find(w=>w.isCheckeredFlag);
+        stop.travelTime=72*60;
+        stop.formattedDistance.distance='39';
+        Object.assign(stop.estimatedArrivalTime.time,{hour:14,minute:52});
+        startTrip(reference,13,40);
+        for (const [direction,view] of [['LEFT','left'],['RIGHT','right'],['STRAIGHT_ON','straight'],['UTURN_LEFT','uturn']]) {
+            turn.intersection.direction=direction;
+            maneuver(); full._draw();
+            const nav=full.telemetry.model(Date.now()).telemetry.hudNav.show;
+            assert.strictEqual(nav.dir,direction);
+            assert.strictEqual(nav.road,'Заозёрная ул.');
+            assert.strictEqual(nav.dist,'210');
+            capture(view);
+        }
+        turn.intersection.direction='LEFT';
         const previousTurn=JSON.parse(JSON.stringify(turn.intersection));
         const next=JSON.parse(JSON.stringify(replacement));
         const end=next.find(w=>w.isCheckeredFlag);

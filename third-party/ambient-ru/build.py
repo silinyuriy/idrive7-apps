@@ -20,7 +20,7 @@ import catalog as original
 LANG = {
     'ambient_rgb': ('0.6.5', 'Ambient RGB', 'Цветовой круг, два контура и эффекты. По умолчанию имитация BDC. Только для личного некоммерческого использования.'),
     'szs_ambient': ('0.3.13', 'Ambient', 'Шесть схем для 19 зон, включая «Золото / Изумруд», «Полярную ночь» и «Коньяк». В палитре 35 цветов, в том числе тёмный Petrol и сливовый. Схемы для профилей и режимов езды.'),
-    'p96_lights': ('0.6.194', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке и в движении все схемы G30 используют общий старт. Приложение готовит цвета при нулевой яркости и включает 19 зон одной командой. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
+    'p96_lights': ('0.6.195', 'Lights RU', 'Для G30 доступны 7 основных и 7 зеркальных схем. На стоянке и в движении все схемы G30 используют общий старт. Приложение готовит цвета при нулевой яркости и включает 19 зон одной командой. При открытии двери её полоса мигает красным. Сигнал можно выключить. Световые шоу только на стоянке.'),
 }
 CREDIT = 'Based on Paget96 Garage by Danijel Markov (Paget96) - github.com/Paget96/Paget96-Garage'
 GAVIN = 'Based on Ambient RGB by Gavin Cunningham — https://github.com/gavincunningham2003-dot/bmw'
@@ -183,6 +183,7 @@ def translate(app, tree):
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.192. Renew the verified group at drive end. Guard late resets until parking lock or sleep.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.193. Maintain a reserve for drive end. Defer renewal on transient BDC memory reads without giving back a verified scene.\n'
         tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.194. Restore the saved G30 group at entry with the door open. Verify live colours before repeating a start and retain the door warning.\n'
+        tree['package/licenses/MODIFICATIONS.txt'] += b'Lights RU 0.6.195. Restore late door warnings without restarting an active cabin.\n'
         tree[JS + 'g30_park.js'] = (HERE / 'g30_park.js').read_bytes()
         tree[JS + 'g30_start.js'] = (HERE / 'g30_start.js').read_bytes()
         tree[JS + 'g30.js'] = (HERE / 'g30.js').read_bytes()

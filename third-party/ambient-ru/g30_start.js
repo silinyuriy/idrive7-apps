@@ -172,9 +172,11 @@ function canSettle(e, pending, entry) {
 const scale = rgb => rgb.map(c => c / Math.max(1, ...rgb));
 // Restore the 0.6.172 two-colour check. LIN returns corrected RGB per LED.
 // A third, unrequested emerald reference could reject valid petrol.
+function warningRed(rgb) {
+    return rgb[0] > 0 && Math.max(rgb[1], rgb[2]) <= rgb[0] / 10;
+}
 function hue(l, p) {
-    if (p.warnings && p.warnings.has(l.nad))
-        return l.rgb[0] > 0 && Math.max(l.rgb[1], l.rgb[2]) <= l.rgb[0] / 10;
+    if (p.warnings && p.warnings.has(l.nad)) return warningRed(l.rgb);
     const upper = G.accents.includes(l.nad);
     const target = upper ? p.accent : p.base, other = upper ? p.base : p.accent;
     return closer(l.rgb, target, other);
@@ -623,18 +625,30 @@ async function attempt(out, hold) {
             // not the cached command timestamps or the old 07 address list.
             // A warning strip rejoins the accent after close. Its last red
             // measurement cannot serve as the reference for that colour.
-            const sameColours = ls => autoCheck && ls.every((l,i) =>
-                l.bright > 0 && l.bright <= 100 && hue(l,p) &&
-                ((last.warnings && last.warnings.has(l.nad)) || sameOutput(l,heldSample[i])));
+            const expected = (l,i) => {
+                if (!l.bright || l.bright > 100 || !hue(l,p)) return false;
+                if (!last.warnings || !last.warnings.has(l.nad)) return sameOutput(l,heldSample[i]);
+                // A red warning may be closer to amber than blue. Do not
+                // learn it as the new reference for the closed door.
+                return warningRed(l.rgb) === warningRed(p.accent);
+            };
+            const sameColours = ls => autoCheck && ls.every(expected);
             let prior = zeroOnly && zeroOnly.first;
             if (autoCheck && !prior && (!complete || issueAt(reference) || (last.warnings && last.warnings.size))) {
                 prior = reference;
                 await pause(350);
-                reference = await read('confirm');
+                try { reference = await read('confirm'); }
+                catch (e) {
+                    // New flags between samples require a fresh inventory,
+                    // never a repair based on the earlier clean reading.
+                    if (e.darkCandidate) e.wait = 'map';
+                    throw e;
+                }
             }
             const stable = prior && sameColours(prior) && sameColours(reference) &&
                 reference.every((l,i) => sameOutput(l,prior[i]));
-            const matches = !issueAt(reference) && (!prior || !issueAt(prior));
+            const matches = !issueAt(reference) && (!prior || !issueAt(prior)) &&
+                (!autoCheck || !last.warnings || !last.warnings.size || stable);
             maintaining = !!(autoCheck && (matches || stable));
             // A missing DTC reply must be resolved even if 07 vanishes or
             // the next request is for a different colour.
@@ -685,6 +699,68 @@ async function attempt(out, hold) {
                 if (autoCheck && prior && (sameColours(reference) || sameColours(prior))) {
                     // A single inconsistent reading cannot justify a blackout.
                     throw Object.assign(new Error('Проверяем изменение подсветки.'), {wait:'map'});
+                }
+                // On an already verified scene a door strip can outlive
+                // its warning (e.g. the BDC was busy during both returns).
+                // Never re-stage the cabin for that isolated discrepancy.
+                if (autoCheck && prior) {
+                    const strips = new Set();
+                    for (const key of Object.keys(DR.DOORS))
+                        for (const l of DR.lightsOf(p.all,key,true)) strips.add(l.nad);
+                    const missing = ls => ls.filter((l,i) => !expected(l,i)).map(l => l.nad);
+                    const lag = missing(reference);
+                    const settling = () => Object.assign(new Error('Уточняем состояние зон.'), {wait:'map'});
+                    if (!lag.length || !exact(lag,missing(prior))) throw settling();
+                    if (lag.every(n => strips.has(n))) {
+                        if (reference.some(l => l.bright > 100)) throw settling();
+                        maintaining = true;
+                        if (!checkFirst) {
+                            checkingLive = true;
+                            await memory();
+                            checkingLive = false;
+                        }
+                        // A late return, reopening, cancellation or parked
+                        // lock must win over this repair. Recheck all 19.
+                        // Only the same repeated 07/00/07/00 reports that
+                        // passed entry and DTC checks can persist. A clean
+                        // sample retires them. Never accept new addresses.
+                        let paired = zeroOnly && zeroOnly.paired;
+                        const doorMap = async () => {
+                            try {
+                                const ls = await read('confirm');
+                                paired = null;
+                                return ls;
+                            } catch (e) {
+                                if (paired && e.darkCandidate && exact(paired,e.paired))
+                                    return e.darkCandidate;
+                                if (paired && paired.length === 1 && e.single && exact(paired,e.paired) &&
+                                    sameLit(e.single[e.nad-1],reference[e.nad-1])) return e.single;
+                                throw e;
+                            }
+                        };
+                        await pause(450);
+                        const fresh = await doorMap();
+                        if (!exact(lag,missing(fresh)) ||
+                            !fresh.every((l,i) => l.bright === reference[i].bright && sameOutput(l,reference[i])))
+                            throw settling();
+                        for (const n of lag) {
+                            const at = out.now(), want = p.wants[n-1];
+                            await exchange(0x2e, Lin.writeFrame(0,n,want.rgb,p.level,hold));
+                            out._last.set(p.all[n-1], Object.assign({},want,{at,hold}));
+                            out._frame = null;
+                        }
+                        await pause(350);
+                        const restored = await doorMap();
+                        if (!sameColours(restored) || lag.some(n => restored[n-1].bright > p.level))
+                            fail('Цвет двери после возврата не подтверждён.');
+                        for (const n of lag) {
+                            heldSample[n-1] = restored[n-1];
+                            if (last.warnings) last.warnings.delete(n);
+                        }
+                        last.paired = paired;
+                        intact = true;
+                        return;
+                    }
                 }
                 out.log.info('lights: G30 повторная подготовка. ' + (issueAt(reference) || 'Смена схемы.'));
                 if (group) group.previous = null;

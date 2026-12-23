@@ -401,14 +401,45 @@ function drawTextClean(cv, str, x, y, size, color, opts) {
 
 // The font atlas and vector arrows have different side bearings and
 // descenders. Measure only visible ink, excluding the drop shadow.
-function inkBounds(cv) {
+function inkBounds(cv, includeDim) {
     let l=cv.w,r=-1,t=cv.h,b=-1;
     for (let y=0;y<cv.h;y++) for (let x=0;x<cv.w;x++) {
         const i=(y*cv.w+x)*4;
-        if (cv.d[i+3]<96 || cv.d[i+1]<130) continue;
+        if (cv.d[i+3]<96 || (!includeDim && cv.d[i+1]<130)) continue;
         l=Math.min(l,x); r=Math.max(r,x); t=Math.min(t,y); b=Math.max(b,y);
     }
     return r<0 ? null : {l,r,t,b};
+}
+
+// The same vector scale produces different visible heights for a 90°
+// turn, a U-turn and a straight arrow. Measure the actual symbol, including
+// secondary branches, before fitting the two-line guidance. This only runs
+// on a card cache miss. The last row may differ by a pixel after rounding.
+function fitTurnIcon(icon, guide, height, maxWidth) {
+    let scale = height / 78;
+    let box;
+    for (let pass = 0; pass < 3; pass++) {
+        drawArrow(icon.clear(), guide, icon.w/2, icon.h/2, scale,
+            [244,248,255,255], [108,126,150,225]);
+        box = inkBounds(icon, true);
+        if (!box) return null;
+        const w = box.r-box.l+1, h = box.b-box.t+1;
+        if (w <= maxWidth && h === height) break;
+        scale *= Math.min(height/h, maxWidth/w);
+    }
+    // Correct integer raster rounding at the centre, preserving both the
+    // antialiased tip and the foot. Keep all source pixels outside the box
+    // available for the antialias fringe.
+    const current = box.b-box.t+1;
+    const target = Math.min(height, current+2);
+    if (target !== current) {
+        const stride = 4*icon.w, mid = box.t+Math.floor(current/2);
+        const delta = target-current;
+        icon.d.copyWithin((mid+delta)*stride,mid*stride);
+        if (delta < 0) icon.d.fill(0,icon.d.length+delta*stride);
+        box.b += delta;
+    }
+    return box;
 }
 
 function fitTextLine(cv, str, maxW, sizes, fontName) {
@@ -2950,6 +2981,69 @@ class OverlayRenderer {
         const unitGap = Math.max(4, Math.round(6 * sc));
         const unitReserve = unitStr ? (unitW + unitGap) : 0;
 
+        if (wide) {
+            // G30. Fit both rows with one font, including the distance unit.
+            // Keep the right ink edge independent of glyph bearings and of
+            // the arrow shape. Manual offsets are relative to the stock h.
+            const right = alignOpt === 'right', onAxis = alignOpt === 'route_center';
+            const end = right ? Math.min(cv.w-6, wideTextEnd(cv.w)+txtOff) : cv.w-padX;
+            const symbolSpace = Math.round(68*sc);
+            const start = onAxis ? (cv.w+symbolSpace)/2 : padX+symbolSpace;
+            const space = Math.floor(end-start-innerGap);
+            const road = (guide.road && String(guide.road).trim()) ||
+                (guide.kind==='destination' ? tr('Destination') : guide.dir==='STRAIGHT_ON' ? tr('Continue straight') : tr('Ahead'));
+            const distance = [distStr,unitStr].filter(Boolean).join(' ');
+            const sizes = [28,26,24,22,20,18,16].map(sz=>Math.round(sz*sc));
+            const avail = Math.max(28,space-bw-badgeGap);
+            const size = Math.min(fitTextLine(cv,road,space,sizes,'bold').size,
+                fitTextLine(cv,distance,avail,sizes,'bold').size);
+            const upper = fitTextLine(cv,distance,avail,[size],'bold').text;
+            const lower = fitTextLine(cv,road,space,[size],'bold').text;
+            if (!this._turnRows || this._turnRows[0].w!==cv.w || this._turnRows[0].h!==cv.h)
+                this._turnRows = [new Canvas(cv.w,cv.h),new Canvas(cv.w,cv.h)];
+            const rows = this._turnRows;
+            const base = Math.round(cv.h*0.43);
+            const edge = cv.w-6;
+            drawTxt(rows[0].clear(), upper, edge-bw-badgeGap, base, size, COL.white, {font:'bold',align:'right'});
+            if (badge) drawExitBadge(rows[0],badge,edge-bw,base+3-badgeH,badgeH,badgeFont);
+            drawTxt(rows[1].clear(), lower, edge, Math.round(cv.h*0.80), size, COL.white, {font:'bold',align:'right'});
+            const boxes = rows.map(row=>inkBounds(row));
+            const first = boxes[0] || boxes[1], last = boxes[1] || boxes[0];
+            if (!first) return false;
+            const textW = Math.max(first.r-first.l+1,last.r-last.l+1);
+            // One reusable raster for all shapes, also at 130% scale.
+            if (!this._wideIcon) this._wideIcon = new Canvas(224,224);
+            const icon = this._wideIcon;
+            const height = last.b-first.t+1;
+            const ab = fitTurnIcon(icon,guide,height,Math.max(1,Math.floor(end-textW-innerGap-(onAxis ? cv.w/2 : padX)))*(onAxis ? 2 : 1));
+            const iconW = ab ? ab.r-ab.l+1 : 0;
+            const groupW = iconW+innerGap+textW;
+            // Keep the centred arrow pinned. In other layouts let the
+            // symbol yield left once a text nudge would close the gap.
+            const origin = right ? end-groupW+1 : onAxis ? Math.round((cv.w-iconW)/2) :
+                alignMode==='left' ? padX : Math.round((cv.w-groupW)/2);
+            const minimum = (onAxis ? origin : 4)+iconW+innerGap;
+            const startText = origin+iconW+innerGap;
+            const normal = onAxis ? Math.round((startText+end-textW)/2) : startText;
+            const textX = right ? end-textW+1 :
+                clamp(normal+txtOff, minimum, Math.max(minimum,cv.w-4-textW));
+            const left = Math.min(origin,textX-iconW-innerGap);
+            if (plateStyle!=='none') {
+                const x = alignMode==='auto_fit' && !onAxis ? Math.max(0,left-padX) : 0;
+                const endX = alignMode==='auto_fit' && !onAxis ? Math.min(cv.w,textX+textW+padX) : cv.w;
+                paintNaturalGlassPlate(cv,Math.round(18*sc),{style:plateStyle,alpha:255,
+                    box:{x,y:0,w:endX-x,h:cv.h}});
+            }
+            if (ab) cv.blit(icon,left-ab.l,first.t-ab.t);
+            boxes.forEach((b,i)=>{
+                if (!b) return;
+                const gap = textW-(b.r-b.l+1);
+                const shift = right ? gap : alignMode==='center' ? Math.round(gap/2) : 0;
+                cv.blit(rows[i],textX+shift-b.l,0);
+            });
+            return true;
+        }
+
         // Anchor the vector itself to its midpoint, regardless of text length.
         if (alignOpt === 'route_center') {
             const mid = Math.round(cv.w / 2);
@@ -3015,7 +3109,7 @@ class OverlayRenderer {
         const roadSizes = [22, 19, 17, 15].map((v) => Math.max(12, Math.round(v * sc)));
         if (alignOpt === 'right') {
             // Keep the text edge fixed across turn shapes and street lengths.
-            const end = wide ? wideTextEnd(cv.w) : cv.w-padX;
+            const end = cv.w-padX;
             const bottom = Math.round(cv.h*0.81);
             let scale = Math.min(1.25, (cv.h-14*sc)/96);
             let icon, bounds;
@@ -3051,24 +3145,13 @@ class OverlayRenderer {
                     box:{x,y:0,w:Math.min(cv.w,tx+padX)-x,h:cv.h}});
             }
             if (rb) cv.blit(buf,tx-rb.r,0);
-            // Canvas.text takes the baseline. The last body row of the
-            // street is one pixel above it. Descenders (р, у, д) must
-            // never pull a manoeuvre down as the street name changes.
-            const foot = wide ? bottom-1 : (rb ? rb.b : bottom);
+            const foot = rb ? rb.b : bottom;
             if (bounds) cv.blit(icon,left-bounds.l,foot-bounds.b);
             const dy=Math.round(cv.h*0.46);
-            // A font advance includes the last glyph's right bearing.
-            // Align the actual pixels of the complete row, like the street.
-            const dst=wide ? buf.clear() : cv;
-            const edge=wide ? cv.w-6 : tx;
-            const ex=edge-bw-badgeGap;
-            if (badge) drawExitBadge(dst,badge,edge-bw,Math.round(14*sc),badgeH,badgeFont);
-            drawTxt(dst,df.text,ex-unitReserve,dy,df.size,COL.white,{font:'bold',align:'right'});
-            if (unitStr) drawTxt(dst,unitStr,ex,dy-1,unitFont,COL.white,{font:'bold',align:'right'});
-            if (wide) {
-                const row=inkBounds(dst);
-                if (row) cv.blit(dst,tx-row.r,0);
-            }
+            const ex=tx-bw-badgeGap;
+            if (badge) drawExitBadge(cv,badge,tx-bw,Math.round(14*sc),badgeH,badgeFont);
+            drawTxt(cv,df.text,ex-unitReserve,dy,df.size,COL.white,{font:'bold',align:'right'});
+            if (unitStr) drawTxt(cv,unitStr,ex,dy-1,unitFont,COL.white,{font:'bold',align:'right'});
             return true;
         }
         const maxFullTextW = Math.max(60, cv.w - padX * 2 - arrowSlotW - innerGap);

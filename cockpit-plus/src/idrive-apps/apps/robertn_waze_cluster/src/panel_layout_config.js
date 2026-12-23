@@ -224,22 +224,23 @@ function wideNav(s, turn) {
     return turn ? wideSlot(s,true,bottom.rect) : bottom;
 }
 
-// The right edge of km/h and the G30 underline share x=707. Account for the left stop
+// G30 photo: both rows overshot the h by 30 photo pixels (the 77 px zero was 184 px).
+// Move the common ink edge left by 13 panel pixels. Account for the left stop
 // on larger cards, while keeping user nudges relative to this position.
 function wideOrigin(w) { return Math.max(386,589-Math.round(w/2)); }
-function wideTextEnd(w) { return 707-wideOrigin(w); }
+function wideTextEnd(w) { return 694-wideOrigin(w); }
 function turnPadding(sc) { return Math.max(10,Math.round(14*sc)); }
 
 function wideSlot(s, turn, other) {
     const scale = scaleFactorOf(turn ? s.turnCardScale : s.etaPillScale);
     // Keep even the largest size movable through the space between dials.
     // The painter fits the labels to the available width.
-    const w = turn ? Math.min(440, Math.round(400*scale)) :
+    const w = turn ? Math.min(412, Math.round(400*scale)) :
         Math.min(410, Math.round(356*scale));
     const h = Math.round((turn ? 96 : 50) * scale);
     const prefix = turn ? 'wideTurn' : 'wideEta';
     const baseX = wideOrigin(w);
-    const baseY = turn ? 294 - h : Math.min(409, 472 - h);
+    const baseY = turn ? 314 - h : Math.min(409, 472 - h);
     const ox = baseX + (s.clusterNudgeX || 0), oy = baseY + (s.clusterNudgeY || 0);
     const minX = 386, maxX = 1408 - w, minY = 166, maxY = 530 - h;
     const requestedX = clampNum(ox + (s[prefix+'X'] || 0), minX, maxX);
@@ -251,7 +252,7 @@ function wideSlot(s, turn, other) {
     function reserve(left, top, right, bottom) {
         avoid.push([left-w+1, top-h+1, right-1, bottom-1]);
     }
-    reserve(292,298,740,406);    // BMW speed digits, units and underline
+    reserve(292,318,740,406);    // BMW speed digits, units and underline
     reserve(1200,298,1612,430);  // right dial and gear
     reserve(892,472,1028,595);   // phone position pointer
     if (other) reserve(other.x-2,other.y-2,other.x+other.w+2,other.y+other.h+2);
