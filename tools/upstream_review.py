@@ -55,9 +55,16 @@ FILES = {
 }
 TAGS = {
     MAPS: {i: i + '@' for i in MAP_IDS},
-    STORE: {i: i + '@' for i in ['robertn_store', 'mgu-store-fonts', 'mgu-updater', 'mgu-deploy', 'mgu-render', 'mgu-uplink']},
+    STORE: {i: i + '@' for i in ['robertn_store', 'mgu-store-fonts', 'mgu-store-guard', 'mgu-updater', 'mgu-deploy', 'mgu-render', 'mgu-uplink']},
     RGB: {'ambient_rgb': 'v'},
     'freedoom/freedoom': {'freedoom': 'v'},
+}
+# Read dependencies from the tagged release, even if HEAD has moved on.
+RELEASE_FILES = {
+    STORE: {'robertn_store': 'apps/robertn_store/release.json'},
+    MAPS: {'robertn_waze_cluster': 'apps/robertn_waze_cluster/release.json',
+           'cluster-render': 'native/cluster-render/component.json',
+           'waze-on-cluster': 'native/waze-on-cluster/component.json'},
 }
 REPOS = set(FILES) | set(TAGS) | {GARAGE, 'ozkl/doomgeneric', 'emdzej/ediabasx-docs-sgbd'}
 
@@ -133,6 +140,26 @@ def stable_tags(repo, prefixes, fetch):
     return {k: {'version': v, 'release': rid, 'published': date} for k, (_, v, rid, date) in hits.items()}
 
 
+def dependencies(data):
+    requires = data.get('requires', {})
+    require(isinstance(requires, dict) and all(isinstance(v, str) and v for v in requires.values()),
+            'Invalid dependency list')
+    return {'requires': requires} if requires else {}
+
+
+def tagged_dependencies(repo, products, fetch):
+    for name, file in RELEASE_FILES.get(repo, {}).items():
+        item = products[name]
+        tag = TAGS[repo][name] + item['version']
+        sha = fetch(repo + '/commits/' + tag)['sha']
+        require(re.fullmatch('[0-9a-f]{40}', sha), 'Bad release commit for ' + tag)
+        manifest = fetch(repo + '/contents/' + file + '?ref=' + sha, 'application/vnd.github.raw+json')
+        if file.endswith('component.json'):
+            require(version(manifest, name) == item['version'], 'Tag mismatch for ' + tag)
+        require(isinstance(manifest.get('requires'), dict), 'Missing release requirements for ' + tag)
+        item.update(release_commit=sha, **dependencies(manifest))
+
+
 def garage_catalog(fetch):
     release = fetch(GARAGE + '/releases/tags/catalog')
     require(not release['draft'] and not release['prerelease'], 'Garage catalog is a draft or preview')
@@ -145,7 +172,7 @@ def garage_catalog(fetch):
         name, file = entry['id'], entry['artifact']
         require(name not in products, 'Duplicate Garage entry: ' + name)
         require(assets[file['name']]['digest'] == 'sha256:' + file['sha256'], 'Garage asset mismatch: ' + name)
-        products[name] = {'version': version(entry, name), 'sha256': file['sha256']}
+        products[name] = {'version': version(entry, name), 'sha256': file['sha256'], **dependencies(entry)}
     require(set(GARAGE_IDS) <= products.keys(), 'Incomplete Garage catalog')
     return products
 
@@ -156,12 +183,23 @@ def inspect(repo, fetch=github):
     versions = {}
     if repo == GARAGE:
         versions = garage_catalog(fetch)
+        for name in GARAGE_IDS:
+            if not name.startswith('p96_'):
+                continue
+            data = fetch(repo + '/contents/apps/' + name + '/app.json?ref=' + sha, 'application/vnd.github.raw+json')
+            source_version = version(data, name)
+            if source_version != versions[name]['version']:
+                versions[name]['source_version'] = source_version
+            source_requires = dependencies(data).get('requires', {})
+            if source_requires != versions[name].get('requires', {}):
+                versions[name]['source_requires'] = source_requires
     elif repo in TAGS:
         versions = stable_tags(repo, TAGS[repo], fetch)
+        tagged_dependencies(repo, versions, fetch)
     elif repo in FILES:
         for name, file in FILES[repo].items():
             data = fetch(repo + '/contents/' + file + '?ref=' + sha, 'application/vnd.github.raw+json')
-            versions[name] = {'version': version(data, name)}
+            versions[name] = {'version': version(data, name), **dependencies(data)}
     return {'commit': sha, 'products': versions}
 
 
@@ -178,6 +216,11 @@ def observe():
     return results
 
 
+def semver(value):
+    require(re.fullmatch(r'[0-9]+[.][0-9]+[.][0-9]+', value), 'Invalid version ' + value)
+    return tuple(int(part) for part in value.split('.'))
+
+
 def validate(record, local):
     require(record['catalog'] == local, 'Store versions changed. Check the update and refresh the snapshot.')
     require(set(record['sources']) == REPOS, 'Source inventory changed')
@@ -189,6 +232,14 @@ def validate(record, local):
         require(keys <= item['products'].keys(), 'Missing product: ' + repo)
         for name, product in item['products'].items():
             require(product.get('version'), 'Missing version: ' + name)
+            dependencies(product)
+            if name in RELEASE_FILES.get(repo, {}):
+                require(re.fullmatch('[0-9a-f]{40}', product.get('release_commit', '')) and product.get('requires'),
+                        'Missing release data: ' + name)
+                for dep, minimum in product['requires'].items():
+                    providers = record['sources'][STORE if dep.startswith('mgu-') else repo]['products']
+                    require(dep in providers, 'Untracked release dependency ' + name + ' -> ' + dep)
+                    require(semver(providers[dep]['version']) >= semver(minimum), 'Incompatible release dependency ' + dep)
 
 
 def changes(old, new):
@@ -222,7 +273,15 @@ def pinned_sources(root=ROOT):
                    'p96_roadconditions': '1.0.51', 'p96_standby': '1.1.139'})
     require(set(garage) == set(GARAGE_IDS), 'Review Garage source pins')
     require(set(maps) == set(MAP_IDS), 'Review map source pins')
-    return {GARAGE: garage, MAPS: maps, COCKPIT: cockpit,
+    # Last reviewed feature bases. A shared kit change does not import the
+    # corresponding per-app changes, even when the RU version increases.
+    base = {'ambient_config': '2.8.24', 'brake_test': '1.5.35', 'car_vitals': '2.28.18',
+            'doom': '1.7.34', 'draggy': '2.7.17', 'dtc_scanner': '2.15.10', 'dyno': '1.7.3',
+            'edrive': '2.11.26', 'gforce': '1.7.9', 'live_adjustments': '0.9.27',
+            'live_data': '1.2.20', 'redline': '2.2.7', 'service': '1.7.14',
+            'warmup': '1.12.15', 'zf8hp': '1.5.23', 'idrive7-renderd': '2.1.20', 'mgu-inputgate': '1.3.0'}
+    require(set(base) == set(OWNERS[BASE]), 'Review application and native source pins')
+    return {BASE: base, GARAGE: garage, MAPS: maps, COCKPIT: cockpit,
             SZS: {'szs_ambient': ambient['szs']['version']},
             'arefahmad/idrive7-apps': {'aref_eta': '1.37.0'}}
 

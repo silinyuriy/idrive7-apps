@@ -7,7 +7,7 @@
       "description": "Полноэкранный тахометр, индикатор переключения и рекомендуемый предел оборотов при прогреве. Замеры времени переключений, разгона на каждой передаче и кикдауна. Проекция от @biscotit."
     }
   },
-  "version": "2.1.36",
+  "version": "2.2.8",
   "vendor": "custom",
   "autostart": true,
   "loggingId": "OA97",
@@ -17,7 +17,7 @@
   "signals": {
     "de.bmw.body.Light": {"_optional": "the HUD's turn signal arrows", "StatusFunctionsIndicators": "s", "StatusFunctionsIndicators2": "s", "Indicators": "s"},
     "de.bmw.chassis.VehicleStabilizationManagement": {"_optional": "the HUD's Auto Hold sign", "StandStillFunction": "s"},
-    "de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance": {"_optional": "the HUD's blind spot warnings", "lateralCollisionAvoidanceQualifiers": "s"},
+    "de.bmw.dass.driverassistanceapplications.LateralCollisionAvoidance": {"_optional": "the HUD's blind spot warnings", "lateralCollisionAvoidanceQualifiers": "s", "_broadcasts": ["requestWarningSteeringWheelExteriorMirror"]},
     "de.bmw.infotainment.vehicle.CDS": {
       "statusEngineSpeed2": "rs",
       "statusEngineTemperature": "rs",
@@ -166,9 +166,13 @@
     {"key": "hudComfortSetup", "label": "Comfort HUD setup", "type": "object", "default": {}, "hidden": true},
     {"key": "hudHybridMode", "label": "In Hybrid / Electric", "type": "choice", "default": "same", "when": {"hud": ["on", "test"], "hudHybridSeen": [true]}, "options": [["same", "Same HUD as Sport"], ["own", "Its own HUD (set up on HUD looks)"], ["hide", "Don't show (BMW's own HUD)"]]},
     {"key": "hudLayoutPick", "label": "HUD setup on this hybrid", "type": "choice", "default": "auto", "when": {"hud": ["on", "test"], "hudHybridSeen": [true]}, "options": [["auto", "Auto (Hybrid / Electric's while the engine is off)"], ["engine", "Engine (the driving mode's)"], ["electric", "Electric (Hybrid / Electric's)"]]},
+    {"key": "hudMEnabled", "label": "Enable M mode in HUD", "type": "bool", "default": false, "when": {"hud": ["on", "test"]}},
+    {"key": "hudMMode", "label": "In M Mode SPORT / TRACK", "type": "choice", "default": "hide", "when": {"hud": ["on", "test"], "hudAll": [true], "hudMEnabled": [true]}, "aliases": {"nogauge": "custom"}, "options": [["hide", "Don't show"], ["custom", "Custom"]], "group": "HUD: place"},
+    {"key": "hudMSetup", "label": "M Mode HUD layout", "type": "object", "default": {}, "hidden": true},
     {"key": "hudWithMap", "label": "With Cluster functions' map on the HUD", "type": "choice", "default": "redline", "when": {"hud": ["on", "test"], "hudAll": [true]}, "options": [["redline", "Redline's HUD shows"], ["route", "The map shows while a route runs"], ["map", "The map shows"]], "group": "HUD: place"},
     {"key": "hudHybridSetup", "label": "Hybrid HUD setup", "type": "object", "default": {}, "hidden": true},
     {"key": "hudNav", "label": "Directions on the HUD (experimental)", "type": "choice", "default": "route", "when": {"hud": ["on", "test"]}, "options": [["route", "While a route runs"], ["near", "Near turns (under 1 km, and lanes)"], ["off", "Off"]]},
+    {"key": "hudNavSize", "label": "Directions: size", "type": "number", "unit": "%", "default": 100, "when": {"hud": ["on", "test"], "hudNav": ["route", "near"], "advanced": [true]}, "steps": [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200], "group": "Advanced"},
     {"key": "hudNavX", "label": "Directions left / right", "type": "number", "unit": "px", "default": 0, "labels": {"0": "Bottom right corner"}, "when": {"hud": ["on", "test"], "hudNav": ["route", "near"], "advanced": [true]}, "steps": [-400, -360, -320, -280, -240, -200, -160, -120, -80, -40, -20, 0, 20, 40], "group": "Advanced"},
     {"key": "hudNavY", "label": "Directions up / down", "type": "number", "unit": "px", "default": 0, "labels": {"0": "Bottom right corner"}, "when": {"hud": ["on", "test"], "hudNav": ["route", "near"], "advanced": [true]}, "steps": [-200, -160, -120, -100, -80, -60, -40, -20, -10, 0, 10, 20], "group": "Advanced"},
     {"key": "hudAll", "label": "All HUD options here (else on the HUD looks page)", "type": "bool", "default": false, "when": {"hud": ["on", "test"]}},
@@ -232,6 +236,7 @@
     {"key": "hudShowOil", "label": "Oil", "type": "bool", "default": true, "when": {"hud": ["on", "test"], "hudAll": [true]}, "group": "HUD: readouts"},
     {"key": "hudShowWater", "label": "Water", "type": "bool", "default": true, "when": {"hud": ["on", "test"], "hudAll": [true]}, "group": "HUD: readouts"},
     {"key": "hudShowGearbox", "label": "Gearbox", "type": "bool", "default": true, "when": {"hud": ["on", "test"], "hudAll": [true]}, "group": "HUD: readouts"},
+    {"key": "hudShowIat", "label": "Intake air temperature (from the engine unit)", "type": "bool", "default": false, "when": {"hud": ["on", "test"], "hudAll": [true]}, "group": "HUD: readouts"},
     {"key": "hudShowOutside", "label": "Outside (blue at 3 °C / 37 °F and below)", "type": "bool", "default": false, "when": {"hud": ["on", "test"], "hudAll": [true]}, "group": "HUD: readouts"},
     {"key": "hudShowTyres", "label": "Tyres (the four pressures, coloured against their targets)", "type": "bool", "default": false, "when": {"hud": ["on", "test"], "hudAll": [true], "hudTyresSeen": [true]}, "group": "HUD: readouts"},
     {"key": "hudShowLimit", "label": "Cold-engine shift limit", "type": "bool", "default": true, "when": {"hud": ["on", "test"], "hudAll": [true]}, "group": "HUD: readouts"},

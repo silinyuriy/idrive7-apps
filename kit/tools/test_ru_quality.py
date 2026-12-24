@@ -66,11 +66,11 @@ def check_other_catalogs(conf):
             path, = root.glob(app + '@*/locales/ru.json')
             hmi = path.parents[1] / 'rhmiData/variantGroups/Common/texts'
             ru, en = load(hmi / 'ru_RU.json'), load(hmi / 'en_GB.json')
-            require(ru.keys() == en.keys() and ru['SID_WOC_TITLE'] == item['title'] and
+            require(ru.keys() == en.keys() and ru['SID_WOC_TITLE'] == 'Карты на приборах' and
                     ru['SID_WOC_LOGS'] == 'Журналы', app + ': missing Russian HMI labels')
             controls = load(path)
             require(controls.get("Hide phone's turn card") == 'Скрыть подсказки навигации с телефона' and
-                    controls.get("Hide BMW's turn box") == 'Скрыть подсказки навигации BMW',
+                    controls.get("Hide BMW's turn box") == 'Скрыть подсказки поворотов BMW',
                     app + ': check the phone and BMW hint labels')
             check_placeholders(path, controls)
             continue
@@ -107,6 +107,12 @@ def main():
     require(conf['apps']['build']['output'] == 'dist/{id}@{version}.tgz', 'Store output contract changed')
     # Store resolves a localized title before the default. Check both the
     # normal app glob and the components with their own package builders.
+    # Keep the localized titles of the two reviewed Cockpit+ components.
+    reference = load(ROOT / 'cockpit-plus/reference-catalog.json')['components']
+    titles = {(i['id'], lang): row['title'] for i in reference
+              if i['id'] in ('cockpit-fullview', 'id7_cockpit_plus')
+              for lang, row in i.get('texts', {}).items() if 'title' in row}
+    titles['cockpit-fullview', 'ru'] = 'Полноэкранный режим Cockpit+'
     def check_name(entry):
         name = entry.get('title')
         description = entry.get('texts', {}).get('ru', {}).get('description', entry.get('description', ''))
@@ -114,7 +120,7 @@ def main():
         require(name and re.search(r'[A-Za-z]', name) and not re.search(r'[А-Яа-яЁё]', name),
                 entry['id'] + ': expected English display name')
         for lang, table in entry.get('texts', {}).items():
-            require(table.get('title', name) == name,
+            require(table.get('title', name) == titles.get((entry['id'], lang), name),
                     entry['id'] + ': ' + lang + ' Store title overrides the name')
     for entry in conf['tools'] + conf['components']:
         check_name(entry)

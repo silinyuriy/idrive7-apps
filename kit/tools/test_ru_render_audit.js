@@ -308,7 +308,7 @@ hu.ui.text=function(name,value){
     return nativeText.apply(this,arguments);
 };
 (async()=>{
-    let pages=0, settings=0, widgets=0;
+    let pages=0, settings=0, widgets=0, checkedMMode=false;
     hu.start();
     await delay(800);
     await hu.loopFn();
@@ -326,6 +326,23 @@ hu.ui.text=function(name,value){
         pages++;
         // Re-selecting a numbered tab advances its inner page through the same UI callback.
         const label = String(selectedLabels.get(presented) || '');
+        if (checkRedline && profile.hudMEnabled && label === 'HUD looks') {
+            const click = async key => {
+                const item = presented.targets.find(t => t.key === key);
+                if (!item) throw Error('Missing Redline control ' + key);
+                presented = null;
+                await item.run();
+                await hu.loopFn();
+                if (!capture(key, presented)) errors.push('No frame after ' + key);
+            };
+            await click('studio_profile_m');
+            for (const name of ['alerts', 'tyres', 'indicators', 'place', 'readouts']) {
+                await click('studio_tab_' + name);
+            }
+            await click('studio_mmode_hide');
+            await click('studio_mmode_custom');
+            checkedMMode = true;
+        }
         const counter = / (\d+)\/(\d+)$/.exec(label);
         const total = counter ? Number(counter[2]) : spec.id === 'live_data' && label === 'Trips' ? 2 : 1;
         const visited = new Set([label]);
@@ -436,6 +453,7 @@ hu.ui.text=function(name,value){
         capture('fault-detail-' + scanCode, presented);
         pages += 2;
     }
+    if (checkRedline && profile.hudMEnabled && !checkedMMode) errors.push('No M Mode HUD preview');
     if (checkRedline && !checkedAxes) errors.push('Redline learning chart not checked');
     if (checkLiveDefaults && !hu.widgetFn) errors.push('Live Data widget was not registered');
     if (hu.widgetFn) for (const instance of hu.WIDGETS) {

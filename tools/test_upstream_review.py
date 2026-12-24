@@ -30,6 +30,55 @@ class ReviewTests(unittest.TestCase):
         self.assertIn((review.COCKPIT, 'id7_cockpit_plus', pins[review.COCKPIT]['id7_cockpit_plus'],
                        '99.0.0'), list(review.pending(sources)))
 
+    def test_store_guard_and_usable_releases(self):
+        snapshot = review.read(review.SNAPSHOT)
+        store = snapshot['sources'][review.STORE]['products']
+        required = store['robertn_store']['requires']['mgu-store-guard']
+        self.assertGreaterEqual(review.semver(store['mgu-store-guard']['version']), review.semver(required))
+        store['mgu-store-guard']['version'] = '0.0.0'
+        with self.assertRaisesRegex(ValueError, 'Incompatible release dependency'):
+            review.validate(snapshot, review.local_catalog())
+        del store['mgu-store-guard']
+        with self.assertRaisesRegex(ValueError, 'Missing product|Untracked release dependency'):
+            review.validate(snapshot, review.local_catalog())
+
+    def test_tagged_dependencies_use_tag_commit(self):
+        def fetch(path, *args):
+            if path == review.STORE + '/commits/robertn_store@0.9.64':
+                return {'sha': 'b' * 40}
+            self.assertEqual(path, review.STORE + '/contents/apps/robertn_store/release.json?ref=' + 'b' * 40)
+            return {'requires': {'mgu-store-guard': '1.0.0'}}
+
+        products = {'robertn_store': {'version': '0.9.64'}}
+        review.tagged_dependencies(review.STORE, products, fetch)
+        self.assertEqual(products['robertn_store']['release_commit'], 'b' * 40)
+        self.assertEqual(products['robertn_store']['requires'], {'mgu-store-guard': '1.0.0'})
+
+    def test_kit_version_change_does_not_clear_deferred_features(self):
+        sources = review.read(review.SNAPSHOT)['sources']
+        for name in ('live_data', 'mgu-inputgate'):
+            base = review.pinned_sources()[review.BASE][name]
+            sources[review.BASE]['products'][name]['version'] = '99.0.0'
+            self.assertIn((review.BASE, name, base, '99.0.0'), list(review.pending(sources)))
+
+    def test_garage_release_stays_distinct_from_source(self):
+        published = {name: {'version': '1.0.0'} for name in review.GARAGE_IDS}
+
+        def fetch(path, *args):
+            if path == review.GARAGE + '/commits/HEAD':
+                return {'sha': 'a' * 40}
+            name = path.split('/')[-2]
+            self.assertTrue(path.endswith('/app.json?ref=' + 'a' * 40))
+            if name == 'p96_health':
+                return {'id': name, 'version': '1.0.1', 'requires': {'p96-renderd': '0.3.15'}}
+            return {'id': name, 'version': '1.0.0'}
+
+        with patch.object(review, 'garage_catalog', return_value=published):
+            result = review.inspect(review.GARAGE, fetch)['products']
+        self.assertEqual(result['p96_health'], {'version': '1.0.0', 'source_version': '1.0.1',
+                                               'source_requires': {'p96-renderd': '0.3.15'}})
+        self.assertEqual(result['p96_lights'], {'version': '1.0.0'})
+
     def test_missing_standalone_store_fonts_rejects_snapshot(self):
         snapshot = review.read(review.SNAPSHOT)
         del snapshot['sources'][review.STORE]['products']['mgu-store-fonts']

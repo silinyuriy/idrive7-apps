@@ -40,7 +40,7 @@ mgu.run({
         const { ui, settings, log } = ctx;
         // engine profile (diesel / petrol): the graph's rpm axis on Auto
         const engine = new Engine({ settings, dataDir: ctx.dataDir, log });
-        const car = new Car(ctx, ['rpm', 'speed', 'accel', 'torque'], { [Engine.SIGNAL[0]]: engine.handlers() });
+        const car = new Car(ctx, ['rpm', 'speed', 'accel', 'torque', 'gear'], { [Engine.SIGNAL[0]]: engine.handlers() });
         car.setRedline(engine.redline());
         engine.onChange(() => car.setRedline(engine.redline()));
 
@@ -133,7 +133,7 @@ mgu.run({
             const o = model(), r = Phys.analyse(pts, pre, o);
             if (!r) return null;
             return Object.assign(r, {
-                at: start, weight: o.m, loss: o.loss, v0: pts[0].v, v1: pts[pts.length - 1].v,
+                at: start, gear: Phys.gearOf(pts), weight: o.m, loss: o.loss, v0: pts[0].v, v1: pts[pts.length - 1].v,
                 // how: 2 = this model (wheel speed or sensor, spinning parts, slope, air); runs before it have none
                 method: 2, calc: o.calc, accel: r.accel, inertia: !!o.inertia, corr: o.cf ? o.mode : null, airC: o.air.c, airKPa: o.air.kPa,
             });
@@ -142,7 +142,7 @@ mgu.run({
         // every arrival is a sample (speed 10 times a second, the sensor and rpm 50): the model fits the speed at each one
         car.onSample((d, t) => {
             if (!G.isNum(d.rpm) || !G.isNum(d.speed) || !G.isNum(d.gLong)) return;
-            const s = { t, rpm: d.rpm, v: d.speed, g: d.gLong, ecu: G.isNum(d.torque) ? d.torque : null };
+            const s = { t, rpm: d.rpm, v: d.speed, g: d.gLong, ecu: G.isNum(d.torque) ? d.torque : null, gear: d.gear > 0 ? d.gear : null };
             recent.push(s);
             while (recent.length && t - recent[0].t > Phys.PRE_MS + 1000) recent.shift();
             const hard = d.gLong > 0.12 && d.speed > 15 && d.rpm > 1200;
@@ -175,8 +175,10 @@ mgu.run({
                 cv.text('No pull yet', x + w / 2, y + 6, 28, t.dim, { align: 'center', font: 'bold' });
                 G.boundedText(cv, 'Full throttle in 3rd gear from ~2000 rpm to the limiter, on a flat road',
                     x + w / 2, y + 34, 22, t.dim, w - 24, { align: 'center' });
-                y += 78;
-                h -= 78;
+                G.boundedText(cv, "Hold a steady speed for 3 s first: that measures the road's slope",
+                    x + w / 2, y + 60, 22, t.dim, w - 24, { align: 'center' });
+                y += 104;
+                h -= 104;
             }
             const rMin = 1000, rMax = engine.value('maxRpm', { diesel: 6000, petrol: 8000 });
             const all = runs.filter(Boolean).reduce((a, r) => a.concat(r.curve), []);
@@ -224,7 +226,7 @@ mgu.run({
             const vs = G.fmt(val, dec);
             const vw = cv.text(vs, x, y + 82, 96, G.isNum(val) ? col : t.dim, { font: 'num' });
             cv.text(unit, x + vw + 10, y + 82, 26, t.dim);
-            if (sub) cv.text(sub, x, y + 114, 22, t.dim, { font: 'bold', spacing: 0.3 });
+            if (sub) G.boundedText(cv, sub, x, y + 114, 22, t.dim, 340, { font: 'bold', spacing: 0.3 });
             if (G.isNum(delta) && Math.abs(delta) >= 0.5 / Math.pow(10, dec)) {
                 const s = (delta > 0 ? '+' : '') + delta.toFixed(dec);
                 cv.text(s, x + 330, y + 82, 32, delta > 0 ? GO : t.crit, { align: 'right', font: 'num' });
@@ -258,9 +260,9 @@ mgu.run({
                 cv.text(format("{0} rpm  ·  {1} g", G.fmt(d.rpm, 0), G.fmt(d.gLong, 2)), 1192, 280, 26, t.text, { font: 'bold' });
                 cv.text('keep it pinned...', 1192, 327, 22, t.dim);
             } else {
-                bigStat(cv, t, 1192, 131, 'Power', cur ? pw(cur.peakP) : null, pU(), cur ? '@ ' + cur.peakPrpm + ' RPM' : null, t.accent,
+                bigStat(cv, t, 1192, 131, 'Power', cur ? pw(cur.peakP) : null, pU(), cur ? (cur.gear ? format('@ {0} RPM  ·  gear {1}', cur.peakPrpm, cur.gear) : format('@ {0} RPM', cur.peakPrpm)) : null, t.accent,
                     cur && base && cur !== base ? pw(cur.peakP) - pw(base.peakP) : null);
-                bigStat(cv, t, 1192, 299 + Math.round(ex / 2), 'Torque', cur ? tq(cur.peakT) : null, tU(), cur ? '@ ' + cur.peakTrpm + ' RPM' : null, t.accent2,
+                bigStat(cv, t, 1192, 299 + Math.round(ex / 2), 'Torque', cur ? tq(cur.peakT) : null, tU(), cur ? format('@ {0} RPM', cur.peakTrpm) : null, t.accent2,
                     cur && base && cur !== base ? tq(cur.peakT) - tq(base.peakT) : null, tUnit()[2]);
                 // a dyno sheet shows power at the wheels too: the same pull without the drivetrain loss
                 // how it was measured: the correction to standard air, the road, what the engine unit's torque implies
@@ -284,8 +286,10 @@ mgu.run({
             // another row where the panel reaches lower on screen and it fits whole
             rows = 8 + Math.floor((sh.y + sh.h - G.BOTTOM) / 41);
             if (sel >= rows) { sel = rows - 1; lastRun = st.runs[sel] || null; }     // (that row went: the room is gone)
-            const cols = [48, 320, 560, 800, 1050, 1430];
-            ['When', 'Peak power', 'Peak torque', 'Speed range', 'Setup', ''].forEach((h, i) => cv.text(h, cols[i], 127, 22, t.dim, { font: 'bold', spacing: 0.3 }));
+            const cols = [48, 286, 516, 746, 1060, 1430];
+            ['When', 'Peak power', 'Peak torque', 'Speed range', 'Setup'].forEach((h, i) =>
+                G.boundedText(cv, h, cols[i], 127, 22, t.dim, (i === 3 ? 956 : cols[i + 1]) - cols[i] - 12, { font: 'bold', spacing: 0.3 }));
+            G.boundedText(cv, 'Gear', 1000, 127, 22, t.dim, 88, { align: 'center', font: 'bold', spacing: 0.3 });
             if (!st.runs.length) cv.text('No runs yet.', 48, 210, 26, t.dim);
             st.runs.slice(0, rows).forEach((r, i) => {
                 const y = 174 + i * 41, d = new Date(r.at), p = (n) => String(n).padStart(2, '0');
@@ -294,11 +298,12 @@ mgu.run({
                 // a run tapped (or pressed with the controller) is the one the dyno sheet shows
                 if (cv.own) cv.target(36, y - 28, 1528, 38, () => { sel = i; lastRun = r; cleared = false; return render(); }, 'run' + i, 6);
                 cv.text(p(d.getDate()) + '.' + p(d.getMonth() + 1) + '. ' + p(d.getHours()) + ':' + p(d.getMinutes()), cols[0], y, 24, t.text);
-                cv.text(Math.round(pw(r.peakP)) + ' ' + pU() + ' @ ' + r.peakPrpm, cols[1], y, 24, t.accent, { font: 'bold' });
-                cv.text(G.fmt(tq(r.peakT), tUnit()[2]) + ' ' + tU() + ' @ ' + r.peakTrpm, cols[2], y, 24, t.accent2, { font: 'bold' });
+                G.boundedText(cv, Math.round(pw(r.peakP)) + ' ' + pU() + ' @ ' + r.peakPrpm, cols[1], y, 24, t.accent, cols[2] - cols[1] - 10, { font: 'bold' });
+                G.boundedText(cv, G.fmt(tq(r.peakT), tUnit()[2]) + ' ' + tU() + ' @ ' + r.peakTrpm, cols[2], y, 24, t.accent2, cols[3] - cols[2] - 10, { font: 'bold' });
                 cv.text(Math.round(r.v0) + '-' + Math.round(r.v1) + ' km/h', cols[3], y, 24, t.text);
-                cv.text(r.weight + ' kg · ' + r.loss + '%  ·  wheels ' + Math.round(pw(r.peakP * (1 - r.loss / 100))) + ' ' + pU()
-                    + (r.method === 2 && r.calc === 'full' ? '  ·  1.7 model' : '') + (r.method === 2 && r.corr ? '  ·  ' + r.corr.toUpperCase() : ''), cols[4], y, 22, t.dim);
+                cv.text(r.gear ? String(r.gear) : '-', 1000, y, 24, r.gear ? t.text : t.dim, { align: 'center' });
+                G.boundedText(cv, r.weight + ' kg · ' + r.loss + '%  ·  wheels ' + Math.round(pw(r.peakP * (1 - r.loss / 100))) + ' ' + pU()
+                    + (r.method === 2 && r.calc === 'full' ? '  ·  1.7 model' : '') + (r.method === 2 && r.corr ? '  ·  ' + r.corr.toUpperCase() : ''), cols[4], y, 22, t.dim, (isBase ? cols[5] : 1552) - cols[4] - 10);
                 if (isBase) cv.text('Baseline', cols[5], y, 22, t.text, { font: 'bold', spacing: 0.3 });
             });
         }

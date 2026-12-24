@@ -12,6 +12,14 @@
  */
 const path = require('path');
 const P = require(path.join(__dirname, '..', '..', 'apps', 'dyno', 'physics'));
+const assertGear = require('assert').strictEqual;
+const gear = (...values) => P.gearOf(values.map((g) => ({ gear: g })));
+assertGear(gear(3, 3, 3, 4, null), 3);
+assertGear(gear(3, 3, 4, 4), null);
+assertGear(gear(4, null, undefined), null);
+assertGear(gear(0, 0, -1, -1, '3', 11, 11), null);
+assertGear(P.gearOf([{}, {}]), null);
+assertGear(P.gearOf([]), null);
 
 let failures = 0;
 const tests = [];

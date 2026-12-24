@@ -77,6 +77,8 @@ PROFILES = {
     'live_adjustments': {tuner: {'tuner': tuner, 'xdrive': 'on'} for tuner in ('bm3', 'mhd')},
     'live_data': {'developer': {'advanced': True, 'hunter': True, 'details': True}},
     'service': {'diagnostics': {'diagPage': True}},
+    'redline': {'m-hud': {'hud': 'on', 'hudAll': True, 'hudMEnabled': True,
+                           'hudMMode': 'custom', 'hudNav': 'route', 'hudShowIat': True}},
 }
 
 # Reviewed names from System Monitor's fictional SampleSampler, plus its two
@@ -86,7 +88,9 @@ REVIEWED_IDENTIFIERS = {
     # Industry standard and names printed on the car's controls.
     'dyno': {'DIN 70020'},
     'edrive': {'Sport Plus'},
-    'redline': {'Auto Hold'},
+    'redline': {
+        'Auto Hold', 'Режим M в SPORT и TRACK',
+    },
     # The owner chose these exact names for the ambient preset buttons.
     'ambient_config': {'Tiffany/Pink', 'Champagne/Indigo', 'Scarlet/Petrol', 'Amber/Plum'},
     'silin_cabin_diag': {'Кнопка SET', 'Автозапуск · 1CR', 'Автозапуск · FSC 017C'},
@@ -96,6 +100,29 @@ REVIEWED_IDENTIFIERS = {
         'pulseaudio', 'oapcontroller',
     },
 }
+# BMW mode names and Store components in translated HUD texts, checked as exact
+# pairs so a changed message or an untranslated English sentence still fails.
+REVIEWED_HUD_MESSAGES = {
+    'SPORT and TRACK  ·  Simulated display  ·  Positions are approximate':
+        'SPORT и TRACK · Пример расположения элементов',
+    'BMW HUD only in SPORT and TRACK':
+        'В SPORT и TRACK видна только проекция BMW',
+    'Choose Custom to add Redline widgets. ROAD uses your usual driving profile.':
+        'Выберите «Свой» для виджетов тахометра. В ROAD действует обычный профиль.',
+    'HUD: cluster-render not running · install Cluster renderer from the MGU Store':
+        'HUD: служба cluster-render не запущена. Установите Cluster renderer из MGU Store',
+    'The HUD needs cluster-render: install Cluster renderer from the MGU Store':
+        'Для HUD нужен cluster-render. Установите Cluster renderer из MGU Store',
+}
+
+
+def reviewed_label(app, item, identifiers):
+    source, output = item.get('source'), item.get('output')
+    if source == output and output in identifiers:
+        return True
+    return app == 'redline' and source in REVIEWED_HUD_MESSAGES and REVIEWED_HUD_MESSAGES[source] == output
+
+
 # The Store badge is a product name; PID is the process identifier column.
 REVIEWED_SOURCE_IDENTIFIERS = {'sys_monitor': {'MGU STORE', 'PID'}}
 
@@ -134,9 +161,7 @@ def main():
                 error='preview timed out'
             observed=json.loads(target.read_text()) if target.exists() else []
             counts=json.loads(coverage.read_text()) if coverage.exists() else {}
-            reviewed = [item for item in observed
-                        if item.get('source') == item.get('output')
-                        and item.get('output') in identifiers]
+            reviewed = [item for item in observed if reviewed_label(i, item, identifiers)]
             observed = [item for item in observed if item not in reviewed]
             for item in observed:
                 print('REVIEW '+tag+' '+json.dumps(item,ensure_ascii=False),flush=True)

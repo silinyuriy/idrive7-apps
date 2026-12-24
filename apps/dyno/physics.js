@@ -255,4 +255,12 @@ function analyse(pts, pre, o) {
         accel: fused ? 'fused' : o.accel === 'sensor' ? 'sensor' : 'wheel', lag };
 }
 
-module.exports = { analyse, anchor, arrivals, sensorSeries, slopeOf, powerAt, regress, airDensity, sae, din, inertia, INERTIA, ACC_MS, PRE_MS, G0 };
+/** the gear a pull was made in (#355): what most of its samples say, null when the car sends none */
+function gearOf(pts) {
+    const n = {};
+    pts.forEach((x) => { if (Number.isInteger(x.gear) && x.gear > 0 && x.gear <= 10) n[x.gear] = (n[x.gear] || 0) + 1; });
+    const g = Object.keys(n).sort((a, b) => n[b] - n[a])[0];
+    return g && n[g] * 2 > pts.length ? Number(g) : null;
+}
+
+module.exports = { gearOf, analyse, anchor, arrivals, sensorSeries, slopeOf, powerAt, regress, airDensity, sae, din, inertia, INERTIA, ACC_MS, PRE_MS, G0 };

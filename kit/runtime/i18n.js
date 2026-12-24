@@ -76,19 +76,19 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Spanish: a text found only through a key of another case takes the case the English draws it in:
 // "HARDEST STOP" by "Hardest stop" stays uppercase, "Dial" by "dial" starts with a capital, "shifts" in
 // a sentence by "Shifts" starts small (unless the translation starts with an acronym such as HUD).
-// Other catalogs keep their own case.
+// Other catalogs keep their own case. (No \p{..} in a pattern: the car's Node 8 doesn't know it.)
 function caseLike(word, text) {
     if (language !== 'es' || !text) return text;
     if (/[A-Z]/.test(word) && word === word.toUpperCase()) return text.toUpperCase();
     if (/^[A-Z]/.test(word)) return text.charAt(0).toUpperCase() + text.slice(1);
-    if (/^[a-z]/.test(word) && /^.\p{Ll}/u.test(text)) return text.charAt(0).toLowerCase() + text.slice(1);
+    if (/^[a-z]/.test(word) && text.length > 1 && text[1] !== text[1].toUpperCase()) return text.charAt(0).toLowerCase() + text.slice(1);
     return text;
 }
 function rebuildIndex() {
     folded = Object.create(null);
     Object.keys(dict).forEach((key) => { folded[key.toLowerCase()] = dict[key]; });
     const phrases = Object.keys(dict).filter((s) => s.length >= 4 && s.indexOf('|') < 0 && !/\{\d+\}/.test(s)).sort((a, b) => b.length - a.length);
-    pattern = new RegExp('(^|[^A-Za-z0-9_./])(' + phrases.map(escape).join('|') + ')(?=$|[^A-Za-z0-9_./])', 'gi');
+    pattern = phrases.length ? new RegExp('(^|[^A-Za-z0-9_./])(' + phrases.map(escape).join('|') + ')(?=$|[^A-Za-z0-9_./])', 'gi') : null;
 }
 rebuildIndex();
 // Explicit Russian templates keep telemetry and identifiers intact.
@@ -318,7 +318,7 @@ function t(value) {
                 // "2 of 3" -> "2 de 3"; "5 min ago" (or a number before a translated "min atrás") -> "hace 5 min"
                 .replace(/(\d) of (?=[~\d])/g, '$1 de ')
                 .replace(/(\d+) ?(s|m|min|h|days|días) (?:ago|atrás)\b/g, (_, n, u) => 'hace ' + n + ' ' + ({ m: 'min', days: 'días' }[u] || u)) : s;
-        out = out.replace(pattern, (_, before, word) => before + (dict[word] || caseLike(word, folded[word.toLowerCase()])));
+        if (pattern) out = out.replace(pattern, (_, before, word) => before + (dict[word] || caseLike(word, folded[word.toLowerCase()])));
     }
     if (language === 'ru') {
         out = displayMeasurements(out);

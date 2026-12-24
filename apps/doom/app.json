@@ -7,7 +7,7 @@
       "description": "Freedoom в полноэкранном режиме. Управление контроллером iDrive. Кнопка BACK сохраняет игру и возвращает в меню."
     }
   },
-  "version": "1.7.40",
+  "version": "1.7.41",
   "vendor": "custom",
   "loggingId": "OA9F",
   "maxDiskUsage": 104857600,
