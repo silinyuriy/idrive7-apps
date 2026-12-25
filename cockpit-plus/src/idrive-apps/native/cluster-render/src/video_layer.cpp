@@ -121,7 +121,116 @@ void main() {
     gl_FragColor = vec4(c * dim, a * u_opacity);
 })";
 
-const char *const kMaskAtlasFragmentShader = R"(#version 100
+// These functions are also compiled verbatim by the offline G30 fixture.
+static const char *const kG30Shared = R"(
+float smin_m(float a, float b, float k) {
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+}
+float g30Mask(float ax, float wy, float fPx, out float rimDist) {
+    // 1920x720 G30 M. Trace the silver arcs, including the region
+    // behind their labels. Mirror about the vehicle centre.
+    // In (x-y,x+y) the entire shoulder is single-valued, even
+    // at a vertical tangent. Its joins are at (390,85), (94,316).
+    float px = 960.0 - ax;
+    float diag = px - wy;
+    float arc = 0.0;
+    if (diag > 305.0) {
+        float d = max(730.0 - px, 0.0) / 340.0;
+        float roof = 48.0 + d * (14.784 + d * (6.159 + d * (3.019 + d * 13.038)));
+        float slope = (14.784 + d * (12.318 + d * (9.057 + d * 52.152))) / 340.0;
+        arc = (wy - roof) * inversesqrt(1.0 + slope*slope);
+    }
+    // Drop the flat lip 4 px. Move the fillet centre inward by
+    // 4 * 0.37 to keep the sloping edges tangent to the housing.
+    vec2 cut = vec2(ax - 161.30, wy - 94.0);
+    float housing = cut.y < 0.37 * max(cut.x, 0.0)
+        ? dot(cut, vec2(0.937862, 0.347009)) - 42.0
+        : length(vec2(max(0.0, cut.x),cut.y)) - 42.0;
+    // All frames meet the short tick tips. Offset the outline
+    // along its normal; a horizontal inset changes width as it
+    // turns the corner at 120 km/h. Blend the common tangent at
+    // both joins instead of cutting along a diagonal.
+    bool solid = u_mask.y == 1.0;
+    if (diag < 320.0) {
+        if (diag > -240.0) {
+            // Invert x(t)-y(t) on the calibrated cubic shoulder.
+            float k = clamp((305.0 - diag) / 527.0, -0.06, 1.06);
+            for (int j = 0; j < 3; ++j) {
+                float err = 305.0 - diag + k * (-264.0 + k * (-747.0 + k * 484.0));
+                k += err / (264.0 + k * (1494.0 - 1452.0 * k));
+            }
+            vec2 c = vec2(390.0,85.0) + k * (vec2(-210.0,54.0) +
+                k * (vec2(-417.0,330.0) + k * vec2(331.0,-153.0)));
+            vec2 normal = vec2(54.0,210.0) + k * (vec2(660.0,834.0) +
+                k * vec2(-459.0,-993.0));
+            float curve = dot(vec2(px,wy) - c, normalize(normal));
+            arc = mix(curve, arc, smoothstep(305.0,320.0,diag));
+        }
+        if (diag < -204.0) {
+            // Exact quadratic from (94,316) through (75,409) to (204,559).
+            float k = (sqrt(34596.0 + 228.0 * (wy - 316.0)) - 186.0) / 114.0;
+            float slope = (296.0 * k - 38.0) / (186.0 + 114.0 * k);
+            float dist = (px - 94.0 + k * (38.0 - k * 148.0)) * inversesqrt(1.0 + slope * slope);
+            arc = mix(dist, arc, smoothstep(-240.0,-204.0,diag));
+        }
+    }
+    // Calibrated against the stationary short scale marks. The two
+    // lower turns meet the horizontal shelf at x=315 and x=1605.
+    // y'(0)/111 = 300/258, the slope of the side at its endpoint.
+    if (wy > 500.0 && px > 187.0) {
+        float u = clamp((px - 204.0) / 111.0, -0.16, 1.0);
+        float y = 559.0 + u * (129.07 + u * (14.86 - 52.93*u));
+        float slope = (129.07 + u * (29.72 - 158.79*u)) / 111.0;
+        float corner = (y - wy) * inversesqrt(1.0 + slope*slope);
+        arc = mix(arc, corner, smoothstep(187.0, 221.0, px));
+    }
+    // The reference by 7 is 12 px along the normal. Centre the
+    // antialias footprint there, independently of the bezel option.
+    float soft = solid ? 1.5 : 1.75 + 0.020 * fPx;
+    soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
+               1.0 - smoothstep(20.0,42.0,housing)));
+    float rim = smin_m(arc - 12.0 + 0.5 * soft, housing - 2.0, 14.0);
+    // The centre still meets the factory silver bevel at y=622.
+    float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 16.75);
+    rim = min(rim, 622.0 + rise - wy);
+    rimDist = arc;
+    return smoothstep(0.0, soft, rim);
+}
+
+float luma(vec3 c) {
+    return dot(c, vec3(0.299, 0.587, 0.114));
+}
+vec4 g30Colour(vec3 colour, float ax, float wy, float fade, float detail) {
+    vec3 ink = clamp(colour, 0.0, 1.0);
+    float lum = luma(ink);
+    // Keep a single response across the width of the display. A
+    // monotone highlight curve retains separation on pale roads.
+    float hi = max(lum - 0.365, 0.0);
+    float tone = lum - hi + 0.13*hi;
+    vec3 target = ink * (tone / max(lum, 0.001));
+    // Use the luminance of the surrounding street to preserve
+    // lettering against a dark background. Do not light up the
+    // pale side of a dark line or introduce a central bright band.
+    float lane = 1.0 - smoothstep(175.0, 222.0, ax);
+    float chroma = max(ink.r,max(ink.g,ink.b))-min(ink.r,min(ink.g,ink.b));
+    float text = 1.0 - smoothstep(0.20,0.42,chroma);
+    float accent = smoothstep(0.05, 0.23, detail) * lane * text;
+    // The marker spans amber to yellow. Keep its gradient and edges,
+    // including the darker, antialiased edge pixels.
+    float amber = smoothstep(0.06,0.22,ink.g-ink.b) *
+                  smoothstep(0.22,0.52,ink.r-ink.b) * smoothstep(0.53,0.84,ink.r);
+    float pin = (1.0-smoothstep(82.0,118.0,ax))*smoothstep(324.0,372.0,wy);
+    float keep = max(accent, amber*pin);
+    // A renderer without access to the underlying pixel still needs
+    // a floor to cover BMW's dark panel texture in the MAX pass.
+    vec3 floorRGB = vec3(0.154,0.161,0.205);
+    target = mix(max(floorRGB,target), ink, keep);
+    return vec4(target * fade, 0.22 * fade);
+}
+)";
+
+static const char *const kAtlasMaskSource = R"(#version 100
 precision highp float;
 uniform sampler2D u_image;
 uniform vec2 u_size;
@@ -129,10 +238,7 @@ uniform float u_opacity;
 uniform vec4 u_mask;
 uniform vec2 u_mask_sz;
 varying vec2 v_uv;
-float smin_m(float a, float b, float k) {
-    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-    return mix(b, a, h) - k * h * (1.0 - h);
-}
+// G30_SHARED
 void main() {
     // G30 v4: display every decoded row above the centre trim. Only
     // the two lower shelves extend past y=616. The samplers clamp there.
@@ -144,6 +250,25 @@ void main() {
     float y = texture2D(u_image, vec2(v_uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th)).r;
     float u = texture2D(u_image, vec2(c.x / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
     float v = texture2D(u_image, vec2((u_size.x * 0.5 + c.x) / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
+    float detail = 0.0;
+    if (u_mask.x > 3.5) {
+        vec2 uv = vec2(v_uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th);
+        vec2 dx = vec2(2.0 / u_size.x, 0.0);
+        float sides = texture2D(u_image, uv - dx).r + texture2D(u_image, uv + dx).r;
+        sides += texture2D(u_image, vec2(uv.x, max(uv.y - 2.0/th, 0.5/th))).r;
+        sides += texture2D(u_image, vec2(uv.x, min(uv.y + 2.0/th, (u_size.y - 0.5)/th))).r;
+        float edge = y - 0.25*sides;
+        // A broad white line can sit inside a green navigation ribbon.
+        // Look past it on the cross axis so its centre stays connected.
+        // Clamp vertically inside Y, above the U and V planes.
+        vec2 tx = vec2(19.0 / u_size.x, 0.0);
+        float horizontal = texture2D(u_image, uv - tx).r + texture2D(u_image, uv + tx).r;
+        float vertical = texture2D(u_image, vec2(uv.x, max(uv.y - 19.0/th, 0.5/th))).r;
+        vertical += texture2D(u_image, vec2(uv.x, min(uv.y + 19.0/th, (u_size.y - 0.5)/th))).r;
+        float back = 0.5 * min(horizontal,vertical);
+        detail = (y - back) * (1.0 - smoothstep(0.61,0.86,back));
+        y += clamp(0.26 * edge, -0.035, 0.04);
+    }
     vec3 rgb = vec3(y + 1.402 * v, y - 0.344136 * u - 0.714136 * v, y + 1.772 * u);
     float ma = 1.0;
     if (u_mask.x > 0.5) {
@@ -152,93 +277,10 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            // 1920x720 G30 M. Trace the silver arcs, including the region
-            // behind their labels. Mirror about the vehicle centre.
-            // In (x-y,x+y) the entire shoulder is single-valued, even
-            // at a vertical tangent. Its joins are at (390,85), (109,316).
-            float px = 960.0 - ax;
-            float diag = px - wy;
-            float arc = 0.0;
-            if (diag > 305.0) {
-                float d = max(730.0 - px, 0.0) / 340.0;
-                float roof = 48.0 + d * (14.784 + d * (6.159 + d * (3.019 + d * 13.038)));
-                float slope = (14.784 + d * (12.318 + d * (9.057 + d * 52.152))) / 340.0;
-                arc = (wy - roof) * inversesqrt(1.0 + slope*slope);
-            }
-            // Drop the flat lip 4 px. Move the fillet centre inward by
-            // 4 * 0.37 to keep the sloping edges tangent to the housing.
-            vec2 cut = vec2(ax - 161.30, wy - 94.0);
-            float housing = cut.y < 0.37 * max(cut.x, 0.0)
-                ? dot(cut, vec2(0.937862, 0.347009)) - 42.0
-                : length(vec2(max(0.0, cut.x),cut.y)) - 42.0;
-            // All frames meet the short tick tips. Offset the outline
-            // along its normal; a horizontal inset changes width as it
-            // turns the corner at 120 km/h. Blend the common tangent at
-            // both joins instead of cutting along a diagonal.
-            bool solid = u_mask.y == 1.0;
-            if (diag < 320.0) {
-                if (diag > -225.0) {
-                    // Invert x(t)-y(t) on the calibrated cubic shoulder.
-                    float k = clamp((305.0 - diag) / 512.0, -0.06, 1.06);
-                    for (int j = 0; j < 3; ++j) {
-                        float err = 305.0 - diag + k * (-264.0 + k * (-702.0 + k * 454.0));
-                        k += err / (264.0 + k * (1404.0 - 1362.0 * k));
-                    }
-                    vec2 c = vec2(390.0,85.0) + k * (vec2(-210.0,54.0) +
-                        k * (vec2(-372.0,330.0) + k * vec2(301.0,-153.0)));
-                    vec2 normal = vec2(54.0,210.0) + k * (vec2(660.0,744.0) +
-                        k * vec2(-459.0,-903.0));
-                    float curve = dot(vec2(px,wy) - c, normalize(normal));
-                    arc = mix(curve, arc, smoothstep(305.0,320.0,diag));
-                }
-                if (diag < -189.0) {
-                    // Exact quadratic from (109,316) through (90,409) to (219,559).
-                    float k = (sqrt(34596.0 + 228.0 * (wy - 316.0)) - 186.0) / 114.0;
-                    float slope = (296.0 * k - 38.0) / (186.0 + 114.0 * k);
-                    float dist = (px - 109.0 + k * (38.0 - k * 148.0)) * inversesqrt(1.0 + slope * slope);
-                    arc = mix(dist, arc, smoothstep(-225.0,-189.0,diag));
-                }
-            }
-            // The stationary tick above 7 is ~12 px inside the silver
-            // line. Start the fixed bottom turn at (219,559) tangent to
-            // the side, and finish flat at (392,650). The nominal silver
-            // curve reaches the shelf at 330, but the tips by 1/30 turn
-            // earlier. Use one convex arc, independent of the needle.
-            if (wy > 500.0 && px > 200.0) {
-                float u = clamp((px - 219.0) / 173.0, -0.12, 1.0);
-                float y = 559.0 + u * (201.163 + u * (-129.326 + 19.163*u));
-                float slope = (201.163 + u * (-258.652 + 57.489*u)) / 173.0;
-                float corner = (y - wy) * inversesqrt(1.0 + slope*slope);
-                arc = mix(arc, corner, smoothstep(200.0, 230.0, px));
-            }
-            float soft = solid ? 1.5 : min(0.17 * fPx, 18.0);
-            soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
-                       1.0 - smoothstep(20.0,42.0,housing)));
-            float rim = smin_m(arc - 12.0 + 0.5 * soft, housing - 2.0, 14.0);
-            // The centre still meets the factory silver bevel at y=622.
-            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 16.75);
-            rim = min(rim, 622.0 + rise - wy);
-            float edge = smoothstep(0.0, soft, rim);
-            // One transfer function for both dials and the middle. Lift
-            // the black point above the dark OEM dial backing for MAX.
-            // Roll off bright roads to preserve white instrument strokes.
-            const vec3 black = vec3(0.154, 0.161, 0.205);
-            const vec3 weights = vec3(0.299, 0.587, 0.114);
-            vec3 ink = clamp(rgb, 0.0, 1.0);
-            float lum = dot(ink, weights);
-            float hi = max(lum - 0.28, 0.0);
-            // Preserve hue and local contrast even on a light street grid.
-            // Never mix the road with the colour of the instrument backing.
-            float tone = lum - 0.855 * hi + 0.05 * smoothstep(0.86, 1.0, lum);
-            vec3 target = max(black, ink * (tone / max(lum, 0.001)));
-            // Reserve the phone's saturated yellow position icon below
-            // the centreline. No synthetic icon, fixed hole or side tint.
-            float yellow = smoothstep(0.36, 0.66, min(ink.r, ink.g) - ink.b);
-            float icon = (1.0 - smoothstep(70.0, 110.0, ax)) * smoothstep(310.0, 365.0, wy);
-            target = mix(target, ink, yellow * icon);
-            float fade = u_opacity * edge;
+            float rimDist;
+            float fade = u_opacity * g30Mask(ax, wy, fPx, rimDist);
             if (fade <= 0.002) discard;
-            gl_FragColor = vec4(target * fade, 0.22 * fade);
+            gl_FragColor = g30Colour(rgb, ax, wy, fade, detail);
             return;
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
@@ -287,7 +329,7 @@ void main() {
     gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), u_opacity * ma);
 })";
 
-const char *const kMaskBlockFragmentShader = R"(#version 100
+static const char *const kBlockMaskSource = R"(#version 100
 precision highp float;
 uniform sampler2D u_image;
 uniform vec2 u_size;
@@ -296,16 +338,21 @@ uniform vec4 u_mask;
 uniform vec2 u_mask_sz;
 varying vec2 v_uv;
 float byte_of(float s) { return floor(s * 255.0 + 0.5); }
-float smin_m(float a, float b, float k) {
-    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-    return mix(b, a, h) - k * h * (1.0 - h);
-}
 vec3 rgb565(float lo, float hi) {
     float v = hi * 256.0 + lo;
     float r = floor(v / 2048.0);
     float g = floor(mod(v, 2048.0) / 32.0);
     float b = mod(v, 32.0);
     return vec3(r / 31.0, g / 63.0, b / 31.0);
+}
+// G30_SHARED
+// Motion frames store two RGB565 endpoints for each 4x4 block. Sample
+// the brighter endpoint across the road to avoid brightening flat fields.
+float nearLight(vec2 b, vec2 sz) {
+    b = clamp(b, vec2(0.0), vec2(sz.x/2.0,sz.y)-1.0);
+    vec4 e = texture2D(u_image,(b*vec2(2.0,1.0)+0.5)/sz);
+    return max(luma(rgb565(byte_of(e.r),byte_of(e.g))),
+               luma(rgb565(byte_of(e.b),byte_of(e.a))));
 }
 void main() {
     // G30 v4: display every decoded row above the centre trim. Only
@@ -332,93 +379,17 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            // 1920x720 G30 M. Trace the silver arcs, including the region
-            // behind their labels. Mirror about the vehicle centre.
-            // In (x-y,x+y) the entire shoulder is single-valued, even
-            // at a vertical tangent. Its joins are at (390,85), (109,316).
-            float px = 960.0 - ax;
-            float diag = px - wy;
-            float arc = 0.0;
-            if (diag > 305.0) {
-                float d = max(730.0 - px, 0.0) / 340.0;
-                float roof = 48.0 + d * (14.784 + d * (6.159 + d * (3.019 + d * 13.038)));
-                float slope = (14.784 + d * (12.318 + d * (9.057 + d * 52.152))) / 340.0;
-                arc = (wy - roof) * inversesqrt(1.0 + slope*slope);
-            }
-            // Drop the flat lip 4 px. Move the fillet centre inward by
-            // 4 * 0.37 to keep the sloping edges tangent to the housing.
-            vec2 cut = vec2(ax - 161.30, wy - 94.0);
-            float housing = cut.y < 0.37 * max(cut.x, 0.0)
-                ? dot(cut, vec2(0.937862, 0.347009)) - 42.0
-                : length(vec2(max(0.0, cut.x),cut.y)) - 42.0;
-            // All frames meet the short tick tips. Offset the outline
-            // along its normal; a horizontal inset changes width as it
-            // turns the corner at 120 km/h. Blend the common tangent at
-            // both joins instead of cutting along a diagonal.
-            bool solid = u_mask.y == 1.0;
-            if (diag < 320.0) {
-                if (diag > -225.0) {
-                    // Invert x(t)-y(t) on the calibrated cubic shoulder.
-                    float k = clamp((305.0 - diag) / 512.0, -0.06, 1.06);
-                    for (int j = 0; j < 3; ++j) {
-                        float err = 305.0 - diag + k * (-264.0 + k * (-702.0 + k * 454.0));
-                        k += err / (264.0 + k * (1404.0 - 1362.0 * k));
-                    }
-                    vec2 c = vec2(390.0,85.0) + k * (vec2(-210.0,54.0) +
-                        k * (vec2(-372.0,330.0) + k * vec2(301.0,-153.0)));
-                    vec2 normal = vec2(54.0,210.0) + k * (vec2(660.0,744.0) +
-                        k * vec2(-459.0,-903.0));
-                    float curve = dot(vec2(px,wy) - c, normalize(normal));
-                    arc = mix(curve, arc, smoothstep(305.0,320.0,diag));
-                }
-                if (diag < -189.0) {
-                    // Exact quadratic from (109,316) through (90,409) to (219,559).
-                    float k = (sqrt(34596.0 + 228.0 * (wy - 316.0)) - 186.0) / 114.0;
-                    float slope = (296.0 * k - 38.0) / (186.0 + 114.0 * k);
-                    float dist = (px - 109.0 + k * (38.0 - k * 148.0)) * inversesqrt(1.0 + slope * slope);
-                    arc = mix(dist, arc, smoothstep(-225.0,-189.0,diag));
-                }
-            }
-            // The stationary tick above 7 is ~12 px inside the silver
-            // line. Start the fixed bottom turn at (219,559) tangent to
-            // the side, and finish flat at (392,650). The nominal silver
-            // curve reaches the shelf at 330, but the tips by 1/30 turn
-            // earlier. Use one convex arc, independent of the needle.
-            if (wy > 500.0 && px > 200.0) {
-                float u = clamp((px - 219.0) / 173.0, -0.12, 1.0);
-                float y = 559.0 + u * (201.163 + u * (-129.326 + 19.163*u));
-                float slope = (201.163 + u * (-258.652 + 57.489*u)) / 173.0;
-                float corner = (y - wy) * inversesqrt(1.0 + slope*slope);
-                arc = mix(arc, corner, smoothstep(200.0, 230.0, px));
-            }
-            float soft = solid ? 1.5 : min(0.17 * fPx, 18.0);
-            soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
-                       1.0 - smoothstep(20.0,42.0,housing)));
-            float rim = smin_m(arc - 12.0 + 0.5 * soft, housing - 2.0, 14.0);
-            // The centre still meets the factory silver bevel at y=622.
-            float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 16.75);
-            rim = min(rim, 622.0 + rise - wy);
-            float edge = smoothstep(0.0, soft, rim);
-            // One transfer function for both dials and the middle. Lift
-            // the black point above the dark OEM dial backing for MAX.
-            // Roll off bright roads to preserve white instrument strokes.
-            const vec3 black = vec3(0.154, 0.161, 0.205);
-            const vec3 weights = vec3(0.299, 0.587, 0.114);
-            vec3 ink = clamp(c, 0.0, 1.0);
-            float lum = dot(ink, weights);
-            float hi = max(lum - 0.28, 0.0);
-            // Preserve hue and local contrast even on a light street grid.
-            // Never mix the road with the colour of the instrument backing.
-            float tone = lum - 0.855 * hi + 0.05 * smoothstep(0.86, 1.0, lum);
-            vec3 target = max(black, ink * (tone / max(lum, 0.001)));
-            // Reserve the phone's saturated yellow position icon below
-            // the centreline. No synthetic icon, fixed hole or side tint.
-            float yellow = smoothstep(0.36, 0.66, min(ink.r, ink.g) - ink.b);
-            float icon = (1.0 - smoothstep(70.0, 110.0, ax)) * smoothstep(310.0, 365.0, wy);
-            target = mix(target, ink, yellow * icon);
-            float fade = u_opacity * edge;
+            float rimDist;
+            float fade = u_opacity * g30Mask(ax, wy, fPx, rimDist);
             if (fade <= 0.002) discard;
-            gl_FragColor = vec4(target * fade, 0.22 * fade);
+            float detail = 0.0;
+            if (ax < 222.0) {
+                float horizontal = nearLight(blk-vec2(5.0,0.0),tex) + nearLight(blk+vec2(5.0,0.0),tex);
+                float vertical = nearLight(blk-vec2(0.0,5.0),tex) + nearLight(blk+vec2(0.0,5.0),tex);
+                float back = 0.5 * min(horizontal,vertical);
+                detail = (luma(c) - back) * (1.0 - smoothstep(0.61,0.86,back));
+            }
+            gl_FragColor = g30Colour(c, ax, wy, fade, detail);
             return;
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
@@ -466,6 +437,68 @@ void main() {
     }
     gl_FragColor = vec4(c, u_opacity * ma);
 })";
+
+// A colour-only pass before MAX. Compile the conditional on the
+// rendering GPU. A client accepting GLSL is not evidence that the remote
+// display supports coherent framebuffer fetch. Without it, write nothing.
+// Never use non-coherent fetch without a barrier between BMW and this pass.
+static const char *const kDialSource = R"(#version 100
+#if defined(GL_EXT_shader_framebuffer_fetch)
+#extension GL_EXT_shader_framebuffer_fetch : enable
+#define DIAL_PIXEL gl_LastFragData[0]
+#elif defined(GL_ARM_shader_framebuffer_fetch)
+#extension GL_ARM_shader_framebuffer_fetch : enable
+#define DIAL_PIXEL gl_LastFragColorARM
+#endif
+precision highp float;
+uniform float u_opacity;
+uniform vec4 u_mask;
+uniform vec2 u_mask_sz;
+varying vec2 v_uv;
+// G30_SHARED
+void main() {
+#ifdef DIAL_PIXEL
+    vec2 p = u_mask.zw + v_uv * u_mask_sz;
+    float ax = abs(p.x - 960.0);
+    if (u_mask.x != 4.0 || p.x < 1470.0 || u_opacity < 0.999) discard;
+    float d;
+    float mask = g30Mask(ax, p.y, clamp(u_mask.y > 1.0 ? u_mask.y : 52.0,28.0,160.0), d);
+    // Keep the grey unit labels, lower status strip and redline out of
+    // this pass. Do not mask rectangular digit boxes. A single metallic
+    // arc can extend behind the hollow parts of the white digits.
+    if (mask < 0.999 || d > 118.0 || p.y < 117.0) discard;
+    if (p.y > 485.0 && p.x < 1528.0) discard;
+    vec3 pixel = DIAL_PIXEL.rgb;
+    float hi = max(max(pixel.r,pixel.g),pixel.b);
+    float lo = min(min(pixel.r,pixel.g),pixel.b);
+    // The metallic backing is neutral grey. Preserve luminous marks,
+    // red needles and coloured symbols, including amber and green.
+    if (hi > 0.80 || hi-lo > 0.105) discard;
+    if (hi > 0.75 && pixel.r - pixel.b < 0.022) discard;
+    // Keep cool antialiasing on white scale marks. Near-black pixels
+    // mixed into the moving grey fill can still have a slight blue cast.
+    if (pixel.b > pixel.r + 0.01 && hi > 0.35) discard;
+    gl_FragColor = vec4(0.0);
+#else
+    gl_FragColor = vec4(0.0);
+    discard;
+#endif
+})";
+
+static std::string g30_shader(const char *source)
+{
+    std::string shader(source);
+    const char tag[] = "// G30_SHARED";
+    shader.replace(shader.find(tag), sizeof(tag) - 1, kG30Shared);
+    return shader;
+}
+
+static const std::string kDial = g30_shader(kDialSource);
+const char *const kDialFragmentShader = kDial.c_str();
+static const std::string kAtlasMask = g30_shader(kAtlasMaskSource);
+static const std::string kBlockMask = g30_shader(kBlockMaskSource);
+const char *const kMaskAtlasFragmentShader = kAtlasMask.c_str();
+const char *const kMaskBlockFragmentShader = kBlockMask.c_str();
 
 VideoLayer::VideoLayer(uint32_t id, int target, uint64_t seq, crk::UploadPacer &pacer, int atlas_effect,
                        int block_effect, const VideoParams &p, int64_t now_ms)
@@ -718,6 +751,7 @@ bool VideoLayer::attach(Graph *g, int64_t now_ms, std::string *err)
         detach(true);
         return false;
     }
+    make_dial_quad();
     make_edge_quads();
     clock_.reset(now_ms);
     return true;
@@ -776,7 +810,7 @@ bool VideoLayer::make_atlas_quads(Graph *g)
     atlas_quad_ = g->quad(masked ? mask_fx_[0] : atlas_effect_, r);
     bool ok = atlas_quad_ && g->turn(atlas_quad_, drawn_params().turn()) && g->texture(atlas_quad_, "u_image", atlas_buf_) &&
               g->uniform(atlas_quad_, "u_size", size, 2) && g->uniform(atlas_quad_, "u_opacity", &zero, 1) &&
-              g->show(atlas_quad_, false) && g->order(atlas_quad_, order_);
+              g->show(atlas_quad_, false) && g->order(atlas_quad_, order_ + (edge_.mask_mode == 4));
     if (ok && edge_.mask_mode == 4)
         ok = g30_blend(g, atlas_quad_);
     if (ok && masked) {
@@ -802,7 +836,7 @@ bool VideoLayer::make_block_quads(Graph *g)
     block_quad_ = g->quad(masked ? mask_fx_[1] : block_effect_, r);
     bool ok = block_quad_ && g->turn(block_quad_, drawn_params().turn()) && g->texture(block_quad_, "u_image", block_buf_[0]) &&
               g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&
-              g->show(block_quad_, false) && g->order(block_quad_, order_ + 1);
+              g->show(block_quad_, false) && g->order(block_quad_, order_ + 1 + (edge_.mask_mode == 4));
     if (ok && edge_.mask_mode == 4)
         ok = g30_blend(g, block_quad_);
     if (ok && masked) {
@@ -819,6 +853,32 @@ bool VideoLayer::make_block_quads(Graph *g)
     return ok;
 }
 
+void VideoLayer::drop_dial_quad()
+{
+    if (g_ && dial_quad_) g_->drop_quad(dial_quad_);
+    dial_quad_ = 0;
+}
+
+void VideoLayer::make_dial_quad()
+{
+    drop_dial_quad();
+    if (!g_ || !masked_quads_ || edge_.mask_mode != 4 || !dial_fx_) return;
+    const Rect r = drawn_params().rect;
+    const float mask[4] = {4.0f, (float)edge_.mask_feather, (float)r.x, (float)r.y};
+    const float size[2] = {(float)r.w, (float)r.h};
+    const float zero = 0.0f;
+    PartLook look = quad_look();
+    look.blend = Blend::None;
+    look.color_mask = kMaskR | kMaskG | kMaskB;
+    dial_quad_ = g_->quad(dial_fx_, r);
+    if (!dial_quad_) return;
+    if (!g_->show(dial_quad_, false) || !g_->style(dial_quad_, look) ||
+        !g_->order(dial_quad_, order_) || !g_->uniform(dial_quad_, "u_mask", mask, 4) ||
+        !g_->uniform(dial_quad_, "u_mask_sz", size, 2) ||
+        !g_->uniform(dial_quad_, "u_opacity", &zero, 1))
+        drop_dial_quad();
+}
+
 void VideoLayer::set_mask()
 {
     if (!g_ || (!atlas_quad_ && !block_quad_) || !masked_quads_)
@@ -826,10 +886,11 @@ void VideoLayer::set_mask()
     const Rect r = drawn_params().rect;
     const float mask[4] = {(float)edge_.mask_mode, (float)edge_.mask_feather, (float)r.x, (float)r.y};
     const float mask_sz[2] = {(float)r.w, (float)r.h};
-    for (auto q : {atlas_quad_, block_quad_}) {
+    for (auto q : {atlas_quad_, block_quad_, dial_quad_}) {
         if (!q)
             continue;
         const bool ok = g_->uniform(q, "u_mask", mask, 4) && g_->uniform(q, "u_mask_sz", mask_sz, 2);
+        if (!ok && q == dial_quad_) { drop_dial_quad(); return; }
         if (!ok && edge_.mask_mode == 4) {
             masked_quads_ = false;
             show_quads(blocks_shown_);
@@ -840,12 +901,13 @@ void VideoLayer::set_mask()
 
 void VideoLayer::drop_quads()
 {
+    drop_dial_quad();
     if (atlas_quad_) g_->drop_quad(atlas_quad_);
     if (block_quad_) g_->drop_quad(block_quad_);
     drop_edge_quads();
 }
 
-bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect, int mask_atlas, int mask_block)
+bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect, int mask_atlas, int mask_block, int dial_fx)
 {
     if (e == edge_ && (e.mask_mode != 4 || masked_quads_) && (!e.on() || (atlas_effect == edge_fx_[0] && block_effect == edge_fx_[1])) &&
         (!e.has_mask() || (mask_atlas == mask_fx_[0] && mask_block == mask_fx_[1])))
@@ -858,6 +920,7 @@ bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect
     edge_fx_[1] = block_effect;
     mask_fx_[0] = mask_atlas;
     mask_fx_[1] = mask_block;
+    dial_fx_ = dial_fx;
     if (g_) {
         const bool want_mask = edge_.has_mask() && (p_.always_packed ? (mask_fx_[1] != 0) : (mask_fx_[0] != 0 && (!p_.pan_blocks || mask_fx_[1] != 0)));
         if ((change_blend || want_mask != masked_quads_) && (atlas_quad_ || block_quad_ ||
@@ -878,6 +941,7 @@ bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect
                 if (block_quad_ && block_bank_)
                     g_->texture(block_quad_, "u_image", block_buf_[block_bank_]);
             }
+            make_dial_quad();
             show_quads(blocks_shown_);
             set_opacity();
         } else if (masked_quads_) {
@@ -958,7 +1022,7 @@ void VideoLayer::detach(bool drop)
         front_pending_ = true;
     g_ = nullptr;
     hiding_ = shown_drawn_ = forced_write_ = false;
-    atlas_buf_ = atlas_quad_ = block_quad_ = 0;
+    dial_quad_ = atlas_buf_ = atlas_quad_ = block_quad_ = 0;
     edge_quad_[0][0] = edge_quad_[0][1] = edge_quad_[1][0] = edge_quad_[1][1] = 0;
     block_buf_[0] = block_buf_[1] = 0;
     blocks_shown_ = parked_ = masked_quads_ = false;
@@ -978,10 +1042,11 @@ void VideoLayer::show_blocks(bool on)
 void VideoLayer::show_quads(bool blocks)
 {
     const bool safe = edge_.mask_mode != 4 || (masked_quads_ && mask_fx_[0] && mask_fx_[1]);
-    if (atlas_quad_)
-        g_->show(atlas_quad_, safe && drawn_ && !blocks);
-    if (block_quad_)
-        g_->show(block_quad_, safe && drawn_ && blocks);
+    bool visible = false;
+    if (atlas_quad_) visible = g_->show(atlas_quad_, safe && drawn_ && !blocks) && !blocks;
+    if (block_quad_) visible |= g_->show(block_quad_, safe && drawn_ && blocks) && blocks;
+    if (dial_quad_ && !g_->show(dial_quad_, safe && drawn_ && visible))
+        drop_dial_quad();
     for (int side = 0; side < 2; side++)
         for (int k = 0; k < 2; k++)
             if (edge_quad_[k][side])
@@ -1000,10 +1065,11 @@ bool VideoLayer::bank_quads(int buf)
 void VideoLayer::set_opacity()
 {
     const float a = opaque_ ? drawn_params().opacity * fade_ : 0.0f;
-    if (atlas_quad_)
-        g_->uniform(atlas_quad_, "u_opacity", &a, 1);
-    if (block_quad_)
-        g_->uniform(block_quad_, "u_opacity", &a, 1);
+    bool ok = true;
+    if (atlas_quad_) ok = g_->uniform(atlas_quad_, "u_opacity", &a, 1);
+    if (block_quad_) ok = g_->uniform(block_quad_, "u_opacity", &a, 1) && ok;
+    if (dial_quad_ && (!ok || !g_->uniform(dial_quad_, "u_opacity", &a, 1)))
+        drop_dial_quad();
     for (auto &kind : edge_quad_)
         for (int q : kind)
             if (q)
@@ -1017,10 +1083,12 @@ void VideoLayer::arrange(bool drawn, int32_t order)
         return;
     drawn_ = drawn;
     show_blocks(blocks_shown_);
-    if (atlas_quad_)
-        g_->order(atlas_quad_, order);
-    if (block_quad_)
-        g_->order(block_quad_, order + 1);
+    const int32_t first = order + (edge_.mask_mode == 4);
+    bool ok = true;
+    if (atlas_quad_) ok = g_->order(atlas_quad_, first);
+    if (block_quad_) ok = g_->order(block_quad_, first + 1) && ok;
+    if (dial_quad_ && (!ok || !g_->order(dial_quad_, order)))
+        drop_dial_quad();
     for (auto &kind : edge_quad_)
         for (int q : kind)
             if (q)
@@ -1031,6 +1099,7 @@ void VideoLayer::place()
 {
     if (!g_)
         return;
+    if (dial_quad_ && !g_->place(dial_quad_, drawn_params().rect)) drop_dial_quad();
     if (atlas_quad_) {
         g_->place(atlas_quad_, drawn_params().rect);
         g_->turn(atlas_quad_, drawn_params().turn());

@@ -154,6 +154,7 @@ Compositor::~Compositor()
         if (fx) gpu_->drop_effect(fx);
     for (int fx : mask_fx_)
         if (fx) gpu_->drop_effect(fx);
+    if (dial_fx_) gpu_->drop_effect(dial_fx_);
     if (cut_fx_) gpu_->drop_effect(cut_fx_);
 }
 
@@ -1661,6 +1662,12 @@ bool Compositor::host_layers(uint64_t owner, int into, int hosted, const Host &h
             return refuse("unsupported G30 host geometry");
         if (!mask_effects())
             return refuse("G30 mask unavailable");
+        if (!dial_tried_) {
+            dial_tried_ = true;
+            std::string why;
+            dial_fx_ = gpu_->effect(kQuadVertexShader, kDialFragmentShader, &why);
+            if (!dial_fx_) log_warn("G30: dial pass unavailable, using MAX only: %s", why.c_str());
+        }
     }
     if (hosted == into)
         return refuse("a host shows other targets, not its own");
@@ -2516,7 +2523,7 @@ void Compositor::arrange(int64_t now_ms)
                     ed.top = ed.bottom = ed.fade = ed.dim = ed.blur = 0;
                 if (ed.has_mask() && !mask_effects() && ed.mask_mode != 4)
                     ed.mask_mode = 0;
-                if (static_cast<VideoLayer *>(e.layer.get())->set_edge(ed, edge_fx_[0], edge_fx_[1], mask_fx_[0], mask_fx_[1])) {
+                if (static_cast<VideoLayer *>(e.layer.get())->set_edge(ed, edge_fx_[0], edge_fx_[1], mask_fx_[0], mask_fx_[1], dial_fx_)) {
                     t.dirty = true;
                     mark(e, t.arr.order[pos], t);
                 }

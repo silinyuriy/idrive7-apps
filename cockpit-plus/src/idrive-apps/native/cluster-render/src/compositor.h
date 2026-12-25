@@ -972,6 +972,8 @@ private:
     bool edge_tried_ = false;
     bool edge_effects();
     int mask_fx_[2] = {0, 0};
+    int dial_fx_ = 0;
+    bool dial_tried_ = false;
     bool mask_tried_ = false;
     bool mask_effects();
     /* The edge of the host whose rect holds e's video on target ti, or none. */

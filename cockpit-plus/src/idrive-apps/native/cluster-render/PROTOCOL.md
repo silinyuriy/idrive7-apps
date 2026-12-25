@@ -936,27 +936,31 @@ the edge follows the short tick tips at y=638. The bevel runs
 from approximately x=728 to x=752 on the left and is reflected about x=960 on the
 right. The centre meets the silver trim at y=622. There is no speed sign cutout.
 
-For mode 4 only, mask_feather=1 selects the wide frame. It exposes
-12 px of the stock bezel along the rim normal with 1.5 px of antialiasing.
-The stationary tick at 7 sets this inset. Near 1 and 30 the curve turns
-earlier to follow the tick tips. Neither RPM nor the OEM needle enters the mask.
-It does not overwrite factory graphics with black. Values 28 through
-160 retain the feathered edge and meet the same bottom contour.
-Both dials and the middle use one colour curve. Saturated yellow near
-the lower centre retains the colour of the phone's position marker.
-The same fixed contrast limit protects white dial strokes for every
-phone palette. No theme detection or phone brightness change is used.
-Only mode 4 uses MAX blending on both atlas and packed video quads (2.9.1020).
-This does not change BMW scene order. With the dials already in the
-destination, MAX retains bright digits over a bounded map colour and
-replaces dark dial shading. Fade both RGB and alpha since MAX ignores
-blend factors. Recreate both quads when entering or leaving this mode.
+In 2.9.1026 mode 4 uses one signed distance function on both paths.
+It traces the stationary scale marks with a nominal normal inset of 12 px
+as measured at 7. Both lower corners keep the same inset. The wide frame
+(mask_feather=1) has 1.5 px antialiasing. Other values select up to 5 px
+of smoothing. No speed, engine RPM, needle or video sample enters the mask.
 
-A later source-over pass on a separate panel surface may still reveal
-the dial background. Use a uniform 22% source alpha and roll off bright
-neutral tones to about 0.434 at the readouts. Whether the panel and gauges share a
-framebuffer on a given head unit is unverified. The application adds
-no speed layer and the mask does not depend on speed data.
+The atlas and motion paths use one highlight curve across the screen.
+They protect thin bright details against a darker local background in the
+clear centre lane and keep yellow to orange gradients near the vehicle.
+The atlas takes its luma taps only from the Y plane. The motion path
+estimates contrast from nearby RGB565 endpoints. No day or night switch
+is involved. MAX ignores blend factors, so fade both RGB and alpha.
+The panel alpha remains 0.22 at full opacity for separate surface devices.
+
+On an admitted G30 host only, an optional pass runs before MAX. It reads
+the existing pixel on a coherent shared framebuffer via
+GL_EXT_shader_framebuffer_fetch or GL_ARM_shader_framebuffer_fetch.
+It clears RGB on neutral midtones in the fixed tachometer track under
+fully opaque video, leaving alpha, bright ink, saturated needles and the
+lower readout alone. The following MAX pass fills those pixels from the
+map. No stencil writes, CPU readback or change to BMW scene order occurs.
+Disable this pass if the effect or its quad is unavailable. Unsupported
+GPUs discard every fragment. With separate surfaces or no coherent fetch,
+MAX alone cannot distinguish the metallic sector from a bright marking.
+The physical cluster's surface configuration remains unverified.
 
 A client that draws a target with layers only (a cluster theme on `panel`)
 hosts another target there with no scene file: `host` with `into`, the

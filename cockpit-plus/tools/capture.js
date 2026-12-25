@@ -24,12 +24,15 @@ function literal(file, name) {
     if (!text.includes(name) || start < 0 || end < 0) throw Error('missing shader ' + name);
     return text.slice(start + 6, end);
 }
+const mask = key => literal('src/video_layer.cpp', key).replace('// G30_SHARED',
+    literal('src/video_layer.cpp', 'kG30Shared'));
 const shaders = {
     vertex: literal('src/compositor.cpp', 'kQuadVertexShader'),
     standard: literal('kit/yuv_atlas.cpp', 'kAtlasFragmentShader'),
 
-    fullscreen: literal('src/video_layer.cpp','kMaskAtlasFragmentShader'),
-    block: literal('src/video_layer.cpp','kMaskBlockFragmentShader')
+    fullscreen: mask('kAtlasMaskSource'),
+    block: mask('kBlockMaskSource'),
+    dial: mask('kDialSource')
 };
 
 async function capture() {
@@ -41,7 +44,7 @@ async function capture() {
         await page.setContent('<style>body{margin:0;background:#030609}canvas{display:block}</style><main></main>');
 
         const result = await page.evaluate(render, { scene, shaders });
-        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : [],scene.modes.left ? ['left','directions','kmh-ticks','rpm-ticks','sweep'] : []) : ['tall']) : [])) {
+        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : [],scene.modes.left ? ['left','directions','kmh-ticks','rpm-ticks','sweep','fallback','details'] : []) : ['tall']) : [])) {
             await page.locator('#' + id).screenshot({ path: path.join(out, id + '.png') });
         }
         if (scene.mapsPanel && scene.modes.left && scene.tall) {
@@ -129,6 +132,10 @@ function render({ scene, shaders }) {
             line(map, road, light ? '#ffffff' : (i < 3 ? '#597492' : '#425e7a'), i < 3 ? 12 : 7);
             if (i < 3) line(map, road, light ? '#e9e9eb' : '#384e6b', 1.5);
         });
+        if (scene.mapsPanel && pinY===657) {
+            line(map,'M1008 359 L1035 310 L1060 300 L1110 300','#2c5363',15);
+            line(map,'M1008 359 L1035 310 L1060 300 L1110 300','#45bf65',8);
+        }
         if (crossing) {
             line(map,'M-40 270 L530 253 L800 254 L1140 278','#fff',28);
             line(map,'M-40 270 L530 253 L800 254 L1140 278','#ff6600',13);
@@ -157,7 +164,9 @@ function render({ scene, shaders }) {
             const arrow = new Path2D('M652 280 L671 322 L652 314 L633 322 Z');
             map.strokeStyle='#1b2230'; map.lineJoin='round'; map.lineWidth=7; map.stroke(arrow);
             map.strokeStyle='#fff'; map.lineWidth=3.5; map.stroke(arrow);
-            map.fillStyle='#ffce00'; map.fill(arrow);
+            const paint=map.createLinearGradient(641,280,657,322);
+            paint.addColorStop(0,'#ffe947'); paint.addColorStop(.6,'#ffca00'); paint.addColorStop(1,'#ff8700');
+            map.fillStyle=paint; map.fill(arrow);
         } else {
             map.beginPath(); map.arc(652, 304, 25, 0, Math.PI*2); map.fillStyle='#135cde'; map.fill();
             map.strokeStyle='#72c9ff'; map.lineWidth=2; map.stroke();
@@ -189,7 +198,7 @@ function render({ scene, shaders }) {
     });
     // Check the physical scales directly, independently of the polynomial
     // approximation in the two shaders. Sample each arc at sub-pixel steps.
-    const rimPath = 'M730 48 C615 53 490 59 390 85 C320 103 126 231 109 316 Q90 409 219 559 C256 602 293 650 330 650 H385';
+    const rimPath = 'M730 48 C615 53 490 59 390 85 C320 103 111 231 94 316 Q75 409 204 559 C241 602 278 650 315 650 H385';
     const rimProbes = [];
     {
         const path = document.createElementNS('http://www.w3.org/2000/svg','path');
@@ -276,11 +285,8 @@ function render({ scene, shaders }) {
             const first=ray.findIndex(([x,y])=>alpha(x,y)>=26);
             nearest=Math.min(nearest,first);
             const [x,y]=ray[0];
-            const shelf=Math.min(x,1919-x);
-            // The silver rim is measured independently of the motion of the
-            // red needle. Only the two tight lower turns have longer marks.
-            const low=y<484 ? 10 : y<584 ? 10 : y<618 ? 12 : shelf<350 ? 14 : 10;
-            const high=y<484 ? 14 : y<580 ? 15 : 27;
+            // One range for both scales, even on the turn at 1/30.
+            const low=11, high=14;
             if(first<low || first>high) throw Error('margin at bezel '+[x,y,first,width,low,high]);
             reach=Math.max(reach,first);
         }
@@ -320,7 +326,7 @@ function render({ scene, shaders }) {
             if(alpha(x,137) || !alpha(x,139)) throw Error('lower camera lip '+[x,width]);
         // The edge meets the lower tick tips near y=638. From there the edge
         // follows the upper side of the silver trim, including both bends.
-        for(const [x,edge] of [[315,622],[330,626],[360,636],[380,638],[420,638]]) {
+        for(const [x,edge] of [[245,589],[267,612],[295,632],[315,638],[330,638],[360,638],[380,638],[420,638]]) {
             for(const index of [x,1919-x]) {
                 let y=580;
                 while(y<640 && alpha(index,y)>=28) ++y;
@@ -411,11 +417,11 @@ function render({ scene, shaders }) {
         const surface = canvas(rect.w, rect.h);
         const gl = surface.getContext('webgl', { preserveDrawingBuffer: true, premultipliedAlpha: false });
         const program = gl.createProgram();
-        function compile(type, text) {
+        function compile(type, text, target=program) {
             const s = gl.createShader(type);
             gl.shaderSource(s,text); gl.compileShader(s);
             if (!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
-            gl.attachShader(program,s);
+            gl.attachShader(target,s);
         }
         compile(gl.VERTEX_SHADER, shaders.vertex); compile(gl.FRAGMENT_SHADER, shaders[mode]);
         gl.linkProgram(program);
@@ -530,7 +536,42 @@ function render({ scene, shaders }) {
         }
         // Draw against the unchanged instrument fixture. This models a
         // shared framebuffer, not a software reordering of the two layers.
-        function display(stock) {
+        // WebGL has no coherent fetch. Supply the original surface as a
+        // read-only texture to the exact dial shader. The native Mesa test
+        // exercises the extension itself without this substitution.
+        let dialPass;
+        function applyDial(stock) {
+            if (!dialPass) {
+                dialPass=gl.createProgram();
+                compile(gl.VERTEX_SHADER, shaders.vertex,dialPass);
+                const fs=shaders.dial.replace(/#if defined[(]GL_EXT_shader_framebuffer_fetch[)][\s\S]*?#endif/,
+                    'uniform highp sampler2D u_stock;\n#define DIAL_PIXEL texture2D(u_stock,vec2(v_uv.x,1.0-v_uv.y))');
+                compile(gl.FRAGMENT_SHADER,fs,dialPass);
+                gl.bindAttribLocation(dialPass,pos,'a_position');
+                gl.linkProgram(dialPass);
+                if(!gl.getProgramParameter(dialPass,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(dialPass));
+            }
+            gl.useProgram(dialPass);
+            const get=k=>gl.getUniformLocation(dialPass,k);
+            gl.uniformMatrix4fv(get('u_mvp'),false,[2,0,0,0,0,2,0,0,0,0,1,0,-1,-1,0,1]);
+            gl.uniform4f(get('u_mask'),4,host.mask_feather||52,rect.x,rect.y);
+            gl.uniform2f(get('u_mask_sz'),rect.w,rect.h);
+            gl.uniform1f(get('u_opacity'),gl.getUniform(program,loc('u_opacity')));
+            gl.uniform1i(get('u_stock'),0);
+            const prior=gl.createTexture();
+            gl.bindTexture(tex,prior);
+            for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(tex,k,gl.CLAMP_TO_EDGE);
+            for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(tex,k,gl.NEAREST);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+            gl.texImage2D(tex,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stock);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+            gl.colorMask(true,true,true,false);
+            gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+            gl.colorMask(true,true,true,true);
+            gl.deleteTexture(prior);
+            gl.useProgram(program);
+        }
+        function display(stock, useDial=true) {
             const ext=gl.getExtension('EXT_blend_minmax');
             if(!ext) throw Error('missing MAX blend equation');
             const base=gl.createTexture(), fb=gl.createFramebuffer();
@@ -545,6 +586,7 @@ function render({ scene, shaders }) {
             gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
             gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,base,0);
             if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error('bad display');
+            if (wide && useDial) applyDial(stock);
             gl.bindTexture(tex,feed);
             gl.enable(gl.BLEND);
             gl.blendEquationSeparate(ext.MAX_EXT,ext.MAX_EXT);
@@ -571,7 +613,7 @@ function render({ scene, shaders }) {
             gl.texSubImage2D(tex,0,0,0,W/2,H/4,gl.RGBA,gl.UNSIGNED_BYTE,test);
             gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
             gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
-            for (const [y,r,g] of [[586,39,41],[608,39,141],[614,255,255]]) {
+            for (const [y,r,g] of [[586,39,41],[608,39,171],[614,255,255]]) {
                 const p=offset(960,y);
                 if (Math.abs(buf[p]-r)>1 || Math.abs(buf[p+1]-g)>1 || buf[p+2] !== (y===614 ? 0 : 52)) throw Error('packed lower edge '+[y,...buf.slice(p,p+3)]);
             }
@@ -714,11 +756,13 @@ function render({ scene, shaders }) {
             metrics.secondPass.push(bounds);
 
             if (!metrics.sweep && scene.modes.left) {
-                // Real shader over 9 independent instrument frames. Every
-                // pixel must equal MAX(the same phone frame, new dial).
+                // An unchanged phone frame under 9 needle positions. Include
+                // the silver fan that occluded the green street near 1.
                 display(new ImageData(rect.w,rect.h));
                 const phonePixels=buf.slice();
                 const strip=canvas(1816,412,'sweep').getContext('2d');
+                const fallback=canvas(1816,412,'fallback').getContext('2d');
+                let leaked=0, compared=0;
                 const panel=canvas(1920,720).getContext('2d');
                 const layer=panel.createImageData(rect.w,rect.h);
                 const row=rect.w*4;
@@ -726,14 +770,41 @@ function render({ scene, shaders }) {
                     box(panel,0,0,1920,720,0,gradient(panel,'#060b12','#010205'));
                     mockCluster(panel,0,false,'rpm'+n);
                     const dial=panel.getImageData(rect.x,rect.y,rect.w,rect.h);
+                    display(dial,false);
+                    const old=buf.slice();
+                    if(n<3) {
+                        for(let y=0;y<rect.h;++y)
+                            layer.data.set(old.subarray((rect.h-y-1)*row,(rect.h-y)*row),y*row);
+                        panel.putImageData(layer,rect.x,rect.y);
+                        fallback.drawImage(panel.canvas,1432,419,360,240,4+n*604,6,600,400);
+                    }
                     display(dial);
                     const [rootX,rootY,tipX,tipY]=revNeedles[n];
                     let visible=0;
                     for(let y=0;y<rect.h;++y) {
                         const j=(rect.h-1-y)*row, a=y*row;
                         for(let i=0;i<row;++i) {
-                            if (buf[j+i]!==Math.max(dial.data[a+i],phonePixels[j+i]))
-                                throw Error('moving silhouette '+[n,y,i,buf[j+i],dial.data[a+i],phonePixels[j+i]]);
+                            if (old[j+i]!==Math.max(dial.data[a+i],phonePixels[j+i]))
+                                throw Error('unprotected fallback '+[n,y,i]);
+                            // This area lies directly on the stationary green
+                            // street in the sector, away from needles and labels.
+                            if (n>=2 && i%4!==3) {
+                                const x=rect.x+(i>>2), Y=rect.y+y;
+                                const street=x>=1634 && x<1650 && Y>=535 && Y<547;
+                                // Include the bright outer edge missed by a
+                                // check of the street's centre alone.
+                                const shoulder=x>=1698 && x<1705 && Y>=516 && Y<521;
+                                if (street || shoulder) {
+                                    if (old[j+i]!==phonePixels[j+i]) leaked++;
+                                    if (buf[j+i]!==phonePixels[j+i])
+                                        throw Error('sector hiding road '+[n,x,Y,i%4,buf[j+i],phonePixels[j+i]]);
+                                    compared++;
+                                }
+                            }
+                            if (i%4===0 && dial.data[a+i]===255 && dial.data[a+i+1]<24 &&
+                                buf[j+i]!==255) throw Error('lost red pointer '+[n,y,i]);
+                            if (i%4===0 && Math.min(dial.data[a+i],dial.data[a+i+1],dial.data[a+i+2])>=225 &&
+                                Math.min(buf[j+i],buf[j+i+1],buf[j+i+2])<225) throw Error('lost dial markings');
                             if (i%4===0 && dial.data[a+i]===255 && dial.data[a+i+1]<24 &&
                                 Math.abs(y+rect.y-(rootY+tipY)*.5)<48 &&
                                 Math.abs(i/4+rect.x-(rootX+tipX)*.5)<48) visible++;
@@ -746,6 +817,8 @@ function render({ scene, shaders }) {
                         strip.drawImage(panel.canvas,1432,419,360,240,4+n*604,6,600,400);
                     }
                 }
+                if (leaked<1200 || compared!==7*3*(16*12+7*5)) throw Error('missing sector fixture '+[leaked,compared]);
+                metrics.sector={compared,leaked,changed:0};
                 metrics.sweep=revNeedles.length;
             }
             display(stock);
@@ -814,6 +887,25 @@ function render({ scene, shaders }) {
             c.restore();
         }
 
+        if (rev) {
+            // Light metallic sector from the 0 tick, below the original
+            // red needle. Only the fixture moves this sector.
+            c.save();
+            const top=rev===1 ? 599 : Math.max(108,revNeedles[rev][1]);
+            const band=c.createLinearGradient(1550,560,1700,600);
+            band.addColorStop(0,'#5e5c59'); band.addColorStop(.7,'#b5aea7'); band.addColorStop(1,'#c7c3be');
+            // The silver backing runs inside the rim. Take its outer edge
+            // from the physical fixture, independently of the map shader.
+            const track=new Path2D();
+            for(let q=1; q<rimProbes.length; q+=2) track.lineTo(...rimProbes[q][17]);
+            track.lineTo(1400,633);
+            track.lineTo(1400,86);
+            track.closePath();
+            c.clip(track);
+            c.clip(new Path2D('M1530 645 L1530 619 Q1594 606 1630 548 Q1718 446 1732 348 L1755 345 L1850 345 V690 H1530 Z'));
+            box(c,1510,top,350,650-top,0,band);
+            c.restore();
+        }
         const [rx,ry,tx,ty]=revNeedles[rev];
         // Move the entire needle fixture including its dim base and arc.
         // This is a dial input, not a graphics layer sent to the car.
@@ -919,7 +1011,7 @@ function render({ scene, shaders }) {
                 original++;
             }
             for(let c=0;c<3;c++)
-                if(after[i+c]+1<before[i+c]*0.78) throw Error('dimmed instrument '+[x,y,before[i+c],after[i+c]]);
+                if(after[i+c]+1<before[i+c]*0.78) throw Error('dimmed instrument '+[x,y,...before.slice(i,i+3),...after.slice(i,i+3)]);
             count++;
         }
         if (count<26000) throw Error('missing dial fixture '+count);
@@ -1012,6 +1104,8 @@ function render({ scene, shaders }) {
         }
         const stock = guarded && c.getImageData(0,0,1920,720).data;
         if (guarded) c.drawImage(draw(mode,rect,c),rect.x,rect.y);
+        // Test actual ink, excluding the now legible street labels.
+        const baseMap = guarded && c.getImageData(0,0,1920,720).data;
         for (const layer of scene.modes[preset]){
             if (scene.mapsPanel && /^(map_)?speed$/.test(layer.key)) throw Error('speed overlay');
             const {x,y,w,h}=layer.rect, panel=layer.target==='panel';
@@ -1029,6 +1123,8 @@ function render({ scene, shaders }) {
                 const end = (image, left, top, bottom) => {
                     for (let x=795;x>=left;--x) for (let y=top;y<bottom;++y) {
                         const i=4*(1920*y+x);
+                        if (image!==stock && Math.abs(image[i]-baseMap[i])<=3 &&
+                            Math.abs(image[i+1]-baseMap[i+1])<=3 && Math.abs(image[i+2]-baseMap[i+2])<=3) continue;
                         if (Math.min(image[i],image[i+1],image[i+2])>=130) return x;
                     }
                     throw Error('missing text at '+[left,top,bottom]);
@@ -1044,10 +1140,36 @@ function render({ scene, shaders }) {
                 return stock[i]===final[i] && stock[i+1]===final[i+1] && stock[i+2]===final[i+2];
             });
             const x=960, y=Math.round(rect.y+(pinY-180)*576/540), j=4*(y*1920+x);
+            const reference=phone.getContext('2d').getImageData(0,0,1632,720).data;
+            if (preset==='left') {
+                // Compare white ink inside the route and light street labels
+                // with the synthetic phone. Skip its antialiased boundary.
+                let ink=0, sum=0, bright=0, white=0;
+                for(let py=300;py<470;py++) for(let px=796;px<1120;px++) {
+                    const ux=Math.floor((px-rect.x+.5)*1632/rect.w);
+                    const uy=Math.floor(180+(py-rect.y+.5)*540/576);
+                    const q=4*(uy*1632+ux), f=4*(py*1920+px);
+                    if (reference[q]===255 && reference[q+1]===255 && reference[q+2]===255) {
+                        ++white;
+                        if(Math.min(final[f],final[f+1],final[f+2])>200) bright++;
+                    }
+                    if(py>400 && px<930 && reference[q]>158 && reference[q+2]>reference[q]+20) {
+                        ++ink;
+                        sum+=final[f+1];
+                    }
+                }
+                if(white<600 || bright<white*.88 || ink<120 || sum/ink<155)
+                    throw Error('street or route contrast '+[white,bright,ink,sum/ink]);
+                metrics.phoneInk={white,bright,ink,green:Math.round(sum/ink)};
+            }
             // Inspect the tip and both rear corners after the final composite.
             for (const [dx,dy] of [[0,0],[0,-26],[-23,22],[23,22]]) {
                 const k=j+4*(dy*1920+dx);
-                if (final[k]<225 || final[k+1]<175 || final[k+2]>50 || y+33>616)
+                const sample=4*(Math.floor(180+(y+dy-40+.5)*540/576)*1632+
+                                      Math.floor((960+dx-96+.5)*1632/1728));
+                for(let t=0;t<3;t++) if(Math.abs(final[k+t]-reference[sample+t])>12)
+                    throw Error('marker colour changed '+[velocity,y,dx,dy,...final.slice(k,k+3),...reference.slice(sample,sample+3)]);
+                if (final[k]<225 || final[k+1]<118 || final[k+2]>85 || y+33>616)
                     throw Error('marker covered '+[velocity,y,dx,dy,...final.slice(k,k+3)]);
             }
             for (let py=298;py<=405;py++) for (let px=292;px<737;px++) {
@@ -1093,6 +1215,8 @@ function render({ scene, shaders }) {
             // Each detail is a crop of the final panel, never a separate
             // drawing of its boundary. All digits on both dials are included.
             const source=document.getElementById('left');
+            const details=canvas(1152,876,'details').getContext('2d');
+            details.drawImage(source,672,193,576,438,0,0,1152,876);
             for(const [name,marks] of [['kmh-ticks',kmh],['rpm-ticks',rpm]]) {
                 const details=canvas(1464,328*marks.length/3,name).getContext('2d');
                 details.fillStyle='#06080c'; details.fillRect(0,0,1464,details.canvas.height);

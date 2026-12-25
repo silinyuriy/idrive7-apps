@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "text_layer.h"
+#include "video_layer.h"
 
 namespace {
 
@@ -238,6 +239,101 @@ crs::Font font_of(const std::vector<std::pair<uint32_t, std::vector<uint8_t>>> &
     return f;
 }
 
+// Fixed phone colours under a neutral silver sector which sweeps past 1.
+// Use the rendering driver's real coherent fetch extension where available.
+void g30_check()
+{
+    const char *extensions = gl<const char *(*)(unsigned)>("glGetString")(0x1f03);
+    bool fetch = extensions && (std::strstr(extensions, "GL_EXT_shader_framebuffer_fetch ") ||
+                                std::strstr(extensions, "GL_ARM_shader_framebuffer_fetch "));
+    const unsigned dial = program(crs::kQuadVertexShader, crs::kDialFragmentShader);
+    const unsigned map = program(crs::kQuadVertexShader, crs::kMaskAtlasFragmentShader);
+    const unsigned block = program(crs::kQuadVertexShader, crs::kMaskBlockFragmentShader);
+    ok("G30 GL: both map programs and dial program linked", dial && map && block);
+    if (!dial || !map || !block) return;
+    const int w = 1728, h = 600;
+    const unsigned target = texture(w, h, GL_RGBA, nullptr);
+    unsigned fbo = 0;
+    gl<void (*)(int, unsigned *)>("glGenFramebuffers")(1, &fbo);
+    gl<void (*)(unsigned, unsigned)>("glBindFramebuffer")(GL_FRAMEBUFFER, fbo);
+    gl<void (*)(unsigned, unsigned, unsigned, unsigned, int)>("glFramebufferTexture2D")(
+        GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
+    const uint8_t grey[6] = {93, 93, 93, 93, 128, 128};
+    texture(2, 3, GL_LUMINANCE, grey);
+    const float mvp[16] = {2,0,0,0, 0,2,0,0, 0,0,1,0, -1,-1,0,1};
+    const float vertices[] = {0,0, 1,0, 0,1, 1,1};
+    auto enable = gl<void (*)(unsigned)>("glEnable");
+    auto disable = gl<void (*)(unsigned)>("glDisable");
+    auto channels = gl<void (*)(unsigned char,unsigned char,unsigned char,unsigned char)>("glColorMask");
+    auto clear = [&](float r, float g, float b) {
+        gl<void (*)(float,float,float,float)>("glClearColor")(r, g, b, 1.0f);
+        gl<void (*)(unsigned)>("glClear")(GL_COLOR_BUFFER_BIT);
+    };
+    auto paint = [&](unsigned prog, float opacity) {
+        gl<void (*)(unsigned)>("glUseProgram")(prog);
+        auto loc = [&](const char *name) { return gl<int (*)(unsigned, const char *)>("glGetUniformLocation")(prog,name); };
+        gl<void (*)(int,int,unsigned char,const float *)>("glUniformMatrix4fv")(loc("u_mvp"),1,0,mvp);
+        gl<void (*)(int,float,float,float,float)>("glUniform4f")(loc("u_mask"),4,1,96,40);
+        gl<void (*)(int,float,float)>("glUniform2f")(loc("u_mask_sz"),w,h);
+        gl<void (*)(int,float,float)>("glUniform2f")(loc("u_size"),2,2);
+        gl<void (*)(int,float)>("glUniform1f")(loc("u_opacity"),opacity);
+        gl<void (*)(unsigned,int,int)>("glDrawArrays")(5,0,4);
+    };
+    gl<void (*)(int,int,int,int)>("glViewport")(0,0,w,h);
+    gl<void (*)(unsigned)>("glEnableVertexAttribArray")(0);
+    gl<void (*)(unsigned)>("glDisableVertexAttribArray")(1);
+    gl<void (*)(unsigned,int,unsigned,unsigned char,int,const void *)>("glVertexAttribPointer")(
+        0,2,GL_FLOAT,0,0,vertices);
+    gl<void (*)(unsigned)>("glBlendEquation")(0x8008); // MAX
+    std::vector<uint8_t> px(w*h*4);
+    auto at = [&](int x, int y) { return px.data()+4*((h-1-(y-40))*w+x-96); };
+    bool covering = true, red = true, marks = true, idle = true;
+    int sample = 0;
+    for (int step=0; step<12; ++step) {
+        const float base = (step==0 ? 10 : 80+10*step)/255.0f;
+        const float fade = step==11 ? 0.0f : 1.0f;
+        disable(GL_BLEND);
+        clear(base,base,base);
+        enable(0x0C11); // scissor
+        gl<void (*)(int,int,int,int)>("glScissor")(1612-96,h-1-(589-40),4,4);
+        clear(1,0.02f,0.08f);
+        gl<void (*)(int,int,int,int)>("glScissor")(1596-96,h-1-(604-40),4,4);
+        clear(1,1,1);
+        disable(0x0C11);
+        channels(1,1,1,0);
+        paint(dial,fade);
+        channels(1,1,1,1);
+        enable(GL_BLEND);
+        paint(map,fade);
+        gl<void (*)(int,int,int,int,unsigned,unsigned,void *)>("glReadPixels")(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,px.data());
+        int orig = (int)std::lround(255*base);
+        if (!fade) idle &= at(1600,590)[0]==orig;
+        else {
+            // Compare to the same neutral phone sample over black. This
+            // separates tone mapping from residual dial colour.
+            if (step==0) sample = at(960,300)[0];
+            covering &= sample >= 92 && sample <= 94;
+            const int expected = fetch || orig<sample ? sample : orig;
+            for (int y=575; y<608; ++y) for (int x=1560; x<1610; ++x) {
+                if (y>=601 && x>=1596 && x<1600) continue;
+                for (int c=0; c<3; ++c) {
+                    const int actual=at(x,y)[c];
+                    if (covering && std::abs(actual-expected)>1)
+                        std::printf("G30 sector %d,%d channel %d got %d expected %d\n",x,y,c,actual,expected);
+                    covering &= std::abs(actual-expected)<=1 && at(x,y)[3]==255;
+                }
+            }
+        }
+        red &= at(1613,588)[0]==255;
+        marks &= at(1597,603)[0]==255 && at(1597,603)[1]==255 && at(1597,603)[2]==255;
+        marks &= at(1600,639)[0]==orig && at(960,100)[0]==orig;
+    }
+    ok(fetch ? "G30 GL: neutral sector absent under road on coherent framebuffer" :
+               "G30 GL: driver without coherent fetch stays on protected MAX",covering);
+    ok("G30 GL: dial needle, light marks, camera, edge and zero opacity",red && marks && idle);
+    ok("G30 GL: no rendering errors",gl<unsigned (*)()>("glGetError")()==0);
+}
+
 }  // namespace
 
 int main()
@@ -329,6 +425,7 @@ int main()
         ok("text GL: a GLES 3 context for the GLSL ES 3.00 shader (CR_REQUIRE_GL)", !std::getenv("CR_REQUIRE_GL"));
         std::printf("skip the GLSL ES 3.00 distance shader: no GLES 3 context\n");
     }
+    g30_check();
     std::printf(failures ? "%d FAILED\n" : "all ok\n", failures);
     return failures ? 1 : 0;
 }

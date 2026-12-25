@@ -100,6 +100,7 @@ struct VideoEdge {
 /* The edge quads' effects: the atlas's colour and the packed blocks'. */
 extern const char *const kEdgeAtlasFragmentShader;
 extern const char *const kEdgeBlockFragmentShader;
+extern const char *const kDialFragmentShader;
 extern const char *const kMaskAtlasFragmentShader;
 extern const char *const kMaskBlockFragmentShader;
 
@@ -163,7 +164,7 @@ public:
      * it), drawn by these effects of the edge shaders above: two quads a
      * kind, over the picture, shown with the atlas or the packed one. True
      * when it changed. A turned layer's edge is drawn unturned. */
-    bool set_edge(const VideoEdge &e, int atlas_effect, int block_effect, int mask_atlas = 0, int mask_block = 0);
+    bool set_edge(const VideoEdge &e, int atlas_effect, int block_effect, int mask_atlas = 0, int mask_block = 0, int dial_fx = 0);
     const VideoEdge &edge() const { return edge_; }
     static const uint32_t kEdgeInset = 2;
 
@@ -301,6 +302,9 @@ private:
     void make_edge_quads();
     void drop_edge_quads();
     int mask_fx_[2] = {0, 0};
+    int dial_fx_ = 0, dial_quad_ = 0;
+    void make_dial_quad();
+    void drop_dial_quad();
     bool masked_quads_ = false;
     void set_mask();
     /* parked_: a failed exact write left the atlas unlike any frame; the
