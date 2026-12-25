@@ -55,13 +55,16 @@ FILES = {
 }
 TAGS = {
     MAPS: {i: i + '@' for i in MAP_IDS},
-    STORE: {i: i + '@' for i in ['robertn_store', 'mgu-store-fonts', 'mgu-store-guard', 'mgu-updater', 'mgu-deploy', 'mgu-render', 'mgu-uplink']},
+    STORE: {i: i + '@' for i in ['robertn_store', 'mgu-store-fonts', 'mgu-store-guard', 'mgu-updater', 'mgu-deploy', 'mgu-render', 'mgu-uplink', 'mgu-python']},
     RGB: {'ambient_rgb': 'v'},
     'freedoom/freedoom': {'freedoom': 'v'},
 }
 # Read dependencies from the tagged release, even if HEAD has moved on.
 RELEASE_FILES = {
-    STORE: {'robertn_store': 'apps/robertn_store/release.json'},
+    STORE: {'robertn_store': 'apps/robertn_store/release.json',
+            'mgu-updater': 'native/mgu-updater/component.json',
+            'mgu-render': 'native/mgu-render/component.json',
+            'mgu-uplink': 'native/mgu-uplink/component.json'},
     MAPS: {'robertn_waze_cluster': 'apps/robertn_waze_cluster/release.json',
            'cluster-render': 'native/cluster-render/component.json',
            'waze-on-cluster': 'native/waze-on-cluster/component.json'},
@@ -177,6 +180,33 @@ def garage_catalog(fetch):
     return products
 
 
+def manifests(repo, sha, fetch):
+    products = {}
+    for name, file in FILES[repo].items():
+        data = fetch(repo + '/contents/' + file + '?ref=' + sha, 'application/vnd.github.raw+json')
+        products[name] = {'version': version(data, name), **dependencies(data)}
+    return products
+
+
+def cockpit_release(source, fetch):
+    # A single release tag covers both the app and its FullView companion.
+    name = 'id7_cockpit_plus'
+    release = stable_tags(COCKPIT, {name: 'v'}, fetch)[name]
+    tag = 'v' + release['version']
+    sha = fetch(COCKPIT + '/commits/' + tag)['sha']
+    require(re.fullmatch('[0-9a-f]{40}', sha), 'Bad release commit for ' + tag)
+    published = manifests(COCKPIT, sha, fetch)
+    require(published[name]['version'] == release['version'], 'Cockpit+ tag mismatch for ' + tag)
+    for key, item in published.items():
+        item.update(release_commit=sha, release=release['release'], published=release['published'])
+        if source[key]['version'] != item['version']:
+            item['source_version'] = source[key]['version']
+        source_requires = source[key].get('requires', {})
+        if source_requires != item.get('requires', {}):
+            item['source_requires'] = source_requires
+    return published
+
+
 def inspect(repo, fetch=github):
     sha = fetch(repo + '/commits/HEAD')['sha']
     require(re.fullmatch('[0-9a-f]{40}', sha), 'Bad commit for ' + repo)
@@ -197,9 +227,9 @@ def inspect(repo, fetch=github):
         versions = stable_tags(repo, TAGS[repo], fetch)
         tagged_dependencies(repo, versions, fetch)
     elif repo in FILES:
-        for name, file in FILES[repo].items():
-            data = fetch(repo + '/contents/' + file + '?ref=' + sha, 'application/vnd.github.raw+json')
-            versions[name] = {'version': version(data, name), **dependencies(data)}
+        versions = manifests(repo, sha, fetch)
+        if repo == COCKPIT:
+            versions = cockpit_release(versions, fetch)
     return {'commit': sha, 'products': versions}
 
 
@@ -230,6 +260,14 @@ def validate(record, local):
         if repo == GARAGE:
             keys = set(GARAGE_IDS)
         require(keys <= item['products'].keys(), 'Missing product: ' + repo)
+        if repo == COCKPIT:
+            app = item['products']['id7_cockpit_plus']
+            tool = item['products']['cockpit-fullview']
+            require(re.fullmatch('[0-9a-f]{40}', app.get('release_commit', '')) and
+                    app['release_commit'] == tool.get('release_commit') and app.get('release') and
+                    app['release'] == tool.get('release'), 'Missing or mixed Cockpit+ release')
+            minimum = app.get('requires', {}).get('cockpit-fullview')
+            require(minimum and semver(tool['version']) >= semver(minimum), 'Incompatible FullView companion')
         for name, product in item['products'].items():
             require(product.get('version'), 'Missing version: ' + name)
             dependencies(product)
@@ -278,7 +316,8 @@ def pinned_sources(root=ROOT):
     base = {'ambient_config': '2.8.24', 'brake_test': '1.5.35', 'car_vitals': '2.28.18',
             'doom': '1.7.34', 'draggy': '2.7.17', 'dtc_scanner': '2.15.10', 'dyno': '1.7.3',
             'edrive': '2.11.26', 'gforce': '1.7.9', 'live_adjustments': '0.9.27',
-            'live_data': '1.2.20', 'redline': '2.2.7', 'service': '1.7.14',
+            # Live Data has only the scale persistence change from 1.2.28.
+            'live_data': '1.2.20', 'redline': '2.2.8', 'service': '1.7.14',
             'warmup': '1.12.15', 'zf8hp': '1.5.23', 'idrive7-renderd': '2.1.20', 'mgu-inputgate': '1.3.0'}
     require(set(base) == set(OWNERS[BASE]), 'Review application and native source pins')
     return {BASE: base, GARAGE: garage, MAPS: maps, COCKPIT: cockpit,

@@ -344,8 +344,8 @@ function draw(cv, t, settings, studio, ui) {
             150
         );
     } else if (panel === 'indicators') {
-        ui.indicatorRows(cv, t, row1, row2);
-        ui.switches(
+        const next = ui.indicatorRows(cv, t, row1, row2);
+        const shiftX = ui.switches(
             cv,
             t,
             row2,
@@ -358,14 +358,14 @@ function draw(cv, t, settings, studio, ui) {
                     'studio_m_indicators_visible',
                 ],
             ],
-            760
+            next
         );
 
         if (items.signals.visible)
             ui.stepButtons(
                 cv,
                 t,
-                1050,
+                shiftX,
                 row2,
                 'hudIndShift',
                 [

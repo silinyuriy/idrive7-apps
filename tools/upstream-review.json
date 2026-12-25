@@ -16,7 +16,7 @@
     "id7_cockpit_plus": "0.9.1030",
     "idrive7-renderd": "2.1.20",
     "live_adjustments": "0.9.36",
-    "live_data": "1.2.25",
+    "live_data": "1.2.26",
     "mgu-inputgate": "1.3.0",
     "p96-renderd": "0.3.8",
     "p96_datalog": "1.3.171",
@@ -26,7 +26,7 @@
     "p96_hud": "0.1.145",
     "p96_lights": "0.6.195",
     "p96_roadconditions": "1.0.56",
-    "redline": "2.2.8",
+    "redline": "2.2.10",
     "robertn_waze_cluster": "0.11.1020",
     "service": "1.7.19",
     "silin-bmw-diag-export": "1.0.0",
@@ -48,18 +48,29 @@
       }
     },
     "Hyperionism/idrive7-cockpit-plus": {
-      "commit": "9d4670ec7f360cd6225aeaa3619efda731510522",
+      "commit": "6ccb7fe288f01e2fc79fe84bbeab54eccc727907",
       "products": {
         "cockpit-fullview": {
-          "version": "1.1.0"
+          "published": "2026-12-25T11:13:06Z",
+          "release": 497242590,
+          "release_commit": "490712ec2450aa985e317c1595baf2d244ce3d83",
+          "requires": {
+            "cluster-render": "0.1.0",
+            "mgu-deploy": "0.7.0",
+            "waze-on-cluster": "0.1.0"
+          },
+          "version": "1.2.24"
         },
         "id7_cockpit_plus": {
+          "published": "2026-12-25T11:13:06Z",
+          "release": 497242590,
+          "release_commit": "490712ec2450aa985e317c1595baf2d244ce3d83",
           "requires": {
-            "cluster-render": "2.9.11",
-            "cockpit-fullview": "1.1.0",
-            "waze-on-cluster": "2.9.8"
+            "cluster-render": "2.9.12",
+            "cockpit-fullview": "1.2.24",
+            "waze-on-cluster": "2.9.15"
           },
-          "version": "0.9.29"
+          "version": "0.10.6"
         }
       }
     },
@@ -82,7 +93,7 @@
       }
     },
     "Paget96/Paget96-Garage": {
-      "commit": "176fca02ad4bcb7c7f4d9a67d1d9f7ac1215b0db",
+      "commit": "7e6c3dad3db1016485ef9123240337d1d5b743c2",
       "products": {
         "p96-renderd": {
           "requires": {
@@ -97,6 +108,7 @@
             "p96-renderd": "0.3.16"
           },
           "sha256": "ad80ba2681f7f128a78d3bfeb1131d4dde738a56a756c9ab57f21d475aef982b",
+          "source_version": "1.3.273",
           "version": "1.3.272"
         },
         "p96_electric": {
@@ -113,6 +125,7 @@
             "p96-renderd": "0.3.16"
           },
           "sha256": "f9de040f31a2c4de9ad71baf6c1ef50feed95f32b9ee55b8c1d85b3f9e75b802",
+          "source_version": "1.2.224",
           "version": "1.2.223"
         },
         "p96_health": {
@@ -179,14 +192,14 @@
       }
     },
     "cauliflowermossgrape/idrive7-apps": {
-      "commit": "22643d82ee609c4db9fac2f11decfc7f1cbc0e60",
+      "commit": "d44cbdc95b8ecc5a90b8367e3384ae2f75c5a799",
       "products": {
         "ambient_config": {
           "requires": {
             "idrive7-renderd": "2.1.18",
             "mgu-inputgate": "1.1.0"
           },
-          "version": "2.8.33"
+          "version": "2.8.34"
         },
         "brake_test": {
           "requires": {
@@ -259,7 +272,7 @@
             "idrive7-renderd": "2.1.18",
             "mgu-inputgate": "1.1.0"
           },
-          "version": "1.2.27"
+          "version": "1.2.28"
         },
         "mgu-inputgate": {
           "version": "1.3.1"
@@ -268,7 +281,7 @@
           "requires": {
             "idrive7-renderd": "2.1.15"
           },
-          "version": "2.2.7"
+          "version": "2.2.9"
         },
         "service": {
           "requires": {
@@ -369,17 +382,26 @@
       }
     },
     "robertnisipeanu/mgu-store": {
-      "commit": "488c32c1208efd505eccaa4302e05ef92f22087c",
+      "commit": "23fb7c28fb5717b02326ab0ed5beb3bf633917ff",
       "products": {
         "mgu-deploy": {
-          "published": "2026-12-22T08:06:10Z",
-          "release": 492452115,
-          "version": "0.8.51"
+          "published": "2026-12-24T20:16:08Z",
+          "release": 496569512,
+          "version": "0.8.53"
+        },
+        "mgu-python": {
+          "published": "2026-12-24T20:16:01Z",
+          "release": 496569401,
+          "version": "1.0.4"
         },
         "mgu-render": {
-          "published": "2026-12-24T09:48:11Z",
-          "release": 495912637,
-          "version": "0.8.4"
+          "published": "2026-12-24T12:52:43Z",
+          "release": 496112134,
+          "release_commit": "b999d90b798d63bcbd360b561b4483a778a4b504",
+          "requires": {
+            "mgu-deploy": "0.6.9"
+          },
+          "version": "0.8.5"
         },
         "mgu-store-fonts": {
           "published": "2026-12-19T20:45:29Z",
@@ -392,13 +414,22 @@
           "version": "1.0.0"
         },
         "mgu-updater": {
-          "published": "2026-12-22T08:06:07Z",
-          "release": 492452049,
-          "version": "0.8.96"
+          "published": "2026-12-24T20:16:04Z",
+          "release": 496569458,
+          "release_commit": "23fb7c28fb5717b02326ab0ed5beb3bf633917ff",
+          "requires": {
+            "mgu-deploy": "0.8.49",
+            "mgu-python": "1.0.2"
+          },
+          "version": "0.8.97"
         },
         "mgu-uplink": {
           "published": "2026-12-23T18:34:33Z",
           "release": 495049585,
+          "release_commit": "8ce0caf70da1b34b8d794b99980497245caf7d90",
+          "requires": {
+            "mgu-updater": "0.8.84"
+          },
           "version": "0.7.34"
         },
         "robertn_store": {

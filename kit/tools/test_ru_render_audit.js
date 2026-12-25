@@ -335,9 +335,25 @@ hu.ui.text=function(name,value){
                 await hu.loopFn();
                 if (!capture(key, presented)) errors.push('No frame after ' + key);
             };
+            await click('studio_profile_sport');
+            await click('studio_tab_indicators');
+            await click('studio_hudIndMiddle_clocktemp');
+            await click('studio_clock_unit');
+            await click('studio_clock_colour');
+            await click('studio_clock_colour');
+            await click('studio_hudIndMiddle_clock');
+            await click('studio_hudIndMiddle_frost');
+            await click('studio_hudIndMiddle_off');
+            await click('studio_hudIndMiddle_hold');
             await click('studio_profile_m');
             for (const name of ['alerts', 'tyres', 'indicators', 'place', 'readouts']) {
                 await click('studio_tab_' + name);
+                if (name === 'indicators') {
+                    await click('studio_hudIndMiddle_clocktemp');
+                    await click('studio_step_hudIndShift_b');
+                    await click('studio_m_indicators_visible');
+                    await click('studio_m_indicators_visible');
+                }
             }
             await click('studio_mmode_hide');
             await click('studio_mmode_custom');

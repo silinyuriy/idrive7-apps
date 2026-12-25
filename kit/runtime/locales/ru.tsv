@@ -4430,3 +4430,10 @@ Grade	Оценка
 Arrows	Стрелки
 Also	Ещё
 {0} px	{0} пикс.
+Time and outside temperature	Время и температура за бортом
+Time + °	Время и °
+Time: white	Часы белые
+Time: grey	Часы серые
+Time: as arrows	В цвет стрелок
+A sample: the left turn signal and the time and the outside temperature	Левый поворотник · часы и температура за бортом
+A sample: the left turn signal and the time and the outside temperature  ·  your car blinks every {0} ms	Левый поворотник · часы и температура за бортом · период мигания {0} мс

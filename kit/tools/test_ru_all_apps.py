@@ -78,7 +78,8 @@ PROFILES = {
     'live_data': {'developer': {'advanced': True, 'hunter': True, 'details': True}},
     'service': {'diagnostics': {'diagPage': True}},
     'redline': {'m-hud': {'hud': 'on', 'hudAll': True, 'hudMEnabled': True,
-                           'hudMMode': 'custom', 'hudNav': 'route', 'hudShowIat': True}},
+                           'hudMMode': 'custom', 'hudNav': 'route', 'hudShowIat': True,
+                           'hudBlindSeen': True, 'hudIndicators': True}},
 }
 
 # Reviewed names from System Monitor's fictional SampleSampler, plus its two
@@ -103,6 +104,8 @@ REVIEWED_IDENTIFIERS = {
 # BMW mode names and Store components in translated HUD texts, checked as exact
 # pairs so a changed message or an untranslated English sentence still fails.
 REVIEWED_HUD_MESSAGES = {
+    'A sample: the left turn signal and Auto Hold holding':
+        'Пример с левым поворотником и активной системой Auto Hold',
     'SPORT and TRACK  ·  Simulated display  ·  Positions are approximate':
         'SPORT и TRACK · Пример расположения элементов',
     'BMW HUD only in SPORT and TRACK':

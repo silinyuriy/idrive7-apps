@@ -42,6 +42,17 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Missing product|Untracked release dependency'):
             review.validate(snapshot, review.local_catalog())
 
+    def test_native_release_dependencies(self):
+        for component, dependency in (('mgu-updater', 'mgu-python'), ('mgu-uplink', 'mgu-updater'),
+                                      ('mgu-render', 'mgu-deploy')):
+            with self.subTest(component=component):
+                snapshot = review.read(review.SNAPSHOT)
+                products = snapshot['sources'][review.STORE]['products']
+                self.assertIn(dependency, products[component]['requires'])
+                products[dependency]['version'] = '0.0.0'
+                with self.assertRaisesRegex(ValueError, 'Incompatible release dependency ' + dependency):
+                    review.validate(snapshot, review.local_catalog())
+
     def test_tagged_dependencies_use_tag_commit(self):
         def fetch(path, *args):
             if path == review.STORE + '/commits/robertn_store@0.9.64':
@@ -50,7 +61,8 @@ class ReviewTests(unittest.TestCase):
             return {'requires': {'mgu-store-guard': '1.0.0'}}
 
         products = {'robertn_store': {'version': '0.9.64'}}
-        review.tagged_dependencies(review.STORE, products, fetch)
+        with patch.dict(review.RELEASE_FILES, {review.STORE: {'robertn_store': 'apps/robertn_store/release.json'}}):
+            review.tagged_dependencies(review.STORE, products, fetch)
         self.assertEqual(products['robertn_store']['release_commit'], 'b' * 40)
         self.assertEqual(products['robertn_store']['requires'], {'mgu-store-guard': '1.0.0'})
 
@@ -60,6 +72,39 @@ class ReviewTests(unittest.TestCase):
             base = review.pinned_sources()[review.BASE][name]
             sources[review.BASE]['products'][name]['version'] = '99.0.0'
             self.assertIn((review.BASE, name, base, '99.0.0'), list(review.pending(sources)))
+
+    def test_cockpit_release_has_its_own_companion_and_dependencies(self):
+        def fetch(path, *args):
+            if path.endswith('/commits/HEAD'):
+                return {'sha': 'a' * 40}
+            if '/releases?' in path:
+                return [dict(tag_name='v1.0.0', id=3, published_at='stamp', draft=False, prerelease=False)]
+            if path.endswith('/commits/v1.0.0'):
+                return {'sha': 'b' * 40}
+            source = path.endswith('ref=' + 'a' * 40)
+            self.assertTrue(source or path.endswith('ref=' + 'b' * 40))
+            name = path.split('/')[-2]
+            ver = '2.0.0' if source else '1.0.0'
+            deps = {'cockpit-fullview': ver} if name == 'id7_cockpit_plus' else {}
+            return {'id': name, 'version': ver, 'requires': deps}
+
+        result = review.inspect(review.COCKPIT, fetch)
+        self.assertEqual(result['commit'], 'a' * 40)
+        app = result['products']['id7_cockpit_plus']
+        self.assertEqual(app['source_requires']['cockpit-fullview'], '2.0.0')
+        self.assertEqual(app['requires']['cockpit-fullview'], '1.0.0')
+        self.assertEqual(result['products']['cockpit-fullview']['release_commit'], 'b' * 40)
+        self.assertEqual(result['products']['cockpit-fullview']['source_version'], '2.0.0')
+
+    def test_cockpit_mixed_release_rejected(self):
+        snapshot = review.read(review.SNAPSHOT)
+        tool = snapshot['sources'][review.COCKPIT]['products']['cockpit-fullview']
+        tool['version'] = '0.0.0'
+        with self.assertRaisesRegex(ValueError, 'Incompatible FullView'):
+            review.validate(snapshot, review.local_catalog())
+        del tool['release_commit']
+        with self.assertRaisesRegex(ValueError, 'mixed Cockpit'):
+            review.validate(snapshot, review.local_catalog())
 
     def test_garage_release_stays_distinct_from_source(self):
         published = {name: {'version': '1.0.0'} for name in review.GARAGE_IDS}

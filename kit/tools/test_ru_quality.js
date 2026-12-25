@@ -25,6 +25,11 @@ try {
     const words = JSON.parse(fs.readFileSync(path.join(root, 'locales/ru.json'), 'utf8'));
     fs.writeFileSync(path.join(tmp, 'locale.json'), JSON.stringify({language:'ru',strings:words}));
     const {t, plural, format, displayUnit} = require(path.join(tmp, 'i18n.js'));
+    const clockTemp = 'A sample: the left turn signal and the time and the outside temperature';
+    const clockTempRu = 'Левый поворотник · часы и температура за бортом';
+    assert.strictEqual(t(clockTemp), clockTempRu);
+    assert.strictEqual(t(format(clockTemp + '  ·  your car blinks every {0} ms', 640)),
+        clockTempRu + ' · период мигания 640 мс');
     const expected = {
         'Stop all':'Остановить всё',
         'Could not read drive-04.log: EIO':'Не удалось прочитать drive-04.log: EIO',
