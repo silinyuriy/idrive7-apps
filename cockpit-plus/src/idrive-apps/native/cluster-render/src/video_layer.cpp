@@ -185,14 +185,21 @@ float g30Mask(float ax, float wy, float fPx, out float rimDist) {
         float corner = (y - wy) * inversesqrt(1.0 + slope*slope);
         arc = mix(arc, corner, smoothstep(187.0, 221.0, px));
     }
-    // The reference by 7 is 12 px along the normal. Centre the
-    // antialias footprint there, independently of the bezel option.
+    // The reference by 7/270 is already on the tip. Between 6/240
+    // and 5/210 the stock bezel turns later than the cubic above.
+    // Correct along the normal, with zero slope at both joins.
+    float shoulder = smoothstep(-30.0,205.0,diag) *
+                     (1.0-smoothstep(205.0,475.0,diag)) *
+                     (1.0-smoothstep(208.0,290.0,wy));
+    // Both zero ticks protrude another 5 px. Only the side shelves
+    // rise; the centre and the camera cutout keep their registration.
+    float inset = 12.0 - 8.5*shoulder + 5.0*smoothstep(559.0,633.0,wy);
     float soft = solid ? 1.5 : 1.75 + 0.020 * fPx;
     soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
                1.0 - smoothstep(20.0,42.0,housing)));
-    float rim = smin_m(arc - 12.0 + 0.5 * soft, housing - 2.0, 14.0);
+    float rim = smin_m(arc - inset + 0.5 * soft, housing - 2.0, 14.0);
     // The centre still meets the factory silver bevel at y=622.
-    float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 16.75);
+    float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 11.75);
     rim = min(rim, 622.0 + rise - wy);
     rimDist = arc;
     return smoothstep(0.0, soft, rim);
@@ -201,7 +208,48 @@ float g30Mask(float ax, float wy, float fPx, out float rimDist) {
 float luma(vec3 c) {
     return dot(c, vec3(0.299, 0.587, 0.114));
 }
-vec4 g30Colour(vec3 colour, float ax, float wy, float fade, float detail) {
+// Average the two darkest neighbours, including adjacent samples at
+// bends. A single dark neighbour on a light field must not be enough.
+float roadBackground(vec2 x, vec2 y) {
+    float side = min(x.x,x.y) + min(y.x,y.y);
+    return 0.5*min(side,min(x.x+x.y,y.x+y.y));
+}
+// Reserve contrast around the actual BMW readings, including their
+// alternate positions, without dimming a whole side of the display.
+// This weight only affects detail recovery, never coverage or flat RGB.
+float reading(vec2 p, vec2 lo, vec2 hi) {
+    vec2 gap = max(max(lo-p,p-hi),0.0);
+    return 1.0-smoothstep(0.0,24.0,length(gap));
+}
+float g30Road(vec2 p) {
+    // Inside edges of the scale labels on the two calibrated dials.
+    float ax = abs(p.x-960.0);
+    float span = 198.0 + 130.0*smoothstep(112.0,135.0,p.y)
+                       + 125.0*smoothstep(136.0,167.0,p.y)
+                       + 82.0*smoothstep(174.0,207.0,p.y)
+                       + 63.0*smoothstep(216.0,245.0,p.y)
+                       + 72.0*smoothstep(272.0,309.0,p.y);
+    span -= 30.0*smoothstep(423.0,485.0,p.y);
+    float guard;
+    if (p.x < 960.0) {
+        // Speed with underline, sign, lower scale and unit.
+        guard = reading(p,vec2(292.0,298.0),vec2(737.0,427.0));
+        guard = max(guard,reading(p,vec2(478.0,532.0),vec2(622.0,636.0)));
+        guard = max(guard,reading(p,vec2(398.0,605.0),vec2(523.0,637.0)));
+        guard = max(guard,reading(p,vec2(302.0,568.0),vec2(480.0,604.0)));
+    } else {
+        // G30 M puts the gear below the silver rail. The right-hand
+        // widget is absent; the full route can cross that space.
+        // Leave contrast at Start/Stop, the unit, 0, 1 and the foot.
+        span += 11.0*smoothstep(363.0,410.0,p.y) + 28.0*smoothstep(473.0,503.0,p.y);
+        guard = reading(p,vec2(1300.0,546.0),vec2(1516.0,637.0));
+        guard = max(guard,reading(p,vec2(1572.0,540.0),vec2(1623.0,582.0)));
+        guard = max(guard,reading(p,vec2(1516.0,580.0),vec2(1637.0,633.0)));
+    }
+    return (1.0-smoothstep(span-26.0,span,ax))*(1.0-guard);
+}
+vec4 g30Colour(vec3 colour, float wx, float wy, float fade, float detail) {
+    float ax = abs(wx - 960.0);
     vec3 ink = clamp(colour, 0.0, 1.0);
     float lum = luma(ink);
     // Keep a single response across the width of the display. A
@@ -209,13 +257,10 @@ vec4 g30Colour(vec3 colour, float ax, float wy, float fade, float detail) {
     float hi = max(lum - 0.365, 0.0);
     float tone = lum - hi + 0.13*hi;
     vec3 target = ink * (tone / max(lum, 0.001));
-    // Use the luminance of the surrounding street to preserve
-    // lettering against a dark background. Do not light up the
-    // pale side of a dark line or introduce a central bright band.
-    float lane = 1.0 - smoothstep(175.0, 222.0, ax);
-    float chroma = max(ink.r,max(ink.g,ink.b))-min(ink.r,min(ink.g,ink.b));
-    float text = 1.0 - smoothstep(0.20,0.42,chroma);
-    float accent = smoothstep(0.05, 0.23, detail) * lane * text;
+    // Compare with the road surround, not the hue of a label. A
+    // navigation line can be white, green, yellow or red in one frame.
+    float accent = 0.0;
+    if (detail > 0.04) accent = smoothstep(0.04,0.19,detail) * g30Road(vec2(wx,wy));
     // The marker spans amber to yellow. Keep its gradient and edges,
     // including the darker, antialiased edge pixels.
     float amber = smoothstep(0.06,0.22,ink.g-ink.b) *
@@ -261,11 +306,11 @@ void main() {
         // A broad white line can sit inside a green navigation ribbon.
         // Look past it on the cross axis so its centre stays connected.
         // Clamp vertically inside Y, above the U and V planes.
-        vec2 tx = vec2(19.0 / u_size.x, 0.0);
-        float horizontal = texture2D(u_image, uv - tx).r + texture2D(u_image, uv + tx).r;
-        float vertical = texture2D(u_image, vec2(uv.x, max(uv.y - 19.0/th, 0.5/th))).r;
-        vertical += texture2D(u_image, vec2(uv.x, min(uv.y + 19.0/th, (u_size.y - 0.5)/th))).r;
-        float back = 0.5 * min(horizontal,vertical);
+        vec2 tx = vec2(28.0 / u_size.x, 0.0);
+        vec2 hx = vec2(texture2D(u_image,uv-tx).r,texture2D(u_image,uv+tx).r);
+        vec2 hy = vec2(texture2D(u_image,vec2(uv.x,max(uv.y-28.0/th,0.5/th))).r,
+                       texture2D(u_image,vec2(uv.x,min(uv.y+28.0/th,(u_size.y-0.5)/th))).r);
+        float back = roadBackground(hx,hy);
         detail = (y - back) * (1.0 - smoothstep(0.61,0.86,back));
         y += clamp(0.26 * edge, -0.035, 0.04);
     }
@@ -280,7 +325,7 @@ void main() {
             float rimDist;
             float fade = u_opacity * g30Mask(ax, wy, fPx, rimDist);
             if (fade <= 0.002) discard;
-            gl_FragColor = g30Colour(rgb, ax, wy, fade, detail);
+            gl_FragColor = g30Colour(rgb, wx, wy, fade, detail);
             return;
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
@@ -382,14 +427,12 @@ void main() {
             float rimDist;
             float fade = u_opacity * g30Mask(ax, wy, fPx, rimDist);
             if (fade <= 0.002) discard;
-            float detail = 0.0;
-            if (ax < 222.0) {
-                float horizontal = nearLight(blk-vec2(5.0,0.0),tex) + nearLight(blk+vec2(5.0,0.0),tex);
-                float vertical = nearLight(blk-vec2(0.0,5.0),tex) + nearLight(blk+vec2(0.0,5.0),tex);
-                float back = 0.5 * min(horizontal,vertical);
-                detail = (luma(c) - back) * (1.0 - smoothstep(0.61,0.86,back));
-            }
-            gl_FragColor = g30Colour(c, ax, wy, fade, detail);
+            // Match the atlas's 28-pixel cross in four-pixel blocks.
+            vec2 hx = vec2(nearLight(blk-vec2(7.0,0.0),tex),nearLight(blk+vec2(7.0,0.0),tex));
+            vec2 hy = vec2(nearLight(blk-vec2(0.0,7.0),tex),nearLight(blk+vec2(0.0,7.0),tex));
+            float back = roadBackground(hx,hy);
+            float detail = (luma(c) - back) * (1.0 - smoothstep(0.61,0.86,back));
+            gl_FragColor = g30Colour(c, wx, wy, fade, detail);
             return;
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
@@ -456,6 +499,32 @@ uniform vec4 u_mask;
 uniform vec2 u_mask_sz;
 varying vec2 v_uv;
 // G30_SHARED
+// The thin ends of BMW's ticks are neutral grey, just like the
+// moving backing. Retain the original pixels near their axes. This
+// pass never synthesises ink and cannot alter coverage of the map.
+float tickDistance(vec2 p, vec2 a, vec2 b) {
+    vec2 v = b-a;
+    return length((p-a)-v*clamp(dot(p-a,v)/dot(v,v),0.0,1.0));
+}
+float stockDetail(vec2 p) {
+    // At rest the metal foot runs from the 0 mark to just below 1.
+    // Feather the retention above its lip, inside the moving sector.
+    float lip = 577.0 + 0.34 * max(p.x-1534.0,0.0);
+    float foot = smoothstep(lip-14.0,lip,p.y);
+    float t = tickDistance(p,vec2(1674.0,592.0),vec2(1599.0,565.0));
+    t = min(t,tickDistance(p,vec2(1765.0,474.0),vec2(1683.0,452.0)));
+    t = min(t,tickDistance(p,vec2(1814.0,334.0),vec2(1736.0,334.0)));
+    t = min(t,tickDistance(p,vec2(1739.0,220.0),vec2(1665.0,242.0)));
+    t = min(t,tickDistance(p,vec2(1624.0,130.0),vec2(1563.0,166.0)));
+    // The thin anti-aliased rims of the digits also fall in the
+    // midtone range. Follow the measured positions on both layouts.
+    t = min(t, tickDistance(p,vec2(1590.0,560.0),vec2(1605.0,563.0))-13.0);
+    t = min(t, tickDistance(p,vec2(1660.0,443.0),vec2(1674.0,454.0))-13.0);
+    t = min(t, tickDistance(p,vec2(1699.0,340.0),vec2(1712.0,344.0))-13.0);
+    t = min(t, tickDistance(p,vec2(1630.0,235.0),vec2(1663.0,253.0))-13.0);
+    t = min(t, tickDistance(p,vec2(1537.0,175.0),vec2(1568.0,180.0))-13.0);
+    return max(foot,1.0-smoothstep(9.0,15.0,t));
+}
 void main() {
 #ifdef DIAL_PIXEL
     vec2 p = u_mask.zw + v_uv * u_mask_sz;
@@ -478,7 +547,9 @@ void main() {
     // Keep cool antialiasing on white scale marks. Near-black pixels
     // mixed into the moving grey fill can still have a slight blue cast.
     if (pixel.b > pixel.r + 0.01 && hi > 0.35) discard;
-    gl_FragColor = vec4(0.0);
+    float retain = stockDetail(p);
+    if (retain >= 1.0) discard;
+    gl_FragColor = vec4(pixel*retain,0.0);
 #else
     gl_FragColor = vec4(0.0);
     discard;

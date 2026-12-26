@@ -287,7 +287,7 @@ void g30_check()
     gl<void (*)(unsigned)>("glBlendEquation")(0x8008); // MAX
     std::vector<uint8_t> px(w*h*4);
     auto at = [&](int x, int y) { return px.data()+4*((h-1-(y-40))*w+x-96); };
-    bool covering = true, red = true, marks = true, idle = true;
+    bool detail = true, covering = true, red = true, marks = true, idle = true;
     int sample = 0;
     for (int step=0; step<12; ++step) {
         const float base = (step==0 ? 10 : 80+10*step)/255.0f;
@@ -314,8 +314,13 @@ void g30_check()
             if (step==0) sample = at(960,300)[0];
             covering &= sample >= 92 && sample <= 94;
             const int expected = fetch || orig<sample ? sample : orig;
-            for (int y=575; y<608; ++y) for (int x=1560; x<1610; ++x) {
-                if (y>=601 && x>=1596 && x<1600) continue;
+            // Neutral, dim and antialiased BMW detail is just as
+            // important as full-white ink. Probe a portion of each
+            // inward stroke and the metal foot below the idle pointer.
+            const int tips[][2]={{1645,582},{1735,467},{1780,334},{1708,228},{1597,147},{1558,614},{1601,618}};
+            for (const auto& tip : tips) for (int c=0;c<3;c++)
+                detail &= std::abs(at(tip[0],tip[1])[c]-std::max(orig,sample))<=1;
+            for (int y=535; y<547; ++y) for (int x=1634; x<1650; ++x) {
                 for (int c=0; c<3; ++c) {
                     const int actual=at(x,y)[c];
                     if (covering && std::abs(actual-expected)>1)
@@ -330,6 +335,7 @@ void g30_check()
     }
     ok(fetch ? "G30 GL: neutral sector absent under road on coherent framebuffer" :
                "G30 GL: driver without coherent fetch stays on protected MAX",covering);
+    ok("G30 GL: mid-grey tick tips and silver foot under 0 and 1",detail);
     ok("G30 GL: dial needle, light marks, camera, edge and zero opacity",red && marks && idle);
     ok("G30 GL: no rendering errors",gl<unsigned (*)()>("glGetError")()==0);
 }

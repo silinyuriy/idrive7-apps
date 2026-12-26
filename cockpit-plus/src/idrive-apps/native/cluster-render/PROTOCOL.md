@@ -932,31 +932,36 @@ texel. Both shaders evaluate the contour in panel pixels independently
 of this texture transform. In 2.9.1025 the G30 camera profile has sloping
 sides tangent to 42 px fillets centred at (960 ± 161.30, 94). The flat
 part ends at y=136 with a further 2 px margin. Below the two dial zeroes
-the edge follows the short tick tips at y=638. The bevel runs
-from approximately x=728 to x=752 on the left and is reflected about x=960 on the
+the edge follows the short tick tips at y=633. The bevel runs
+from approximately x=735 to x=752 on the left and is reflected about x=960 on the
 right. The centre meets the silver trim at y=622. There is no speed sign cutout.
 
-In 2.9.1026 mode 4 uses one signed distance function on both paths.
-It traces the stationary scale marks with a nominal normal inset of 12 px
-as measured at 7. Both lower corners keep the same inset. The wide frame
-(mask_feather=1) has 1.5 px antialiasing. Other values select up to 5 px
-of smoothing. No speed, engine RPM, needle or video sample enters the mask.
+In 2.9.1027 both mode 4 paths share the same signed distance function.
+The nominal 12 px inset at 7 and 270 tapers on the upper shoulders to
+meet the tips near 6/240 and 5/210. Both lower corners rise by up to
+5 px to clear the fixed zero ticks. The wide frame (mask_feather=1)
+has 1.5 px antialiasing. Other values select up to 5 px of smoothing.
+No speed, RPM, needle position or video sample enters the mask.
 
-The atlas and motion paths use one highlight curve across the screen.
-They protect thin bright details against a darker local background in the
-clear centre lane and keep yellow to orange gradients near the vehicle.
-The atlas takes its luma taps only from the Y plane. The motion path
-estimates contrast from nearby RGB565 endpoints. No day or night switch
-is involved. MAX ignores blend factors, so fade both RGB and alpha.
-The panel alpha remains 0.22 at full opacity for separate surface devices.
+Both paths compare bright details to the mean of the two darkest of
+four neighbours at a distance of 28 source pixels. The atlas samples
+the Y plane only. The motion path estimates contrast from nearby RGB565
+endpoints seven blocks away. Restore colour on high-contrast routes and
+turn arrows across the usable map, reserving contrast near the gauge
+readings and the lower status area. The amber marker keeps its gradient.
+There is no day or night switch. MAX ignores blend factors, so fade both
+RGB and alpha. Panel alpha remains 0.22 at full opacity for separate
+surface devices.
 
 On an admitted G30 host only, an optional pass runs before MAX. It reads
 the existing pixel on a coherent shared framebuffer via
 GL_EXT_shader_framebuffer_fetch or GL_ARM_shader_framebuffer_fetch.
-It clears RGB on neutral midtones in the fixed tachometer track under
-fully opaque video, leaving alpha, bright ink, saturated needles and the
-lower readout alone. The following MAX pass fills those pixels from the
-map. No stencil writes, CPU readback or change to BMW scene order occurs.
+It attenuates neutral midtones in the moving backing under fully opaque
+video. Fixed regions retain the tapered ticks, antialiased digit edges
+and the silver foot between 0 and 1. The pass leaves saturated needles,
+bright ink, alpha and the lower readout alone. It never draws replacement
+marks or moves the map. MAX then combines the result with the video.
+No stencil writes, CPU readback or change to BMW scene order occurs.
 Disable this pass if the effect or its quad is unavailable. Unsupported
 GPUs discard every fragment. With separate surfaces or no coherent fetch,
 MAX alone cannot distinguish the metallic sector from a bright marking.

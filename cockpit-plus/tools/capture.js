@@ -44,7 +44,7 @@ async function capture() {
         await page.setContent('<style>body{margin:0;background:#030609}canvas{display:block}</style><main></main>');
 
         const result = await page.evaluate(render, { scene, shaders });
-        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : [],scene.modes.left ? ['left','directions','kmh-ticks','rpm-ticks','sweep','fallback','details'] : []) : ['tall']) : [])) {
+        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : [],scene.modes.left ? ['left','route','directions','kmh-ticks','rpm-ticks','sweep','fallback','details'] : []) : ['tall']) : [])) {
             await page.locator('#' + id).screenshot({ path: path.join(out, id + '.png') });
         }
         if (scene.mapsPanel && scene.modes.left && scene.tall) {
@@ -96,7 +96,7 @@ function render({ scene, shaders }) {
 
     // A test street grid and a synthetic phone feed, no baked-in navigation cards.
     let pinY=430;
-    function frame(light, crossing, left) {
+    function frame(light, crossing, left, turn) {
         const W=1632,H=720;
         const map = canvas(W, H).getContext('2d');
         box(map, 0, 0, W, H, 0, light ? '#e7eaed' : gradient(map, '#253b55', '#162840', 0, H));
@@ -147,19 +147,28 @@ function render({ scene, shaders }) {
         }
         street(582, 226, 'бульвар Мира', -.18);
         if (left) street(532, 173, 'Заозёрная ул.', -.055);
-        else street(842, 148, scene.mapsPanel ? 'Невский проспект' : 'ул. Садовая', -.085);
+        else if(!turn) street(842, 148, scene.mapsPanel ? 'Невский проспект' : 'ул. Садовая', -.085);
         street(566, 326, 'Лесной пр-т', -.16);
-        street(732, 279, 'ул. Мостовая', -.16);
-        if (!left) street(418, 155, 'набережная', .18);
+        if (!turn) street(732, 279, 'ул. Мостовая', -.16);
+        if (!left && !turn) street(418, 155, 'набережная', .18);
         const route = left ? 'M652 304 L649 201 Q650 185 631 187 L588 188 Q566 190 535 200 L-45 316' :
             'M652 304 L649 201 Q648 187 666 185 L870 166 Q902 163 916 141 L1040 -20';
         // Input pixels only. The client never places a substitute GPS pin.
         const yellow=scene.mapsPanel && pinY>500;
-        line(map, route, yellow?'#155535':'#003a87',15);
-        line(map, route, yellow?'#69dc42':'#07cdff',10);
-        line(map, route, yellow?'#a1f858':'#7cefff',3);
-        line(map, left ? 'M649 227 L649 201 Q650 185 631 187 L590 188 M601 178 L590 188 L601 198' :
-            'M649 227 L649 200 Q648 187 666 185 L710 181 M699 171 L710 181 L701 192', '#fff', 5);
+        if (!turn) {
+            line(map, route, yellow?'#155535':'#003a87',15);
+            line(map, route, yellow?'#69dc42':'#07cdff',10);
+            line(map, route, yellow?'#a1f858':'#7cefff',3);
+            line(map, left ? 'M649 227 L649 201 Q650 185 631 187 L590 188 M601 178 L590 188 L601 198' :
+                'M649 227 L649 200 Q648 187 666 185 L710 181 M699 171 L710 181 L701 192', '#fff', 5);
+        } else {
+            // Multicolour route, white turn arrow above 1 and a
+            // light street label in the former widget reservation.
+            line(map,'M652 304 L652 280 Q652 270 664 270 L1014 270 Q1046 270 1032 241 L920 100','#95ea29',18);
+            line(map,'M1022 229 L920 100','#ffdf20',18);
+            line(map,'M999 270 L1020 270 Q1046 270 1032 244 L1015 224 M1017 240 L1015 224 L1031 229','#fff',7);
+            street(871,249,'Солнечная ул.',0);
+        }
         if (yellow) {
             const arrow = new Path2D('M652 280 L671 322 L652 314 L633 322 Z');
             map.strokeStyle='#1b2230'; map.lineJoin='round'; map.lineWidth=7; map.stroke(arrow);
@@ -225,8 +234,12 @@ function render({ scene, shaders }) {
     // including the spaces between digits and the alternate calibration.
     const dialBoxes = [...speedBoxes(kmh), ...speedBoxes(kmhRef),
         ...rpm.concat(rpmRef).map(([x,y])=>[x-18,y-18,36,36])];
-    const readouts = [...dialBoxes,[292,298,445,129],[1205,298,407,129],[1414,264,139,36],
-        [478,532,144,104],[1420,514,137,122],[398,605,125,32],[1300,605,177,32]];
+    // FullView M has its gear below the map. Retain the alpha check
+    // over the entire legacy widget, but test the contrast of the real
+    // readings and require the open part to retain route colour.
+    const readouts = [...dialBoxes,[292,298,445,129],[478,532,144,104],
+        [398,605,125,32],[1300,546,216,91],[1516,580,121,53]];
+    const alphaAreas = [...readouts,[1205,298,407,129],[1414,264,139,36],[1420,514,137,122]];
     // These parts of the instrument graphics must be unchanged, even after
     // drawing the turn card and the trip pill.
     const protectedAreas = [[96,640,1728,80],[752,622,416,18]];
@@ -260,6 +273,21 @@ function render({ scene, shaders }) {
         }
         return guardedPixels.length;
     }
+    // Signed depth of the short tick tips along the *reference* spline's
+    // inward normals. The reference spline cuts inside the physical bezel
+    // near 210/240. Interpolate between landmarks from the two dial photos.
+    function tipDepth(x,y) {
+        const d=Math.min(x,1919-x)-y;
+        const landmarks = y>=290 ? [[290,12],[559,12],[586,13],[612,16],[650,17]]
+            : [[-999,12],[-40,12],[30,11],[82,9],[145,5],[202,4],
+               [246,4],[305,6],[340,8],[382,10],[445,12],[800,12]];
+        const v=y>=290 ? y : d;
+        for(let i=1;i<landmarks.length;i++) {
+            const [a,u]=landmarks[i-1],[b,w]=landmarks[i];
+            if(v<=b) return u+(w-u)*(v-a)/(b-a);
+        }
+        throw Error('outside sampled bezel '+[x,y]);
+    }
     function checkContour(alpha,width) {
         if (width===1) {
             // Trace subpixel coverage around both lateral joins, including
@@ -285,8 +313,8 @@ function render({ scene, shaders }) {
             const first=ray.findIndex(([x,y])=>alpha(x,y)>=26);
             nearest=Math.min(nearest,first);
             const [x,y]=ray[0];
-            // One range for both scales, even on the turn at 1/30.
-            const low=11, high=14;
+            const depth=tipDepth(x,y);
+            const low=Math.round(depth)-1, high=Math.round(depth)+2;
             if(first<low || first>high) throw Error('margin at bezel '+[x,y,first,width,low,high]);
             reach=Math.max(reach,first);
         }
@@ -307,7 +335,7 @@ function render({ scene, shaders }) {
                 }
                 prev=a;
             }
-            if (spans>2 || (y>=65 && y<=637 && !spans)) throw Error('split or missing row '+[y,spans,width]);
+            if (spans>2 || (y>=65 && y<=632 && !spans)) throw Error('split or missing row '+[y,spans,width]);
         }
         let lastHalf=230;
         for(let y=68;y<=137;y++) {
@@ -324,9 +352,9 @@ function render({ scene, shaders }) {
         }
         for(let x=799;x<=1120;x++)
             if(alpha(x,137) || !alpha(x,139)) throw Error('lower camera lip '+[x,width]);
-        // The edge meets the lower tick tips near y=638. From there the edge
+        // The edge meets the lower tick tips near y=633. From there the edge
         // follows the upper side of the silver trim, including both bends.
-        for(const [x,edge] of [[245,589],[267,612],[295,632],[315,638],[330,638],[360,638],[380,638],[420,638]]) {
+        for(const [x,edge] of [[245,587],[267,606],[295,627],[315,633],[330,633],[360,633],[380,633],[420,633]]) {
             for(const index of [x,1919-x]) {
                 let y=580;
                 while(y<640 && alpha(index,y)>=28) ++y;
@@ -335,11 +363,11 @@ function render({ scene, shaders }) {
         }
         for(let x=420;x<1500;x++) {
             const sx=Math.min(x,1919-x);
-            const ref=sx<728 ? 638 : sx>=752 ? 622 : 622+(752-sx-0.5)*28/42;
+            const ref=sx<735 ? 633 : sx>=752 ? 622 : 622+(752-sx-0.5)*28/42;
             let y=610;
             while (y<640 && alpha(x,y)) y++;
             if (Math.abs(y-ref)>1.1 || !alpha(x,y-2)) throw Error('bottom rail '+[x,y,ref,width]);
-            if (sx<726 && (alpha(x,636)!==56 || !alpha(x,637) || alpha(x,639))) throw Error('short tick '+[x,width]);
+            if (sx<733 && (alpha(x,631)!==56 || !alpha(x,632) || alpha(x,634))) throw Error('short tick '+[x,width]);
             if (sx>=752 && (!alpha(x,621) || alpha(x,622))) throw Error('silver trim '+[x,width]);
         }
         if (width===1) {
@@ -377,7 +405,7 @@ function render({ scene, shaders }) {
         return ray;
     };
     const revNeedles = [
-        [1538,636,1472,596],[1646,598,1560,564],[1745,480,1696,462],
+        [1633,611,1534,577],[1646,598,1560,564],[1745,480,1696,462],
         [1807,342,1725,341],[1756,238,1674,262],[1660,156,1581,198],
         [1532,94,1495,155],[1364,71,1353,135],[1218,60,1220,125]
     ];
@@ -458,7 +486,7 @@ function render({ scene, shaders }) {
             if (wide) {
                 metrics.protected = checkProtected((x,y)=>alpha(x,y)===0);
                 let peak=0, start=-1, last=-1;
-                for(const [x,y,w,h] of readouts) for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) {
+                for(const [x,y,w,h] of alphaAreas) for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) {
                     const a=alpha(i,j);
                     if (a>peak) peak=a;
                     if(a>56)throw Error('map over instruments '+[i,j,a,width]);
@@ -613,9 +641,9 @@ function render({ scene, shaders }) {
             gl.texSubImage2D(tex,0,0,0,W/2,H/4,gl.RGBA,gl.UNSIGNED_BYTE,test);
             gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
             gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
-            for (const [y,r,g] of [[586,39,41],[608,39,171],[614,255,255]]) {
+            for (const [y,r,g] of [[586,39,41],[608,0,255],[614,255,255]]) {
                 const p=offset(960,y);
-                if (Math.abs(buf[p]-r)>1 || Math.abs(buf[p+1]-g)>1 || buf[p+2] !== (y===614 ? 0 : 52)) throw Error('packed lower edge '+[y,...buf.slice(p,p+3)]);
+                if (Math.abs(buf[p]-r)>1 || Math.abs(buf[p+1]-g)>1 || buf[p+2] !== (y>=608 ? 0 : 52)) throw Error('packed lower edge '+[y,...buf.slice(p,p+3)]);
             }
             // A flat field can expose the readout guard even when the map
             // has no holes. Check the blended colour on the dark panel between
@@ -708,6 +736,50 @@ function render({ scene, shaders }) {
             }
             if(delta>1 || checked<2000000) throw Error('visible dial background '+[mode,delta,checked]);
             metrics[mode+'Fields']={count:fields.length,checked,delta};
+            // Run one 24 px route ribbon under the scales, in the
+            // former right widget and at the right turn above 1. Test
+            // the colour fed into MAX independently of the BMW surface.
+            let error=0, samples=0;
+            for (const colour of [0xffff,0x87e6,0xff20,0xfa07]) {
+                const r=(colour>>11)*255/31,g=((colour>>5)&63)*255/63,b=(colour&31)*255/31;
+                const y=.299*r+.587*g+.114*b;
+                const bands=[132,264,412];
+                if (block) {
+                    const bytes=new Uint8Array(W*H/2);
+                    for (const start of bands) for(let j=start*W/2;j<(start+24)*W/2;j+=8) {
+                        bytes[j]=bytes[j+2]=colour&255;
+                        bytes[j+1]=bytes[j+3]=colour>>8;
+                    }
+                    gl.texSubImage2D(tex,0,0,0,W/2,H/4,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+                } else {
+                    const bytes=new Uint8ClampedArray(yuv.length);
+                    bytes.fill(128,W*H);
+                    for (const start of bands) {
+                        bytes.fill(y,start*W,(start+24)*W);
+                        for (let j=(H+start/2)*W;j<(H+start/2+12)*W;j+=W) {
+                            bytes.fill((b-y)*.564+128,j,j+W/2);
+                            bytes.fill((r-y)*.713+128,j+W/2,j+W);
+                        }
+                    }
+                    gl.texSubImage2D(tex,0,0,0,W,H*1.5,gl.LUMINANCE,gl.UNSIGNED_BYTE,new Uint8Array(bytes.buffer));
+                }
+                gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+                gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+                for(const [py,left,right] of [[194,556,1364],[334,762,1596],[492,362,1596]]) {
+                    for(let x=left;x<=right;x++) {
+                        const j=offset(x,py);
+                        error=Math.max(error,Math.abs(buf[j]-r),Math.abs(buf[j+1]-g),Math.abs(buf[j+2]-b));
+                        samples++;
+                    }
+                }
+                for (const x of [197,490,700,1710]) {
+                    const j=offset(x,334);
+                    const lum=.299*buf[j]+.587*buf[j+1]+.114*buf[j+2];
+                    if (lum>116 || buf[j+3]!==56) throw Error('route above instrument '+[x,colour,lum]);
+                }
+            }
+            if (error>2) throw Error('route tint '+[mode,error]);
+            metrics[mode+'Route']={samples,error};
             // MAX ignores blend factors. At zero opacity even RGB must be
             // dark, including on the bright marker and at the feather.
             gl.uniform1f(loc('u_opacity'),0);
@@ -906,6 +978,12 @@ function render({ scene, shaders }) {
             box(c,1510,top,350,650-top,0,band);
             c.restore();
         }
+        // Original metal foot in the no-map reference, even while
+        // idling. Neutral greys exercise the previous false positive.
+        const foot='M1494 602 L1534 577 L1633 611 Q1614 627 1540 632 Z';
+        c.fillStyle=gradient(c,'#222324','#bcbab7',577,55);
+        c.fill(new Path2D(foot));
+        line(c,'M1494 602 L1540 632 Q1614 627 1633 611','#b6b4af',3);
         const [rx,ry,tx,ty]=revNeedles[rev];
         // Move the entire needle fixture including its dim base and arc.
         // This is a dial input, not a graphics layer sent to the car.
@@ -919,21 +997,21 @@ function render({ scene, shaders }) {
         const tickEnds = [
             [[455,589],[257,602],[191,525],[133,442],[108,332],[165,237],
                 [241,158],[315,111],[418,79],[538,63],[633,54],[725,48]],
-            [[1494,588],[1652,600],[1753,479],[1811,344],[1770,234],
-                [1669,149],[1522,83],[1366,62],[1224,49]]
+            [[1494,588],[1674,595],[1767,475],[1815,334],[1742,221],
+                [1626,129],[1491,84],[1342,66],[1206,58]]
         ];
         for (const right of [false,true]) {
             const edge=tickEnds[Number(right)], ticks=right?rpm:kmh;
             ticks.forEach(([u,v],k)=>{
                 if (k>=1) {
                     const [x,y]=edge[k], ray=rayAt(right,x,y);
-                    const [a,b]=ray[0], [l,h]=ray[11];
+                    const [a,b]=ray[0], [l,h]=ray[Math.round(tipDepth(a,b))];
                     line(c,'M'+[a,b]+' L'+[l,h],pearl,3);
                     if (k <= (right?5:7)) {
                         const d=Math.hypot(u-l,v-h), dx=(u-l)/d, dy=(v-h)/d;
                         const len=Math.min(36,d-(right?24:Math.abs(dx)>.7?41:20));
                         if(len>0) {
-                            c.fillStyle=silver;
+                            c.fillStyle='#bcb8b4';
                             c.fill(new Path2D('M'+[l-2*dy,h+2*dx]+' L'+[l+len*dx,h+len*dy]+
                                 ' L'+[l+2*dy,h-2*dx]+' Z'));
                         }
@@ -962,7 +1040,7 @@ function render({ scene, shaders }) {
         label(c,1410,622,'1/min x1000',20,silver,500);
         const bar='M334 650 H710 L752 622 H852 M1068 622 H1168 L1210 650 H1586';
         line(c,bar,'#54535d',9); line(c,bar,'#e0deda',3);
-        line(c,'M376 650 L378 641 H382 L384 650 M1536 650 L1538 641 H1542 L1544 650',pearl,2);
+        line(c,'M376 650 L378 633 H382 L384 650 M1536 650 L1538 633 H1542 L1544 650',pearl,2);
         if (sign) {
             for(const [size,colour] of [[35,'#ed1231'],[29,pearl]]) {
                 c.fillStyle=colour; c.beginPath(); c.arc(547,622,size,0,2*Math.PI); c.fill();
@@ -1162,6 +1240,25 @@ function render({ scene, shaders }) {
                     throw Error('street or route contrast '+[white,bright,ink,sum/ink]);
                 metrics.phoneInk={white,bright,ink,green:Math.round(sum/ink)};
             }
+            if (id==='route') {
+                let white=0, bright=0, green=0, clear=0;
+                for(let py=400;py<520;py++) for(let px=1100;px<1615;px++) {
+                    const ux=Math.floor((px-rect.x+.5)*1632/rect.w);
+                    const uy=Math.floor(180+(py-rect.y+.5)*540/576);
+                    const q=4*(uy*1632+ux), f=4*(py*1920+px);
+                    if (reference[q]===255 && reference[q+1]===255 && reference[q+2]===255) {
+                        ++white;
+                        if(Math.min(final[f],final[f+1],final[f+2])>200) bright++;
+                    }
+                    if(reference[q]===149 && reference[q+1]===234 && reference[q+2]===41) {
+                        ++green;
+                        if(final[f+1]>210) clear++;
+                    }
+                }
+                if(white<1400 || green<11000 || bright<white*.93 || clear<green*.97)
+                    throw Error('right turn dull '+[white,bright,green,clear]);
+                metrics.rightTurn={white,bright,green,clear};
+            }
             // Inspect the tip and both rear corners after the final composite.
             for (const [dx,dy] of [[0,0],[0,-26],[-23,22],[23,22]]) {
                 const k=j+4*(dy*1920+dx);
@@ -1212,6 +1309,8 @@ function render({ scene, shaders }) {
                 const x=8+(i%2)*800, y=8+Math.floor(i/2)*460;
                 grid.drawImage(document.getElementById(view),304,202,448,254,x,y,784,444);
             });
+            phone=frame(false,false,false,true);
+            cluster('fullscreen',scene.host,'fullview_dials','route');
             // Each detail is a crop of the final panel, never a separate
             // drawing of its boundary. All digits on both dials are included.
             const source=document.getElementById('left');
