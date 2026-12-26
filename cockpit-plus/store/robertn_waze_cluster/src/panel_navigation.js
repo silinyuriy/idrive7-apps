@@ -44,6 +44,8 @@ function panelGuide(reply, primary) {
             if (!m || m.kind !== turn.kind || m.unreliable) return null;
             const desc = decodeDescription(body, m.kind === 'branch' || /^EXIT_/.test(m.geom || ''));
             return Object.assign({}, m, turn, desc, {
+                eventId: (typeof body.uid === 'string' || Number.isSafeInteger(body.uid)) &&
+                    /^[1-9]\d{0,18}$/.test(body.uid) ? String(body.uid) : null,
                 road: desc.road || turn.label, dist: turn.distance ? m.dist : '', unit: turn.distance ? m.unit : ''
             });
         }
@@ -68,7 +70,28 @@ function passiveOnly(reply) {
     });
 }
 
+// Only bridge a missing view for a distant, unambiguous instruction.
+// At 350 m and closer the driver may already be entering the turn.
+function distant(guide) {
+    return guide && guide.distance && /^\d+(?:[.,]\d{1,2})?$/.test(guide.dist) &&
+        redline.metres(guide) > 350;
+}
+
+// A cached dart must not renew an old arrow. Require the exact same
+// intersection, forward progress and an independent matching distance.
+function progress(prior, next, distance) {
+    if (!distant(prior) || !distant(next) || prior.kind !== 'turn' || next.kind !== 'turn' ||
+        !distance || distance.text !== next.distance || prior.dir !== next.dir ||
+        prior.geom !== next.geom || !prior.eventId || next.eventId !== prior.eventId) return false;
+    const delta = redline.metres(prior) - redline.metres(next);
+    return delta > 0 && delta <= 300;
+}
+
 class PanelTracker extends NavigationTracker {
+    constructor(route) {
+        super();
+        this.route = route;
+    }
     clear() {
         super.clear();
         this.guide = this.guideAt = null;
@@ -78,14 +101,21 @@ class PanelTracker extends NavigationTracker {
         if (!this.active || seq !== this.sequence) return false;
         const previous = this.emptyReplies;
         reply = normalizedTurn(reply);
-        // The base tracker also clears a null turn while probing.
-        const accepted = super.receive(reply, now, seq);
-        // Empty views and explicit service errors can both arrive over
-        // a working transport. Never skip an unknown first maneuver.
         const error = reply && reply.GuidanceEventListError;
+        const unavailable = error !== undefined && error !== 'NO_ERROR' && error !== 0;
         const empty = passiveOnly(reply);
-        const unavailable = error != null && error !== 'NO_ERROR' && error !== 0;
-        this.emptyReplies = (empty || unavailable) && !this.lastTurn ? previous + 1 : 0;
+        const views = reply && reply.viewContent;
+        const gap = !unavailable && empty && Array.isArray(views) &&
+            (!views.length || (views[0] && Array.isArray(views[0].eventsInView)));
+        // A lane-only window is not a new turn and cannot refresh either
+        // timestamp or confirm a route. The normal 3 s limit still applies.
+        if (gap && distant(this.guide) && this.snapshot(now) && this.route &&
+            this.route._selected && this.route._selected() && this.route.snapshot()) {
+            this.emptyReplies = previous + 1;
+            return false;
+        }
+        const accepted = super.receive(reply, now, seq);
+        this.emptyReplies = empty || unavailable ? previous + 1 : 0;
         if (!accepted) return false;
         this.guide = panelGuide(reply, this.current);
         this.guideAt = this.guide ? now : null;
@@ -96,7 +126,7 @@ class PanelTracker extends NavigationTracker {
 class SharedNavigation extends HudNavRoute {
     constructor(builders, log, opts) {
         super(builders, log, opts);
-        this.tracker = new PanelTracker();
+        this.tracker = new PanelTracker(this.route);
         this.nextExtra = 0;
     }
     start() { this.hud = true; return super.start(); }
@@ -113,7 +143,7 @@ class SharedNavigation extends HudNavRoute {
         const t = this.tracker, seq = t.sequence, gen = this.generation;
         // The base reader captures the transport before it queues the
         // request. Adapt only that call, retaining its deadlines, gate,
-        // cadence and stale-reply checks. After an empty first view try
+        // cadence and stale-reply checks. After an empty view try
         // the same CCP anchor without lanes. Keep the successful shape.
         const raw = this.raw;
         if (this.querySequence !== seq) {
@@ -133,9 +163,11 @@ class SharedNavigation extends HudNavRoute {
         return request.then(() => {
             if (!this._valid(gen) || t.sequence !== seq || !t.active || this.busy) return;
             if (this.failures || t.emptyReplies) this.noLanes = !narrow;
+            const gap = !this.failures && t.emptyReplies > 0 && !!this._primary();
             if (this.route && typeof this.route.observeTurn === 'function')
-                this.route.observeTurn(t.routeEpoch, !this.failures && !!this.snapshot());
-            if (this.failures || t.emptyReplies < 3 || this.recoveredSequence === seq) return;
+                this.route.observeTurn(t.routeEpoch, !this.failures && !t.emptyReplies && !!this.snapshot(), gap);
+            if (gap) return this.readAlternate();
+            if (this.failures || t.lastTurn || t.emptyReplies < 3 || this.recoveredSequence === seq) return;
             // A transport success need not include a usable event list.
             // Share the startup retry budget with transport recovery.
             this.recoveredSequence = seq;
@@ -169,31 +201,51 @@ class SharedNavigation extends HudNavRoute {
     // subscription, no alternate that can confirm a probing route for the HUD.
     async readAlternate() {
         const t = this.tracker, now = this.now(), route = this.route;
-        if (!this.panel || !this.running || !t.active || t.probing || this.fetching ||
+        if (!this.running || !t.active || t.probing || this.fetching ||
             !route || !route.records || now < this.nextExtra) return;
         const prior = this._primary();
-        if (prior && prior.road !== prior.label) { this.extra = null; return; }
+        // An optional dart is useful at startup. Once the live event has
+        // expired or been withdrawn it must not reappear from a cache.
+        if (!prior && t.lastTurn) { this.extra = null; return; }
+        const gap = prior && t.emptyReplies > 0;
+        if (!gap && !this.panel) return;
+        if (!gap && prior && prior.road !== prior.label) { this.extra = null; return; }
         const rec = route.records.find(r => r.service.source === 'guidance');
         if (!rec || !rec.proxy) return;
         const p = rec.proxy, seq = t.sequence, gen = this.generation;
         this.nextExtra = now + 1000;
         this.fetching = true;
-        const read = n => route._within(Promise.resolve().then(() => p[n].getValue())).catch(() => null);
+        const read = n => route._within(Promise.resolve().then(() => p[n] && p[n].getValue()),900)
+            .then(v => v && Object.prototype.hasOwnProperty.call(v,n) ? v[n] : v).catch(() => null);
         try {
-            const pair = await Promise.all([prior ? null : read('conclusiveDart'), read('nextIntersection')]);
-            if (!this.running || !this.panel || gen !== this.generation || seq !== t.sequence ||
+            const pair = await Promise.all([prior && !gap ? null : read('conclusiveDart'), read('nextIntersection')]);
+            if (!this.running || (!this.panel && !gap) || gen !== this.generation || seq !== t.sequence ||
                 rec.proxy !== p || !t.active || t.probing || prior !== this._primary() ||
-                this.now() - now >= STALE_MS) return;
+                this.now() < now || this.now() - now >= STALE_MS) return;
+            const ni = pair[1], d = ni && distanceOf(ni.distance);
             let guide = prior;
-            if (!guide && pair[0] && pair[0].maneuver) {
-                const reply = normalizedTurn({viewContent:[{eventsInView:[pair[0].maneuver]}]});
-                guide = panelGuide(reply, decodeNext(reply));
+            if (!prior || gap) {
+                const maneuver = pair[0] && pair[0].maneuver;
+                const reply = normalizedTurn({viewContent:[{eventsInView:[maneuver]}]});
+                const next = panelGuide(reply, decodeNext(reply));
+                if (gap) {
+                    if (!progress(prior, next, d) || !route._selected() || !route.snapshot()) return;
+                    // Only advance an existing confirmed turn. Preserve the
+                    // event-list evidence and do not call confirmTurn().
+                    t.current = Object.assign({}, t.current, {distance:next.distance});
+                    t.lastTurn = JSON.stringify(t.current);
+                    t.at = t.guideAt = now;
+                    t.guide = Object.assign({}, prior, {distance:next.distance,dist:next.dist,unit:next.unit});
+                    this.extra = null;
+                    this._publish();
+                    return;
+                }
+                guide = next;
             }
             this.extra = null;
             if (!guide) return;
             // Do not guess an arrow from a street name. Do not mix the
             // distance to this turn with a label from another intersection.
-            const ni = pair[1], d = ni && distanceOf(ni.distance);
             if (d && d.text === guide.distance && guide.road === guide.label && guide.kind === 'turn') {
                 const desc = decodeDescription({description:ni.intersection}, false);
                 if (desc.road) guide = Object.assign({}, guide, desc);
@@ -206,7 +258,7 @@ class SharedNavigation extends HudNavRoute {
         const t = this.tracker, item = this.extra;
         if (!this.running || !t.active || (t.probing && !this.snapshot())) return null;
         let guide = this._primary();
-        if (!t.probing && item && item.seq === t.sequence && item.prior === guide &&
+        if (!t.probing && (guide || !t.lastTurn) && item && item.seq === t.sequence && item.prior === guide &&
             this.now() >= item.at && this.now() - item.at < Math.min(STALE_MS, 1800)) guide = item.guide;
         return guide ? Object.assign({}, guide) : null;
     }

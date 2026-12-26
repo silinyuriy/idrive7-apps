@@ -633,6 +633,43 @@ async function run() {
     const actualUnhost=cr.unhost.bind(cr);
     let transitions=0;
     cr.unhost = k => { transitions++; return actualUnhost(k); };
+    // Change the real compositor state without changing the model. A
+    // stopped or suspended layer must never be forced back over a warning.
+    await until('initial bitmap retries done',()=>!full.restore);
+    for (const name of ['guidance_turn_card','eta_pill']) {
+        const id=row(name), other=row(name==='eta_pill'?'guidance_turn_card':'eta_pill');
+        let hidden=false, restored=false, count=0;
+        const ack=(ref,state)=>{
+            if (ref!==id) return;
+            if (state==='hidden') hidden=true;
+            if (state==='shown' && hidden) restored=true;
+        };
+        const set=cr.set;
+        cr.on('layer',ack);
+        cr.set=function(ref,fields) {
+            if (fields.visible===true) {
+                assert.notStrictEqual(ref,other,'unaffected card was resent');
+                if (ref===id) count++;
+            }
+            return set.call(this,ref,fields);
+        };
+        try {
+            cr.emit('layer',id,'suspended','video overlap');
+            full._draw();
+            assert.strictEqual(count,0);
+            cr.emit('layer',id,'shown');
+            cr.set(id,{visible:false});
+            await until(name+' external hide',()=>hidden);
+            await until(name+' visible again on the same host',()=>restored);
+            assert.strictEqual(count,1);
+            assert.strictEqual(row(name),id);
+            assert.strictEqual(full.anchor,held);
+        } finally {
+            cr.removeListener('layer',ack);
+            cr.set=set;
+        }
+    }
+    console.log('PASS independent loss of turn / ETA layer, real renderer acknowledgements');
     const originalHost = JSON.stringify(cr.layerHosts.get('map').msg);
     const phone = full.telemetry.hub;
     for (const sequence of [[1,0],[1,2,4,2,0],[3,2,0]]) {
@@ -694,9 +731,12 @@ async function run() {
     assert.strictEqual(transitions,0);
     assert.strictEqual(full.anchor,held);
     cr.unhost = actualUnhost;
+    const pendingRow = row();
+    cr.emit('layer',pendingRow,'hidden');
     tracker.field('carplay', 'projectedGuidanceActive', false, ++now);
     update();
     assert(!row() && !row('guidance_turn_card') && full.live);
+    assert.strictEqual(cr.layers.get(pendingRow).opts.visible,false,'cancellation wins over a pending repaint');
     now += 20;
     tracker.clear(); startTrip();
     await until('second trip',()=>row());

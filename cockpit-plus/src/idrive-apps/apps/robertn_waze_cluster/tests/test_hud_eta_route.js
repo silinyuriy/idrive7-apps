@@ -704,6 +704,224 @@ async function sharedStartupTests() {
     const { validate } = require('../src/panel_settings');
     const { Client, status } = require('./renderer_mock');
     const fixture = require('./fixtures/recorded-carplay-maneuvers.json').samples[0].reply;
+    // Synthetic moving trip. Alternate missing reads with normal ones and
+    // check the painted layers, including change events between video frames.
+    const { OverlayRenderer } = require('../src/panel_renderer');
+    const moving = ['lanes','miss','alternate','fallback','frozen','near','unknown','unreliable',
+        'other','withdraw','cancel','arrival','expired','late','emptyTwice',
+        'twoMisses','cached','changedDirection','wrongDistance','lateDart','hung','revised','silent',
+        'mixed','otherId','badId','wrapped','edge350','hardError','finalWithdraw'];
+    for (const test of moving) {
+        const c = new Clock(), b = mockBuilders({clock:c,androidauto:true});
+        const data = sample(), dest = data[1];
+        delete dest.estimatedArrivalTime;
+        dest.travelTime = 780;
+        dest.formattedDistance.distance = '6';
+        const reply = copy(fixture), turn = reply.viewContent[0].eventsInView[0].intersection;
+        turn.direction = 'RIGHT';
+        turn.formattedDistance.distance = '1.8';
+        if (test === 'near') turn.formattedDistance = {unit:'METER',distance:'60'};
+        if (test === 'edge350') turn.formattedDistance = {unit:'METER',distance:'350'};
+        if (test === 'badId') turn.uid = {unknown:true};
+        let response = reply, fallback = null;
+        const notes = [], log = {info:msg=>notes.push(msg)};
+        const calls = [], route = new SharedRoute(b,log,c.options());
+        const navigation = new SharedNavigation({buildTypedProxy() {
+            return {init(){},waitUntilAvailable(){},shutdown(){},callMethod(method, params) {
+                const types = params.viewConfigs[0].viewport.includedTypes;
+                calls.push([c.time,types.includes('INCLUDE_LANE_GUIDINGS')]);
+                return copy(response);
+            }};
+        }}, {}, Object.assign(c.options(), {route}));
+        const cfg = validate({mapHostMode:'fullview_dials'});
+        const panel = new PanelTelemetry(route,navigation,cfg,{},()=>{});
+        const drawn = new OverlayRenderer({log:{}});
+        let ref = 0;
+        const lost = [];
+        drawn.cr = {image:()=>++ref,pixels:()=>true,drop(){},set(id,o) {
+            if (o.visible === false) lost.push([c.time,id]);
+        }};
+        drawn.wazeShowing = true;
+        drawn.hostingState = 'live';
+        const paint = () => drawn.render(panel.model(c.time),cfg,c.time);
+        panel.now = () => c.time;
+        const cr = new Client(), hud = new HudEtaRuntime({client:cr,route,navigation,
+            settingsFile:false, now:() => c.time, setInterval:() => 1, clearInterval() {}});
+        hud.start(); cr.emit('ready');
+        await route.usePanel(true); await navigation.usePanel(true); await settle(30);
+        const cp = b.proxies.carplay, wp = b.proxies.projected.waypoints;
+        const rec = route.records.find(r=>r.service.source==='projected');
+        const g = b.proxies.guidance;
+        const final = test==='fallback' || test==='finalWithdraw';
+        g.finalDestinationInfo = {getValue:()=>fallback};
+        function state() {
+            const l = drawn.layers;
+            return [!!(l.guidance_turn_card && l.guidance_turn_card.visible),
+                !!(l.eta_pill && l.eta_pill.visible), cr.visible().length];
+        }
+        async function advance(ms,stable) {
+            for(let i=0;i<ms;i+=250) {
+                c.advance(250); await settle();
+                panel.hub.ctx.speed(58+Math.floor(c.time/1000));
+                cr.emit('status', status()); paint();
+                if (stable) eq(state(),[true,true,2],test+' missing row at '+c.time);
+            }
+        }
+        await advance(1000);
+        if (!final) b.values.projected.waypoints = data;
+        else fallback = dest;
+        cp.projectedGuidanceActive.emit(true);
+        await settle(30);
+        await advance(1000);
+        route.on('change',paint); navigation.on('change',paint);
+        eq(state(),[true,true,2],test+' initial rows');
+        eq(cr.visible()[1].text,'13 мин · 6 км','no made-up time');
+        const start = route.tracker.at, epoch = route.tracker.epoch;
+        const lanes = {viewContent:[{eventsInView:[{laneGuiding:{}}]}]};
+        if (['twoMisses','cached','changedDirection','wrongDistance','lateDart','otherId','badId','wrapped'].includes(test)) {
+            const next = copy(turn), hook = deferred();
+            if (test!=='cached') next.formattedDistance.distance='1.7';
+            if (test==='changedDirection') next.direction='LEFT';
+            if (test==='otherId') next.uid='2';
+            response = lanes;
+            g.conclusiveDart={getValue:()=>test==='lateDart'?hook.promise:{maneuver:{intersection:next}}};
+            g.nextIntersection={getValue:()=>({distance:test==='wrongDistance'?turn.formattedDistance:next.formattedDistance})};
+            if (test==='wrapped') {
+                g.conclusiveDart.getValue=()=>({conclusiveDart:{maneuver:{intersection:next}}});
+                g.nextIntersection.getValue=()=>({nextIntersection:{distance:next.formattedDistance}});
+            }
+            await advance(1000,true);
+            if (test==='lateDart') {
+                cp.projectedGuidanceActive.emit(false);
+                hook.resolve({maneuver:{intersection:next}}); await settle();
+                eq(state(),[false,false,0],'late alternate cannot resurrect the route');
+            } else if (test==='twoMisses' || test==='wrapped') {
+                await advance(1000,true);
+                eq(navigation.guidance().distance,'1,7 км','validated progress during missing turns');
+                eq(cr.visible()[0].text,'Направо · 1,7 км','fresh progress on HUD');
+                eq(route.recentTurn,null,'no route proof from optional fields');
+                response=reply;
+                turn.formattedDistance.distance='1.6';
+                await advance(1000,true);
+                eq(navigation.guidance().distance,'1,6 км','main source resumes');
+                eq(lost,[],'no hide, even between ticks');
+            } else {
+                await advance(2000);
+                eq(state(),[false,true,1],'cached or inconsistent readings cannot renew a turn');
+                await navigation.readAlternate();
+                eq(navigation.guidance(),null,'a late poll cannot resurrect a cached turn');
+            }
+        } else if (test === 'mixed') {
+            // Drop both sources in the same interval, twice. Watch every
+            // paint as well as the final state after the good responses.
+            for (let i=0;i<2;i++) {
+                response = lanes;
+                b.values.projected.waypoints = [];
+                await route._read(rec);
+                b.values.projected.waypoints = data;
+                await advance(1000,true);
+                response = reply;
+                await advance(1000,true);
+            }
+            eq(notes,['Maps guidance: recheck waypoints','Maps guidance: recheck turn'],
+                'throttled diagnostics without personal data');
+            eq(lost,[],'overlapping losses cannot hide either layer');
+        } else if (test === 'lanes') {
+            for (let i=0;i<10;i++) {
+                response = [0,3,8].includes(i) ? lanes : i===6 ? {viewContent:[]} : reply;
+                if (i===6) turn.formattedDistance.distance='1.7';
+                await advance(1000,true);
+                if (response !== reply) eq(route.recentTurn,null,'no fabricated proof');
+            }
+            ok(calls.some(v=>!v[1]),'switch to turn-only view after a mid-route gap');
+            ok(calls.every((v,i)=>!i || v[0]-calls[i-1][0]>=1000),'no extra polls');
+            eq(cr.visible()[0].text,'Направо · 1,7 км','new distance');
+            eq(lost,[],'no transient hide');
+        } else if (final) {
+            const f = route.records.find(r=>r.service.source==='guidance');
+            const at = f.finalTrip.trip.at;
+            if (test==='finalWithdraw') {
+                fallback = {travelTime:0,formattedDistance:{distance:'0',unit:'METER'}};
+                await advance(1000);
+                eq(route.snapshot(),null,'a real arrival is not an empty fallback read');
+            } else {
+                fallback = null;
+                await advance(1000,true);
+                fallback = dest;
+                await advance(1250,true);
+                eq(f.finalTrip.trip.at,at,'fallback retry cannot extend trip life');
+                eq(lost,[],'fallback never toggles visibility');
+                fallback = null;
+                await advance(6000);
+                eq(state(),[true,false,1],'repeated empty final clears only trip');
+                ok(notes.includes('Maps guidance: recheck final'),'fallback diagnostic');
+            }
+        } else if (['miss','emptyTwice','late','cancel','withdraw','arrival','hung','revised'].includes(test)) {
+            b.values.projected.waypoints = [];
+            await route._read(rec); paint();
+            eq(state(),[true,true,2],'one unconfirmed read cannot drop both rows');
+            const hook = deferred();
+            if (['late','hung','revised'].includes(test)) wp.next = hook;
+            if (test==='cancel') cp.projectedGuidanceActive.emit(false);
+            if (test==='withdraw') wp.emit([]);
+            if (test==='arrival') wp.emit([{travelTime:0,formattedDistance:{distance:'0',unit:'METER'}}]);
+            if (test==='miss') b.values.projected.waypoints = data;
+            if (['cancel','withdraw','arrival'].includes(test)) {
+                eq(state(),[false,false,0],test+' clears immediately');
+            } else {
+                await advance(1000,test==='miss');
+                if (test==='hung') {
+                    await advance(1000);
+                    eq(route.snapshot(),null,'a hung recheck cannot keep the trip alive');
+                    hook.resolve(data); await settle();
+                    eq(route.snapshot(),null,'old read after expiry');
+                } else if (test==='revised') {
+                    dest.travelTime = 710;
+                    wp.emit(data);
+                    hook.resolve([]); await settle();
+                    eq(route.snapshot().duration,'12 мин','live notification wins');
+                    eq(lost,[],'no transient hide on revision');
+                } else if (test==='late') {
+                    cp.projectedGuidanceActive.emit(false);
+                    hook.resolve(data); await settle();
+                    eq(state(),[false,false,0],'late getter after stop');
+                } else if (test==='miss') {
+                    eq([route.tracker.epoch,route.tracker.at],[epoch,start],'no TTL or epoch reset');
+                    eq(lost,[],'no transient blank');
+                } else eq(route.snapshot(),null,'confirmed empty getter clears trip');
+            }
+        } else {
+            response = test==='silent' ? {viewContent:[{eventsInView:[]}]} : lanes;
+            if (test==='unknown') response = {viewContent:[{eventsInView:[{futureTurn:{}},{intersection:turn}]}]};
+            if (test==='unreliable') { turn.unreliable=true; response=reply; }
+            if (test==='hardError') response={GuidanceEventListError:'NOT_AVAILABLE',viewContent:[]};
+            await advance(1000);
+            if (['near','edge350','unknown','unreliable','hardError'].includes(test)) {
+                eq(state(),[false,true,1],test+' clears the arrow immediately');
+            } else {
+                eq(state(),[true,true,2],'brief gap');
+                if (test==='other') {
+                    g.guidingProvider.emit('OTHER');
+                    eq(state(),[false,false,0],'provider change wins');
+                } else if (test==='alternate') {
+                    const next=copy(reply);
+                    next.viewContent[0].eventsInView[0].intersection.direction='LEFT';
+                    response=next;
+                    await advance(1000);
+                    eq(navigation.guidance().dir,'LEFT','new maneuver wins immediately');
+                } else {
+                    if (test==='frozen') navigation.raw=null;
+                    await advance(2000);
+                    eq(state(),[false,true,1],test+' cannot extend last good turn');
+                }
+            }
+        }
+        route.removeListener('change',paint); navigation.removeListener('change',paint);
+        panel.stop(); hud.stop(); await navigation.usePanel(false); await route.usePanel(false); await settle();
+        eq(Object.keys(c.jobs).length,0,test+' clean shutdown');
+    }
+    console.log('PASS '+moving.length+' moving CarPlay / cluster / HUD cases');
+
     // One destination entry, no second route selection. Run both surfaces
     // through their real shared adapters and a fake read-only transport.
     const firstSelection = ['early','providerLast','wrapped','beforeCancel','lostEarly','wrongEarly',

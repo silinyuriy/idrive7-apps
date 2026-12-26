@@ -377,8 +377,8 @@
       "version": "0.11.1024",
       "artifact": {
         "name": "robertn_waze_cluster@0.11.1024.tgz",
-        "size": 806358,
-        "sha256": "5a3283066537b66a879ee01eb49397169c5b8a1eafc173eefd57b542354a7803"
+        "size": 808112,
+        "sha256": "1a2b31447487ff24d5e1f1aa69244c50395c3861d36ba0a563372a7b7f23f860"
       },
       "build": "unit",
       "requires": {

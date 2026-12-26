@@ -59,6 +59,29 @@ function liveCountdown(rec, value, epoch, now) {
     return elapsed >= 500 && elapsed < 5000 && delta > 0 && delta <= Math.ceil(elapsed/1000) + 2;
 }
 
+// A getter can be sampled between updates. Recheck it on the existing
+// 1 s timer, expiring the grace even if the second read never resolves.
+const CONFIRM_MS = 2000;
+function expired(at, now) {
+    return at !== undefined && (now < at || now - at >= CONFIRM_MS);
+}
+
+// Only fixed reason codes, never a reply, destination, UID or street.
+function reportGap(owner, reason, now) {
+    if (!owner.log.info) return;
+    if (!owner.gapTimes) owner.gapTimes = Object.create(null);
+    const last = owner.gapTimes[reason];
+    if (last !== undefined && now >= last && now - last < 4000) return;
+    owner.gapTimes[reason] = now;
+    owner.log.info('Maps guidance: ' + reason);
+}
+
+function clearFinal(item, rec) {
+    if (item.trip.current) item.blocked = rec.finalKey;
+    item.missingAt = undefined;
+    item.trip.clear();
+}
+
 // One read-only navigation subscription. Either consumer may be turned off
 // without interrupting the other or clearing its first CarPlay destination.
 class SharedRoute extends HudEtaRoute {
@@ -68,7 +91,8 @@ class SharedRoute extends HudEtaRoute {
         const state = this.navigationState(), age = this.now() - this.activeAt;
         return (state.active || state.probe) && age >= 0 && age < 10000;
     }
-    observeTurn(epoch, present) {
+    observeTurn(epoch, present, gap) {
+        if (gap && epoch === this.tracker.epoch) reportGap(this, 'recheck turn', this.now());
         // Use the route clock here. Navigation's monotonic clock has a
         // different origin. An empty view invalidates the proof at once.
         if (epoch === this.tracker.epoch)
@@ -118,10 +142,17 @@ class SharedRoute extends HudEtaRoute {
             rec.finalSeen = gen;
             if (key) rec.finalKey = key;
             if (!selected) return;
+            const info = fieldValue('finalDestinationInfo', raw);
+            if (info == null && item.trip.snapshot(this.now()) && item.missingAt === undefined) {
+                item.missingAt = now;
+                reportGap(this, 'recheck final', now);
+                rec.finalDue = now + 1000;
+                return;
+            }
             if (!key || key === item.blocked) {
-                if (item.trip.current) item.blocked = rec.finalKey;
-                item.trip.clear();
+                clearFinal(item, rec);
             } else {
+                item.missingAt = undefined;
                 const f = item.trip;
                 f.clock = t.clock;
                 f.field('carplay','projectedGuidanceActive',t.flags.carplay.active,this.now());
@@ -144,6 +175,13 @@ class SharedRoute extends HudEtaRoute {
             // reads needed to discover the switch back to CarPlay. Refresh
             // conflicting state, but never use it to authorize a maneuver.
             for (const r of this.records) {
+                const pending = r.emptyRead, item = r.finalTrip;
+                if (pending && expired(pending.at, now)) {
+                    if (pending.gen === r.generation && pending.epoch === t.epoch)
+                        this._receive(r, 'waypoints', [], pending.epoch);
+                    r.emptyRead = null;
+                }
+                if (item && expired(item.missingAt, now)) clearFinal(item,r);
                 if (!r.proxy || r.busy || r.losses) continue;
                 const src = r.service.source;
                 const cold = !this.hadRoute && now < r.coldUntil;
@@ -215,6 +253,21 @@ class SharedRoute extends HudEtaRoute {
         value = fieldValue(name,value);
         const wp = this.records.find(r => r.service.source === 'projected');
         const g = this.records.find(r => r.service.source === 'guidance');
+        if (source === 'projected') {
+            if (epoch !== undefined && epoch !== t.epoch) return;
+            // Do not turn a single empty poll into a new route epoch. A
+            // live withdrawal, arrival or any real change always wins.
+            const pending = rec.emptyRead;
+            rec.emptyRead = null;
+            if (!notification && (value == null || (Array.isArray(value) && !value.length)) &&
+                (!pending || pending.gen !== rec.generation || pending.epoch !== epoch) &&
+                this._selected() && super.snapshot()) {
+                rec.emptyRead = {gen:rec.generation,epoch:t.epoch,at:this.now()};
+                rec.due = this.now();
+                reportGap(this, 'recheck waypoints', rec.due);
+                return;
+            }
+        }
         if (source === 'projected' && notification)
             rec.earlyTrip = rec.tripHint = rec.checkTrip = rec.progress = rec.probeEpoch = null;
         const stop = source === 'carplay' && name === 'projectedGuidanceActive' && value !== true &&
@@ -331,6 +384,7 @@ const HOST = { target:'map', x:96, y:40, w:1728, h:600,
 const TALL = { target:'map', x:724, y:112, w:472, h:496,
     src_x:316, src_y:0, src_w:456, src_h:480, shown:true };
 
+const NAV_LAYERS = ['eta_pill','guidance_turn_card','map_turn_card','map_eta_pill'];
 const PAUSE = { target:'map', x:724, y:112, w:472, h:496, shown:false, hide:true };
 
 class FullViewClient extends ClusterRender {
@@ -571,6 +625,19 @@ class ClusterFullview extends EventEmitter {
             else if (this.renderer && Object.keys(this.renderer.layers).some(k => this.renderer.layers[k].ref === ref))
                 this._overlayError(err);
         });
+        cr.on('layer', (ref, state) => {
+            if (this.cr !== cr || !this.renderer) return;
+            for (const name of NAV_LAYERS) {
+                const l = this.renderer.layers[name];
+                if (!l || l.ref !== ref) continue;
+                // Record the compositor's report only. Never show a bitmap
+                // here: a cancellation or a BMW warning can precede paint.
+                if (state === 'shown') { l.wasShown = true; l.retries = 0; }
+                l.lost = l.visible && (l.retries || 0) < 2 &&
+                    (state === 'hidden' || (state === 'stalled' && l.wasShown && !this.restore));
+                break;
+            }
+        });
         cr.on('hosting', (target, ev) => {
             if (this.cr !== cr || target !== 'map' || !this.anchor) return;
             // Hosting is a reservation, independent of shown/hidden.
@@ -800,7 +867,7 @@ class ClusterFullview extends EventEmitter {
                 const t = mono();
                 if (restore.start === null) restore.start = t;
                 if (t-restore.start >= (restore.step ? 1200 : 350)) {
-                    for (const name of ['eta_pill','guidance_turn_card','map_turn_card','map_eta_pill']) {
+                    for (const name of NAV_LAYERS) {
                         const l = this.renderer.layers[name];
                         if (l) l.prevBuf = null;
                     }
@@ -809,7 +876,22 @@ class ClusterFullview extends EventEmitter {
                     if (++restore.step >= 2) this.restore = null;
                 }
             }
+            // Invalidate only the missing bitmap. Recheck visibility after
+            // rendering fresh telemetry, including the current user settings.
+            for (const name of NAV_LAYERS) {
+                const l = this.renderer.layers[name];
+                if (l && l.lost) l.prevBuf = null;
+            }
             this.renderer.render(m, s, now);
+            for (const name of NAV_LAYERS) {
+                const l = this.renderer.layers[name];
+                if (!l || !l.lost) continue;
+                l.lost = false;
+                if (!l.visible) continue;
+                l.retries = (l.retries || 0) + 1;
+                this.cr.set(l.ref, {visible:true});
+                reportGap(this, 'repaint ' + name, mono());
+            }
         } catch (e) {
             // A broken optional canvas cannot move the map to a different
             // target and back. The next paint retries only the overlays.
