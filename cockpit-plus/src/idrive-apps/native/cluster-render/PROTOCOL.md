@@ -956,6 +956,15 @@ There is no day or night switch. MAX ignores blend factors, so fade both
 RGB and alpha. Panel alpha remains 0.22 at full opacity for separate
 surface devices.
 
+In 2.9.1029 green and yellow route segments can also recover their
+source RGB in the gaps between dial readings. Both shaders reuse the
+same four neighbours. The largest absolute luma difference detects a
+bend even against a brighter road surface. Flat fields get no gain.
+For these colours the protected area follows the two sets of calibrated
+label boxes with a 16 px transition. Under a reading the luma ceiling
+remains in force without adding the blue-grey background floor to the
+ribbon. This changes neither the contour nor the alpha or blend mode.
+
 Both dials use a single MAX draw on the shared G30 framebuffer. The
 pre-pass in 2.9.1027 attenuated the factory silver tachometer sector
 between ticks as the needle moved. Removing it keeps the original

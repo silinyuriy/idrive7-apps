@@ -5,7 +5,8 @@ const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
 const { ClusterRender } = require('./cluster_render_client.js');
-const { HudEtaRoute, finalDestination, decodeDestination } = require('./hud_eta_route.js');
+const { HudEtaRoute, RouteTracker, finalDestination, decodeDestination } = require('./hud_eta_route.js');
+const { STALE_MS: TURN_MS } = require('./hud_nav_route.js');
 const { PanelPriority, PanelTelemetry } = require('./panel_telemetry.js');
 const { OverlayRenderer } = require('./panel_renderer.js');
 const { validate, feather } = require('./panel_settings.js');
@@ -19,11 +20,119 @@ function destinationKey(value) {
     } catch (_) { return null; }
 }
 
+// A typed SDK field may arrive directly or as a named output argument.
+// Do not coerce strings, numbers or arbitrary objects to an active flag.
+function fieldValue(name, value) {
+    return value && typeof value === 'object' && !Array.isArray(value) &&
+        Object.prototype.hasOwnProperty.call(value,name) ? value[name] : value;
+}
+
+// The Guidance service can have the final ETA before the projected
+// waypoint list. Keep only the display fields, not the position or name.
+// FinalDestinationInfo carries time/date directly on some software.
+function guidanceDestination(raw) {
+    const v = fieldValue('finalDestinationInfo', raw);
+    if (!v || !Number.isInteger(v.travelTime) || v.travelTime <= 0 ||
+        v.travelTime > 4*86400 || v.isCheckeredFlag === false) return null;
+    const eta = v.estimatedArrivalTime || v, time = eta.time, date = eta.date, fd = v.formattedDistance;
+    const valid = time && (time.invalid === false || time.invalid === 0);
+    const unit = fd && fd.unit;
+    return {travelTime:v.travelTime,
+        formattedDistance:fd && {distance:fd.distance,unit:unit && typeof unit === 'object' ?
+            {name:unit.name,value:unit.value} : unit},
+        estimatedArrivalTime:valid ? {time:{hour:time.hour,minute:time.minute,seconds:time.seconds},
+            date:date && {invalid:date.invalid}} : null};
+}
+
+// With no notification or turn, a frozen projected getter is not enough.
+// Two fresh reads of a moving countdown to the same arrival can establish
+// a live trip without asking the driver to choose the route a second time.
+function liveCountdown(rec, value, epoch, now) {
+    const prev = rec.progress, dest = finalDestination(value);
+    const eta = decodeDestination(dest);
+    rec.progress = null;
+    if (!eta || !eta.arrival || !eta.distance || !eta.duration ||
+        !Number.isInteger(dest.travelTime) || rec.probeEpoch !== epoch) return false;
+    rec.progress = {epoch,gen:rec.generation,at:now,eta:eta.arrival,left:dest.travelTime};
+    if (!prev || prev.gen !== rec.generation || prev.epoch !== epoch || prev.eta !== eta.arrival) return false;
+    const elapsed = now - prev.at, delta = prev.left - dest.travelTime;
+    return elapsed >= 500 && elapsed < 5000 && delta > 0 && delta <= Math.ceil(elapsed/1000) + 2;
+}
+
 // One read-only navigation subscription. Either consumer may be turned off
 // without interrupting the other or clearing its first CarPlay destination.
 class SharedRoute extends HudEtaRoute {
     start() { this.hud = true; return super.start(); }
     stop() { this.hud = false; if (!this.panel) return super.stop(); }
+    _selected() {
+        const state = this.navigationState(), age = this.now() - this.activeAt;
+        return (state.active || state.probe) && age >= 0 && age < 10000;
+    }
+    observeTurn(epoch, present) {
+        // Use the route clock here. Navigation's monotonic clock has a
+        // different origin. An empty view invalidates the proof at once.
+        if (epoch === this.tracker.epoch)
+            this.recentTurn = present ? {epoch,at:this.now()} : null;
+    }
+    snapshot(now) {
+        const primary = super.snapshot(now), t = this.tracker;
+        if (primary || t.current || !this._selected()) return primary;
+        const rec = this.records.find(r => r.service.source === 'guidance');
+        const extra = rec && rec.finalTrip;
+        if (!extra || extra.epoch !== t.epoch || extra.gen !== rec.generation || extra.closed) return null;
+        extra.trip.clock = t.clock;
+        extra.trip._checkArrival(this.now());
+        return extra.trip.snapshot(now === undefined ? this.now() : now);
+    }
+    _readFinal(rec, now) {
+        // This is an optional read on the existing Guidance proxy, only
+        // once while idle for a baseline, then only for a missing ETA.
+        const t = this.tracker, gen = rec.generation, epoch = t.epoch;
+        const selected = this._selected();
+        const seen = rec.finalSeen === gen;
+        if (!selected && (this.hadRoute || seen)) return;
+        if (rec.finalBusy || t.current || now < rec.finalDue) return;
+        let field;
+        try {
+            field = rec.proxy.finalDestinationInfo;
+            if (!field || typeof field.getValue !== 'function') return;
+        } catch (_) {
+            rec.finalDue = now + 8000;
+            return;
+        }
+        if (!rec.finalTrip || rec.finalTrip.gen !== gen || rec.finalTrip.epoch !== epoch) {
+            rec.finalTrip = {gen,epoch,trip:new RouteTracker({staleMs:t.staleMs}),
+                blocked:rec.finalKey,started:now};
+        }
+        const item = rec.finalTrip;
+        if (item.closed) return;
+        rec.finalBusy = true;
+        rec.finalDue = now + (item.trip.current || now-item.started >= 8000 ? 4000 : 1000);
+        this._within(Promise.resolve().then(() => field.getValue()), 900).then(raw => {
+            if (!this._valid(rec,gen) || item !== rec.finalTrip || item.closed || t.epoch !== epoch ||
+                selected !== this._selected() || t.current || this.now() < now || this.now() - now >= 1000) return;
+            const value = guidanceDestination(raw), key = value && JSON.stringify(value);
+            // An unchanged idle value (or first read on an already active
+            // phone) cannot prove that the destination belongs to this trip.
+            if (!selected || !seen) item.blocked = key;
+            rec.finalSeen = gen;
+            if (key) rec.finalKey = key;
+            if (!selected) return;
+            if (!key || key === item.blocked) {
+                if (item.trip.current) item.blocked = rec.finalKey;
+                item.trip.clear();
+            } else {
+                const f = item.trip;
+                f.clock = t.clock;
+                f.field('carplay','projectedGuidanceActive',t.flags.carplay.active,this.now());
+                f.field('projected','waypoints',[value],this.now());
+            }
+            this._publish();
+        }).catch(() => {
+            // An absent attribute must not disconnect the provider.
+            if (this._valid(rec,gen) && item === rec.finalTrip) rec.finalDue = now + 8000;
+        }).then(() => { rec.finalBusy = false; });
+    }
     _tick() {
         // The adapter's one existing timer owns ALL reads. On some first
         // connections NONE / false are the only subscription events. Look
@@ -41,9 +150,24 @@ class SharedRoute extends HudEtaRoute {
                 let gap = 0;
                 if (src === 'carplay' && !cp) gap = cold ? 1000 : 3000;
                 if (src === 'androidauto' && cp && !active) gap = 2000;
+                if (src === 'guidance') this._readFinal(r,now);
                 if (src === 'guidance' && active && t.provider !== 'CAR_PLAY') gap = 2000;
                 if (src === 'projected' && t._guide() && !t.current) gap = 3000;
-                if (src === 'projected' && r.tripHint) gap = 1000;
+                if (src === 'projected') {
+                    // A first waypoint can precede BOTH the phone flag and
+                    // the explicit provider. Only a read started after both
+                    // have arrived can verify this particular notification.
+                    const early = r.earlyTrip;
+                    if (early && (early.gen !== r.generation || now < early.at ||
+                        now-early.at >= 8000 || t._guide())) r.earlyTrip = null;
+                    if (r.earlyTrip && this.navigationState().probe) {
+                        r.tripHint = Object.assign({}, early, {epoch:t.epoch, at:now});
+                        r.earlyTrip = null;
+                    }
+                    if (!t._guide() && this.navigationState().probe)
+                        gap = now < this.startupUntil ? 1000 : 3000;
+                    if (r.tripHint) gap = 1000;
+                }
                 if (gap && now >= r.readAt + gap) r.due = now;
             }
         }
@@ -76,6 +200,7 @@ class SharedRoute extends HudEtaRoute {
             // Bind verification to a read started after the notification.
             // A slow getter from before route activation cannot confirm it.
             if (rec.service.source === 'projected') {
+                rec.probeEpoch = this.navigationState().probe ? this.tracker.epoch : null;
                 rec.checkTrip = rec.tripHint;
                 rec.tripHint = null;
             }
@@ -87,18 +212,28 @@ class SharedRoute extends HudEtaRoute {
     _receive(rec, name, value, epoch, notification) {
         const t = this.tracker;
         const source = rec.service.source;
-        if (source === 'projected' && notification) rec.tripHint = rec.checkTrip = null;
-        if ((source === 'carplay' && name === 'projectedGuidanceActive' && value !== true) ||
-            (source === 'androidauto' && name === 'projectedGuidanceActive' && value === true)) {
-            this.waitingSince = null;
-            const wp = this.records.find(r => r.service.source === 'projected');
-            if (wp) wp.tripHint = wp.checkTrip = null;
+        value = fieldValue(name,value);
+        const wp = this.records.find(r => r.service.source === 'projected');
+        const g = this.records.find(r => r.service.source === 'guidance');
+        if (source === 'projected' && notification)
+            rec.earlyTrip = rec.tripHint = rec.checkTrip = rec.progress = rec.probeEpoch = null;
+        const stop = source === 'carplay' && name === 'projectedGuidanceActive' && value !== true &&
+            (notification || t.flags.carplay.active === true);
+        const conflict = source === 'androidauto' && name === 'projectedGuidanceActive' && value === true;
+        if (stop || conflict) {
+            this.waitingSince = this.recentTurn = null;
+            if (wp) wp.earlyTrip = wp.tripHint = wp.checkTrip = wp.progress = wp.probeEpoch = null;
+            if (g) {
+                g.finalTrip = g.finalSeen = null;
+                g.finalDue = 0;
+            }
         }
         if (source === 'projected' && !t._guide() &&
             !t.flags.androidauto.active && (epoch === undefined || epoch === t.epoch) &&
             (!t.provider || t.provider === 'NONE' || t.provider === 'CAR_PLAY')) {
             if (Array.isArray(value) && !value.length) rec.emptyAtBoot = true;
             const key = destinationKey(value);
+            if (!key || key === t.blockedKey) rec.progress = null;
             if (key && key !== t.blockedKey) {
                 // A new destination can race the active flag on ANY trip.
                 // Keep the previous trip blocked. Never display this event.
@@ -106,6 +241,11 @@ class SharedRoute extends HudEtaRoute {
                 if (notification && !t.flags.carplay.active && now >= this.firstHintUntil) this.firstHintUntil = now + 8000;
                 if (!this.hadRoute && !t.flags.carplay.active && rec.emptyAtBoot && !rec.hinted && !t.blockedKey) {
                     rec.hinted = true;
+                    this.firstHintUntil = now + 8000;
+                }
+                if (notification && rec.emptyAtBoot && !t.blockedKey && !this.navigationState().probe &&
+                    (!this.hadRoute || (t.carPlayActive() && (!t.provider || t.provider === 'NONE')))) {
+                    rec.earlyTrip = {key,gen:rec.generation,at:now};
                     this.firstHintUntil = now + 8000;
                 }
                 if (!t.flags.carplay.active && now < this.firstHintUntil) return;
@@ -120,8 +260,9 @@ class SharedRoute extends HudEtaRoute {
                     }
                     const hint = rec.checkTrip;
                     rec.checkTrip = null;
-                    if (hint && hint.gen === rec.generation && hint.epoch === epoch &&
-                        hint.key === key && now >= hint.at && now - hint.at < 3000) {
+                    const verified = hint && hint.gen === rec.generation && hint.epoch === epoch &&
+                        hint.key === key && now >= hint.at && now - hint.at < 3000;
+                    if (verified || liveCountdown(rec,value,epoch,now)) {
                         // Same phone/heartbeat guard as a live maneuver.
                         // Only the trip row is unlocked. No arrow is inferred.
                         this.confirmTurn(epoch);
@@ -129,7 +270,37 @@ class SharedRoute extends HudEtaRoute {
                 }
             }
         }
+        // A live withdrawal also invalidates a read still in flight. An
+        // initial empty list before any destination isn't a cancellation.
+        if (g && source === 'projected' && this._selected() && !destinationKey(value) &&
+            (notification || (t.current && (epoch === undefined || epoch === t.epoch)))) {
+            if (t.current || (g.finalTrip && g.finalTrip.gen === g.generation &&
+                g.finalTrip.epoch === t.epoch && (g.finalTrip.closed || g.finalTrip.trip.current))) {
+                g.finalTrip = {closed:true,gen:g.generation,epoch:t.epoch};
+                g.finalSeen = null;
+            } else g.finalTrip = null;
+        }
+        const previous = t.provider, oldEpoch = t.epoch;
+        // A late "metadata unavailable" can follow an already live
+        // maneuver. Tearing down the epoch here would blacklist BOTH the
+        // valid turn and its unchanged destination as a cancelled trip.
+        const metadata = source === 'carplay' && name === 'projectedGuidanceMetadataAvailable';
+        if (metadata && value === false && t.flags.carplay.metadata !== false &&
+            this.recentTurn && this.recentTurn.epoch === oldEpoch && this._selected()) {
+            const age = this.now() - this.recentTurn.at;
+            if (age >= 0 && age < TURN_MS) t.liveTurn = true;
+        }
         super._receive(rec, name, value, epoch, notification);
+        if (g && metadata && oldEpoch !== t.epoch && this._selected() && g.finalTrip && g.finalTrip.epoch === oldEpoch) {
+            // Merely confirming metadata doesn't replace the phone trip.
+            g.finalTrip.epoch = t.epoch;
+            this._publish();
+        }
+        if (source === 'guidance' && t.provider !== 'CAR_PLAY' &&
+            (previous === 'CAR_PLAY' || (t.provider && t.provider !== 'NONE'))) {
+            if (wp) wp.earlyTrip = wp.tripHint = wp.checkTrip = wp.progress = wp.probeEpoch = null;
+            rec.finalTrip = rec.finalSeen = null;
+        }
     }
     resumePanel() {
         // Only wake connected, idle readers. Keep failed proxy backoff and

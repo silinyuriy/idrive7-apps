@@ -704,6 +704,160 @@ async function sharedStartupTests() {
     const { validate } = require('../src/panel_settings');
     const { Client, status } = require('./renderer_mock');
     const fixture = require('./fixtures/recorded-carplay-maneuvers.json').samples[0].reply;
+    // One destination entry, no second route selection. Run both surfaces
+    // through their real shared adapters and a fake read-only transport.
+    const firstSelection = ['early','providerLast','wrapped','beforeCancel','lostEarly','wrongEarly',
+        'lanes','placeholder','noContent','alternateCancelled','foreign','sameCache','twoSources',
+        'finalOnly','finalCleared','oldFinal','lateFinal','finalError','finalDirect','finalAccess',
+        'countdown','unchanged','withdrawCountdown','afterCancel','changingEta','staleBefore',
+        'lateMetadata','finalAgain','emptyBefore','primaryWins','coldFinal','lateFalse','lateFalseCancelled','lateFalseEmpty','lateFalseStale'];
+    for (const test of firstSelection) {
+        const c = new Clock(), b = mockBuilders({clock:c, androidauto:true});
+        const inputs = b.values;
+        inputs.guidance.guidingProvider = 'NONE';
+        inputs.carplay.projectedGuidanceMetadataAvailable = false;
+        const lateFalse = test.indexOf('lateFalse') === 0;
+        if (lateFalse) inputs.carplay.projectedGuidanceMetadataAvailable = true;
+        if (test === 'coldFinal') {
+            inputs.carplay.projectedGuidanceActive = true;
+            inputs.guidance.guidingProvider = 'CAR_PLAY';
+        }
+        const route = new SharedRoute(b, {}, c.options());
+        const calls = [], delayed = deferred(), waiting = deferred();
+        let fallback = ['oldFinal','coldFinal'].includes(test) ? destination() : null;
+        const passive = ['lanes','placeholder','noContent','alternateCancelled'].includes(test);
+        const navigation = new SharedNavigation({buildTypedProxy() {
+            return {init() {},waitUntilAvailable() {},shutdown() {},callMethod(method, params) {
+                const viewport = params.viewConfigs[0].viewport;
+                const filtered = !viewport.includedTypes.includes('INCLUDE_LANE_GUIDINGS');
+                calls.push([method,filtered,c.time,navigation.tracker.sequence]);
+                if (passive && !filtered) {
+                    if (test === 'noContent') return {};
+                    const key = test === 'lanes' ? 'laneGuiding' : 'placeholderElement';
+                    return {viewContent:[{eventsInView:Array(6).fill({[key]:{}})}]};
+                }
+                if (test === 'alternateCancelled') return delayed.promise;
+                if (test === 'lateFalseEmpty' && calls.length > 1) return {viewContent:[]};
+                if (lateFalse || passive || ['wrapped','finalOnly','finalCleared','oldFinal','lateFinal','finalError','finalAccess'].includes(test))
+                    return copy(fixture);
+                return {viewContent:[{eventsInView:[]}]};
+            }};
+        }}, {}, Object.assign(c.options(), {route}));
+        const panel = new PanelTelemetry(route,navigation,validate({mapHostMode:'fullview_dials'}),{},()=>{});
+        const cr = new Client(), hud = new HudEtaRuntime({client:cr,route,navigation,
+            settingsFile:false, now:() => c.time, setInterval:() => 1, clearInterval() {}});
+        hud.start(); cr.emit('ready');
+        await route.usePanel(true); await navigation.usePanel(true); await settle(30);
+        async function wait(ms) {
+            for(let i=0;i<ms;i+=250) { c.advance(250); await settle(); cr.emit('status', status()); }
+        }
+        const {carplay:cp,guidance:g,projected:p} = b.proxies;
+        g.finalDestinationInfo = {getValue() {
+            if (test === 'finalError') return Promise.reject(Error('unsupported'));
+            return fallback;
+        }};
+        if (test === 'finalAccess') Object.defineProperty(g,'finalDestinationInfo',{
+            get() { throw new Error('optional field unavailable'); }
+        });
+        await wait(1250);
+        const early = ['early','beforeCancel','lostEarly','wrongEarly','foreign','sameCache'].includes(test);
+        if (early) p.waypoints.emit(sample());
+        if (test === 'beforeCancel' || test === 'sameCache') cp.projectedGuidanceActive.emit(false);
+        if (test === 'sameCache') await wait(8250);
+        if (test === 'lostEarly') p.waypoints.emit([]);
+        if (test === 'wrongEarly') inputs.projected.waypoints[1].travelTime = 1500;
+        if (test === 'lostEarly') inputs.projected.waypoints = sample();
+        if (test === 'early') await wait(1250); // an idle false poll is not a stop event
+        eq(route.snapshot(),null,'no early ETA before the active phone');
+        const wrapped = test === 'wrapped';
+        cp.projectedGuidanceActive.emit(wrapped ? {projectedGuidanceActive:true} : true);
+        if (test === 'providerLast') p.waypoints.emit(sample());
+        if (lateFalse || passive || test === 'twoSources' || wrapped)
+            inputs.projected.waypoints = wrapped ? {waypoints:sample()} : sample();
+        if (test === 'twoSources') fallback = {finalDestinationInfo:destination()};
+        if (['finalOnly','finalCleared','lateMetadata','finalAgain','emptyBefore','primaryWins'].includes(test))
+            fallback = destination();
+        if (test === 'finalDirect') fallback = {time:destination().estimatedArrivalTime.time,travelTime:720};
+        const countdown = ['countdown','unchanged','withdrawCountdown','afterCancel','changingEta','staleBefore'].includes(test);
+        if (countdown) inputs.projected.waypoints = sample();
+        if (test === 'lateFinal') fallback = waiting.promise;
+        g.guidingProvider.emit(wrapped ? {guidingProvider:'CAR_PLAY'} : test === 'foreign' ? 'OTHER' : 'CAR_PLAY');
+        if (lateFalse) {
+            await wait(500);
+            ok(route.snapshot() && navigation.snapshot(),'initial pair before late metadata flag');
+            if (test === 'lateFalseEmpty') await wait(1000);
+            if (test === 'lateFalseStale') c.time += 3250; // no fresh response
+            cp.projectedGuidanceMetadataAvailable.emit(false);
+            if (test === 'lateFalseStale' || test === 'lateFalseEmpty') {
+                eq(route.snapshot(),null,'no old trip after missing turn evidence');
+                cp.projectedGuidanceActive.emit(false);
+            }
+            if (test === 'lateFalseCancelled') {
+                cp.projectedGuidanceActive.emit(false);
+                eq(route.snapshot(),null,'immediate cancellation overrides recent turn');
+                eq(navigation.snapshot(),null,'no maneuver after cancellation');
+            }
+        }
+        if (test === 'emptyBefore') p.waypoints.emit([]);
+        if (test === 'coldFinal') fallback.travelTime--;
+        if (countdown) {
+            await wait(1250);
+            eq(route.snapshot(),null,'a static getter alone is not a trip');
+            if (test === 'withdrawCountdown') { p.waypoints.emit([]); inputs.projected.waypoints = sample(); }
+            if (test === 'afterCancel') {
+                cp.projectedGuidanceActive.emit(false);
+                cp.projectedGuidanceActive.emit(true);
+            }
+            if (test === 'staleBefore') await wait(9000);
+            if (test === 'changingEta') inputs.projected.waypoints[1].estimatedArrivalTime.time.minute++;
+            if (test !== 'unchanged') inputs.projected.waypoints[1].travelTime -= test === 'staleBefore' ? 100 : 1;
+        }
+        if (['lateMetadata','finalAgain','primaryWins'].includes(test)) {
+            await wait(1500);
+            ok(route.snapshot(),'first destination via Guidance');
+            if (test === 'lateMetadata') cp.projectedGuidanceMetadataAvailable.emit(true);
+            if (test === 'primaryWins') {
+                const primary = sample();
+                primary[1].formattedDistance.distance = '7.5';
+                p.waypoints.emit(primary);
+            }
+            if (test === 'finalAgain') {
+                fallback = null;
+                await wait(4500);
+                eq(route.snapshot(),null,'withdrawn final destination');
+                fallback = destination();
+            }
+        }
+        if (['alternateCancelled','lateFinal'].includes(test)) {
+            await wait(test === 'alternateCancelled' ? 1500 : 1000);
+            cp.projectedGuidanceActive.emit(false);
+            delayed.resolve(copy(fixture)); waiting.resolve(destination());
+        }
+        if (test === 'finalCleared') {
+            await wait(2500); ok(route.snapshot(),'fresh final destination');
+            p.waypoints.emit([]);
+        }
+        await wait(3500);
+        const view = panel.model(c.time).telemetry.hudNav, visible = cr.visible().map(l=>l.text);
+        const checkTurn = ['lateFalse','lanes','placeholder','noContent','wrapped','finalOnly','finalCleared','oldFinal','finalError','finalAccess'].includes(test);
+        const checkTrip = ['lateFalse','early','providerLast','wrapped','lanes','placeholder','noContent','twoSources','finalOnly',
+            'finalDirect','countdown','lateMetadata','emptyBefore','primaryWins','coldFinal'].includes(test);
+        eq(!!view.eta,checkTrip,test+' first trip on panel');
+        eq(!!view.show,checkTurn,test+' first maneuver on panel');
+        eq(visible.length,(checkTurn?1:0)+(checkTrip?2:0),test+' HUD row count');
+        if (checkTurn) eq(view.show.dir,'LEFT',test+' nearest maneuver');
+        const summary = test === 'finalDirect' ? '12 мин' : test === 'primaryWins' ? '12 мин · 7,5 км' : '12 мин · 8,4 км';
+        if (checkTrip) eq(visible.slice(-2),['Прибытие 18:42',summary],test+' HUD trip');
+        if (passive) eq(calls.slice(0,2).map(row=>row[1]),[false,true],test+' missing first event');
+        if (test === 'foreign') eq(calls,[],'no foreign queries');
+        ok(calls.every((v,i)=>v[0]==='queryContent' && (!i || v[3]!==calls[i-1][3] || v[2]-calls[i-1][2]>=1000)),test+' one 1 Hz reader');
+        cp.projectedGuidanceActive.emit(false); await wait(1250);
+        eq(cr.visible().length,0,test+' cancel clears both consumers');
+        eq(panel.model(c.time).telemetry.hudNav.routeActive,false,test+' no cached destination');
+        panel.stop(); hud.stop(); await navigation.usePanel(false); await route.usePanel(false); await settle();
+        eq(Object.keys(c.jobs).length,0,test+' no new timer');
+    }
+    console.log('PASS '+firstSelection.length+' first-selection cases on cluster / HUD');
     const cases = ['cold','metadata','idle','late','alternate','busy','stopped','other','cache','failed','empty','dropped','missingFlag','expired','lateEta','cancelPending',
         'second','stuck','probeEmpty','hudOnly','panelOnly','invalid','silent','noView','cancelEmpty','liveTrip','oldTrip','missedProvider',
         'eventError','lostAndroidStop','cancelTrip','changedTrip','busyTrip','repeatedCancel','conflict','withdrawn'];

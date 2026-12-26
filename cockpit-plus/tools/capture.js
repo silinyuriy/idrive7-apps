@@ -731,13 +731,19 @@ function render({ scene, shaders }) {
             // Run one 24 px route ribbon under the scales, in the
             // former right widget and at the right turn above 1. Test
             // the colour fed into MAX independently of the BMW surface.
-            let error=0, samples=0;
-            for (const colour of [0xffff,0x87e6,0xff20,0xfa07]) {
+            let error=0, samples=0, edgeError=0, edgeSamples=0, protectedRibbon=0;
+            // Also draw two greener ribbons against a light grey street,
+            // where the old dark-surround detector cannot see the edge.
+            for (const [colour,light] of [[0xffff],[0x87e6],[0xff20],[0xfa07],[0x67a2,true],[0x87e6,true]]) {
                 const r=(colour>>11)*255/31,g=((colour>>5)&63)*255/63,b=(colour&31)*255/31;
                 const y=.299*r+.587*g+.114*b;
                 const bands=[132,264,412];
                 if (block) {
                     const bytes=new Uint8Array(W*H/2);
+                    if (light) for (let j=0;j<bytes.length;j+=8) {
+                        bytes[j]=bytes[j+2]=0x9c;
+                        bytes[j+1]=bytes[j+3]=0xe7; // 0xe79c, light grey
+                    }
                     for (const start of bands) for(let j=start*W/2;j<(start+24)*W/2;j+=8) {
                         bytes[j]=bytes[j+2]=colour&255;
                         bytes[j+1]=bytes[j+3]=colour>>8;
@@ -746,6 +752,7 @@ function render({ scene, shaders }) {
                 } else {
                     const bytes=new Uint8ClampedArray(yuv.length);
                     bytes.fill(128,W*H);
+                    if (light) bytes.fill(232,0,W*H);
                     for (const start of bands) {
                         bytes.fill(y,start*W,(start+24)*W);
                         for (let j=(H+start/2)*W;j<(H+start/2+12)*W;j+=W) {
@@ -757,11 +764,39 @@ function render({ scene, shaders }) {
                 }
                 gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
                 gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
-                for(const [py,left,right] of [[194,556,1364],[334,762,1596],[492,362,1596]]) {
+                if (!light) for(const [py,left,right] of [[194,556,1364],[334,762,1596],[492,362,1596]]) {
                     for(let x=left;x<=right;x++) {
                         const j=offset(x,py);
                         error=Math.max(error,Math.abs(buf[j]-r),Math.abs(buf[j+1]-g),Math.abs(buf[j+2]-b));
                         samples++;
+                    }
+                }
+                // G30: follow lime and yellow across both dials, including
+                // the open gaps outside the digits where MAX used to dim
+                // the route. Sample the source contribution before MAX.
+                if (light || colour===0x87e6 || colour===0xff20) {
+                    const open=[[194,385,490],[194,1400,1498],[334,256,271],
+                                [334,1632,1660],[334,1751,1778],[492,330,350],
+                                [492,1614,1674],[492,180,195]];
+                    for (const [cy,left,right] of open) for (let py=cy-4;py<=cy+4;py++) {
+                        for (let x=left;x<=right;x++) {
+                            const j=offset(x,py);
+                            if (buf[j+3]!==56) throw Error('route outside mask '+[mode,x,py,buf[j+3]]);
+                            edgeError=Math.max(edgeError,Math.abs(buf[j]-r),Math.abs(buf[j+1]-g),Math.abs(buf[j+2]-b));
+                            edgeSamples++;
+                        }
+                    }
+                }
+                // The same band must remain behind the instruments. The
+                // dial guard can lower luminance but may not turn lime grey.
+                for (const [x0,y0,w,h] of readouts) for (const py of [194,334,492]) {
+                    if (py<y0 || py>=y0+h) continue;
+                    for (let x=x0;x<x0+w;x++) {
+                        const j=offset(x,py);
+                        const lum=.299*buf[j]+.587*buf[j+1]+.114*buf[j+2];
+                        if (lum>116 || buf[j+3]!==56) throw Error('bright route under dial '+[x,py,colour,lum]);
+                        if (colour===0x67a2 && buf[j+2]>20) throw Error('grey floor on lime '+[x,py,buf[j+2]]);
+                        protectedRibbon++;
                     }
                 }
                 for (const x of [197,490,700,1710]) {
@@ -771,7 +806,8 @@ function render({ scene, shaders }) {
                 }
             }
             if (error>2) throw Error('route tint '+[mode,error]);
-            metrics[mode+'Route']={samples,error};
+            if (edgeError>2) throw Error('route at dials '+[mode,edgeSamples,edgeError]);
+            metrics[mode+'Route']={samples,error,edgeSamples,edgeError,protectedRibbon};
             // MAX ignores blend factors. At zero opacity even RGB must be
             // dark, including on the bright marker and at the feather.
             gl.uniform1f(loc('u_opacity'),0);

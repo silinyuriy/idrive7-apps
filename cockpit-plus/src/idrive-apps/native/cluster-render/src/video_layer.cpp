@@ -272,7 +272,65 @@ float g30Road(vec2 p) {
     }
     return (1.0-smoothstep(span-26.0,span,ax))*(1.0-guard);
 }
-vec4 g30Colour(vec3 colour, float wx, float wy, float fade, float detail) {
+// A lime/yellow navigation ribbon may cross the dial between two
+// numbers. Keep the two calibrated sets of label bounds (including
+// tracking) and the actual readouts protected, without the broad
+// side exclusion used for white detail. Coordinates in panel pixels.
+float labelGap(vec2 p, vec2 lo, vec2 hi) {
+    vec2 gap = max(lo-p,p-hi);
+    return smoothstep(0.0,16.0,length(max(gap,0.0)));
+}
+float ribbonClearance(vec2 p) {
+    float w = 1.0;
+    if (p.x < 780.0) {
+        if (p.y < 195.0) {
+            w = labelGap(p,vec2(487.0,81.0),vec2(761.0,122.0)); // 270-330
+            w = min(w,labelGap(p,vec2(397.0,110.0),vec2(502.0,142.0)));
+            w = min(w,labelGap(p,vec2(306.0,133.0),vec2(420.0,173.0)));
+        }
+        if (p.y > 160.0 && p.y < 295.0) {
+            w = min(w,labelGap(p,vec2(237.0,182.0),vec2(359.0,216.0)));
+            w = min(w,labelGap(p,vec2(170.0,241.0),vec2(285.0,272.0)));
+        }
+        if (p.y > 275.0 && p.y < 466.0) {
+            w = min(w,labelGap(p,vec2(292.0,298.0),vec2(737.0,427.0))); // speed
+            w = min(w,labelGap(p,vec2(115.0,319.0),vec2(235.0,356.0)));
+            w = min(w,labelGap(p,vec2(154.0,416.0),vec2(206.0,444.0)));
+            w = min(w,labelGap(p,vec2(210.0,406.0),vec2(262.0,434.0)));
+        }
+        if (p.y > 475.0) {
+            w = labelGap(p,vec2(216.0,498.0),vec2(308.0,535.0));
+            w = min(w,labelGap(p,vec2(302.0,568.0),vec2(480.0,604.0)));
+            w = min(w,labelGap(p,vec2(478.0,532.0),vec2(622.0,636.0)));
+            w = min(w,labelGap(p,vec2(398.0,605.0),vec2(523.0,637.0)));
+        }
+    } else if (p.x > 1175.0) {
+        if (p.y < 220.0) {
+            w = labelGap(p,vec2(1196.0,82.0),vec2(1245.0,122.0)); // 8
+            w = min(w,labelGap(p,vec2(1289.0,94.0),vec2(1365.0,134.0)));
+            w = min(w,labelGap(p,vec2(1407.0,117.0),vec2(1481.0,153.0)));
+            w = min(w,labelGap(p,vec2(1519.0,157.0),vec2(1586.0,198.0)));
+        }
+        if (p.y > 195.0 && p.y < 500.0) {
+            w = min(w,labelGap(p,vec2(1612.0,217.0),vec2(1648.0,253.0)));
+            w = min(w,labelGap(p,vec2(1641.0,235.0),vec2(1677.0,271.0)));
+            w = min(w,labelGap(p,vec2(1681.0,322.0),vec2(1730.0,362.0)));
+            w = min(w,labelGap(p,vec2(1642.0,425.0),vec2(1692.0,472.0)));
+        } else if (p.y >= 500.0) {
+            w = labelGap(p,vec2(1300.0,546.0),vec2(1516.0,637.0));
+            w = min(w,labelGap(p,vec2(1572.0,540.0),vec2(1623.0,582.0)));
+            w = min(w,labelGap(p,vec2(1516.0,580.0),vec2(1637.0,633.0)));
+        }
+    }
+    return w;
+}
+// At bends a single arm can see the road surround. Its luminance
+// may be higher than the road in day mode. Reuse the four samples.
+float roadContrast(float y, vec2 hx, vec2 hy) {
+    vec2 diff = max(abs(hx-y),abs(hy-y));
+    return max(diff.x,diff.y);
+}
+vec4 g30Colour(vec3 colour, float wx, float wy, float fade, float detail, float contrast) {
     float ax = abs(wx - 960.0);
     vec3 ink = clamp(colour, 0.0, 1.0);
     float lum = luma(ink);
@@ -285,6 +343,11 @@ vec4 g30Colour(vec3 colour, float wx, float wy, float fade, float detail) {
     // navigation line can be white, green, yellow or red in one frame.
     float accent = 0.0;
     if (detail > 0.04) accent = smoothstep(0.04,0.19,detail) * g30Road(vec2(wx,wy));
+    // Keep source RGB, including the green-to-yellow transition.
+    // No tint or extra sample, and no gain on a uniform green field.
+    float ribbon = smoothstep(0.01,0.06,contrast) * smoothstep(0.50,0.70,ink.g)
+                 * smoothstep(0.18,0.40,ink.g-ink.b);
+    if (ribbon > accent) accent = max(accent,ribbon*ribbonClearance(vec2(wx,wy)));
     // The marker spans amber to yellow. Keep its gradient and edges,
     // including the darker, antialiased edge pixels.
     float amber = smoothstep(0.06,0.22,ink.g-ink.b) *
@@ -294,7 +357,10 @@ vec4 g30Colour(vec3 colour, float wx, float wy, float fade, float detail) {
     // A renderer without access to the underlying pixel still needs
     // a floor to cover BMW's dark panel texture in the MAX pass.
     vec3 floorRGB = vec3(0.154,0.161,0.205);
-    target = mix(max(floorRGB,target), ink, keep);
+    // Under an actual reading keep the luminance ceiling, but do
+    // not add the blue-grey panel floor to a vivid route pixel.
+    target = mix(max(floorRGB,target),target,ribbon);
+    target = mix(target,ink,keep);
     return vec4(target * fade, 0.22 * fade);
 }
 )";
@@ -319,7 +385,7 @@ void main() {
     float y = texture2D(u_image, vec2(v_uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th)).r;
     float u = texture2D(u_image, vec2(c.x / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
     float v = texture2D(u_image, vec2((u_size.x * 0.5 + c.x) / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
-    float detail = 0.0;
+    float detail = 0.0, contrast = 0.0;
     if (u_mask.x > 3.5) {
         vec2 uv = vec2(v_uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th);
         vec2 dx = vec2(2.0 / u_size.x, 0.0);
@@ -335,6 +401,7 @@ void main() {
         vec2 hy = vec2(texture2D(u_image,vec2(uv.x,max(uv.y-28.0/th,0.5/th))).r,
                        texture2D(u_image,vec2(uv.x,min(uv.y+28.0/th,(u_size.y-0.5)/th))).r);
         float back = roadBackground(hx,hy);
+        contrast = roadContrast(y,hx,hy);
         detail = (y - back) * (1.0 - smoothstep(0.61,0.86,back));
         y += clamp(0.26 * edge, -0.035, 0.04);
     }
@@ -348,7 +415,7 @@ void main() {
         if (u_mask.x > 3.5) {
             float fade = u_opacity * g30Mask(wx, wy, fPx);
             if (fade <= 0.002) discard;
-            gl_FragColor = g30Colour(rgb, wx, wy, fade, detail);
+            gl_FragColor = g30Colour(rgb, wx, wy, fade, detail, contrast);
             return;
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {
@@ -454,7 +521,7 @@ void main() {
             vec2 hy = vec2(nearLight(blk-vec2(0.0,7.0),tex),nearLight(blk+vec2(0.0,7.0),tex));
             float back = roadBackground(hx,hy);
             float detail = (luma(c) - back) * (1.0 - smoothstep(0.61,0.86,back));
-            gl_FragColor = g30Colour(c, wx, wy, fade, detail);
+            gl_FragColor = g30Colour(c, wx, wy, fade, detail, roadContrast(luma(c),hx,hy));
             return;
         } else if (u_mask.x < 1.5) {
             if (ax < 620.0 - fPx * 1.4 && wy > 112.0 + fPx * 1.2 && wy < 598.0 - fPx) {

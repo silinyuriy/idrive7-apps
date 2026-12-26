@@ -111,6 +111,7 @@
       "attributes": {
         "guidingProvider": "rs",
         "conclusiveDart": "r",
+        "finalDestinationInfo": "r",
         "nextIntersection": "r"
       }
     },

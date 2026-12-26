@@ -51,6 +51,23 @@ function panelGuide(reply, primary) {
     return null;
 }
 
+// A view can be full of lanes or placeholders while the first
+// maneuver lies outside the six-item window. Treat only known passive
+// unions as empty. Never skip a malformed/unknown first maneuver.
+function passiveOnly(reply) {
+    const views = reply && reply.viewContent;
+    if (views == null || (Array.isArray(views) && !views.length)) return true;
+    if (!Array.isArray(views) || views.length !== 1) return false;
+    const entries = views[0] && views[0].eventsInView;
+    if (entries == null) return true;
+    return Array.isArray(entries) && entries.every(raw => {
+        const ev = raw && (raw.maneuver || raw);
+        if (!ev || typeof ev !== 'object' || Array.isArray(ev)) return false;
+        const keys = Object.keys(ev).filter(k => ev[k] && typeof ev[k] === 'object');
+        return keys.length === 1 && Object.prototype.hasOwnProperty.call(redline.SKIP,keys[0]);
+    });
+}
+
 class PanelTracker extends NavigationTracker {
     clear() {
         super.clear();
@@ -65,9 +82,8 @@ class PanelTracker extends NavigationTracker {
         const accepted = super.receive(reply, now, seq);
         // Empty views and explicit service errors can both arrive over
         // a working transport. Never skip an unknown first maneuver.
-        const views = reply && reply.viewContent, error = reply && reply.GuidanceEventListError;
-        const empty = Array.isArray(views) && (!views.length ||
-            (views.length === 1 && views[0] && Array.isArray(views[0].eventsInView) && !views[0].eventsInView.length));
+        const error = reply && reply.GuidanceEventListError;
+        const empty = passiveOnly(reply);
         const unavailable = error != null && error !== 'NO_ERROR' && error !== 0;
         this.emptyReplies = (empty || unavailable) && !this.lastTurn ? previous + 1 : 0;
         if (!accepted) return false;
@@ -95,9 +111,31 @@ class SharedNavigation extends HudNavRoute {
     _read() {
         if (this.busy || !this.raw || !this.running || !this.tracker.active) return Promise.resolve();
         const t = this.tracker, seq = t.sequence, gen = this.generation;
-        return super._read().then(() => {
-            if (!this._valid(gen) || t.sequence !== seq || !t.active || this.busy ||
-                this.failures || t.emptyReplies < 3 || this.recoveredSequence === seq) return;
+        // The base reader captures the transport before it queues the
+        // request. Adapt only that call, retaining its deadlines, gate,
+        // cadence and stale-reply checks. After an empty first view try
+        // the same CCP anchor without lanes. Keep the successful shape.
+        const raw = this.raw;
+        if (this.querySequence !== seq) {
+            this.querySequence = seq;
+            this.noLanes = false;
+        }
+        const narrow = this.noLanes;
+        if (narrow) this.raw = {callMethod(method, params, timeout) {
+            const viewport = params.viewConfigs[0].viewport;
+            viewport.maxElementCount = 10;
+            viewport.includedTypes = viewport.includedTypes.filter(k => k !== 'INCLUDE_LANE_GUIDINGS');
+            return raw.callMethod(method,params,timeout);
+        }};
+        let request;
+        try { request = super._read(); }
+        finally { this.raw = raw; }
+        return request.then(() => {
+            if (!this._valid(gen) || t.sequence !== seq || !t.active || this.busy) return;
+            if (this.failures || t.emptyReplies) this.noLanes = !narrow;
+            if (this.route && typeof this.route.observeTurn === 'function')
+                this.route.observeTurn(t.routeEpoch, !this.failures && !!this.snapshot());
+            if (this.failures || t.emptyReplies < 3 || this.recoveredSequence === seq) return;
             // A transport success need not include a usable event list.
             // Share the startup retry budget with transport recovery.
             this.recoveredSequence = seq;
