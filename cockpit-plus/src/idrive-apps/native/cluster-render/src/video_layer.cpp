@@ -127,9 +127,10 @@ float smin_m(float a, float b, float k) {
     float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
     return mix(b, a, h) - k * h * (1.0 - h);
 }
-float g30Mask(float ax, float wy, float fPx, out float rimDist) {
+float g30Mask(float wx, float wy, float fPx) {
     // 1920x720 G30 M. Trace the silver arcs, including the region
-    // behind their labels. Mirror about the vehicle centre.
+    // behind their labels. Only the base curve is mirrored.
+    float ax = abs(wx - 960.0);
     // In (x-y,x+y) the entire shoulder is single-valued, even
     // at a vertical tangent. Its joins are at (390,85), (94,316).
     float px = 960.0 - ax;
@@ -194,6 +195,30 @@ float g30Mask(float ax, float wy, float fPx, out float rimDist) {
     // Both zero ticks protrude another 5 px. Only the side shelves
     // rise; the centre and the camera cutout keep their registration.
     float inset = 12.0 - 8.5*shoulder + 5.0*smoothstep(559.0,633.0,wy);
+    // The short stationary tips do not have equal spacing on the two
+    // dials. Interpolate offsets in panel pixels along the normal. Use
+    // x-y above the equator and x+y on the return to avoid a fold near 1.
+    if (wy < 315.0 && diag < 290.0) {
+        if (wx < 960.0) {
+            // 150, 180, 210. Join the original curve before 120 and 240.
+            inset -= (2.5*smoothstep(-216.0,-117.0,diag) +
+                      3.0*smoothstep(-117.0,26.0,diag) -
+                      2.0*smoothstep(26.0,170.0,diag)) *
+                     (1.0-smoothstep(170.0,280.0,diag));
+        } else {
+            // 4 and 5, between the unchanged 3 and 6.
+            inset -= (4.0*smoothstep(-202.0,-58.0,diag) -
+                      1.0*smoothstep(-58.0,146.0,diag)) *
+                     (1.0-smoothstep(146.0,273.0,diag));
+        }
+    } else if (wy > 415.0 && px < 320.0) {
+        // Leave the straight shelves, both zeroes and the centre alone.
+        float s = px + wy;
+        float reach = wx < 960.0
+            ? 4.5*smoothstep(602.0,735.0,s) + 2.5*smoothstep(735.0,858.0,s)
+            : 7.0*smoothstep(659.0,837.0,s);
+        inset -= reach * (1.0-smoothstep(887.0,947.0,s));
+    }
     float soft = solid ? 1.5 : 1.75 + 0.020 * fPx;
     soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
                1.0 - smoothstep(20.0,42.0,housing)));
@@ -201,7 +226,6 @@ float g30Mask(float ax, float wy, float fPx, out float rimDist) {
     // The centre still meets the factory silver bevel at y=622.
     float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 11.75);
     rim = min(rim, 622.0 + rise - wy);
-    rimDist = arc;
     return smoothstep(0.0, soft, rim);
 }
 
@@ -322,8 +346,7 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            float rimDist;
-            float fade = u_opacity * g30Mask(ax, wy, fPx, rimDist);
+            float fade = u_opacity * g30Mask(wx, wy, fPx);
             if (fade <= 0.002) discard;
             gl_FragColor = g30Colour(rgb, wx, wy, fade, detail);
             return;
@@ -424,8 +447,7 @@ void main() {
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
-            float rimDist;
-            float fade = u_opacity * g30Mask(ax, wy, fPx, rimDist);
+            float fade = u_opacity * g30Mask(wx, wy, fPx);
             if (fade <= 0.002) discard;
             // Match the atlas's 28-pixel cross in four-pixel blocks.
             vec2 hx = vec2(nearLight(blk-vec2(7.0,0.0),tex),nearLight(blk+vec2(7.0,0.0),tex));
@@ -481,81 +503,6 @@ void main() {
     gl_FragColor = vec4(c, u_opacity * ma);
 })";
 
-// A colour-only pass before MAX. Compile the conditional on the
-// rendering GPU. A client accepting GLSL is not evidence that the remote
-// display supports coherent framebuffer fetch. Without it, write nothing.
-// Never use non-coherent fetch without a barrier between BMW and this pass.
-static const char *const kDialSource = R"(#version 100
-#if defined(GL_EXT_shader_framebuffer_fetch)
-#extension GL_EXT_shader_framebuffer_fetch : enable
-#define DIAL_PIXEL gl_LastFragData[0]
-#elif defined(GL_ARM_shader_framebuffer_fetch)
-#extension GL_ARM_shader_framebuffer_fetch : enable
-#define DIAL_PIXEL gl_LastFragColorARM
-#endif
-precision highp float;
-uniform float u_opacity;
-uniform vec4 u_mask;
-uniform vec2 u_mask_sz;
-varying vec2 v_uv;
-// G30_SHARED
-// The thin ends of BMW's ticks are neutral grey, just like the
-// moving backing. Retain the original pixels near their axes. This
-// pass never synthesises ink and cannot alter coverage of the map.
-float tickDistance(vec2 p, vec2 a, vec2 b) {
-    vec2 v = b-a;
-    return length((p-a)-v*clamp(dot(p-a,v)/dot(v,v),0.0,1.0));
-}
-float stockDetail(vec2 p) {
-    // At rest the metal foot runs from the 0 mark to just below 1.
-    // Feather the retention above its lip, inside the moving sector.
-    float lip = 577.0 + 0.34 * max(p.x-1534.0,0.0);
-    float foot = smoothstep(lip-14.0,lip,p.y);
-    float t = tickDistance(p,vec2(1674.0,592.0),vec2(1599.0,565.0));
-    t = min(t,tickDistance(p,vec2(1765.0,474.0),vec2(1683.0,452.0)));
-    t = min(t,tickDistance(p,vec2(1814.0,334.0),vec2(1736.0,334.0)));
-    t = min(t,tickDistance(p,vec2(1739.0,220.0),vec2(1665.0,242.0)));
-    t = min(t,tickDistance(p,vec2(1624.0,130.0),vec2(1563.0,166.0)));
-    // The thin anti-aliased rims of the digits also fall in the
-    // midtone range. Follow the measured positions on both layouts.
-    t = min(t, tickDistance(p,vec2(1590.0,560.0),vec2(1605.0,563.0))-13.0);
-    t = min(t, tickDistance(p,vec2(1660.0,443.0),vec2(1674.0,454.0))-13.0);
-    t = min(t, tickDistance(p,vec2(1699.0,340.0),vec2(1712.0,344.0))-13.0);
-    t = min(t, tickDistance(p,vec2(1630.0,235.0),vec2(1663.0,253.0))-13.0);
-    t = min(t, tickDistance(p,vec2(1537.0,175.0),vec2(1568.0,180.0))-13.0);
-    return max(foot,1.0-smoothstep(9.0,15.0,t));
-}
-void main() {
-#ifdef DIAL_PIXEL
-    vec2 p = u_mask.zw + v_uv * u_mask_sz;
-    float ax = abs(p.x - 960.0);
-    if (u_mask.x != 4.0 || p.x < 1470.0 || u_opacity < 0.999) discard;
-    float d;
-    float mask = g30Mask(ax, p.y, clamp(u_mask.y > 1.0 ? u_mask.y : 52.0,28.0,160.0), d);
-    // Keep the grey unit labels, lower status strip and redline out of
-    // this pass. Do not mask rectangular digit boxes. A single metallic
-    // arc can extend behind the hollow parts of the white digits.
-    if (mask < 0.999 || d > 118.0 || p.y < 117.0) discard;
-    if (p.y > 485.0 && p.x < 1528.0) discard;
-    vec3 pixel = DIAL_PIXEL.rgb;
-    float hi = max(max(pixel.r,pixel.g),pixel.b);
-    float lo = min(min(pixel.r,pixel.g),pixel.b);
-    // The metallic backing is neutral grey. Preserve luminous marks,
-    // red needles and coloured symbols, including amber and green.
-    if (hi > 0.80 || hi-lo > 0.105) discard;
-    if (hi > 0.75 && pixel.r - pixel.b < 0.022) discard;
-    // Keep cool antialiasing on white scale marks. Near-black pixels
-    // mixed into the moving grey fill can still have a slight blue cast.
-    if (pixel.b > pixel.r + 0.01 && hi > 0.35) discard;
-    float retain = stockDetail(p);
-    if (retain >= 1.0) discard;
-    gl_FragColor = vec4(pixel*retain,0.0);
-#else
-    gl_FragColor = vec4(0.0);
-    discard;
-#endif
-})";
-
 static std::string g30_shader(const char *source)
 {
     std::string shader(source);
@@ -564,8 +511,6 @@ static std::string g30_shader(const char *source)
     return shader;
 }
 
-static const std::string kDial = g30_shader(kDialSource);
-const char *const kDialFragmentShader = kDial.c_str();
 static const std::string kAtlasMask = g30_shader(kAtlasMaskSource);
 static const std::string kBlockMask = g30_shader(kBlockMaskSource);
 const char *const kMaskAtlasFragmentShader = kAtlasMask.c_str();
@@ -822,7 +767,6 @@ bool VideoLayer::attach(Graph *g, int64_t now_ms, std::string *err)
         detach(true);
         return false;
     }
-    make_dial_quad();
     make_edge_quads();
     clock_.reset(now_ms);
     return true;
@@ -861,6 +805,8 @@ bool VideoLayer::ensure_block_resources()
     return true;
 }
 
+// Both dials must keep the entire stock silver sweep. Never clear or
+// classify the underlying pixels between ticks before drawing the map.
 // Only the guarded G30 host targets the dial surface. Supply the actual
 // MAX state on both video paths, including a motion quad made on demand.
 // A shader written for MAX must never be shown with ordinary alpha blending.
@@ -881,7 +827,7 @@ bool VideoLayer::make_atlas_quads(Graph *g)
     atlas_quad_ = g->quad(masked ? mask_fx_[0] : atlas_effect_, r);
     bool ok = atlas_quad_ && g->turn(atlas_quad_, drawn_params().turn()) && g->texture(atlas_quad_, "u_image", atlas_buf_) &&
               g->uniform(atlas_quad_, "u_size", size, 2) && g->uniform(atlas_quad_, "u_opacity", &zero, 1) &&
-              g->show(atlas_quad_, false) && g->order(atlas_quad_, order_ + (edge_.mask_mode == 4));
+              g->show(atlas_quad_, false) && g->order(atlas_quad_, order_);
     if (ok && edge_.mask_mode == 4)
         ok = g30_blend(g, atlas_quad_);
     if (ok && masked) {
@@ -907,7 +853,7 @@ bool VideoLayer::make_block_quads(Graph *g)
     block_quad_ = g->quad(masked ? mask_fx_[1] : block_effect_, r);
     bool ok = block_quad_ && g->turn(block_quad_, drawn_params().turn()) && g->texture(block_quad_, "u_image", block_buf_[0]) &&
               g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&
-              g->show(block_quad_, false) && g->order(block_quad_, order_ + 1 + (edge_.mask_mode == 4));
+              g->show(block_quad_, false) && g->order(block_quad_, order_ + 1);
     if (ok && edge_.mask_mode == 4)
         ok = g30_blend(g, block_quad_);
     if (ok && masked) {
@@ -924,32 +870,6 @@ bool VideoLayer::make_block_quads(Graph *g)
     return ok;
 }
 
-void VideoLayer::drop_dial_quad()
-{
-    if (g_ && dial_quad_) g_->drop_quad(dial_quad_);
-    dial_quad_ = 0;
-}
-
-void VideoLayer::make_dial_quad()
-{
-    drop_dial_quad();
-    if (!g_ || !masked_quads_ || edge_.mask_mode != 4 || !dial_fx_) return;
-    const Rect r = drawn_params().rect;
-    const float mask[4] = {4.0f, (float)edge_.mask_feather, (float)r.x, (float)r.y};
-    const float size[2] = {(float)r.w, (float)r.h};
-    const float zero = 0.0f;
-    PartLook look = quad_look();
-    look.blend = Blend::None;
-    look.color_mask = kMaskR | kMaskG | kMaskB;
-    dial_quad_ = g_->quad(dial_fx_, r);
-    if (!dial_quad_) return;
-    if (!g_->show(dial_quad_, false) || !g_->style(dial_quad_, look) ||
-        !g_->order(dial_quad_, order_) || !g_->uniform(dial_quad_, "u_mask", mask, 4) ||
-        !g_->uniform(dial_quad_, "u_mask_sz", size, 2) ||
-        !g_->uniform(dial_quad_, "u_opacity", &zero, 1))
-        drop_dial_quad();
-}
-
 void VideoLayer::set_mask()
 {
     if (!g_ || (!atlas_quad_ && !block_quad_) || !masked_quads_)
@@ -957,11 +877,10 @@ void VideoLayer::set_mask()
     const Rect r = drawn_params().rect;
     const float mask[4] = {(float)edge_.mask_mode, (float)edge_.mask_feather, (float)r.x, (float)r.y};
     const float mask_sz[2] = {(float)r.w, (float)r.h};
-    for (auto q : {atlas_quad_, block_quad_, dial_quad_}) {
+    for (auto q : {atlas_quad_, block_quad_}) {
         if (!q)
             continue;
         const bool ok = g_->uniform(q, "u_mask", mask, 4) && g_->uniform(q, "u_mask_sz", mask_sz, 2);
-        if (!ok && q == dial_quad_) { drop_dial_quad(); return; }
         if (!ok && edge_.mask_mode == 4) {
             masked_quads_ = false;
             show_quads(blocks_shown_);
@@ -972,13 +891,12 @@ void VideoLayer::set_mask()
 
 void VideoLayer::drop_quads()
 {
-    drop_dial_quad();
     if (atlas_quad_) g_->drop_quad(atlas_quad_);
     if (block_quad_) g_->drop_quad(block_quad_);
     drop_edge_quads();
 }
 
-bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect, int mask_atlas, int mask_block, int dial_fx)
+bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect, int mask_atlas, int mask_block)
 {
     if (e == edge_ && (e.mask_mode != 4 || masked_quads_) && (!e.on() || (atlas_effect == edge_fx_[0] && block_effect == edge_fx_[1])) &&
         (!e.has_mask() || (mask_atlas == mask_fx_[0] && mask_block == mask_fx_[1])))
@@ -991,7 +909,6 @@ bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect
     edge_fx_[1] = block_effect;
     mask_fx_[0] = mask_atlas;
     mask_fx_[1] = mask_block;
-    dial_fx_ = dial_fx;
     if (g_) {
         const bool want_mask = edge_.has_mask() && (p_.always_packed ? (mask_fx_[1] != 0) : (mask_fx_[0] != 0 && (!p_.pan_blocks || mask_fx_[1] != 0)));
         if ((change_blend || want_mask != masked_quads_) && (atlas_quad_ || block_quad_ ||
@@ -1012,7 +929,6 @@ bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect
                 if (block_quad_ && block_bank_)
                     g_->texture(block_quad_, "u_image", block_buf_[block_bank_]);
             }
-            make_dial_quad();
             show_quads(blocks_shown_);
             set_opacity();
         } else if (masked_quads_) {
@@ -1093,7 +1009,7 @@ void VideoLayer::detach(bool drop)
         front_pending_ = true;
     g_ = nullptr;
     hiding_ = shown_drawn_ = forced_write_ = false;
-    dial_quad_ = atlas_buf_ = atlas_quad_ = block_quad_ = 0;
+    atlas_buf_ = atlas_quad_ = block_quad_ = 0;
     edge_quad_[0][0] = edge_quad_[0][1] = edge_quad_[1][0] = edge_quad_[1][1] = 0;
     block_buf_[0] = block_buf_[1] = 0;
     blocks_shown_ = parked_ = masked_quads_ = false;
@@ -1113,11 +1029,8 @@ void VideoLayer::show_blocks(bool on)
 void VideoLayer::show_quads(bool blocks)
 {
     const bool safe = edge_.mask_mode != 4 || (masked_quads_ && mask_fx_[0] && mask_fx_[1]);
-    bool visible = false;
-    if (atlas_quad_) visible = g_->show(atlas_quad_, safe && drawn_ && !blocks) && !blocks;
-    if (block_quad_) visible |= g_->show(block_quad_, safe && drawn_ && blocks) && blocks;
-    if (dial_quad_ && !g_->show(dial_quad_, safe && drawn_ && visible))
-        drop_dial_quad();
+    if (atlas_quad_) g_->show(atlas_quad_, safe && drawn_ && !blocks);
+    if (block_quad_) g_->show(block_quad_, safe && drawn_ && blocks);
     for (int side = 0; side < 2; side++)
         for (int k = 0; k < 2; k++)
             if (edge_quad_[k][side])
@@ -1136,11 +1049,8 @@ bool VideoLayer::bank_quads(int buf)
 void VideoLayer::set_opacity()
 {
     const float a = opaque_ ? drawn_params().opacity * fade_ : 0.0f;
-    bool ok = true;
-    if (atlas_quad_) ok = g_->uniform(atlas_quad_, "u_opacity", &a, 1);
-    if (block_quad_) ok = g_->uniform(block_quad_, "u_opacity", &a, 1) && ok;
-    if (dial_quad_ && (!ok || !g_->uniform(dial_quad_, "u_opacity", &a, 1)))
-        drop_dial_quad();
+    if (atlas_quad_) g_->uniform(atlas_quad_, "u_opacity", &a, 1);
+    if (block_quad_) g_->uniform(block_quad_, "u_opacity", &a, 1);
     for (auto &kind : edge_quad_)
         for (int q : kind)
             if (q)
@@ -1154,12 +1064,8 @@ void VideoLayer::arrange(bool drawn, int32_t order)
         return;
     drawn_ = drawn;
     show_blocks(blocks_shown_);
-    const int32_t first = order + (edge_.mask_mode == 4);
-    bool ok = true;
-    if (atlas_quad_) ok = g_->order(atlas_quad_, first);
-    if (block_quad_) ok = g_->order(block_quad_, first + 1) && ok;
-    if (dial_quad_ && (!ok || !g_->order(dial_quad_, order)))
-        drop_dial_quad();
+    if (atlas_quad_) g_->order(atlas_quad_, order);
+    if (block_quad_) g_->order(block_quad_, order + 1);
     for (auto &kind : edge_quad_)
         for (int q : kind)
             if (q)
@@ -1170,7 +1076,6 @@ void VideoLayer::place()
 {
     if (!g_)
         return;
-    if (dial_quad_ && !g_->place(dial_quad_, drawn_params().rect)) drop_dial_quad();
     if (atlas_quad_) {
         g_->place(atlas_quad_, drawn_params().rect);
         g_->turn(atlas_quad_, drawn_params().turn());

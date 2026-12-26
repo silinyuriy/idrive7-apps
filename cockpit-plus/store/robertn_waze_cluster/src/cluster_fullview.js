@@ -5,11 +5,19 @@ const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
 const { ClusterRender } = require('./cluster_render_client.js');
-const { HudEtaRoute } = require('./hud_eta_route.js');
+const { HudEtaRoute, finalDestination, decodeDestination } = require('./hud_eta_route.js');
 const { PanelPriority, PanelTelemetry } = require('./panel_telemetry.js');
 const { OverlayRenderer } = require('./panel_renderer.js');
 const { validate, feather } = require('./panel_settings.js');
 const { mono } = require('./redline_nav.js');
+
+function destinationKey(value) {
+    try {
+        if (!decodeDestination(finalDestination(value))) return null;
+        const key = JSON.stringify(value);
+        return key && key.length <= 65536 ? key : null;
+    } catch (_) { return null; }
+}
 
 // One read-only navigation subscription. Either consumer may be turned off
 // without interrupting the other or clearing its first CarPlay destination.
@@ -21,28 +29,42 @@ class SharedRoute extends HudEtaRoute {
         // connections NONE / false are the only subscription events. Look
         // for CarPlay even then. Never move a failed service's retry deadline.
         const now = this.now(), t = this.tracker;
-        const eligible = !t.flags.androidauto.active &&
-            (!t.provider || t.provider === 'NONE' || t.provider === 'CAR_PLAY');
-        if (this.running && eligible) {
-            const active = t.carPlayActive();
+        if (this.running) {
+            const active = t.carPlayActive(), cp = t.flags.carplay.active;
+            // A stale OTHER / Android Auto value used to disable the very
+            // reads needed to discover the switch back to CarPlay. Refresh
+            // conflicting state, but never use it to authorize a maneuver.
             for (const r of this.records) {
                 if (!r.proxy || r.busy || r.losses) continue;
                 const src = r.service.source;
                 const cold = !this.hadRoute && now < r.coldUntil;
                 let gap = 0;
-                if (src === 'carplay' && !active) gap = cold ? 1000 : 3000;
+                if (src === 'carplay' && !cp) gap = cold ? 1000 : 3000;
+                if (src === 'androidauto' && cp && !active) gap = 2000;
                 if (src === 'guidance' && active && t.provider !== 'CAR_PLAY') gap = 2000;
                 if (src === 'projected' && t._guide() && !t.current) gap = 3000;
+                if (src === 'projected' && r.tripHint) gap = 1000;
                 if (gap && now >= r.readAt + gap) r.due = now;
             }
         }
         super._tick();
+        // traceLoss only reports an already visible row disappearing. A
+        // missing first row also needs a reason, without route contents.
+        if (!this.running || !t.carPlayActive() || this.snapshot()) this.waitingSince = null;
+        else {
+            if (this.waitingSince == null) this.waitingSince = now;
+            if (now - this.waitingSince >= 5000 && this.log.info) {
+                this.waitingSince = Infinity;
+                const reason = t.provider !== 'CAR_PLAY' ? 'provider' : !t._guide() ? 'metadata' : 'destination';
+                this.log.info('Maps guidance: waiting for ' + reason);
+            }
+        }
     }
     _attribute(rec, name, field, gen, epoch, revision) {
         const result = super._attribute(rec, name, field, gen, epoch, revision);
         if (rec.service.source !== 'carplay' || name !== 'projectedGuidanceMetadataAvailable') return result;
         // An unavailable optional hint must not take the active flag down
-        // with it. False still requires a validated current turn + provider.
+        // with it. Require current phone evidence and a confirmed provider.
         return result.catch(err => {
             if (this._valid(rec, gen) && this.tracker.epoch === epoch &&
                 (rec.revisions[name] || 0) === revision) return false;
@@ -51,6 +73,12 @@ class SharedRoute extends HudEtaRoute {
     }
     _read(rec) {
         if (this.running && rec.proxy && !rec.busy) {
+            // Bind verification to a read started after the notification.
+            // A slow getter from before route activation cannot confirm it.
+            if (rec.service.source === 'projected') {
+                rec.checkTrip = rec.tripHint;
+                rec.tripHint = null;
+            }
             rec.readAt = this.now();
             if (rec.coldUntil === undefined) rec.coldUntil = rec.readAt + 8000;
         }
@@ -58,19 +86,47 @@ class SharedRoute extends HudEtaRoute {
     }
     _receive(rec, name, value, epoch, notification) {
         const t = this.tracker;
-        if (rec.service.source === 'projected' && !this.hadRoute && !t._guide() &&
+        const source = rec.service.source;
+        if (source === 'projected' && notification) rec.tripHint = rec.checkTrip = null;
+        if ((source === 'carplay' && name === 'projectedGuidanceActive' && value !== true) ||
+            (source === 'androidauto' && name === 'projectedGuidanceActive' && value === true)) {
+            this.waitingSince = null;
+            const wp = this.records.find(r => r.service.source === 'projected');
+            if (wp) wp.tripHint = wp.checkTrip = null;
+        }
+        if (source === 'projected' && !t._guide() &&
             !t.flags.androidauto.active && (epoch === undefined || epoch === t.epoch) &&
             (!t.provider || t.provider === 'NONE' || t.provider === 'CAR_PLAY')) {
-            // Ignore an early, newly populated *getter* just like an early
-            // notification. Only after a known empty service and never for
-            // the initial idle cache. Display requires a second, current read.
             if (Array.isArray(value) && !value.length) rec.emptyAtBoot = true;
-            if (rec.emptyAtBoot && Array.isArray(value) && value.length && !t.blockedKey) {
-                if (!rec.hinted) {
+            const key = destinationKey(value);
+            if (key && key !== t.blockedKey) {
+                // A new destination can race the active flag on ANY trip.
+                // Keep the previous trip blocked. Never display this event.
+                const now = this.now();
+                if (notification && !t.flags.carplay.active && now >= this.firstHintUntil) this.firstHintUntil = now + 8000;
+                if (!this.hadRoute && !t.flags.carplay.active && rec.emptyAtBoot && !rec.hinted && !t.blockedKey) {
                     rec.hinted = true;
-                    this.firstHintUntil = this.now() + 8000;
+                    this.firstHintUntil = now + 8000;
                 }
-                if (this.now() < this.firstHintUntil) return;
+                if (!t.flags.carplay.active && now < this.firstHintUntil) return;
+                // The phone can announce a live trip before it has a first
+                // maneuver or a metadata flag. A post-activation notification
+                // and a matching new getter are independent of the event list.
+                if (this.navigationState().probe) {
+                    if (notification) {
+                        rec.tripHint = { key, epoch:t.epoch, gen:rec.generation, at:now };
+                        if (!rec.busy && !rec.losses) rec.due = now;
+                        return;
+                    }
+                    const hint = rec.checkTrip;
+                    rec.checkTrip = null;
+                    if (hint && hint.gen === rec.generation && hint.epoch === epoch &&
+                        hint.key === key && now >= hint.at && now - hint.at < 3000) {
+                        // Same phone/heartbeat guard as a live maneuver.
+                        // Only the trip row is unlocked. No arrow is inferred.
+                        this.confirmTurn(epoch);
+                    }
+                }
             }
         }
         super._receive(rec, name, value, epoch, notification);

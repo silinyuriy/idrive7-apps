@@ -936,10 +936,13 @@ the edge follows the short tick tips at y=633. The bevel runs
 from approximately x=735 to x=752 on the left and is reflected about x=960 on the
 right. The centre meets the silver trim at y=622. There is no speed sign cutout.
 
-In 2.9.1027 both mode 4 paths share the same signed distance function.
-The nominal 12 px inset at 7 and 270 tapers on the upper shoulders to
-meet the tips near 6/240 and 5/210. Both lower corners rise by up to
-5 px to clear the fixed zero ticks. The wide frame (mask_feather=1)
+In 2.9.1028 both mode 4 paths share the same signed distance function.
+The reference inset at 7 and 270 is 12 px. The lower corners clear the
+fixed zero ticks. Smooth local offsets in panel pixels bring the contour
+out to the stationary tips at 30, 60, 150, 180 and 210 on the speedometer
+and at 1, 4 and 5 on the tachometer. Calibration is independent on each
+side. The centre, camera housing and both shelves are unchanged.
+The wide frame (mask_feather=1)
 has 1.5 px antialiasing. Other values select up to 5 px of smoothing.
 No speed, RPM, needle position or video sample enters the mask.
 
@@ -953,19 +956,14 @@ There is no day or night switch. MAX ignores blend factors, so fade both
 RGB and alpha. Panel alpha remains 0.22 at full opacity for separate
 surface devices.
 
-On an admitted G30 host only, an optional pass runs before MAX. It reads
-the existing pixel on a coherent shared framebuffer via
-GL_EXT_shader_framebuffer_fetch or GL_ARM_shader_framebuffer_fetch.
-It attenuates neutral midtones in the moving backing under fully opaque
-video. Fixed regions retain the tapered ticks, antialiased digit edges
-and the silver foot between 0 and 1. The pass leaves saturated needles,
-bright ink, alpha and the lower readout alone. It never draws replacement
-marks or moves the map. MAX then combines the result with the video.
-No stencil writes, CPU readback or change to BMW scene order occurs.
-Disable this pass if the effect or its quad is unavailable. Unsupported
-GPUs discard every fragment. With separate surfaces or no coherent fetch,
-MAX alone cannot distinguish the metallic sector from a bright marking.
-The physical cluster's surface configuration remains unverified.
+Both dials use a single MAX draw on the shared G30 framebuffer. The
+pre-pass in 2.9.1027 attenuated the factory silver tachometer sector
+between ticks as the needle moved. Removing it keeps the original
+midtones along the entire sweep, subject to the same per-channel
+maximum as on the speedometer. The renderer does not synthesize gauge
+pixels, read RPM, or require framebuffer fetch. Bright video can still
+outshine a dim gauge pixel. Devices using a separate surface ultimately
+depend on the panel compositor.
 
 A client that draws a target with layers only (a cluster theme on `panel`)
 hosts another target there with no scene file: `host` with `into`, the

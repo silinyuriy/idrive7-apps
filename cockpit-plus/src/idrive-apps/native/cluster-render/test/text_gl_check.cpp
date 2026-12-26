@@ -239,18 +239,14 @@ crs::Font font_of(const std::vector<std::pair<uint32_t, std::vector<uint8_t>>> &
     return f;
 }
 
-// Fixed phone colours under a neutral silver sector which sweeps past 1.
-// Use the rendering driver's real coherent fetch extension where available.
+// A neutral phone field over increasingly bright OEM silver. Compare
+// the two dials between as well as on ticks, including both zeroes.
 void g30_check()
 {
-    const char *extensions = gl<const char *(*)(unsigned)>("glGetString")(0x1f03);
-    bool fetch = extensions && (std::strstr(extensions, "GL_EXT_shader_framebuffer_fetch ") ||
-                                std::strstr(extensions, "GL_ARM_shader_framebuffer_fetch "));
-    const unsigned dial = program(crs::kQuadVertexShader, crs::kDialFragmentShader);
     const unsigned map = program(crs::kQuadVertexShader, crs::kMaskAtlasFragmentShader);
     const unsigned block = program(crs::kQuadVertexShader, crs::kMaskBlockFragmentShader);
-    ok("G30 GL: both map programs and dial program linked", dial && map && block);
-    if (!dial || !map || !block) return;
+    ok("G30 GL: both map programs linked", map && block);
+    if (!map || !block) return;
     const int w = 1728, h = 600;
     const unsigned target = texture(w, h, GL_RGBA, nullptr);
     unsigned fbo = 0;
@@ -264,7 +260,6 @@ void g30_check()
     const float vertices[] = {0,0, 1,0, 0,1, 1,1};
     auto enable = gl<void (*)(unsigned)>("glEnable");
     auto disable = gl<void (*)(unsigned)>("glDisable");
-    auto channels = gl<void (*)(unsigned char,unsigned char,unsigned char,unsigned char)>("glColorMask");
     auto clear = [&](float r, float g, float b) {
         gl<void (*)(float,float,float,float)>("glClearColor")(r, g, b, 1.0f);
         gl<void (*)(unsigned)>("glClear")(GL_COLOR_BUFFER_BIT);
@@ -300,9 +295,6 @@ void g30_check()
         gl<void (*)(int,int,int,int)>("glScissor")(1596-96,h-1-(604-40),4,4);
         clear(1,1,1);
         disable(0x0C11);
-        channels(1,1,1,0);
-        paint(dial,fade);
-        channels(1,1,1,1);
         enable(GL_BLEND);
         paint(map,fade);
         gl<void (*)(int,int,int,int,unsigned,unsigned,void *)>("glReadPixels")(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,px.data());
@@ -313,28 +305,31 @@ void g30_check()
             // separates tone mapping from residual dial colour.
             if (step==0) sample = at(960,300)[0];
             covering &= sample >= 92 && sample <= 94;
-            const int expected = fetch || orig<sample ? sample : orig;
+            const int expected = std::max(orig,sample);
             // Neutral, dim and antialiased BMW detail is just as
             // important as full-white ink. Probe a portion of each
             // inward stroke and the metal foot below the idle pointer.
             const int tips[][2]={{1645,582},{1735,467},{1780,334},{1708,228},{1597,147},{1558,614},{1601,618}};
             for (const auto& tip : tips) for (int c=0;c<3;c++)
                 detail &= std::abs(at(tip[0],tip[1])[c]-std::max(orig,sample))<=1;
-            for (int y=535; y<547; ++y) for (int x=1634; x<1650; ++x) {
-                for (int c=0; c<3; ++c) {
-                    const int actual=at(x,y)[c];
-                    if (covering && std::abs(actual-expected)>1)
-                        std::printf("G30 sector %d,%d channel %d got %d expected %d\n",x,y,c,actual,expected);
-                    covering &= std::abs(actual-expected)<=1 && at(x,y)[3]==255;
+            // Include the gaps halfway between the major marks where
+            // the 1022 pre-pass interrupted the OEM sweep only on the right.
+            const int path[][2]={{1548,617},{1590,610},{1626,588},{1641,542},
+                {1684,502},{1721,454},{1750,399},{1770,335},{1758,290},
+                {1705,235},{1650,193},{1597,148},{1520,135},{1445,121}};
+            for (const auto& pt : path) for (int y=pt[1]-3; y<=pt[1]+3; ++y)
+                for (int x=pt[0]-3; x<=pt[0]+3; ++x) for (int c=0; c<3; ++c) {
+                    const int actual=at(x,y)[c], other=at(1919-x,y)[c];
+                    if (covering && (std::abs(actual-expected)>1 || actual!=other))
+                        std::printf("G30 sector %d,%d channel %d got %d/%d expected %d\n",x,y,c,actual,other,expected);
+                    covering &= std::abs(actual-expected)<=1 && actual==other && at(x,y)[3]==255;
                 }
-            }
         }
         red &= at(1613,588)[0]==255;
         marks &= at(1597,603)[0]==255 && at(1597,603)[1]==255 && at(1597,603)[2]==255;
         marks &= at(1600,639)[0]==orig && at(960,100)[0]==orig;
     }
-    ok(fetch ? "G30 GL: neutral sector absent under road on coherent framebuffer" :
-               "G30 GL: driver without coherent fetch stays on protected MAX",covering);
+    ok("G30 GL: continuous silver sweep between marks on both dials, symmetric MAX",covering);
     ok("G30 GL: mid-grey tick tips and silver foot under 0 and 1",detail);
     ok("G30 GL: dial needle, light marks, camera, edge and zero opacity",red && marks && idle);
     ok("G30 GL: no rendering errors",gl<unsigned (*)()>("glGetError")()==0);

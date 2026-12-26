@@ -198,7 +198,7 @@ static Rect R(int x, int y, uint32_t w, uint32_t h)
     return r;
 }
 
-static void g30_map(bool packed, bool no_dial = false)
+static void g30_map(bool packed)
 {
     Host h;
     h.rect = R(96, 40, 1728, 600);
@@ -215,7 +215,6 @@ static void g30_map(bool packed, bool no_dial = false)
     ok("G30 refuses an unavailable motion shader", !packed_error.comp->host_layers(1, packed_error.panel, packed_error.map, h, &err));
     Rig r(0, CompositorLimits(), false, true);
     r.comp->set_fade_ms(0);
-    if (no_dial) r.gpu.reject = kDialFragmentShader;
     h.rect.x++;
     ok("G30 refuses shifted map", !r.comp->host_layers(1, r.panel, r.map, h, &err));
     Host old = h;
@@ -253,30 +252,26 @@ static void g30_map(bool packed, bool no_dial = false)
     const auto safe = [&](int feather, bool required) {
         auto *g = r.g("panel");
         if (!g) return !required;
-        bool seen = false, pass = false;
-        int32_t video_order = 0, pass_order = 0;
+        bool seen = false;
         for (auto &q : g->shown.quads) {
             if (!q.second.visible || q.second.r != h.rect) continue;
             const auto &look = q.second.look;
-            if (r.gpu.effects.at(q.second.effect) == kDialFragmentShader) {
-                if (pass || look.blending().on || look.color_mask != (kMaskR|kMaskG|kMaskB)) return false;
-                pass = true;
-                pass_order = q.second.order;
-            } else {
-                if (seen || !(look.blending() == blend_state(Blend::Max))) return false;
-                seen = true;
-                video_order = q.second.order;
-            }
+            // There must be exactly one map draw, with no preceding
+            // write to BMW's silver backing on either video path.
+            if (seen || !(look.blending() == blend_state(Blend::Max))) return false;
+            const auto &shader = r.gpu.effects.at(q.second.effect);
+            if (shader != (packed ? kMaskBlockFragmentShader : kMaskAtlasFragmentShader)) return false;
+            seen = true;
             const auto &m = q.second.uniforms["u_mask"];
             const auto &size = q.second.uniforms["u_mask_sz"];
             if (size.size() != 2 || size[0] != 1728 || size[1] != 600) return false;
             if (m.size() != 4 || m[0] != 4 || (feather && m[1] != feather) || m[2] != 96 || m[3] != 40) return false;
         }
         // During unhost the producer may still have the last guarded
-        // frame. Never accept a stand-alone dial pass or an unmasked map.
-        if (!required && !seen) return !pass;
+        // frame. Never accept an unmasked map.
+        if (!required && !seen) return true;
         if (!required && feather) return false;
-        return seen && (no_dial ? !pass : pass && pass_order < video_order);
+        return seen;
     };
     ok(packed ? "G30 packed first frame guarded" : "G30 atlas first frame guarded", safe(52, true));
     h.edge.mask_feather = 96;
@@ -4201,8 +4196,6 @@ int main()
     effects();
     g30_map(false);
     g30_map(true);
-    g30_map(false, true);
-    g30_map(true, true);
     cutouts();
     cutouts_republished();
     limits();

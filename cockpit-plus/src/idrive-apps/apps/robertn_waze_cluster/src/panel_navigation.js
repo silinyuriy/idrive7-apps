@@ -52,10 +52,25 @@ function panelGuide(reply, primary) {
 }
 
 class PanelTracker extends NavigationTracker {
-    clear() { super.clear(); this.guide = this.guideAt = null; }
+    clear() {
+        super.clear();
+        this.guide = this.guideAt = null;
+        this.emptyReplies = 0;
+    }
     receive(reply, now, seq) {
+        if (!this.active || seq !== this.sequence) return false;
+        const previous = this.emptyReplies;
         reply = normalizedTurn(reply);
-        if (!super.receive(reply, now, seq)) return false;
+        // The base tracker also clears a null turn while probing.
+        const accepted = super.receive(reply, now, seq);
+        // Empty views and explicit service errors can both arrive over
+        // a working transport. Never skip an unknown first maneuver.
+        const views = reply && reply.viewContent, error = reply && reply.GuidanceEventListError;
+        const empty = Array.isArray(views) && (!views.length ||
+            (views.length === 1 && views[0] && Array.isArray(views[0].eventsInView) && !views[0].eventsInView.length));
+        const unavailable = error != null && error !== 'NO_ERROR' && error !== 0;
+        this.emptyReplies = (empty || unavailable) && !this.lastTurn ? previous + 1 : 0;
+        if (!accepted) return false;
         this.guide = panelGuide(reply, this.current);
         this.guideAt = this.guide ? now : null;
         return true;
@@ -76,6 +91,20 @@ class SharedNavigation extends HudNavRoute {
         this.nextExtra = 0;
         if (on) return super.start();
         if (!this.hud) return super.stop();
+    }
+    _read() {
+        if (this.busy || !this.raw || !this.running || !this.tracker.active) return Promise.resolve();
+        const t = this.tracker, seq = t.sequence, gen = this.generation;
+        return super._read().then(() => {
+            if (!this._valid(gen) || t.sequence !== seq || !t.active || this.busy ||
+                this.failures || t.emptyReplies < 3 || this.recoveredSequence === seq) return;
+            // A transport success need not include a usable event list.
+            // Share the startup retry budget with transport recovery.
+            this.recoveredSequence = seq;
+            this.due = this.now() + 1000;
+            if (this.log.info) this.log.info('Maps guidance: event list unavailable, reconnecting');
+            return this._drop();
+        });
     }
     _drop() {
         // The event list can accept a proxy before its method is ready.

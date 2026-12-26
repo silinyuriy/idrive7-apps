@@ -31,8 +31,7 @@ const shaders = {
     standard: literal('kit/yuv_atlas.cpp', 'kAtlasFragmentShader'),
 
     fullscreen: mask('kAtlasMaskSource'),
-    block: mask('kBlockMaskSource'),
-    dial: mask('kDialSource')
+    block: mask('kBlockMaskSource')
 };
 
 async function capture() {
@@ -44,7 +43,7 @@ async function capture() {
         await page.setContent('<style>body{margin:0;background:#030609}canvas{display:block}</style><main></main>');
 
         const result = await page.evaluate(render, { scene, shaders });
-        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : [],scene.modes.left ? ['left','route','directions','kmh-ticks','rpm-ticks','sweep','fallback','details'] : []) : ['tall']) : [])) {
+        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : [],scene.modes.left ? ['left','route','directions','kmh-ticks','rpm-ticks','sweep','details'] : []) : ['tall']) : [])) {
             await page.locator('#' + id).screenshot({ path: path.join(out, id + '.png') });
         }
         if (scene.mapsPanel && scene.modes.left && scene.tall) {
@@ -208,7 +207,27 @@ function render({ scene, shaders }) {
     // Check the physical scales directly, independently of the polynomial
     // approximation in the two shaders. Sample each arc at sub-pixel steps.
     const rimPath = 'M730 48 C615 53 490 59 390 85 C320 103 111 231 94 316 Q75 409 204 559 C241 602 278 650 315 650 H385';
-    const rimProbes = [];
+    // Short tick tips reconstructed from the two G30 photos relative
+    // to the reference spline. Signed depth along inward normals. The
+    // bezels curve differently at the upper and lower shoulders.
+    function tipDepth(right,x,y) {
+        const upper = right ?
+            [[-330,12],[-185,12],[-60,8],[42,6.5],[148,2],[199,1.8],[263,4.4]] :
+            [[-330,12],[-211,12],[-120,9.5],[28,5],[125,2],[170,0.5],[210,1],[263,4]];
+        const lower = right ?
+            [[390,12],[660,12],[699,11],[760,8],[800,6.6]] :
+            [[390,12],[600,12],[695,8.5],[736,7.5],[800,7]];
+        const marks = y>=340 ?
+            lower.concat([[846,8],[888,10],[910,12],[931,14.7],[952,17],[1100,17]]) :
+            upper.concat([[305,6],[340,8],[382,10],[448,12],[800,12]]);
+        const v=y>=340 ? x+y : x-y;
+        for(let i=1;i<marks.length;i++) {
+            const [a,u]=marks[i-1],[b,w]=marks[i];
+            if(v<=b) return u+(w-u)*(v-a)/(b-a);
+        }
+        throw Error('outside sampled bezel '+[x,y]);
+    }
+    const rimProbes = [], rings=[new Path2D(),new Path2D()];
     {
         const path = document.createElementNS('http://www.w3.org/2000/svg','path');
         path.setAttribute('d',rimPath);
@@ -220,10 +239,19 @@ function render({ scene, shaders }) {
             const norm=Math.hypot(v.x-p.x,v.y-p.y);
             const nx=(v.y-p.y)/norm, ny=(p.x-v.x)/norm;
             for (const right of [false,true]) {
+                // Trace the physical rim, 12 px outside the short tips.
+                // Keep the 17 px shelf height at the two zeroes.
+                const shelf = Math.max(0,Math.min(1,(p.y-559)/74));
+                const depth = 12+5*shelf*shelf*(3-2*shelf);
+                const shift=tipDepth(right,p.x,p.y)-depth;
+                const ax=p.x+shift*nx, ay=p.y+shift*ny;
+                rings[Number(right)].lineTo(ax,ay);
                 const ray=[];
+                ray.tip=Math.round(depth);
+                ray.point=r=>[right ? 1920-ax-r*nx : ax+r*nx,ay+r*ny];
                 for (let r=0;r<=35;r++) {
-                    const x=Math.floor(p.x+r*nx);
-                    ray.push([right ? 1919-x : x,Math.floor(p.y+r*ny)]);
+                    const x=Math.floor(ax+r*nx);
+                    ray.push([right ? 1919-x : x,Math.floor(ay+r*ny)]);
                 }
                 rimProbes.push(ray);
             }
@@ -273,31 +301,15 @@ function render({ scene, shaders }) {
         }
         return guardedPixels.length;
     }
-    // Signed depth of the short tick tips along the *reference* spline's
-    // inward normals. The reference spline cuts inside the physical bezel
-    // near 210/240. Interpolate between landmarks from the two dial photos.
-    function tipDepth(x,y) {
-        const d=Math.min(x,1919-x)-y;
-        const landmarks = y>=290 ? [[290,12],[559,12],[586,13],[612,16],[650,17]]
-            : [[-999,12],[-40,12],[30,11],[82,9],[145,5],[202,4],
-               [246,4],[305,6],[340,8],[382,10],[445,12],[800,12]];
-        const v=y>=290 ? y : d;
-        for(let i=1;i<landmarks.length;i++) {
-            const [a,u]=landmarks[i-1],[b,w]=landmarks[i];
-            if(v<=b) return u+(w-u)*(v-a)/(b-a);
-        }
-        throw Error('outside sampled bezel '+[x,y]);
-    }
     function checkContour(alpha,width) {
-        if (width===1) {
+        if (width===1) for (const right of [false,true]) {
             // Trace subpixel coverage around both lateral joins, including
             // the 120, 3 and 2 marks. A notch survives a centre-span test.
             let last,velocity;
             for(let y=274;y<=488;y++) {
                 let fade=0, reach=0;
                 for(let x=96;x<245;x++) {
-                    const a=alpha(x,y);
-                    if (Math.abs(alpha(1919-x,y)-a)>1) throw Error('bezel asymmetry '+[x,y]);
+                    const a=alpha(right?1919-x:x,y);
                     if(a>0 && a<56) fade++;
                     reach+=a/56;
                 }
@@ -313,7 +325,7 @@ function render({ scene, shaders }) {
             const first=ray.findIndex(([x,y])=>alpha(x,y)>=26);
             nearest=Math.min(nearest,first);
             const [x,y]=ray[0];
-            const depth=tipDepth(x,y);
+            const depth=ray.tip;
             const low=Math.round(depth)-1, high=Math.round(depth)+2;
             if(first<low || first>high) throw Error('margin at bezel '+[x,y,first,width,low,high]);
             reach=Math.max(reach,first);
@@ -354,7 +366,7 @@ function render({ scene, shaders }) {
             if(alpha(x,137) || !alpha(x,139)) throw Error('lower camera lip '+[x,width]);
         // The edge meets the lower tick tips near y=633. From there the edge
         // follows the upper side of the silver trim, including both bends.
-        for(const [x,edge] of [[245,587],[267,606],[295,627],[315,633],[330,633],[360,633],[380,633],[420,633]]) {
+        for(const [x,edge] of [[245,595],[267,616],[295,630],[315,633],[330,633],[360,633],[380,633],[420,633]]) {
             for(const index of [x,1919-x]) {
                 let y=580;
                 while(y<640 && alpha(index,y)>=28) ++y;
@@ -371,6 +383,12 @@ function render({ scene, shaders }) {
             if (sx>=752 && (!alpha(x,621) || alpha(x,622))) throw Error('silver trim '+[x,width]);
         }
         if (width===1) {
+            metrics.ticks=tickEnds.map((ends,side)=>ends.map(([x,y])=>{
+                const ray=rayAt(!!side,x,y);
+                const offset=ray.findIndex(([a,b])=>alpha(a,b)>=26)-ray.tip;
+                if(Math.abs(offset)>1) throw Error('short tick gap '+[side,x,y,offset]);
+                return offset;
+            }));
             metrics.minWideMargin=nearest;
             metrics.wideMargin=reach;
             metrics.housing=[52,68,100,124,131,133,135,137].map(y=>{
@@ -404,13 +422,23 @@ function render({ scene, shaders }) {
         }
         return ray;
     };
-    const revNeedles = [
-        [1633,611,1534,577],[1646,598,1560,564],[1745,480,1696,462],
-        [1807,342,1725,341],[1756,238,1674,262],[1660,156,1581,198],
-        [1532,94,1495,155],[1364,71,1353,135],[1218,60,1220,125]
+    const tickEnds = [
+        [[380,650],[263,625],[188,545],[126,448],[89,344],[130,252],
+            [205,180],[292,117],[385,82],[490,67],[594,55],[703,46]],
+        [[1544,650],[1687,602],[1775,480],[1831,344],[1758,221],
+            [1642,128],[1503,76],[1355,59],[1203,43]]
     ];
+    const revNeedles = [
+        [1633,611,1534,577],[1673,592,1587,562],[1763,472,1673,452],
+        [1811,344,1722,344],[1742,229,1660,251],[1632,145,1568,180],
+        [1501,91,1463,135],[1353,72,1347,116],[1218,65,1227,104]
+    ];
+    function revAt(n) {
+        const i=Math.floor(n);
+        return revNeedles[i].map((x,k)=>x+(n-i)*(revNeedles[Math.ceil(n)][k]-x));
+    }
     function needle(ctx, index) {
-        const [x,y,a,b]=revNeedles[index];
+        const [x,y,a,b]=revAt(index);
         const d=Math.hypot(x-a,y-b), u=5*(b-y)/d, v=5*(x-a)/d;
         ctx.fillStyle='#ff1026';
         ctx.fill(new Path2D('M'+[x+u,y+v]+' L'+[a,b]+' L'+[x-u,y-v]+' Z'));
@@ -564,42 +592,7 @@ function render({ scene, shaders }) {
         }
         // Draw against the unchanged instrument fixture. This models a
         // shared framebuffer, not a software reordering of the two layers.
-        // WebGL has no coherent fetch. Supply the original surface as a
-        // read-only texture to the exact dial shader. The native Mesa test
-        // exercises the extension itself without this substitution.
-        let dialPass;
-        function applyDial(stock) {
-            if (!dialPass) {
-                dialPass=gl.createProgram();
-                compile(gl.VERTEX_SHADER, shaders.vertex,dialPass);
-                const fs=shaders.dial.replace(/#if defined[(]GL_EXT_shader_framebuffer_fetch[)][\s\S]*?#endif/,
-                    'uniform highp sampler2D u_stock;\n#define DIAL_PIXEL texture2D(u_stock,vec2(v_uv.x,1.0-v_uv.y))');
-                compile(gl.FRAGMENT_SHADER,fs,dialPass);
-                gl.bindAttribLocation(dialPass,pos,'a_position');
-                gl.linkProgram(dialPass);
-                if(!gl.getProgramParameter(dialPass,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(dialPass));
-            }
-            gl.useProgram(dialPass);
-            const get=k=>gl.getUniformLocation(dialPass,k);
-            gl.uniformMatrix4fv(get('u_mvp'),false,[2,0,0,0,0,2,0,0,0,0,1,0,-1,-1,0,1]);
-            gl.uniform4f(get('u_mask'),4,host.mask_feather||52,rect.x,rect.y);
-            gl.uniform2f(get('u_mask_sz'),rect.w,rect.h);
-            gl.uniform1f(get('u_opacity'),gl.getUniform(program,loc('u_opacity')));
-            gl.uniform1i(get('u_stock'),0);
-            const prior=gl.createTexture();
-            gl.bindTexture(tex,prior);
-            for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(tex,k,gl.CLAMP_TO_EDGE);
-            for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(tex,k,gl.NEAREST);
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
-            gl.texImage2D(tex,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stock);
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
-            gl.colorMask(true,true,true,false);
-            gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
-            gl.colorMask(true,true,true,true);
-            gl.deleteTexture(prior);
-            gl.useProgram(program);
-        }
-        function display(stock, useDial=true) {
+        function display(stock) {
             const ext=gl.getExtension('EXT_blend_minmax');
             if(!ext) throw Error('missing MAX blend equation');
             const base=gl.createTexture(), fb=gl.createFramebuffer();
@@ -614,7 +607,6 @@ function render({ scene, shaders }) {
             gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
             gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,base,0);
             if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error('bad display');
-            if (wide && useDial) applyDial(stock);
             gl.bindTexture(tex,feed);
             gl.enable(gl.BLEND);
             gl.blendEquationSeparate(ext.MAX_EXT,ext.MAX_EXT);
@@ -828,51 +820,33 @@ function render({ scene, shaders }) {
             metrics.secondPass.push(bounds);
 
             if (!metrics.sweep && scene.modes.left) {
-                // An unchanged phone frame under 9 needle positions. Include
-                // the silver fan that occluded the green street near 1.
+                // Fixed phone frame over the actual dial input at every
+                // position. Sample between markings on both ascent and return.
                 display(new ImageData(rect.w,rect.h));
                 const phonePixels=buf.slice();
-                const strip=canvas(1816,412,'sweep').getContext('2d');
-                const fallback=canvas(1816,412,'fallback').getContext('2d');
-                let leaked=0, compared=0;
+                const strip=canvas(1520,528,'sweep').getContext('2d');
+                box(strip,0,0,1520,528,0,'#090d14');
+                let compared=0, silver=0;
                 const panel=canvas(1920,720).getContext('2d');
                 const layer=panel.createImageData(rect.w,rect.h);
                 const row=rect.w*4;
-                for(let n=0;n<revNeedles.length;n++) {
+                const stops=[0,1,1.5,2,2.4,2.8,3,3.5,4,5,6,7,8,4,2.5,1.5,0];
+                for(const n of stops) {
                     box(panel,0,0,1920,720,0,gradient(panel,'#060b12','#010205'));
                     mockCluster(panel,0,false,'rpm'+n);
                     const dial=panel.getImageData(rect.x,rect.y,rect.w,rect.h);
-                    display(dial,false);
-                    const old=buf.slice();
-                    if(n<3) {
-                        for(let y=0;y<rect.h;++y)
-                            layer.data.set(old.subarray((rect.h-y-1)*row,(rect.h-y)*row),y*row);
-                        panel.putImageData(layer,rect.x,rect.y);
-                        fallback.drawImage(panel.canvas,1432,419,360,240,4+n*604,6,600,400);
-                    }
                     display(dial);
-                    const [rootX,rootY,tipX,tipY]=revNeedles[n];
+                    const [rootX,rootY,tipX,tipY]=revAt(n);
                     let visible=0;
                     for(let y=0;y<rect.h;++y) {
                         const j=(rect.h-1-y)*row, a=y*row;
                         for(let i=0;i<row;++i) {
-                            if (old[j+i]!==Math.max(dial.data[a+i],phonePixels[j+i]))
-                                throw Error('unprotected fallback '+[n,y,i]);
-                            // This area lies directly on the stationary green
-                            // street in the sector, away from needles and labels.
-                            if (n>=2 && i%4!==3) {
-                                const x=rect.x+(i>>2), Y=rect.y+y;
-                                const street=x>=1634 && x<1650 && Y>=535 && Y<547;
-                                // Include the bright outer edge missed by a
-                                // check of the street's centre alone.
-                                const shoulder=x>=1698 && x<1705 && Y>=516 && Y<521;
-                                if (street || shoulder) {
-                                    if (old[j+i]!==phonePixels[j+i]) leaked++;
-                                    if (buf[j+i]!==phonePixels[j+i])
-                                        throw Error('sector hiding road '+[n,x,Y,i%4,buf[j+i],phonePixels[j+i]]);
-                                    compared++;
-                                }
-                            }
+                            const base=dial.data[a+i], result=buf[j+i];
+                            if (result!==Math.max(base,phonePixels[j+i]))
+                                throw Error('dial sector or map changed '+[n,y,i]);
+                            if (i%4===0 && base>=135 && base<205 &&
+                                Math.abs(base-dial.data[a+i+2])<20 && base>phonePixels[j+i]) silver++;
+                            ++compared;
                             if (i%4===0 && dial.data[a+i]===255 && dial.data[a+i+1]<24 &&
                                 buf[j+i]!==255) throw Error('lost red pointer '+[n,y,i]);
                             if (i%4===0 && Math.min(dial.data[a+i],dial.data[a+i+1],dial.data[a+i+2])>=225 &&
@@ -884,14 +858,25 @@ function render({ scene, shaders }) {
                         layer.data.set(buf.subarray(j,j+row),a);
                     }
                     if (visible<140) throw Error('rev needle lost '+n);
-                    if (n<3) {
+                    // The fixture must include metallic backing in
+                    // each gap, not just directly beneath a number.
+                    for (const [passed,x,y] of [[1,1646,598],[2,1718,512],[3,1781,388]]) {
+                        if(n<passed) continue;
+                        const k=((y-rect.y)*rect.w+x-rect.x)*4;
+                        if(dial.data[k]<135 || buf[offset(x,y)]<dial.data[k])
+                            throw Error('missing silver between ticks '+[n,x,y,dial.data[k]]);
+                    }
+                    const col=[0,1.5,2.4,3.5].indexOf(n);
+                    if(col>=0) {
                         panel.putImageData(layer,rect.x,rect.y);
-                        strip.drawImage(panel.canvas,1432,419,360,240,4+n*604,6,600,400);
+                        strip.drawImage(panel.canvas,1454,210,398,448,6+col*378,47,368,414);
+                        label(strip,190+col*378,25,['Холостой ход','1 500 об/мин','2 400 об/мин','3 500 об/мин'][col],21,'#e7ebf3',600);
                     }
                 }
-                if (leaked<1200 || compared!==7*3*(16*12+7*5)) throw Error('missing sector fixture '+[leaked,compared]);
-                metrics.sector={compared,leaked,changed:0};
-                metrics.sweep=revNeedles.length;
+                label(strip,760,500,'Стенд G30 M   ·   Карта неподвижна   ·   Шкалы смоделированы',20,'#bfc9dc');
+                if(silver<10000) throw Error('missing silver sweep '+silver);
+                metrics.sector={compared,silver,changed:0};
+                metrics.sweep=stops.length;
             }
             display(stock);
             const pixels=canvas(rect.w,rect.h).getContext('2d');
@@ -935,19 +920,22 @@ function render({ scene, shaders }) {
             }
             c.restore();
         }
-        const rev=/^rpm[0-8]$/.test(preset) ? Number(preset.slice(3)) : 0;
+        const rev=/^rpm[0-8](?:[.][0-9])?$/.test(preset) ? Number(preset.slice(3)) : 0;
         for (const right of [false,true]) {
             c.save();
             if(right){ c.translate(1920,0); c.scale(-1,1); }
-            const ring=rimPath;
-            const dial = new Path2D(ring + ' H610 Q570 513 534 392 Q494 302 690 126 L730 48Z');
+            const ring=rings[Number(right)];
+            const dial = new Path2D(ring);
+            dial.lineTo(610,650); dial.quadraticCurveTo(570,513,534,392);
+            dial.quadraticCurveTo(494,302,690,126); dial.closePath();
             const shade = c.createLinearGradient(110,0,700,0);
             shade.addColorStop(0,'#0c0e15'); shade.addColorStop(.24,'#262733');
             shade.addColorStop(.76,'#161821'); shade.addColorStop(1,'#070a10');
             c.fillStyle=shade; c.fill(dial);
             c.shadowBlur=9; c.shadowColor='#8798b875';
-            line(c,ring,'#51545d',10);
-            line(c,ring,pearl,3);
+            c.lineJoin=c.lineCap='round';
+            c.lineWidth=10; c.strokeStyle='#51545d'; c.stroke(ring);
+            c.lineWidth=3; c.strokeStyle=pearl; c.stroke(ring);
             c.shadowBlur=0;
             if(!right) line(c,'M373 582 H425','#ba1332',4);
             c.fillStyle='#ff203d';
@@ -959,23 +947,28 @@ function render({ scene, shaders }) {
             c.restore();
         }
 
+        // Continuous stock backing between the fixed zero and the
+        // moving needle. Build from the reference rim and inward edge,
+        // never from the application mask. The car supplies these pixels.
         if (rev) {
-            // Light metallic sector from the 0 tick, below the original
-            // red needle. Only the fixture moves this sector.
-            c.save();
-            const top=rev===1 ? 599 : Math.max(108,revNeedles[rev][1]);
-            const band=c.createLinearGradient(1550,560,1700,600);
-            band.addColorStop(0,'#5e5c59'); band.addColorStop(.7,'#b5aea7'); band.addColorStop(1,'#c7c3be');
-            // The silver backing runs inside the rim. Take its outer edge
-            // from the physical fixture, independently of the map shader.
-            const track=new Path2D();
-            for(let q=1; q<rimProbes.length; q+=2) track.lineTo(...rimProbes[q][17]);
-            track.lineTo(1400,633);
-            track.lineTo(1400,86);
-            track.closePath();
-            c.clip(track);
-            c.clip(new Path2D('M1530 645 L1530 619 Q1594 606 1630 548 Q1718 446 1732 348 L1755 345 L1850 345 V690 H1530 Z'));
-            box(c,1510,top,350,650-top,0,band);
+            const [rx,ry,tx,ty]=revAt(rev);
+            const nearest=(x,y)=>rimProbes.indexOf(rayAt(true,x,y));
+            const start=nearest(1633,611), end=nearest(rx,ry);
+            const band=new Path2D();
+            for(let q=start;q>=end;q-=2) band.lineTo(...rimProbes[q].point(rimProbes[q].tip+3));
+            band.lineTo(rx,ry); band.lineTo(tx,ty);
+            for(let i=Math.ceil(rev)-1;i>=0;--i) band.lineTo(...revNeedles[i].slice(2));
+            band.closePath();
+            c.fillStyle='#504f50'; c.fill(band);
+            c.save(); c.clip(band);
+            for(let d=20;d<=95;d+=2) {
+                const contour=new Path2D();
+                for(let q=Math.min(start+120,rimProbes.length-1);q>=Math.max(1,end-120);q-=4) {
+                    contour.lineTo(...rimProbes[q].point(d));
+                }
+                const l=Math.round(200-1.6*(d-20));
+                c.strokeStyle='rgb('+[l,l-4,l-9]+')'; c.lineWidth=4; c.stroke(contour);
+            }
             c.restore();
         }
         // Original metal foot in the no-map reference, even while
@@ -984,28 +977,19 @@ function render({ scene, shaders }) {
         c.fillStyle=gradient(c,'#222324','#bcbab7',577,55);
         c.fill(new Path2D(foot));
         line(c,'M1494 602 L1540 632 Q1614 627 1633 611','#b6b4af',3);
-        const [rx,ry,tx,ty]=revNeedles[rev];
+        const [rx,ry,tx,ty]=revAt(rev);
         // Move the entire needle fixture including its dim base and arc.
         // This is a dial input, not a graphics layer sent to the car.
         c.save(); c.translate(tx,ty); c.rotate(Math.atan2(ry-ty,rx-tx)-0.53);
-        const shade=c.createRadialGradient(64,20,0,64,20,61);
-        shade.addColorStop(0,'#000000dd'); shade.addColorStop(1,'#00000000');
-        box(c,3,-41,122,122,0,shade);
         line(c,'M0 0 H26 Q52 -1 76 -27','#ba1332',3);
         c.restore();
         needle(c,rev);
-        const tickEnds = [
-            [[455,589],[257,602],[191,525],[133,442],[108,332],[165,237],
-                [241,158],[315,111],[418,79],[538,63],[633,54],[725,48]],
-            [[1494,588],[1674,595],[1767,475],[1815,334],[1742,221],
-                [1626,129],[1491,84],[1342,66],[1206,58]]
-        ];
         for (const right of [false,true]) {
             const edge=tickEnds[Number(right)], ticks=right?rpm:kmh;
             ticks.forEach(([u,v],k)=>{
                 if (k>=1) {
                     const [x,y]=edge[k], ray=rayAt(right,x,y);
-                    const [a,b]=ray[0], [l,h]=ray[Math.round(tipDepth(a,b))];
+                    const [a,b]=ray[0], [l,h]=ray[ray.tip];
                     line(c,'M'+[a,b]+' L'+[l,h],pearl,3);
                     if (k <= (right?5:7)) {
                         const d=Math.hypot(u-l,v-h), dx=(u-l)/d, dy=(v-h)/d;
@@ -1016,7 +1000,7 @@ function render({ scene, shaders }) {
                                 ' L'+[l+2*dy,h-2*dx]+' Z'));
                         }
                     }
-                    if (k>=2) {
+                    {
                         const count=right?2:3;
                         for(let j=1;j<count;j++) {
                             const [m,n]=edge[k-1], t=j/count;
