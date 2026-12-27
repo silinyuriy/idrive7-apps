@@ -1,4 +1,4 @@
-name: G30 package validation
+name: G30 verified packages and archive
 on:
   push:
     branches: [checks/g30-1025-196]
@@ -29,6 +29,30 @@ jobs:
           mkdir -p "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/report"
           echo "CHECKS=$RUNNER_TEMP" >> "$GITHUB_ENV"
           sudo -n true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: g30-native
+          path: cockpit-plus/src/idrive-apps/native/cluster-render/build/target
+          run-id: 52168902871
+          github-token: ${{ github.token }}
+      - name: Check pinned build outputs
+        working-directory: cockpit-plus/src/idrive-apps/native/cluster-render
+        run: |
+          sha256sum -c - <<'END'
+          139edba206837fd4ba13108c99c0812832b286ecd99dd1d17674961eb11b39ea  build/target/cluster-render
+          b291b72f5d870df42f290b21b77ca0ad2481c412592148e616789d98e53c8940  build/target/cluster-render-idrive7
+          d445e952a9077792ec7a130e360b9628d16a08f9f77578c04ea73e470202cec5  build/target/cluster-render-idrive8
+          END
+          chmod 755 build/target/cluster-render*
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: lights-196
+          path: ${{ runner.temp }}/ready
+          run-id: 52167737355
+          github-token: ${{ github.token }}
+      - name: Verify tested Lights archive
+        working-directory: ${{ runner.temp }}/ready
+        run: echo '557c1bb44059d8a759ef73df072de707a02a7f55f11690990d2af8ec9b0b9e45  p96_lights@0.6.196.tgz' | sha256sum -c
       - name: Stage graphics tools
         run: |
           if ! ldconfig -p | grep -F libEGL.so.1 >/dev/null || ! ldconfig -p | grep -F libGLESv2.so.2 >/dev/null; then
@@ -37,7 +61,7 @@ jobs:
           fi
           npm install --prefix "$CHECKS/chrome" --no-fund --no-audit --ignore-scripts playwright@1.56.1
           "$CHECKS/chrome/node_modules/.bin/playwright" install chromium
-      - name: Render WebGL panel using release optimization
+      - name: Offline package rebuild, native tests, panel, HUD and shader render
         run: |
           set -euo pipefail
           offline() {
@@ -49,59 +73,142 @@ jobs:
           APP=src/idrive-apps/apps/robertn_waze_cluster
           N=src/idrive-apps/native/cluster-render
           mkdir -p "$BOX/recheck" "$BOX/controller" "$BOX/layers"
-          node tools/pack-maps.js src/idrive-apps "$BOX/controller"
-          tar xzf "$BOX/controller/robertn_waze_cluster@0.11.1025.tgz" -C "$BOX/controller"
-          make -s -j4 -C "$N" CXXFLAGS="-std=c++14 -O2 -g0 -Wall -Wextra -Werror" build/host/host_service
-          node -r "$ROOT/tools/node8-test.cjs" tools/maps-fullview-test.js "$BOX/controller" "$ROOT/$N/build/host/host_service" "$BOX/layers"
+          for out in "$BOX/recheck" packages; do
+            node tools/pack-native.js src/idrive-apps "$out" cluster-render
+            node tools/pack-maps.js src/idrive-apps "$out"
+          done
+          for pkg in cluster-render@2.9.1030.tgz robertn_waze_cluster@0.11.1025.tgz; do
+            cmp "packages/$pkg" "$BOX/recheck/$pkg"
+            sha256sum "packages/$pkg"
+          done
+          mv packages/cluster-render@2.9.1029.tgz packages/robertn_waze_cluster@0.11.1024.tgz "$BOX"
+          mv store/robertn_waze_cluster/robertn_waze_cluster@0.11.1024 "$BOX/"
+          python3 tools/catalog.py --write
+          python3 tools/catalog.py
+          python3 tools/store.py --write
+          python3 tools/store.py
+          tar xzf packages/robertn_waze_cluster@0.11.1025.tgz -C "$BOX/controller"
+          sh tools/test-packages.sh
+          (cd "$APP"; for test in tools/test_*.js; do node "$test"; done)
+          export CR_REQUIRE_GL=1 LIBGL_ALWAYS_SOFTWARE=1 EGL_PLATFORM=surfaceless
+          make -s -C "$N" JOBS=3 test
+          for v in 22 8; do
+            export PATH="$BOX/bin$v:/usr/bin:/bin"
+            node -v
+            for test in "$APP"/tests/test_*.js; do
+              node -r "$ROOT/tools/node8-test.cjs" "$test"
+            done
+            node -r "$ROOT/tools/node8-test.cjs" tools/maps-fullview-test.js "$BOX/controller" "$ROOT/$N/build/host/host_service" "$BOX/layers"
+          done
           export PATH="$BOX/bin22:/usr/bin:/bin" NODE_PATH="$BOX/chrome/node_modules"
           export CHROMIUM="$(node -p 'require("playwright").chromium.executablePath()')"
           node tools/capture.js src/idrive-apps "$BOX/layers" "$BOX/report"
+          cd "$ROOT/.."
+          L=third-party/ambient-ru
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, sys, os, shutil, subprocess
+          sys.path.insert(0, 'third-party/ambient-ru')
+          from build import LANG, encode, original, PUBLISHED
+          v,title,desc = LANG['p96_lights']
+          assert v == '0.6.196'
+          root = Path(os.environ['BOX']) / 'ready'
+          tgz = root / ('p96_lights@'+v+'.tgz')
+          assert original.digest(tgz) == '557c1bb44059d8a759ef73df072de707a02a7f55f11690990d2af8ec9b0b9e45'
+          catalog = PUBLISHED / 'catalog.json'
+          feed = json.loads(catalog.read_bytes())
+          item, = [item for item in feed['components'] if item['id']=='p96_lights']
+          assert item['version']=='0.6.195' and item['description']==desc and item['title']==title
+          (PUBLISHED/'p96_lights@0.6.195.tgz').unlink()
+          shutil.copyfile(tgz, PUBLISHED/tgz.name)
+          item.update(version=v,artifact=original.artifact(tgz,tgz.name))
+          catalog.write_bytes(encode(feed))
+          PY
+          python3 "$L/repo_tree.py" --write
+          python3 "$L/repo_tree.py"
+          python3 cockpit-plus/tools/catalog.py
+          python3 cockpit-plus/tools/store.py
+          python3 - <<'PY'
+          import subprocess,json,pathlib
+          orig=json.loads(subprocess.check_output(['git','show','HEAD:mgu-repo.json']))
+          new=json.loads(pathlib.Path('mgu-repo.json').read_bytes())
+          row,=[r for r in orig['components'] if r['id']=='robertn_waze_cluster']
+          assert row['requires']['cluster-render']=='2.9.1029'
+          row['requires']['cluster-render']='2.9.1030'
+          assert orig==new, 'unrelated manifest change'
+          PY
+          for v in 22 8; do
+            export PATH="$BOX/bin$v:/usr/bin:/bin"
+            python3 "$L/verify.py"
+            python3 "$L/repo_tree.py"
+          done
+          export PATH="$BOX/bin22:/usr/bin:/bin"
+          sha256sum cockpit-plus/packages/{cluster-render@2.9.1030,robertn_waze_cluster@0.11.1025}.tgz "$L/published/p96_lights@0.6.196.tgz"
+          mkdir -p docs/screens/maps-on-cluster/g30-1025
+          cp "$BOX"/report/{fullscreen,route,aligned,directions,kmh-ticks,rpm-ticks,sweep,details}.png docs/screens/maps-on-cluster/g30-1025/
+          git add -f -A -- mgu-repo.json cockpit-plus/store/{robertn_waze_cluster,cluster-render} "$L/store/p96_lights" docs/screens/maps-on-cluster/g30-1025
+          git add -u -- cockpit-plus/packages "$L/published"
+          git add -f -- cockpit-plus/packages/{cluster-render@2.9.1030,robertn_waze_cluster@0.11.1025}.tgz "$L/published/p96_lights@0.6.196.tgz"
+          git diff --cached --stat | tail -55
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Check Store archive locally"
+          python3 tools/check_store_archive.py
+          mkdir -p "$BOX/audited"
+          git diff --binary --full-index --no-ext-diff --no-textconv --no-renames HEAD^ HEAD > "$BOX/audited/packages.patch"
+          git rev-parse 'HEAD^{tree}' > "$BOX/audited/tree.txt"
+          cat "$BOX/audited/tree.txt"
+          sha256sum "$BOX/audited/packages.patch"
           OFFLINE
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: maps-panel
-          path: ${{ runner.temp }}/report/*.png
+          path: |
+            cockpit-plus/packages/robertn_waze_cluster@0.11.1025.tgz
+            cockpit-plus/packages/cluster-render@2.9.1030.tgz
+            ${{ runner.temp }}/report/*.png
           if-no-files-found: error
           retention-days: 2
 
-  regressions:
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: checked-patch
+          path: ${{ runner.temp }}/audited/
+          if-no-files-found: error
+          retention-days: 2
+  stage:
+    needs: maps
     runs-on: ubuntu-24.04
-    timeout-minutes: 24
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ff09416a9d5a48857a3ccb1d34720ad2387f8adb
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          node-version: 8.16.2
-      - run: cp "$(command -v node)" "$RUNNER_TEMP/node8"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: 22
-      - name: Stage tools without credentials
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin8" "$RUNNER_TEMP/bin22"
-          cp "$RUNNER_TEMP/node8" "$RUNNER_TEMP/bin8/node"
-          cp "$(command -v node)" "$RUNNER_TEMP/bin22/node"
-          mkdir -p "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/report"
-          echo "CHECKS=$RUNNER_TEMP" >> "$GITHUB_ENV"
-          sudo -n true
-      - name: HUD and synchronization checks
+          name: checked-patch
+          path: ${{ runner.temp }}/verified
+      - name: Check scope and reproduce the verified tree without running repository code
         run: |
           set -euo pipefail
-          offline() {
-            sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$CHECKS/bin22:/usr/bin:/bin" LANG=C.UTF-8 HOME="$HOME" BOX="$CHECKS" PYTHONDONTWRITEBYTECODE=1 bash -euo pipefail -s
-          }
-          offline <<'OFFLINE'
-
-          node kit/tools/ambient_sync_replay.js
-          node kit/tools/test_ambient_sync_model.js
-          node kit/tools/test_ambient_sync_evidence.js
-          python3 maps-x400/test_pipeline.py
-          python3 maps-x400/test_overlay.py
-          for v in 22 8; do
-            export PATH="$BOX/bin$v:/usr/bin:/bin"
-            for suite in hud_eta_runtime hud_eta_route hud_nav_route; do node "maps-x400/overlays/hud-eta/files/tests/test_$suite.js"; done
-          done
-          OFFLINE
+          test "$(git rev-parse HEAD)" = ff09416a9d5a48857a3ccb1d34720ad2387f8adb
+          sha256sum "$RUNNER_TEMP/verified/packages.patch"
+          git apply --index --binary --whitespace=nowarn "$RUNNER_TEMP/verified/packages.patch"
+          test "$(git write-tree)" = "$(cat "$RUNNER_TEMP/verified/tree.txt")"
+          git diff --cached --no-renames --name-only -z | python3 -I -c '
+          import sys, re
+          allowed = re.compile(r"^(mgu-repo\.json|cockpit-plus/(store/(robertn_waze_cluster|cluster-render)/.+|packages/(catalog\.json|robertn_waze_cluster@0\.11\.102[45]\.tgz|cluster-render@2\.9\.10(29|30)\.tgz))|third-party/ambient-ru/(store/p96_lights/.+|published/(catalog\.json|p96_lights@0\.6\.19[56]\.tgz))|docs/screens/maps-on-cluster/g30-1025/[a-z-]+\.png)$")
+          for name in sys.stdin.buffer.read().split(b"\0"):
+              if name and not allowed.fullmatch(name.decode()): raise SystemExit("unexpected generated path " + repr(name))'
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Build Maps on Cluster 0.11.1025, cluster-render 2.9.1030 and Lights RU 0.6.196 for G30"
+          git rev-parse HEAD 'HEAD^{tree}'
+      - name: Transfer only to the isolated validation ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          header="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$header"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $header" push origin HEAD:refs/heads/checks/g30-built-1025-196
