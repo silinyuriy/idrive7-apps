@@ -711,7 +711,11 @@ async function sharedStartupTests() {
         'other','withdraw','cancel','arrival','expired','late','emptyTwice',
         'twoMisses','cached','changedDirection','wrongDistance','lateDart','hung','revised','silent',
         'mixed','otherId','badId','wrapped','edge350','hardError','finalWithdraw'];
-    for (const test of moving) {
+    const stopped = ['idleGap','idleFinal','idleTimeout','idleRoll','idleStale','idleBadSpeed',
+        'idleCancel','idleWithdraw','idleProvider','idleTurn','idleUnknown','idleArrival','idleError','idleDestination','idleCountdown','idleTurnFirst','idleEarlyCancel'];
+    for (const test of moving.concat(stopped)) {
+        const stationary = stopped.includes(test);
+        let speed = 0;
         const c = new Clock(), b = mockBuilders({clock:c,androidauto:true});
         const data = sample(), dest = data[1];
         delete dest.estimatedArrivalTime;
@@ -720,6 +724,7 @@ async function sharedStartupTests() {
         const reply = copy(fixture), turn = reply.viewContent[0].eventsInView[0].intersection;
         turn.direction = 'RIGHT';
         turn.formattedDistance.distance = '1.8';
+        if (stationary) turn.formattedDistance = {unit:'METER',distance:'190'};
         if (test === 'near') turn.formattedDistance = {unit:'METER',distance:'60'};
         if (test === 'edge350') turn.formattedDistance = {unit:'METER',distance:'350'};
         if (test === 'badId') turn.uid = {unknown:true};
@@ -752,7 +757,7 @@ async function sharedStartupTests() {
         const cp = b.proxies.carplay, wp = b.proxies.projected.waypoints;
         const rec = route.records.find(r=>r.service.source==='projected');
         const g = b.proxies.guidance;
-        const final = test==='fallback' || test==='finalWithdraw';
+        const final = test==='fallback' || test==='finalWithdraw' || test==='idleFinal';
         g.finalDestinationInfo = {getValue:()=>fallback};
         function state() {
             const l = drawn.layers;
@@ -762,23 +767,102 @@ async function sharedStartupTests() {
         async function advance(ms,stable) {
             for(let i=0;i<ms;i+=250) {
                 c.advance(250); await settle();
-                panel.hub.ctx.speed(58+Math.floor(c.time/1000));
+                if (speed !== undefined) panel.hub.ctx.speed(stationary ? speed : 58+Math.floor(c.time/1000));
                 cr.emit('status', status()); paint();
                 if (stable) eq(state(),[true,true,2],test+' missing row at '+c.time);
             }
         }
         await advance(1000);
-        if (!final) b.values.projected.waypoints = data;
-        else fallback = dest;
+        const turnFirst = test==='idleTurnFirst' || test==='idleEarlyCancel';
+        if (final) fallback = dest;
+        else if (!turnFirst) b.values.projected.waypoints = data;
         cp.projectedGuidanceActive.emit(true);
         await settle(30);
         await advance(1000);
         route.on('change',paint); navigation.on('change',paint);
+        if (turnFirst) {
+            eq(state(),[true,false,1],'maneuver visible before first ETA');
+            response={viewContent:[]};
+            await advance(4000);
+            eq(state(),[true,false,1],'short view gap before trip row');
+            if (test==='idleEarlyCancel') {
+                wp.emit([]);
+                await advance(1250);
+                eq(state(),[false,false,0],'withdrawal before ETA invalidates parked turn');
+            } else {
+                wp.emit(data);
+                await advance(1000,true);
+                eq(lost,[],'no maneuver drop when first ETA arrives');
+            }
+            response=reply;
+            wp.emit(data);
+            await advance(1000);
+            lost.length=0;
+        }
         eq(state(),[true,true,2],test+' initial rows');
         eq(cr.visible()[1].text,'13 мин · 6 км','no made-up time');
         const start = route.tracker.at, epoch = route.tracker.epoch;
         const lanes = {viewContent:[{eventsInView:[{laneGuiding:{}}]}]};
-        if (['twoMisses','cached','changedDirection','wrongDistance','lateDart','otherId','badId','wrapped'].includes(test)) {
+        if (stationary) {
+            // The vehicle stops at 190 m. Both getters drop out, followed
+            // by an ETA-only recovery and then the original intersection.
+            response = lanes;
+            fallback = null;
+            if (!final) {
+                b.values.projected.waypoints = [];
+                await route._read(rec);
+            }
+            const at = navigation.tracker.at;
+            await advance(4000,true);
+            eq([route.tracker.epoch,route.tracker.at,navigation.tracker.at],[epoch,start,at],
+                'passive windows do not count as new evidence');
+            if (test==='idleGap' || final || turnFirst) {
+                if (final) fallback=dest;
+                else b.values.projected.waypoints=data;
+                response={viewContent:[]};
+                await advance(4000,true);
+                response=reply;
+                await advance(1250,true);
+                eq(navigation.guidance().distance,'190 м','recovered without choosing again');
+                eq(lost,[],'no hide between renders at rest');
+            } else if (test==='idleDestination' || test==='idleCountdown') {
+                const revised = copy(data);
+                revised[1].travelTime -= 60;
+                if (test==='idleDestination') revised[1].formattedDistance.distance = '42';
+                b.values.projected.waypoints = revised;
+                wp.emit(revised);
+                await advance(1000);
+                eq(state(),[test==='idleCountdown',true,test==='idleCountdown'?2:1],
+                    'never pair a held turn with changed remaining distance');
+            } else if (test==='idleTimeout') {
+                await advance(9000);
+                eq(state(),[false,false,0],'a long silence expires both rows');
+            } else if (test==='idleTurn' || test==='idleUnknown' || test==='idleError') {
+                b.values.projected.waypoints=data;
+                const next=copy(reply);
+                next.viewContent[0].eventsInView[0].intersection.direction='LEFT';
+                response=test==='idleTurn' ? next : test==='idleError' ?
+                    {GuidanceEventListError:'NOT_AVAILABLE',viewContent:[]} :
+                    {viewContent:[{eventsInView:[{futureTurn:{}}]}]};
+                await advance(1000);
+                if (test==='idleTurn') eq(navigation.guidance().dir,'LEFT','new turn supersedes held turn');
+                else eq(state(),[false,true,1],'never bridge invalid turn data');
+            } else {
+                if (test==='idleCancel') cp.projectedGuidanceActive.emit(false);
+                if (test==='idleWithdraw') wp.emit([]);
+                if (test==='idleProvider') g.guidingProvider.emit('OTHER');
+                if (test==='idleArrival') wp.emit([{travelTime:0,formattedDistance:{distance:'0',unit:'METER'}}]);
+                if (test==='idleRoll') speed=1;
+                if (test==='idleStale') speed=undefined;
+                if (test==='idleBadSpeed') speed=null;
+                if (['idleRoll','idleBadSpeed','idleStale'].includes(test))
+                    await advance(test==='idleStale'?3500:1250);
+                eq(state(),[false,false,0],test+' ends parked grace');
+                speed=0;
+                await advance(1000);
+                eq(state(),[false,false,0],'a later zero cannot resurrect held data');
+            }
+        } else if (['twoMisses','cached','changedDirection','wrongDistance','lateDart','otherId','badId','wrapped'].includes(test)) {
             const next = copy(turn), hook = deferred();
             if (test!=='cached') next.formattedDistance.distance='1.7';
             if (test==='changedDirection') next.direction='LEFT';
@@ -920,7 +1004,7 @@ async function sharedStartupTests() {
         panel.stop(); hud.stop(); await navigation.usePanel(false); await route.usePanel(false); await settle();
         eq(Object.keys(c.jobs).length,0,test+' clean shutdown');
     }
-    console.log('PASS '+moving.length+' moving CarPlay / cluster / HUD cases');
+    console.log('PASS '+moving.length+' moving and '+stopped.length+' stopped CarPlay / cluster / HUD cases');
 
     // One destination entry, no second route selection. Run both surfaces
     // through their real shared adapters and a fake read-only transport.

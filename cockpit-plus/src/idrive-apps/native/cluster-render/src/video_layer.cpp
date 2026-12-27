@@ -127,6 +127,11 @@ float smin_m(float a, float b, float k) {
     float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
     return mix(b, a, h) - k * h * (1.0 - h);
 }
+// Corrections along the stationary bezel. Each vanishes with zero
+// slope at the neighbouring marks. No video or needle samples here.
+float markReach(float v, float lo, float at, float hi) {
+    return smoothstep(lo, at, v) * (1.0 - smoothstep(at, hi, v));
+}
 float g30Mask(float wx, float wy, float fPx) {
     // 1920x720 G30 M. Trace the silver arcs, including the region
     // behind their labels. Only the base curve is mirrored.
@@ -180,7 +185,10 @@ float g30Mask(float wx, float wy, float fPx) {
     // lower turns meet the horizontal shelf at x=315 and x=1605.
     // y'(0)/111 = 300/258, the slope of the side at its endpoint.
     if (wy > 500.0 && px > 187.0) {
-        float u = clamp((px - 204.0) / 111.0, -0.16, 1.0);
+        // At 0.5 move the bend along the shelf, preserving its height.
+        float cornerX = px;
+        if (wx > 960.0) cornerX += 11.0 * markReach(px,249.0,304.0,345.0);
+        float u = clamp((cornerX - 204.0) / 111.0, -0.16, 1.0);
         float y = 559.0 + u * (129.07 + u * (14.86 - 52.93*u));
         float slope = (129.07 + u * (29.72 - 158.79*u)) / 111.0;
         float corner = (y - wy) * inversesqrt(1.0 + slope*slope);
@@ -198,6 +206,9 @@ float g30Mask(float wx, float wy, float fPx) {
     // The short stationary tips do not have equal spacing on the two
     // dials. Interpolate offsets in panel pixels along the normal. Use
     // x-y above the equator and x+y on the return to avoid a fold near 1.
+    // The small tick at 5.5 lies between the original knot intervals.
+    if (wy < 200.0 && wx > 960.0)
+        inset -= 3.5 * markReach(diag,148.0,242.0,330.0);
     if (wy < 315.0 && diag < 290.0) {
         if (wx < 960.0) {
             // 150, 180, 210. Join the original curve before 120 and 240.
@@ -218,14 +229,20 @@ float g30Mask(float wx, float wy, float fPx) {
             ? 4.5*smoothstep(602.0,735.0,s) + 2.5*smoothstep(735.0,858.0,s)
             : 7.0*smoothstep(659.0,837.0,s);
         inset -= reach * (1.0-smoothstep(887.0,947.0,s));
+        // 60 and 30 km/h on the left, 1.5 on the right. Keep 2.5 fixed.
+        inset -= wx < 960.0
+            ? 3.25 * markReach(s,610.0,735.0,830.0) + 2.5 * markReach(s,810.0,886.0,947.0)
+            : 3.75 * markReach(s,635.0,732.0,832.0);
     }
     float soft = solid ? 1.5 : 1.75 + 0.020 * fPx;
     soft = mix(soft, 1.5, max(smoothstep(510.0,582.0,wy),
                1.0 - smoothstep(20.0,42.0,housing)));
     float rim = smin_m(arc - inset + 0.5 * soft, housing - 2.0, 14.0);
-    // The centre still meets the factory silver bevel at y=622.
+    // Preserve BMW's lane arrows even before a route update. The two
+    // 44 x 34 bevels meet a flat top from x=892 to x=1028 at y=588.
     float rise = clamp((752.0 - px) * (2.0/3.0), 0.0, 11.75);
-    rim = min(rim, 622.0 + rise - wy);
+    float lanes = clamp((112.0 - ax) * (34.0 / 44.0), 0.0, 34.0);
+    rim = min(rim, 622.0 + rise - lanes - wy);
     return smoothstep(0.0, soft, rim);
 }
 
@@ -375,11 +392,11 @@ uniform vec2 u_mask_sz;
 varying vec2 v_uv;
 // G30_SHARED
 void main() {
-    // G30 v4: display every decoded row above the centre trim. Only
-    // the two lower shelves extend past y=616. The samplers clamp there.
+    // Raise the phone image uniformly, keeping the same pixel aspect.
+    // Its last row ends at y=584, just above the factory lane display.
     // Keep v_uv in host coordinates for the fixed, pixel-sized mask.
     vec2 l = v_uv * u_size;
-    if (u_mask.x > 3.5) l.y *= u_mask_sz.y / 576.0;
+    if (u_mask.x > 3.5) l.y = (v_uv.y * u_mask_sz.y + 32.0) * (u_size.y / 576.0);
     float th = u_size.y * 1.5;
     vec2 c = clamp(vec2(l.x * 0.5 + 0.25, l.y * 0.5), vec2(0.5), u_size * 0.5 - 0.5);
     float y = texture2D(u_image, vec2(v_uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th)).r;
@@ -490,11 +507,11 @@ float nearLight(vec2 b, vec2 sz) {
                luma(rgb565(byte_of(e.b),byte_of(e.a))));
 }
 void main() {
-    // G30 v4: display every decoded row above the centre trim. Only
-    // the two lower shelves extend past y=616. The samplers clamp there.
+    // Raise the phone image uniformly, keeping the same pixel aspect.
+    // Its last row ends at y=584, just above the factory lane display.
     // Keep v_uv in host coordinates for the fixed, pixel-sized mask.
     vec2 l = v_uv * u_size;
-    if (u_mask.x > 3.5) l.y *= u_mask_sz.y / 576.0;
+    if (u_mask.x > 3.5) l.y = (v_uv.y * u_mask_sz.y + 32.0) * (u_size.y / 576.0);
     vec2 p = clamp(floor(l), vec2(0.0), u_size - 1.0);
     vec2 blk = floor(p / 4.0);
     vec2 q = p - blk * 4.0;
