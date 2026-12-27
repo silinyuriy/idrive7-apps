@@ -275,6 +275,15 @@ async function speed(instruments = true) {
         assert.strictEqual(last,72);
         assert.strictEqual(t.model(0).telemetry.speedKmh,72);
         assert.deepStrictEqual(observed,[0,72]);
+        push({statusCarSpeed2:{speedVehicleCentreOfGravity:0}});
+        assert.strictEqual(last,0);
+        push({statusCarSpeed2:{speedVehicleCentreOfGravity:64}});
+        assert.strictEqual(last,1);
+        for(const bad of [{statusCarSpeed2:{}},{statusCarSpeed2:0},0,
+            {speedVehicleCentreOfGravity:64,statusCarSpeed2:{speedVehicleCentreOfGravity:0}}]) {
+            push(bad);
+            assert(!t.fresh(),'ambiguous or missing speed cannot establish standstill');
+        }
         if (!instruments) assert(t.readers.subs.size<=2,'only speed and phone state');
         for (const bad of [null,NaN,-1,'900',65535,400*64+1,1.3,undefined]) {
             push({speedVehicleCentreOfGravity:bad});
@@ -365,7 +374,7 @@ function layout(){
         const box=renderer.layers.guidance_turn_card.rect;
         assert.deepStrictEqual([box.x+box.w/2,box.y+box.h],[589,314]);
         const etaBox = renderer.layers.eta_pill.rect;
-        assert.deepStrictEqual([etaBox.x+etaBox.w/2,etaBox.y],[589,409]);
+        assert.deepStrictEqual([etaBox.x+etaBox.w/2,etaBox.y],[589,417]);
     }
     assert.deepStrictEqual(seen,{turn:90,branch:41,roundabout:13,destination:5});
     console.log('PASS',guideChecks,'two-line symbol heights across recorded guidance and all scales');
@@ -457,6 +466,8 @@ function layout(){
                 return out;
             }
             const data=ink(l), etaPixels=ink(ep);
+            assert(ep.rect.y>=415 && ep.rect.y+Math.min(...etaPixels.map(p=>p.y))>=417,
+                'trip ink below BMW underline '+size);
             assert(etaPixels.every(p=>p.blue-p.red<16),'no blue arrival');
             const right=pts=>Math.max(...pts.map(p=>p.x));
             const bottom=pts=>Math.max(...pts.map(p=>p.y));
@@ -482,6 +493,7 @@ function layout(){
             paint(validate({mapHostMode:'fullview_dials',turnCardScale:size,etaPillScale:size,
                 turnCardPlate:'glass',etaPillPlate:'glass',wideAlign:'right'}));
             const framed = [renderer.layers.guidance_turn_card,renderer.layers.eta_pill];
+            assert(framed[1].rect.y>=415 && framed[1].rect.y<=417,'plate below BMW underline '+size);
             const ends = framed.map(layer=>{
                 let rim=-1;
                 const cv=layer.cv;
@@ -560,7 +572,7 @@ function layout(){
         const a = validate({mapHostMode:'fullview_dials',etaPillScale:scale,etaPillNudgeY:offset,clusterNudgeY:offset,etaPillNudgeX:offset});
         paint(a);
         const pill=renderer.layers.eta_pill.rect;
-        assert(pill.y>=406 && pill.y+pill.h<=530 && pill.x+pill.w<=888 && pill.x>=386);
+        assert(pill.y>=414 && pill.y+pill.h<=530 && pill.x+pill.w<=888 && pill.x>=386);
         paint(Object.assign({},a,{instruments:true,gearDisplay:'below_speed'}));
         const top=renderer.layers.eta_pill.rect;
         assert.deepStrictEqual(top,pill,'unchanged trip geometry when showing readings');

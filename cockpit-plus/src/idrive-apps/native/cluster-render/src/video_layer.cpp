@@ -123,6 +123,22 @@ void main() {
 
 // These functions are also compiled verbatim by the offline G30 fixture.
 static const char *const kG30Shared = R"(
+// The high G30 pointer puts the end of the phone image at y=584.
+// The lane cutout reaches 588, the bevels 622 and the shelves 634.
+// Distribute the extra rows over the lower map instead of repeating
+// the last texel. Keep the pointer and bezel in panel coordinates.
+float g30SourceY(vec2 uv) {
+    vec2 panel = u_mask.zw + uv * u_mask_sz;
+    float ax = abs(panel.x - 960.0);
+    // Join the original projection with a 32 px quadratic shoulder,
+    // then use a constant slope so text at the bottom stays uniform.
+    float dy = max(panel.y - 438.0, 0.0);
+    float t = min(dy, 32.0);
+    float side = (dy - t + t*t / 64.0) * (52.0 / 180.0);
+    float centre = 5.0 * smoothstep(570.0, 588.0, panel.y);
+    float correction = mix(centre, side, smoothstep(36.0, 141.0, ax));
+    return (uv.y * u_mask_sz.y + 32.0 - correction) * (u_size.y / 576.0);
+}
 float smin_m(float a, float b, float k) {
     float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
     return mix(b, a, h) - k * h * (1.0 - h);
@@ -396,11 +412,8 @@ uniform vec2 u_mask_sz;
 varying vec2 v_uv;
 // G30_SHARED
 void main() {
-    // Raise the phone image uniformly, keeping the same pixel aspect.
-    // Its last row ends at y=584, just above the factory lane display.
-    // Keep v_uv in host coordinates for the fixed, pixel-sized mask.
     vec2 l = v_uv * u_size;
-    if (u_mask.x > 3.5) l.y = (v_uv.y * u_mask_sz.y + 32.0) * (u_size.y / 576.0);
+    if (u_mask.x > 3.5) l.y = g30SourceY(v_uv);
     float th = u_size.y * 1.5;
     vec2 c = clamp(vec2(l.x * 0.5 + 0.25, l.y * 0.5), vec2(0.5), u_size * 0.5 - 0.5);
     float y = texture2D(u_image, vec2(v_uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th)).r;
@@ -511,11 +524,8 @@ float nearLight(vec2 b, vec2 sz) {
                luma(rgb565(byte_of(e.b),byte_of(e.a))));
 }
 void main() {
-    // Raise the phone image uniformly, keeping the same pixel aspect.
-    // Its last row ends at y=584, just above the factory lane display.
-    // Keep v_uv in host coordinates for the fixed, pixel-sized mask.
     vec2 l = v_uv * u_size;
-    if (u_mask.x > 3.5) l.y = (v_uv.y * u_mask_sz.y + 32.0) * (u_size.y / 576.0);
+    if (u_mask.x > 3.5) l.y = g30SourceY(v_uv);
     vec2 p = clamp(floor(l), vec2(0.0), u_size - 1.0);
     vec2 blk = floor(p / 4.0);
     vec2 q = p - blk * 4.0;

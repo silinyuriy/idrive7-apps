@@ -317,7 +317,7 @@ async function run() {
     const card = Object.assign({}, full.renderer.layers.guidance_turn_card.rect);
     const eta = Object.assign({}, full.renderer.layers.eta_pill.rect);
     assert.deepStrictEqual([card.x+card.w/2,card.y+card.h],[589,314]);
-    assert.deepStrictEqual([eta.x+eta.w/2,eta.y],[589,409]);
+    assert.deepStrictEqual([eta.x+eta.w/2,eta.y],[589,417]);
     assert([...cr.layers.values()].every(l=>l.opts.target==='panel'));
     const bytes = cr.layers.get(row()).image;
     assert(bytes.length === eta.w * eta.h * 4 && bytes.some(b=>b===255));
@@ -622,6 +622,10 @@ async function run() {
         assert.strictEqual(full.telemetry.model(Date.now()).telemetry.hudNav.show.road,'Направо');
         assert.strictEqual(full.telemetry.model(Date.now()).telemetry.hudNav.show.unit,'km');
         capture('aligned');
+        full.configure({turnCardPlate:'glass',etaPillPlate:'glass'});
+        full._draw();
+        capture('framed');
+        full.configure({turnCardPlate:'none',etaPillPlate:'none'});
         turn.intersection=previousTurn;
         startTrip(replacement,0,17);
         maneuver(); full._draw();
@@ -719,6 +723,23 @@ async function run() {
     status({state:'showing',cluster:1});
     await until('stream back during call',()=>row() && row('guidance_turn_card'));
     phone.callState = 0;
+    // Reproduce a stale producer file on a live G30 video, then
+    // verify the deadline, freeze and producer loss still take priority.
+    const between = {state:'idle',cluster:1,hosted:1,reason:''};
+    const before = [row(),row('guidance_turn_card'),full.anchor];
+    status(between);
+    await wait(550);
+    assert.deepStrictEqual([row(),row('guidance_turn_card'),full.anchor],before);
+    full.shownAt -= 1600;
+    full._poll();
+    await until('idle deadline',()=>!row());
+    status({state:'showing',cluster:1});
+    await until('after idle deadline',()=>row());
+    status(Object.assign({},between,{reason:'host hidden'}));
+    await until('reason always wins',()=>!row());
+    status({state:'showing',cluster:1});
+    await until('shown after hidden',()=>row());
+    console.log('PASS transient idle with shown video, expiry and explicit loss');
     status({state:'idle',cluster:1});
     await until('between pictures',()=>!row());
     status({state:'showing',cluster:1});

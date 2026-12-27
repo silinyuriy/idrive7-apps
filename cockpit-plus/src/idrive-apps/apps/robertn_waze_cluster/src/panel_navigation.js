@@ -97,6 +97,7 @@ class PanelTracker extends NavigationTracker {
         this.guide = this.guideAt = this.stop = this.trip = null;
         this.holding = false;
         this.emptyReplies = 0;
+        this.blockAlternate = false;
     }
     _atRest(now) {
         // Only a *reported* turn during this same stop and destination.
@@ -123,6 +124,12 @@ class PanelTracker extends NavigationTracker {
         this.clear();
         return null;
     }
+    holdStopped(now) {
+        if (!this.snapshot(now) || !this._atRest(now)) return false;
+        this.holding = true;
+        this.emptyReplies++;
+        return true;
+    }
     receive(reply, now, seq) {
         if (!this.active || seq !== this.sequence) return false;
         const previous = this.emptyReplies;
@@ -133,13 +140,14 @@ class PanelTracker extends NavigationTracker {
         const views = reply && reply.viewContent;
         const gap = !unavailable && empty && Array.isArray(views) &&
             (!views.length || (views[0] && Array.isArray(views[0].eventsInView)));
-        // A lane-only window is not a new turn and cannot refresh either
-        // timestamp or confirm a route. Never hold a malformed response.
-        if (gap && this.snapshot(now) && this._atRest(now)) {
-            this.holding = true;
-            this.emptyReplies = previous + 1;
-            return false;
-        }
+        // SDK can omit an empty view entirely. Accept only the exact
+        // no-content shape, never an error, unknown union or bad array.
+        const absent = !unavailable && reply && typeof reply === 'object' &&
+            !Array.isArray(reply) && Object.keys(reply).every(k=>k==='GuidanceEventListError');
+        // An invalid, unsupported or withdrawn maneuver must never
+        // uncover an older startup dart, including one still in flight.
+        this.blockAlternate = !(gap || absent);
+        if ((gap || absent) && this.holdStopped(now)) return false;
         if (gap && distant(this.guide) && this.snapshot(now) && this.route &&
             this.route._selected && this.route._selected() && this.route.snapshot()) {
             this.emptyReplies = previous + 1;
@@ -172,6 +180,26 @@ class SharedNavigation extends HudNavRoute {
         if (on) return super.start();
         if (!this.hud) return super.stop();
     }
+    _native(fn, ms) {
+        // Only the timed event query can represent a missing view.
+        // Setup, availability and disconnects retain X400 failure handling.
+        const req = super._native(fn, ms);
+        if (ms !== 900) return req;
+        const t = this.tracker, seq = t.sequence, gen = this.generation;
+        const current = () => this._valid(gen) && t.active && t.sequence === seq;
+        return req.then(reply => {
+            if (current()) this.missedReads = 0;
+            return reply;
+        }, err => {
+            const now = this.now();
+            if (!current() || this.missedReads >= 2 || !t.snapshot(now) || !t._atRest(now))
+                throw err;
+            // Do not renew the turn or confirm a probing route. Let the
+            // normal empty-view path recheck the stop at publication.
+            this.missedReads++;
+            return {viewContent:[]};
+        });
+    }
     _read() {
         if (this.busy || !this.raw || !this.running || !this.tracker.active) return Promise.resolve();
         const t = this.tracker, seq = t.sequence, gen = this.generation;
@@ -182,6 +210,7 @@ class SharedNavigation extends HudNavRoute {
         const raw = this.raw;
         if (this.querySequence !== seq) {
             this.querySequence = seq;
+            this.missedReads = 0;
             this.noLanes = false;
         }
         const narrow = this.noLanes;
@@ -197,10 +226,10 @@ class SharedNavigation extends HudNavRoute {
         return request.then(() => {
             if (!this._valid(gen) || t.sequence !== seq || !t.active || this.busy) return;
             if (this.failures || t.emptyReplies) this.noLanes = !narrow;
-            const gap = !this.failures && t.emptyReplies > 0 && !!this._primary();
+            const gap = t.emptyReplies > 0 && !!this._primary();
             if (this.route && typeof this.route.observeTurn === 'function')
                 this.route.observeTurn(t.routeEpoch, !this.failures && !t.emptyReplies && !!this.snapshot(), gap);
-            if (gap) return this.readAlternate();
+            if (gap && !this.failures) return this.readAlternate();
             if (this.failures || t.lastTurn || t.emptyReplies < 3 || this.recoveredSequence === seq) return;
             // A transport success need not include a usable event list.
             // Share the startup retry budget with transport recovery.
@@ -231,6 +260,12 @@ class SharedNavigation extends HudNavRoute {
         const t = this.tracker;
         return t.guide && t.snapshot(this.now()) ? t.guide : null;
     }
+    _parkedExtra(item, now) {
+        if (!item || item.prior || !item.stop || item.seq !== this.tracker.sequence ||
+            this.tracker.lastTurn || !this.route.sameStop(item.stop,now-item.at)) return false;
+        const trip = this.route.snapshot();
+        return !!trip && trip.distance === item.distance;
+    }
     // Read optional attributes from the existing Guidance proxy. No second
     // subscription, no alternate that can confirm a probing route for the HUD.
     async readAlternate() {
@@ -240,7 +275,7 @@ class SharedNavigation extends HudNavRoute {
         const prior = this._primary();
         // An optional dart is useful at startup. Once the live event has
         // expired or been withdrawn it must not reappear from a cache.
-        if (!prior && t.lastTurn) { this.extra = null; return; }
+        if (!prior && (t.lastTurn || t.blockAlternate)) { this.extra = null; return; }
         const gap = prior && t.emptyReplies > 0;
         if (!gap && !this.panel) return;
         if (!gap && prior && prior.road !== prior.label) { this.extra = null; return; }
@@ -255,6 +290,7 @@ class SharedNavigation extends HudNavRoute {
             const pair = await Promise.all([prior && !gap ? null : read('conclusiveDart'), read('nextIntersection')]);
             if (!this.running || (!this.panel && !gap) || gen !== this.generation || seq !== t.sequence ||
                 rec.proxy !== p || !t.active || t.probing || prior !== this._primary() ||
+                (!prior && (t.lastTurn || t.blockAlternate)) ||
                 this.now() < now || this.now() - now >= STALE_MS) return;
             const ni = pair[1], d = ni && distanceOf(ni.distance);
             let guide = prior;
@@ -276,6 +312,10 @@ class SharedNavigation extends HudNavRoute {
                     this._publish();
                     return;
                 }
+                // A dart can lead the first event list by several polls.
+                // An absent sample must never refresh its original age.
+                if (pair[0] == null && this._parkedExtra(this.extra,this.now()) &&
+                    (!ni || (d && d.text === this.extra.guide.distance))) return;
                 guide = next;
             }
             this.extra = null;
@@ -286,7 +326,11 @@ class SharedNavigation extends HudNavRoute {
                 const desc = decodeDescription({description:ni.intersection}, false);
                 if (desc.road) guide = Object.assign({}, guide, desc);
             }
-            this.extra = { prior, seq, guide, at:now };
+            const stop = !prior && guide.kind === 'turn' && redline.metres(guide) > 0 &&
+                route.stopToken && route.stopToken();
+            const trip = stop && route.snapshot();
+            this.extra = {prior,seq,guide,at:now,stop:trip && trip.distance && stop,
+                distance:trip && trip.distance};
         } catch (_) { this.extra = null; }
         finally { this.fetching = false; }
     }
@@ -294,8 +338,13 @@ class SharedNavigation extends HudNavRoute {
         const t = this.tracker, item = this.extra;
         if (!this.running || !t.active || (t.probing && !this.snapshot())) return null;
         let guide = this._primary();
-        if (!t.probing && (guide || !t.lastTurn) && item && item.seq === t.sequence && item.prior === guide &&
-            this.now() >= item.at && this.now() - item.at < Math.min(STALE_MS, 1800)) guide = item.guide;
+        if (!guide && (t.lastTurn || t.blockAlternate)) this.extra = null;
+        else if (!t.probing && item && item.seq === t.sequence && item.prior === guide) {
+            const now = this.now();
+            if (item.stop ? this._parkedExtra(item,now) :
+                now >= item.at && now-item.at < Math.min(STALE_MS,1800)) guide = item.guide;
+            else this.extra = null;
+        }
         return guide ? Object.assign({}, guide) : null;
     }
 }

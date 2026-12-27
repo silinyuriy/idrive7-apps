@@ -43,7 +43,7 @@ async function capture() {
         await page.setContent('<style>body{margin:0;background:#030609}canvas{display:block}</style><main></main>');
 
         const result = await page.evaluate(render, { scene, shaders });
-        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : [],scene.modes.left ? ['left','route','directions','kmh-ticks','rpm-ticks','sweep','details'] : []) : ['tall']) : [])) {
+        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : [],scene.modes.framed ? ['framed'] : [],scene.modes.left ? ['left','route','directions','kmh-ticks','rpm-ticks','sweep','details'] : []) : ['tall']) : [])) {
             await page.locator('#' + id).screenshot({ path: path.join(out, id + '.png') });
         }
         if (scene.mapsPanel && scene.modes.left && scene.tall) {
@@ -605,6 +605,44 @@ function render({ scene, shaders }) {
             } else if (!isStd && (alpha(960,360)!==255 || (scene.mapsPanel ?
                 (rect.x<724 || rect.x+W>1196 || alpha(960,112)!==0) : alpha(145,350)!==0))) throw Error('map mask '+mode);
         }
+        // An intact mask alone cannot detect a clamped last texture row.
+        // Send alternating black/white rows in 4px groups down to the last
+        // texel. Read the production program, including the two bevels.
+        if (wide && !metrics[mode+'Bottom']) {
+            const bars = new Uint8Array(block ? W*H/2 : W*H*1.5);
+            if (block) {
+                for (let y=0;y<H;y+=8) for(let i=y*W/2;i<(y+4)*W/2;i+=8)
+                    bars.fill(255,i,i+4);
+            } else {
+                bars.fill(128,W*H);
+                for (let y=0;y<H;y+=8) bars.fill(255,y*W,(y+4)*W);
+            }
+            function upload(bytes) {
+                gl.texSubImage2D(tex,0,0,0,block?W/2:W,block?H/4:H*1.5,
+                    block?gl.RGBA:gl.LUMINANCE,gl.UNSIGNED_BYTE,bytes);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+                gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+                gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+                if (gl.getError()) throw Error('bottom pattern GL error');
+            }
+            upload(bars);
+            let columns=0, worst=0;
+            for (let x=rect.x;x<rect.x+rect.w;x++) {
+                let last=null, run=0;
+                if (!alpha(x,584)) continue;
+                columns++;
+                for (let y=554;y<640 && alpha(x,y);y++) {
+                    const bright = buf[offset(x,y)+1]*56 > 72*alpha(x,y);
+                    run = bright===last ? run+1 : 1;
+                    last = bright;
+                    worst = Math.max(worst,run);
+                    if (run>8) throw Error('vertical smear '+[mode,x,y,run]);
+                }
+            }
+            if (columns<1300) throw Error('bottom coverage '+columns);
+            metrics[mode+'Bottom']={columns,worst};
+            upload(block?new Uint8Array(W*H/2).fill(255):new Uint8Array(yuv.buffer));
+        }
         // Pan the phone image below the fixed instruments. Exercise the
         // real planar atlas, including its half-resolution U and V rows.
         if (wide && !block && !metrics.panFrames) {
@@ -676,7 +714,7 @@ function render({ scene, shaders }) {
             gl.texSubImage2D(tex,0,0,0,W/2,H/4,gl.RGBA,gl.UNSIGNED_BYTE,test);
             gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
             gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
-            for (const [y,r,g] of [[554,39,41],[576,0,255],[582,255,255]]) {
+            for (const [y,r,g] of [[554,39,41],[576,0,255],[586,255,255]]) {
                 const p=offset(960,y);
                 if (Math.abs(buf[p]-r)>1 || Math.abs(buf[p+1]-g)>1 || buf[p+2] !== (y>=576 ? 0 : 52)) throw Error('packed lower edge '+[y,...buf.slice(p,p+3)]);
             }
@@ -780,7 +818,8 @@ function render({ scene, shaders }) {
             for (const [colour,light] of [[0xffff],[0x87e6],[0xff20],[0xfa07],[0x67a2,true],[0x87e6,true]]) {
                 const r=(colour>>11)*255/31,g=((colour>>5)&63)*255/63,b=(colour&31)*255/31;
                 const y=.299*r+.587*g+.114*b;
-                const bands=[164,296,444];
+                // The lower test ribbon must cover y=488..496 across the new bend.
+                const bands=[164,296,436];
                 if (block) {
                     const bytes=new Uint8Array(W*H/2);
                     if (light) for (let j=0;j<bytes.length;j+=8) {
@@ -1124,7 +1163,7 @@ function render({ scene, shaders }) {
         line(c,'M135 666 V640 H151 V666 M131 667 H155 M154 647 L161 652 V662 Q157 665 155 661 V657 H151',silver,3);
         box(c,137,643,12,8,1,silver);
         label(c,230,656,'643 км',37,pearl,600);
-        label(c,391,656,preset==='resumed'?'00:17':preset==='aligned'?'02:13':'18:30',37,pearl,500);
+        label(c,391,656,preset==='resumed'?'00:17':(preset==='aligned'||preset==='framed')?'02:13':'18:30',37,pearl,500);
         c.fillStyle=pearl;
         const drive='M1443 673V641H1477Q1487 641 1487 651V663Q1487 673 1477 673ZM1455 648V666H1475V648Z';
         const park='M1443 673V641H1478Q1487 641 1487 648V655Q1487 662 1478 662H1455V673ZM1455 648V655H1475V648Z';
@@ -1261,6 +1300,15 @@ function render({ scene, shaders }) {
             if (scene.mapsPanel && /^(map_)?speed$/.test(layer.key)) throw Error('speed overlay');
             const {x,y,w,h}=layer.rect, panel=layer.target==='panel';
             const a=Uint8ClampedArray.from(atob(layer.data),ch=>ch.charCodeAt(0));
+            if (preset==='framed' && layer.key==='eta_pill') {
+                let top=720, right=0;
+                for(let j=3;j<a.length;j+=4) if (a[j]>=160) {
+                    top=Math.min(top, y+Math.floor(j/(w*4)));
+                    right=Math.max(right, x+((j-3)/4)%w);
+                }
+                if (top<417 || top>426 || right!==694) throw Error('trip frame bounds '+[top,right]);
+                metrics.tripFrame={top,right};
+            }
             const pix=canvas(w,h).getContext('2d');
             pix.putImageData(new ImageData(a,w,h),0,0);
             c.drawImage(pix.canvas,x+(panel?0:416),y+(panel?0:120),layer.dw || w,layer.dh || h);
@@ -1317,7 +1365,9 @@ function render({ scene, shaders }) {
                 let white=0, bright=0, green=0, clear=0;
                 for(let py=368;py<488;py++) for(let px=1100;px<1615;px++) {
                     const ux=Math.floor((px-rect.x+.5)*1632/rect.w);
-                    const uy=Math.floor(180+(py-rect.y+32+.5)*540/576);
+                    // This sample is entirely in the outer projection.
+                    const d=Math.max(0,py+.5-438), t=Math.min(32,d);
+                    const uy=Math.floor(180+(py-rect.y+32+.5-(d-t+t*t/64)*52/180)*540/576);
                     const q=4*(uy*1632+ux), f=4*(py*1920+px);
                     if (reference[q]===255 && reference[q+1]===255 && reference[q+2]===255) {
                         ++white;
@@ -1342,7 +1392,7 @@ function render({ scene, shaders }) {
                 if (final[k]<225 || final[k+1]<118 || final[k+2]>85 || y+33>584)
                     throw Error('marker covered '+[velocity,y,dx,dy,...final.slice(k,k+3)]);
             }
-            for (let py=298;py<=405;py++) for (let px=292;px<737;px++) {
+            for (let py=298;py<=414;py++) for (let px=292;px<737;px++) {
                 const i=4*(py*1920+px);
                 for(let c=0;c<3;c++) if (stock[i+c]>180 && final[i+c]<stock[i+c])
                     throw Error('speed or BMW underline covered '+[px,py]);
@@ -1372,6 +1422,7 @@ function render({ scene, shaders }) {
         if (scene.modes.aligned) {
             pinY=657; phone=frame();
             cluster('fullscreen',scene.host,'aligned','aligned');
+            if (scene.modes.framed) cluster('fullscreen',scene.host,'framed','framed');
         }
         if (scene.modes.left) {
             const grid=canvas(1600,920,'directions').getContext('2d');

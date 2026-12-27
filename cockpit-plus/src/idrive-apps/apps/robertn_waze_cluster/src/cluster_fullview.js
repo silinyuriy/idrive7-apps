@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const EventEmitter = require('events');
 const { ClusterRender } = require('./cluster_render_client.js');
+const SKIP_READ = Symbol('missed getter');
 const { HudEtaRoute, RouteTracker, finalDestination, decodeDestination } = require('./hud_eta_route.js');
 const { STALE_MS: TURN_MS } = require('./hud_nav_route.js');
 const { PanelPriority, PanelTelemetry } = require('./panel_telemetry.js');
@@ -113,10 +114,20 @@ class SharedRoute extends HudEtaRoute {
     }
     observeTurn(epoch, present, gap) {
         if (gap && epoch === this.tracker.epoch) reportGap(this, 'recheck turn', this.now());
-        // Use the route clock here. Navigation's monotonic clock has a
-        // different origin. An empty view invalidates the proof at once.
-        if (epoch === this.tracker.epoch)
-            this.recentTurn = present ? {epoch,at:this.now()} : null;
+        if (epoch !== this.tracker.epoch) return;
+        // A missing event list is not evidence of a new trip. Keep the
+        // original timestamp only while the same stopped turn is valid.
+        if (gap && this._sameParkedTurn(epoch)) return;
+        const trip = present && this.snapshot();
+        this.recentTurn = present ? {epoch,at:this.now(),stop:this.stopToken(),
+            distance:trip && trip.distance} : null;
+    }
+    _sameParkedTurn(epoch) {
+        const last = this.recentTurn;
+        if (!last || !last.distance || last.epoch !== epoch ||
+            !this.sameStop(last.stop,this.now()-last.at)) return false;
+        const trip = this.snapshot();
+        return !!trip && trip.distance === last.distance;
     }
     snapshot(now) {
         const primary = super.snapshot(now), t = this.tracker;
@@ -248,13 +259,26 @@ class SharedRoute extends HudEtaRoute {
     }
     _attribute(rec, name, field, gen, epoch, revision) {
         const result = super._attribute(rec, name, field, gen, epoch, revision);
-        if (rec.service.source !== 'carplay' || name !== 'projectedGuidanceMetadataAvailable') return result;
-        // An unavailable optional hint must not take the active flag down
-        // with it. Require current phone evidence and a confirmed provider.
-        return result.catch(err => {
-            if (this._valid(rec, gen) && this.tracker.epoch === epoch &&
-                (rec.revisions[name] || 0) === revision) return false;
-            throw err;
+        const src = rec.service.source;
+        const hint = src === 'carplay' && name === 'projectedGuidanceMetadataAvailable';
+        const core = src === 'projected' || src === 'guidance' || (src === 'carplay' && !hint);
+        if (!hint && !core) return result;
+        return result.then(value => {
+            if (core && this._valid(rec,gen)) rec.retryingField = false;
+            return value;
+        }, err => {
+            if (!this._valid(rec,gen) || this.tracker.epoch !== epoch ||
+                (rec.revisions[name] || 0) !== revision) return SKIP_READ;
+            if (hint) return false;
+            // One failed polling cycle, even after a quick getter retry,
+            // must not tear down healthy subscriptions at a confirmed stop.
+            // Do not fabricate a heartbeat or bypass waitUntilAvailable.
+            if (rec.retryingField || !this.stopToken() || !this.snapshot() ||
+                !rec.subscriptions.some(sub => sub.field === field)) throw err;
+            rec.retryingField = true;
+            rec.due = this.now();
+            reportGap(this, 'retry ' + src, rec.due);
+            return SKIP_READ;
         });
     }
     _read(rec) {
@@ -272,6 +296,7 @@ class SharedRoute extends HudEtaRoute {
         return super._read(rec);
     }
     _receive(rec, name, value, epoch, notification) {
+        if (value === SKIP_READ) return;
         const t = this.tracker;
         const source = rec.service.source;
         value = fieldValue(name,value);
@@ -373,7 +398,7 @@ class SharedRoute extends HudEtaRoute {
         if (metadata && value === false && t.flags.carplay.metadata !== false &&
             this.recentTurn && this.recentTurn.epoch === oldEpoch && this._selected()) {
             const age = this.now() - this.recentTurn.at;
-            if (age >= 0 && age < TURN_MS) t.liveTurn = true;
+            if ((age >= 0 && age < TURN_MS) || this._sameParkedTurn(oldEpoch)) t.liveTurn = true;
         }
         super._receive(rec, name, value, epoch, notification);
         if (g && metadata && oldEpoch !== t.epoch && this._selected() && g.finalTrip && g.finalTrip.epoch === oldEpoch) {
@@ -416,6 +441,8 @@ const HOST = { target:'map', x:96, y:40, w:1728, h:600,
 const TALL = { target:'map', x:724, y:112, w:472, h:496,
     src_x:316, src_y:0, src_w:456, src_h:480, shown:true };
 
+// The producer status file and renderer are sampled independently.
+const PANEL_VIDEO = /^layer \d+ video of waze-on-cluster\S* on panel, [^\n]*: shown(?:\s|$)/m;
 const NAV_LAYERS = ['eta_pill','guidance_turn_card','map_turn_card','map_eta_pill'];
 const PAUSE = { target:'map', x:724, y:112, w:472, h:496, shown:false, hide:true };
 
@@ -765,10 +792,13 @@ class ClusterFullview extends EventEmitter {
             this._release();
             return this._state('waiting', feed.state);
         }
-        // The producer also reports idle between two decoded frames and
-        // while joining a new host. Dropping that host forces a second
-        // video rebind. Keep the reservation but never paint stale text.
-        if (['frozen', 'idle', 'error'].includes(feed.state)) {
+        // A reasonless idle file can lag a *shown* hosted video by a
+        // poll. Keep drawing live telemetry on that same reservation,
+        // never an old bitmap. Idle samples cannot extend this deadline.
+        const between = feed.state === 'idle' && feed.cluster === 1 && feed.hosted === 1 &&
+            feed.reason === '' && this._holdFull() && this.anchor && this.video && this.live &&
+            PANEL_VIDEO.test(text) && mono() - this.shownAt < 1500;
+        if (!between && ['frozen', 'idle', 'error'].includes(feed.state)) {
             this.video = false;
             this._hide();
             return this._state('waiting', feed.state);
@@ -795,9 +825,9 @@ class ClusterFullview extends EventEmitter {
             const own = 'maps_fullview hosts map from its layers on panel at '+size+' from '+crop+'; live';
             if (text.split('\n').includes(own)) this.hostLive = this.live = true;
         }
-        this.video = full ? this.live &&
-            /^layer \d+ video of waze-on-cluster\S* on panel, [^\n]*: shown(?:\s|$)/m.test(text) :
+        this.video = full ? this.live && PANEL_VIDEO.test(text) :
             /^layer \d+ video of waze-on-cluster\S* on map, [^\n]*: shown(?:\s|$)/m.test(text);
+        if (this.video && full && feed.state === 'showing') this.shownAt = mono();
         this._state(!zoomOK ? 'failed' : !this.video ? 'waiting' : full ? 'live' :
             this.values.mapHostMode === 'native' ? 'native' : 'center');
         this._draw();
@@ -936,6 +966,7 @@ class ClusterFullview extends EventEmitter {
         this.overlaysAfter = mono() + 500;
     }
     _hide() {
+        this.shownAt = -Infinity;
         this.navVisible = 0;
         if (!this.renderer) return;
         const layers = this.renderer.layers;
