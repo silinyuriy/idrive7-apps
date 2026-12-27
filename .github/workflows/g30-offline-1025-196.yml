@@ -1,0 +1,37 @@
+name: G30 isolated build and tests
+on:
+  push:
+    branches: [checks/g30-1025-196]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: bc8aef50523e203ac953c9b17c24dfd3556619fd
+      - name: Build the pinned Ubuntu 18.04 cross-check image
+        working-directory: cockpit-plus/src/idrive-apps/native/cluster-render
+        run: docker build --platform linux/amd64 -t g30-native docker
+      - name: Verify target builds and tests in isolation
+        working-directory: cockpit-plus/src/idrive-apps/native/cluster-render
+        run: |
+          set -euo pipefail
+          run_target() {
+            docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/w/cluster-render" -w /w/cluster-render g30-native "$@"
+          }
+          run_target make -s -j3 target-in-docker
+          sha256sum build/target/cluster-render* | tee "$RUNNER_TEMP/binaries"
+          mv build/target "$RUNNER_TEMP/first"
+          run_target make -s -j3 target-in-docker
+          sha256sum -c "$RUNNER_TEMP/binaries"
+          run_target make -s BUILD=build/x86 CXX=g++ JOBS=3 CXXFLAGS="-std=c++14 -O2 -g -Wall -Wextra -Werror -msse4.2 -mpopcnt -mtune=intel" test-x86-in-docker
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: g30-native
+          path: cockpit-plus/src/idrive-apps/native/cluster-render/build/target/cluster-render*
+          if-no-files-found: error
+          retention-days: 2
