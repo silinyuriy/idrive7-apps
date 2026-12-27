@@ -212,6 +212,9 @@ function gateLine(v, what) {
         const a = v.ambient || {};
         if (a.comfort) return ['The Comfort tool colours the cabin. Turn its ambient light off to use this.', C.red];
         if (a.looking && !a.n) return ['Looking for the car\'s ambient lights...', C.dim];
+        // The G30 pane already reports the current result or a scheduled
+        // retry. Never promise another attempt for a cancelled selection.
+        if (a.error && v.schemesOpen && v.start && v.start.pending && v.start.note) return null;
         if (a.error) return ['The car did not take the colour: ' + plainErr(a.error), C.amber];
         if (a.hung && a.state !== 'none') return ['The car did not answer when the colour of its light was read. Look again tries once more.', C.amber];
         if (a.state === 'none') return ['The car\'s ambient lights did not answer. Lights asks again every 2 minutes.', C.amber];

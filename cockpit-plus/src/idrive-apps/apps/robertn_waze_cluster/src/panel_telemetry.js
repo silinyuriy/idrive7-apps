@@ -11,10 +11,13 @@ const { metres, mono } = require('./redline_nav.js');
 class PanelReaders {
     constructor(route, callsOnly) { this.route = route; this.callsOnly = callsOnly; this.subs = new Set(); }
     watch(iface, inst, handlers, log, options) {
-        if (this.callsOnly && !handlers.aggregatedCallState) return null;
+        // With optional instruments off, still observe speed for navigation
+        // freshness. Do not start unrelated Vehicle2 fields on that proxy.
+        if (this.callsOnly && !handlers.aggregatedCallState && !handlers.statusCarSpeed2) return null;
         const rule = allow[iface], route = this.route, b = route.builders;
         if (!rule || rule.inst !== inst || !b || !b.buildTypedProxy) return null;
-        const names = Object.keys(handlers).filter(n => rule.attrs[n]);
+        const names = Object.keys(handlers).filter(n => rule.attrs[n] &&
+            (!this.callsOnly || n === 'aggregatedCallState' || n === 'statusCarSpeed2'));
         if (!names.length) return null;
         const priority = options && options.priority;
         let retry, attempt, stopped = false;
@@ -222,6 +225,7 @@ class PanelTelemetry {
             settings: { values, get: k => values[k] },
             speed: value => {
                 const prev = this.fresh() && this.speed;
+                if (typeof route.observeSpeed === 'function') route.observeSpeed(value);
                 this.speed = value;
                 this.at = this.now();
                 if (value !== prev) refresh(value);
@@ -246,6 +250,10 @@ class PanelTelemetry {
             eta: eta && { text: eta.arrival, duration: eta.duration, distance: eta.distance } };
         return { telemetry: t, units, profile, efficiency };
     }
-    stop() { this.readers.close(); this.hub.stop(); }
+    stop() {
+        this.readers.close();
+        this.hub.stop();
+        if (typeof this.route.observeSpeed === 'function') this.route.observeSpeed(null);
+    }
 }
 module.exports = { PanelReaders, PanelPriority, PanelTelemetry };

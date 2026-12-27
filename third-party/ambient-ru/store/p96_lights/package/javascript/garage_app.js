@@ -1346,6 +1346,8 @@ const app = {
                 left ? 'Автомобиль закрыт.' : comfort ? 'Подсветкой управляет Comfort.' :
                 !lights ? 'Подключаемся к блоку подсветки…' :
                 !g30Ready() ? 'Ищем 19 модулей подсветки G30…' :
+                (restorePending || lights._starting || lights._startPending) && lights.startNote ? lights.startNote :
+                lights.error && /TEMPORARILY_NOT_ACCEPTED|BUSY/i.test(lights.error) ? 'Канал BDC занят. Цвет не подтверждён.' :
                 lights.error ? 'Нет подтверждения от блока подсветки.' :
                 lights.startNote || 'Проверяем подсветку…');
             const p = presets[V.preset] || presets[0];

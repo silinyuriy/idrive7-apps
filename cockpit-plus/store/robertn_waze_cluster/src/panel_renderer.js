@@ -491,6 +491,7 @@ function paintRadialGlow(cv, cx, cy, radius, rgb, peakAlpha) {
     }
 }
 
+const PLATE_INSET = 3;
 /**
  * Multi-style OEM glass/frosted/outline background plate:
  *   - 'glass_light'  : light smoked neutral glass (translucent, shows map softly)
@@ -508,7 +509,7 @@ function paintNaturalGlassPlate(cv, radius, opts) {
     const by = typeof box.y === 'number' ? Math.round(box.y) : 0;
     const bw = typeof box.w === 'number' ? Math.round(box.w) : cv.w;
     const bh = typeof box.h === 'number' ? Math.round(box.h) : cv.h;
-    const inset = 3;
+    const inset = PLATE_INSET;
     const w = bw - inset * 2;
     const h = bh - inset * 2;
     if (w <= 4 || h <= 4) return;
@@ -2987,7 +2988,10 @@ class OverlayRenderer {
             // Keep the right ink edge independent of glyph bearings and of
             // the arrow shape. Manual offsets are relative to the stock h.
             const right = alignOpt === 'right', onAxis = alignOpt === 'route_center';
-            const end = right ? Math.min(cv.w-6, wideTextEnd(cv.w)+txtOff) : cv.w-padX;
+            // Only the black plate aligns its opaque rim with h. Leave
+            // the three translucent shadow pixels outside the alignment.
+            const pad = right && plateStyle==='glass' ? padX-PLATE_INSET : 0;
+            const end = right ? Math.min(cv.w-6, wideTextEnd(cv.w)+txtOff)-pad : cv.w-padX;
             const symbolSpace = Math.round(68*sc);
             const start = onAxis ? (cv.w+symbolSpace)/2 : padX+symbolSpace;
             const space = Math.floor(end-start-innerGap);
@@ -3230,9 +3234,11 @@ class OverlayRenderer {
 
         const plateStyle = resolvePlateStyle(plateOpt, 'glass_light');
         const plateOn = plateStyle !== 'none' && plateStyle !== 'outline_only';
+        const dark = wide && plateStyle === 'glass';
         if (plateStyle !== 'none') {
             const rad = Math.floor((cv.h - 6) / 2);
-            paintNaturalGlassPlate(cv, rad, { style: plateStyle, alpha: 255 });
+            const w = dark ? wideTextEnd(cv.w)+1+PLATE_INSET : cv.w;
+            paintNaturalGlassPlate(cv, rad, { style: plateStyle, alpha: 255, w });
         }
         const drawTxt = plateOn ? drawTextClean : drawTextOutline;
         const sc = clamp(Number(scaleOpt) || 1.0, 0.75, 1.45);
@@ -3244,8 +3250,10 @@ class OverlayRenderer {
         if (!rawFull) return false;
 
         const etaSizes = [25, 23, 21, 19, 17, 15].map((v) => Math.max(12, Math.round(v * sc)));
-        const end = wide ? wideTextEnd(cv.w) : Math.round(cv.w/2);
-        const fit = fitTextLine(cv, rawFull, wide ? end-8 : Math.max(80, cv.w - Math.round(28 * sc)), etaSizes, 'bold');
+        const pad = dark ? turnPadding(sc)-PLATE_INSET : 0;
+        const end = wide ? wideTextEnd(cv.w)-pad : Math.round(cv.w/2);
+        const space = wide ? end-(dark ? turnPadding(sc) : 8) : Math.max(80,cv.w-Math.round(28*sc));
+        const fit = fitTextLine(cv,rawFull,space,etaSizes,'bold');
         const baseY = Math.round(cv.h / 2 + fit.size * 0.35);
         // A single text run keeps arrival, duration and distance the
         // same white. Pin its right edge to the BMW underline in wide mode.
