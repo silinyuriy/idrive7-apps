@@ -354,7 +354,11 @@ vec4 g30Colour(vec3 colour, float wx, float wy, float fade, float detail, float 
     // Keep a single response across the width of the display. A
     // monotone highlight curve retains separation on pale roads.
     float hi = max(lum - 0.365, 0.0);
-    float tone = lum - hi + 0.13*hi;
+    // Reserve headroom for bright streets behind the fixed readouts
+    // on source-over panels. Roll off highlights before restoring
+    // detail so unobstructed route and pointer pixels keep source RGB.
+    float shoulder = max(lum - 0.565, 0.0);
+    float tone = lum - hi + 0.13*hi - 0.095*shoulder;
     vec3 target = ink * (tone / max(lum, 0.001));
     // Compare with the road surround, not the hue of a label. A
     // navigation line can be white, green, yellow or red in one frame.
