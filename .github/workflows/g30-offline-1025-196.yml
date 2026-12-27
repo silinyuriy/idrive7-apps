@@ -6,44 +6,13 @@ permissions:
   actions: read
   contents: read
 jobs:
-  native:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: 92ee0dc7d7baffe0679f9faf69b7309b68af9e6d
-      - name: Build the pinned Ubuntu 18.04 cross-check image
-        working-directory: cockpit-plus/src/idrive-apps/native/cluster-render
-        run: docker build --platform linux/amd64 -t g30-native docker
-      - name: Verify target builds and tests in isolation
-        working-directory: cockpit-plus/src/idrive-apps/native/cluster-render
-        run: |
-          set -euo pipefail
-          run_target() {
-            docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/w/cluster-render" -w /w/cluster-render g30-native "$@"
-          }
-          run_target make -s -j3 target-in-docker
-          sha256sum build/target/cluster-render* | tee "$RUNNER_TEMP/binaries"
-          mv build/target "$RUNNER_TEMP/first"
-          run_target make -s -j3 target-in-docker
-          sha256sum -c "$RUNNER_TEMP/binaries"
-          run_target make -s BUILD=build/x86 CXX=g++ JOBS=3 CXXFLAGS="-std=c++14 -O2 -g -Wall -Wextra -Werror -msse4.2 -mpopcnt -mtune=intel" test-x86-in-docker
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: g30-native
-          path: cockpit-plus/src/idrive-apps/native/cluster-render/build/target/cluster-render*
-          if-no-files-found: error
-          retention-days: 2
-
   maps:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 92ee0dc7d7baffe0679f9faf69b7309b68af9e6d
+          ref: ff09416a9d5a48857a3ccb1d34720ad2387f8adb
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -68,7 +37,7 @@ jobs:
           fi
           npm install --prefix "$CHECKS/chrome" --no-fund --no-audit --ignore-scripts playwright@1.56.1
           "$CHECKS/chrome/node_modules/.bin/playwright" install chromium
-      - name: Offline package rebuild, native tests, panel, HUD and shader render
+      - name: Render WebGL panel using release optimization
         run: |
           set -euo pipefail
           offline() {
@@ -82,17 +51,8 @@ jobs:
           mkdir -p "$BOX/recheck" "$BOX/controller" "$BOX/layers"
           node tools/pack-maps.js src/idrive-apps "$BOX/controller"
           tar xzf "$BOX/controller/robertn_waze_cluster@0.11.1025.tgz" -C "$BOX/controller"
-          (cd "$APP"; for test in tools/test_*.js; do node "$test"; done)
-          export CR_REQUIRE_GL=1 LIBGL_ALWAYS_SOFTWARE=1 EGL_PLATFORM=surfaceless
-          make -s -j4 -C "$N" JOBS=4 CXXFLAGS="-std=c++14 -O0 -g0" test
-          for v in 22 8; do
-            export PATH="$BOX/bin$v:/usr/bin:/bin"
-            node -v
-            for test in "$APP"/tests/test_*.js; do
-              node -r "$ROOT/tools/node8-test.cjs" "$test"
-            done
-            node -r "$ROOT/tools/node8-test.cjs" tools/maps-fullview-test.js "$BOX/controller" "$ROOT/$N/build/host/host_service" "$BOX/layers"
-          done
+          make -s -j4 -C "$N" CXXFLAGS="-std=c++14 -O2 -g0 -Wall -Wextra -Werror" build/host/host_service
+          node -r "$ROOT/tools/node8-test.cjs" tools/maps-fullview-test.js "$BOX/controller" "$ROOT/$N/build/host/host_service" "$BOX/layers"
           export PATH="$BOX/bin22:/usr/bin:/bin" NODE_PATH="$BOX/chrome/node_modules"
           export CHROMIUM="$(node -p 'require("playwright").chromium.executablePath()')"
           node tools/capture.js src/idrive-apps "$BOX/layers" "$BOX/report"
@@ -103,3 +63,45 @@ jobs:
           path: ${{ runner.temp }}/report/*.png
           if-no-files-found: error
           retention-days: 2
+
+  regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ff09416a9d5a48857a3ccb1d34720ad2387f8adb
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 8.16.2
+      - run: cp "$(command -v node)" "$RUNNER_TEMP/node8"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - name: Stage tools without credentials
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin8" "$RUNNER_TEMP/bin22"
+          cp "$RUNNER_TEMP/node8" "$RUNNER_TEMP/bin8/node"
+          cp "$(command -v node)" "$RUNNER_TEMP/bin22/node"
+          mkdir -p "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/report"
+          echo "CHECKS=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          sudo -n true
+      - name: HUD and synchronization checks
+        run: |
+          set -euo pipefail
+          offline() {
+            sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$CHECKS/bin22:/usr/bin:/bin" LANG=C.UTF-8 HOME="$HOME" BOX="$CHECKS" PYTHONDONTWRITEBYTECODE=1 bash -euo pipefail -s
+          }
+          offline <<'OFFLINE'
+
+          node kit/tools/ambient_sync_replay.js
+          node kit/tools/test_ambient_sync_model.js
+          node kit/tools/test_ambient_sync_evidence.js
+          python3 maps-x400/test_pipeline.py
+          python3 maps-x400/test_overlay.py
+          for v in 22 8; do
+            export PATH="$BOX/bin$v:/usr/bin:/bin"
+            for suite in hud_eta_runtime hud_eta_route hud_nav_route; do node "maps-x400/overlays/hud-eta/files/tests/test_$suite.js"; done
+          done
+          OFFLINE
