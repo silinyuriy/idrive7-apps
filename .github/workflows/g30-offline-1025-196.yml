@@ -1,37 +1,88 @@
-name: G30 isolated build and tests
+name: G30 package validation
 on:
   push:
     branches: [checks/g30-1025-196]
 permissions:
+  actions: read
   contents: read
 jobs:
-  native:
+  lights:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          persist-credentials: false
           ref: bc8aef50523e203ac953c9b17c24dfd3556619fd
-      - name: Build the pinned Ubuntu 18.04 cross-check image
-        working-directory: cockpit-plus/src/idrive-apps/native/cluster-render
-        run: docker build --platform linux/amd64 -t g30-native docker
-      - name: Verify target builds and tests in isolation
-        working-directory: cockpit-plus/src/idrive-apps/native/cluster-render
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 8.16.2
+      - run: cp "$(command -v node)" "$RUNNER_TEMP/node8"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - name: Stage tools without credentials
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin8" "$RUNNER_TEMP/bin22"
+          cp "$RUNNER_TEMP/node8" "$RUNNER_TEMP/bin8/node"
+          cp "$(command -v node)" "$RUNNER_TEMP/bin22/node"
+          mkdir -p "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/report"
+          echo "CHECKS=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          sudo -n true
+      - name: Fetch two pinned inputs and upstream test, verify SHA-256
         run: |
           set -euo pipefail
-          run_target() {
-            docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/w/cluster-render" -w /w/cluster-render g30-native "$@"
+          cd "$CHECKS/inputs"
+          mkdir tests
+          curl -fsSL --retry 3 --max-time 90 'https://raw.githubusercontent.com/Paget96/Paget96-Garage/d655b4ff02378a0bf07d86a55aeb38f89b10b751/tests/p96_lights.smoke.js' -o tests/p96_lights.smoke.js
+          echo '75fd81026f1edefa7c2d28074dfa76551dbb8a262880b2c63abc48c2ceccc14f  tests/p96_lights.smoke.js' | sha256sum -c
+          curl -fsSL --retry 3 --max-time 150 'https://github.com/gavincunningham2003-dot/bmw/releases/download/v0.6.0/ambient_rgb%400.6.0.tgz' -o ambient_rgb@0.6.0.tgz
+          echo 'd17293f30ea83d2debfc049bb3beaab3b648a692675d254b8f28f919e843da95  ambient_rgb@0.6.0.tgz' | sha256sum -c
+          curl -fsSL --retry 3 --max-time 150 'https://github.com/Paget96/Paget96-Garage/releases/download/catalog/p96_lights%400.6.147.tgz' -o p96_lights@0.6.147.tgz
+          echo 'ec17280a1cdfe51b97e9fa9d7edef8e83b862b43da945dc9822f0d2d8d2f4886  p96_lights@0.6.147.tgz' | sha256sum -c
+      - name: Rebuild, verify 19 zones, background and upstream smoke in isolation
+        run: |
+          set -euo pipefail
+          offline() {
+            sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$CHECKS/bin22:/usr/bin:/bin" LANG=C.UTF-8 HOME="$HOME" BOX="$CHECKS" PYTHONDONTWRITEBYTECODE=1 bash -euo pipefail -s
           }
-          run_target make -s -j3 target-in-docker
-          sha256sum build/target/cluster-render* | tee "$RUNNER_TEMP/binaries"
-          mv build/target "$RUNNER_TEMP/first"
-          run_target make -s -j3 target-in-docker
-          sha256sum -c "$RUNNER_TEMP/binaries"
-          run_target make -s BUILD=build/x86 CXX=g++ JOBS=3 CXXFLAGS="-std=c++14 -O2 -g -Wall -Wextra -Werror -msse4.2 -mpopcnt -mtune=intel" test-x86-in-docker
+          offline <<'OFFLINE'
+          L=third-party/ambient-ru
+          python3 "$L/build.py" --cache "$BOX/inputs" --out "$BOX/rebuilt"
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, shutil, os
+          root = Path('third-party/ambient-ru/published')
+          new = Path(os.environ['BOX']) / 'rebuilt'
+          original = json.loads((root/'catalog.json').read_bytes())
+          rebuilt = json.loads((new/'catalog.json').read_bytes())
+          i, = [i for i,x in enumerate(original['components']) if x['id']=='p96_lights']
+          entry = rebuilt['components'][i]
+          assert entry['id']=='p96_lights' and entry['version']=='0.6.196'
+          assert (root/entry['icon']).read_bytes()==(new/entry['icon']).read_bytes()
+          original['components'][i]=entry
+          (root/'catalog.json').write_text(json.dumps(original,ensure_ascii=False,indent=2)+'\n')
+          (root/'p96_lights@0.6.195.tgz').unlink()
+          shutil.copyfile(new/entry['artifact']['name'],root/entry['artifact']['name'])
+          PY
+          python3 "$L/repo_tree.py" --write
+          js="$L/store/p96_lights/package/javascript"
+          for v in 22 8; do
+            export PATH="$BOX/bin$v:/usr/bin:/bin"
+            node -v
+            node "$L/test_g30_stage.js" "$js"
+            node kit/tools/test_diag_sleep_guard.js
+            python3 "$L/repo_tree.py"
+            python3 "$L/verify.py" --cache "$BOX/inputs"
+          done
+          for run in --faults --maps --stress; do node "$L/test_lights_start.js" "$js" "$run"; done
+          export PATH="$BOX/bin22:/usr/bin:/bin"
+          python3 "$L/verify.py" --paget "$BOX/inputs"
+          sha256sum "$L/published/p96_lights@0.6.196.tgz"
+          OFFLINE
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: g30-native
-          path: cockpit-plus/src/idrive-apps/native/cluster-render/build/target/cluster-render*
+          name: lights-196
+          path: third-party/ambient-ru/published/p96_lights@0.6.196.tgz
           if-no-files-found: error
           retention-days: 2
