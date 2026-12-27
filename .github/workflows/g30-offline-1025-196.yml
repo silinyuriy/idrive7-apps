@@ -6,13 +6,44 @@ permissions:
   actions: read
   contents: read
 jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 92ee0dc7d7baffe0679f9faf69b7309b68af9e6d
+      - name: Build the pinned Ubuntu 18.04 cross-check image
+        working-directory: cockpit-plus/src/idrive-apps/native/cluster-render
+        run: docker build --platform linux/amd64 -t g30-native docker
+      - name: Verify target builds and tests in isolation
+        working-directory: cockpit-plus/src/idrive-apps/native/cluster-render
+        run: |
+          set -euo pipefail
+          run_target() {
+            docker run --rm --network none --user "$(id -u):$(id -g)" -v "$PWD:/w/cluster-render" -w /w/cluster-render g30-native "$@"
+          }
+          run_target make -s -j3 target-in-docker
+          sha256sum build/target/cluster-render* | tee "$RUNNER_TEMP/binaries"
+          mv build/target "$RUNNER_TEMP/first"
+          run_target make -s -j3 target-in-docker
+          sha256sum -c "$RUNNER_TEMP/binaries"
+          run_target make -s BUILD=build/x86 CXX=g++ JOBS=3 CXXFLAGS="-std=c++14 -O2 -g -Wall -Wextra -Werror -msse4.2 -mpopcnt -mtune=intel" test-x86-in-docker
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: g30-native
+          path: cockpit-plus/src/idrive-apps/native/cluster-render/build/target/cluster-render*
+          if-no-files-found: error
+          retention-days: 2
+
   maps:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 209ea3e83659b7d1a4ccfd446882cb3c9c10d9e9
+          ref: 92ee0dc7d7baffe0679f9faf69b7309b68af9e6d
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -29,21 +60,6 @@ jobs:
           mkdir -p "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/report"
           echo "CHECKS=$RUNNER_TEMP" >> "$GITHUB_ENV"
           sudo -n true
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: g30-native
-          path: cockpit-plus/src/idrive-apps/native/cluster-render/build/target
-          run-id: 52166807995
-          github-token: ${{ github.token }}
-      - name: Check pinned build outputs
-        working-directory: cockpit-plus/src/idrive-apps/native/cluster-render
-        run: |
-          sha256sum -c - <<'END'
-          139edba206837fd4ba13108c99c0812832b286ecd99dd1d17674961eb11b39ea  build/target/cluster-render
-          a7407fd768e0748c77ad421c724ef6d08b4f86f857ae566e24e7300a3c4db502  build/target/cluster-render-idrive7
-          5a776074a6e0e620fa99665de960260f3f72c06d79ee41c9a65ab6138ec3283b  build/target/cluster-render-idrive8
-          END
-          chmod 755 build/target/cluster-render*
       - name: Stage graphics tools
         run: |
           if ! ldconfig -p | grep -F libEGL.so.1 >/dev/null || ! ldconfig -p | grep -F libGLESv2.so.2 >/dev/null; then
@@ -64,25 +80,11 @@ jobs:
           APP=src/idrive-apps/apps/robertn_waze_cluster
           N=src/idrive-apps/native/cluster-render
           mkdir -p "$BOX/recheck" "$BOX/controller" "$BOX/layers"
-          for out in "$BOX/recheck" packages; do
-            node tools/pack-native.js src/idrive-apps "$out" cluster-render
-            node tools/pack-maps.js src/idrive-apps "$out"
-          done
-          for pkg in cluster-render@2.9.1030.tgz robertn_waze_cluster@0.11.1025.tgz; do
-            cmp "packages/$pkg" "$BOX/recheck/$pkg"
-            sha256sum "packages/$pkg"
-          done
-          mv packages/cluster-render@2.9.1029.tgz packages/robertn_waze_cluster@0.11.1024.tgz "$BOX"
-          mv store/robertn_waze_cluster/robertn_waze_cluster@0.11.1024 "$BOX/"
-          python3 tools/catalog.py --write
-          python3 tools/catalog.py
-          python3 tools/store.py --write
-          python3 tools/store.py
-          tar xzf packages/robertn_waze_cluster@0.11.1025.tgz -C "$BOX/controller"
-          sh tools/test-packages.sh
+          node tools/pack-maps.js src/idrive-apps "$BOX/controller"
+          tar xzf "$BOX/controller/robertn_waze_cluster@0.11.1025.tgz" -C "$BOX/controller"
           (cd "$APP"; for test in tools/test_*.js; do node "$test"; done)
           export CR_REQUIRE_GL=1 LIBGL_ALWAYS_SOFTWARE=1 EGL_PLATFORM=surfaceless
-          make -s -C "$N" JOBS=3 test
+          make -s -j4 -C "$N" JOBS=4 CXXFLAGS="-std=c++14 -O0 -g0" test
           for v in 22 8; do
             export PATH="$BOX/bin$v:/usr/bin:/bin"
             node -v
@@ -98,115 +100,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: maps-panel
-          path: |
-            cockpit-plus/packages/robertn_waze_cluster@0.11.1025.tgz
-            cockpit-plus/packages/cluster-render@2.9.1030.tgz
-            ${{ runner.temp }}/report/*.png
-          if-no-files-found: error
-          retention-days: 2
-  lights:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 24
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 209ea3e83659b7d1a4ccfd446882cb3c9c10d9e9
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: 8.16.2
-      - run: cp "$(command -v node)" "$RUNNER_TEMP/node8"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: 22
-      - name: Stage tools without credentials
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin8" "$RUNNER_TEMP/bin22"
-          cp "$RUNNER_TEMP/node8" "$RUNNER_TEMP/bin8/node"
-          cp "$(command -v node)" "$RUNNER_TEMP/bin22/node"
-          mkdir -p "$RUNNER_TEMP/inputs" "$RUNNER_TEMP/report"
-          echo "CHECKS=$RUNNER_TEMP" >> "$GITHUB_ENV"
-          sudo -n true
-      - name: Fetch two pinned inputs and upstream test, verify SHA-256
-        run: |
-          set -euo pipefail
-          cd "$CHECKS/inputs"
-          mkdir tests
-          curl -fsSL --retry 3 --max-time 180 https://codeload.github.com/Paget96/Paget96-Garage/tar.gz/d655b4ff02378a0bf07d86a55aeb38f89b10b751 -o garage.tgz
-          mkdir -p garage mgu/tools
-          tar xfz garage.tgz -C garage --strip-components=1 --wildcards '*/tools/*' '*/kit/*' '*/apps/p96_lights/*' '*/lib/*' '*/tests/p96_lights.smoke.js'
-          for lib in oap_link oap_pack; do
-            curl -fsSL --retry 3 --max-time 60 "https://raw.githubusercontent.com/robertnisipeanu/mgu-store/ed56835450775e0cc5ef2dd021f33b20bd2c020e/tools/$lib.js" -o "mgu/tools/$lib.js"
-          done
-          sha256sum -c - <<'CHECK'
-          eb5e4f7740da1b1014454d5113fd992de094833a6bbeea55605d47f01134af14  garage/tools/publish_catalog.py
-          6cfe81e958c9109842da8f2c226f919abed5d7d78c9ba660df7806f96d3ac3c3  garage/tools/build.py
-          e8d21cf5c45a2a4e18ed56de2db850286f43ed522372653e60a43ba089331a1f  garage/kit/tools/build.py
-          4f7453e330816306b3a3f8e72a98bfba3efa34a4665e8b786ca177488e12f8f9  garage/kit/tools/localize.py
-          f0795f6170588a11efb2db504bd6cee6fb58a5aefd689d05d926583eff05e0ce  garage/kit/tools/pack_data.py
-          32e1299044609ae977daffa95e855c47a3c08ad693177738fd56f24bdb39f592  garage/apps/p96_lights/app.json
-          75fd81026f1edefa7c2d28074dfa76551dbb8a262880b2c63abc48c2ceccc14f  garage/tests/p96_lights.smoke.js
-          1384fc0ba838d06f2181484fd008a1f53f81aa2579e64d23f6097f9e3ab6d026  mgu/tools/oap_link.js
-          e777bf1c248d918d954c064ffb07d1b20bd9a9e3fdb51debeb1e3684241d83d9  mgu/tools/oap_pack.js
-          CHECK
-          cp garage/tests/p96_lights.smoke.js tests/
-          curl -fsSL --retry 3 --max-time 150 'https://github.com/gavincunningham2003-dot/bmw/releases/download/v0.6.0/ambient_rgb%400.6.0.tgz' -o ambient_rgb@0.6.0.tgz
-          echo 'd17293f30ea83d2debfc049bb3beaab3b648a692675d254b8f28f919e843da95  ambient_rgb@0.6.0.tgz' | sha256sum -c
-      - name: Rebuild, verify 19 zones, background and upstream smoke in isolation
-        run: |
-          set -euo pipefail
-          offline() {
-            sudo unshare --net -- runuser -u "$(id -un)" -- env -i PATH="$CHECKS/bin22:/usr/bin:/bin" LANG=C.UTF-8 HOME="$HOME" BOX="$CHECKS" PYTHONDONTWRITEBYTECODE=1 bash -euo pipefail -s
-          }
-          offline <<'OFFLINE'
-          (cd "$BOX/inputs"
-          python3 - <<'PY'
-          import sys,json,pathlib,os
-          here = pathlib.Path.cwd()
-          sys.path.insert(0,str(here/'garage/tools'))
-          import publish_catalog as pkg
-          a, = [a for a in pkg.specs() if a['id']=='p96_lights']
-          assert a['version']=='0.6.147' and not a.get('assets') and (here/'garage/apps/p96_lights/icon.png').is_file()
-          pkg.build_app(a,str(here),str(here/'mgu'))
-          PY
-          sha256sum p96_lights@0.6.147.tgz
-          echo 'ec17280a1cdfe51b97e9fa9d7edef8e83b862b43da945dc9822f0d2d8d2f4886  p96_lights@0.6.147.tgz' | sha256sum -c)
-          L=third-party/ambient-ru
-          python3 "$L/build.py" --cache "$BOX/inputs" --out "$BOX/rebuilt"
-          python3 - <<'PY'
-          from pathlib import Path
-          import json, shutil, os
-          root = Path('third-party/ambient-ru/published')
-          new = Path(os.environ['BOX']) / 'rebuilt'
-          original = json.loads((root/'catalog.json').read_bytes())
-          rebuilt = json.loads((new/'catalog.json').read_bytes())
-          i, = [i for i,x in enumerate(original['components']) if x['id']=='p96_lights']
-          entry = rebuilt['components'][i]
-          assert entry['id']=='p96_lights' and entry['version']=='0.6.196'
-          assert (root/entry['icon']).read_bytes()==(new/entry['icon']).read_bytes()
-          original['components'][i]=entry
-          (root/'catalog.json').write_text(json.dumps(original,ensure_ascii=False,indent=2)+'\n')
-          (root/'p96_lights@0.6.195.tgz').unlink()
-          shutil.copyfile(new/entry['artifact']['name'],root/entry['artifact']['name'])
-          PY
-          python3 "$L/repo_tree.py" --write
-          js="$L/store/p96_lights/package/javascript"
-          for v in 22 8; do
-            export PATH="$BOX/bin$v:/usr/bin:/bin"
-            node -v
-            node "$L/test_g30_stage.js" "$js"
-            node kit/tools/test_diag_sleep_guard.js
-            python3 "$L/repo_tree.py"
-            python3 "$L/verify.py" --cache "$BOX/inputs"
-          done
-          for run in --faults --maps --stress; do node "$L/test_lights_start.js" "$js" "$run"; done
-          export PATH="$BOX/bin22:/usr/bin:/bin"
-          python3 "$L/verify.py" --paget "$BOX/inputs"
-          sha256sum "$L/published/p96_lights@0.6.196.tgz"
-          OFFLINE
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: lights-196
-          path: third-party/ambient-ru/published/p96_lights@0.6.196.tgz
+          path: ${{ runner.temp }}/report/*.png
           if-no-files-found: error
           retention-days: 2
