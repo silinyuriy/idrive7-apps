@@ -191,7 +191,7 @@ def translate(app, tree):
             names = ('pages.js', 'garage_app.js', 'looks.js', 'scenes.js', 'lights.js', 'turns.js')
             for n in names:
                 (Path(d) / n).write_bytes(tree[JS + n])
-            for patch in ('lights-ru.patch', 'lights-start.patch', 'lights-doors.patch', 'lights-preview.patch', 'lights-level.patch', 'lights-smooth.patch', 'lights-switch.patch', 'lights-auto.patch', 'lights-bmw.patch', 'lights-g30-fix.patch', 'lights-mirrors.patch', 'lights-wake-g30.patch', 'lights-static-g30.patch', 'lights-original-door.patch', 'lights-park-g30.patch', 'lights-door-clock.patch', 'lights-entry-g30.patch', 'lights-quick-g30.patch', 'lights-quick-entry.patch', 'lights-retry-g30.patch', 'lights-exit-hold.patch', 'lights-retain-g30.patch', 'lights-open-g30.patch'):
+            for patch in ('lights-ru.patch', 'lights-start.patch', 'lights-doors.patch', 'lights-preview.patch', 'lights-level.patch', 'lights-smooth.patch', 'lights-switch.patch', 'lights-auto.patch', 'lights-bmw.patch', 'lights-g30-fix.patch', 'lights-mirrors.patch', 'lights-wake-g30.patch', 'lights-static-g30.patch', 'lights-original-door.patch', 'lights-park-g30.patch', 'lights-door-clock.patch', 'lights-entry-g30.patch', 'lights-quick-g30.patch', 'lights-quick-entry.patch', 'lights-retry-g30.patch', 'lights-exit-hold.patch', 'lights-retain-g30.patch', 'lights-open-g30.patch', 'lights-status-g30.patch'):
                 subprocess.run(['patch', '-s', '--batch', '--fuzz=0', '-p0', '-i', str(HERE / patch)], cwd=d, check=True)
             for n in names:
                 tree[JS + n] = (Path(d) / n).read_bytes()
