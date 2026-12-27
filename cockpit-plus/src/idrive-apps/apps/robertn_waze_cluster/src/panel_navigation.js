@@ -70,8 +70,8 @@ function passiveOnly(reply) {
     });
 }
 
-// Only bridge a missing view for a distant, unambiguous instruction.
-// At 350 m and closer the driver may already be entering the turn.
+// In motion or without speed, bridge only a distant instruction.
+// The driver may already be entering a closer turn.
 function distant(guide) {
     return guide && guide.distance && /^\d+(?:[.,]\d{1,2})?$/.test(guide.dist) &&
         redline.metres(guide) > 350;
@@ -94,8 +94,34 @@ class PanelTracker extends NavigationTracker {
     }
     clear() {
         super.clear();
-        this.guide = this.guideAt = null;
+        this.guide = this.guideAt = this.stop = this.trip = null;
+        this.holding = false;
         this.emptyReplies = 0;
+    }
+    _atRest(now) {
+        // Only a *reported* turn during this same stop and destination.
+        // This is display continuity, never new proof of an active route.
+        if (!this.active || !this.stop || !this.guide || this.guide.kind !== 'turn' ||
+            !(redline.metres(this.guide) > 0) || this.route.tracker.epoch !== this.routeEpoch ||
+            !this.route.sameStop(this.stop,now-this.guideAt)) return false;
+        const trip = this.route.snapshot();
+        // Countdown and arrival can change while waiting at a light.
+        // A different remaining distance may mean another destination.
+        // The maneuver stream can lead the very first ETA. Do not wait
+        // for it or synthesize a trip row, and never bridge a lost ETA.
+        if (!this.trip) {
+            if (trip) this.trip = trip;
+            return true;
+        }
+        return !!trip && this.trip.distance === trip.distance;
+    }
+    snapshot(now) {
+        if (!this.holding) return super.snapshot(now);
+        if (this._atRest(now)) return Object.assign({},this.current);
+        // A lost sample, rolling away or expiration irrevocably ends the
+        // bridge, even if the car stops again before the next poll.
+        this.clear();
+        return null;
     }
     receive(reply, now, seq) {
         if (!this.active || seq !== this.sequence) return false;
@@ -108,7 +134,12 @@ class PanelTracker extends NavigationTracker {
         const gap = !unavailable && empty && Array.isArray(views) &&
             (!views.length || (views[0] && Array.isArray(views[0].eventsInView)));
         // A lane-only window is not a new turn and cannot refresh either
-        // timestamp or confirm a route. The normal 3 s limit still applies.
+        // timestamp or confirm a route. Never hold a malformed response.
+        if (gap && this.snapshot(now) && this._atRest(now)) {
+            this.holding = true;
+            this.emptyReplies = previous + 1;
+            return false;
+        }
         if (gap && distant(this.guide) && this.snapshot(now) && this.route &&
             this.route._selected && this.route._selected() && this.route.snapshot()) {
             this.emptyReplies = previous + 1;
@@ -119,6 +150,9 @@ class PanelTracker extends NavigationTracker {
         if (!accepted) return false;
         this.guide = panelGuide(reply, this.current);
         this.guideAt = this.guide ? now : null;
+        this.holding = false;
+        this.stop = this.guide && this.route && this.route.stopToken ? this.route.stopToken() : null;
+        this.trip = this.stop ? this.route.snapshot() : null;
         return true;
     }
 }
@@ -194,8 +228,8 @@ class SharedNavigation extends HudNavRoute {
         if (!this.failures && !this.busy && this.raw) return this._read();
     }
     _primary() {
-        const t = this.tracker, age = this.now() - t.guideAt;
-        return t.guide && t.guideAt !== null && age >= 0 && age < STALE_MS ? t.guide : null;
+        const t = this.tracker;
+        return t.guide && t.snapshot(this.now()) ? t.guide : null;
     }
     // Read optional attributes from the existing Guidance proxy. No second
     // subscription, no alternate that can confirm a probing route for the HUD.
@@ -235,6 +269,8 @@ class SharedNavigation extends HudNavRoute {
                     t.current = Object.assign({}, t.current, {distance:next.distance});
                     t.lastTurn = JSON.stringify(t.current);
                     t.at = t.guideAt = now;
+                    t.holding = false;
+                    t.stop = null;
                     t.guide = Object.assign({}, prior, {distance:next.distance,dist:next.dist,unit:next.unit});
                     this.extra = null;
                     this._publish();

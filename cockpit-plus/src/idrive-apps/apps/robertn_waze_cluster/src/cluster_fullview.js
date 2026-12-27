@@ -62,8 +62,9 @@ function liveCountdown(rec, value, epoch, now) {
 // A getter can be sampled between updates. Recheck it on the existing
 // 1 s timer, expiring the grace even if the second read never resolves.
 const CONFIRM_MS = 2000;
-function expired(at, now) {
-    return at !== undefined && (now < at || now - at >= CONFIRM_MS);
+const STOPPED_GAP_MS = 12000;
+function expired(at, now, stopped) {
+    return at !== undefined && (now < at || now - at >= (stopped ? STOPPED_GAP_MS : CONFIRM_MS));
 }
 
 // Only fixed reason codes, never a reply, destination, UID or street.
@@ -78,7 +79,7 @@ function reportGap(owner, reason, now) {
 
 function clearFinal(item, rec) {
     if (item.trip.current) item.blocked = rec.finalKey;
-    item.missingAt = undefined;
+    item.missingAt = item.missingStop = undefined;
     item.trip.clear();
 }
 
@@ -90,6 +91,25 @@ class SharedRoute extends HudEtaRoute {
     _selected() {
         const state = this.navigationState(), age = this.now() - this.activeAt;
         return (state.active || state.probe) && age >= 0 && age < 10000;
+    }
+    // A fresh zero sample is evidence only for this uninterrupted stop.
+    // Use the route clock throughout. No coordinates or speed history.
+    observeSpeed(speed) {
+        const now = this.now();
+        if (speed !== 0) { this.stationary = null; return; }
+        if (!this.stationary || now < this.speedAt || now-this.speedAt >= 2300)
+            this.stationary = {};
+        this.speedAt = now;
+    }
+    stopToken() {
+        const age = this.now() - this.speedAt;
+        if (!this.stationary || age < 0 || age >= 2300 || !this._selected() ||
+            this.tracker._guide() !== 'carplay') return null;
+        return this.stationary;
+    }
+    sameStop(token, age) {
+        return !!token && token === this.stopToken() &&
+            (age === undefined || (age >= 0 && age < STOPPED_GAP_MS));
     }
     observeTurn(epoch, present, gap) {
         if (gap && epoch === this.tracker.epoch) reportGap(this, 'recheck turn', this.now());
@@ -143,8 +163,12 @@ class SharedRoute extends HudEtaRoute {
             if (key) rec.finalKey = key;
             if (!selected) return;
             const info = fieldValue('finalDestinationInfo', raw);
-            if (info == null && item.trip.snapshot(this.now()) && item.missingAt === undefined) {
-                item.missingAt = now;
+            if (info == null && item.trip.snapshot(this.now()) && (item.missingAt === undefined ||
+                (this.sameStop(item.missingStop) && !expired(item.missingAt,this.now(),true)))) {
+                if (item.missingAt === undefined) {
+                    item.missingAt = now;
+                    item.missingStop = this.stopToken();
+                }
                 reportGap(this, 'recheck final', now);
                 rec.finalDue = now + 1000;
                 return;
@@ -152,7 +176,7 @@ class SharedRoute extends HudEtaRoute {
             if (!key || key === item.blocked) {
                 clearFinal(item, rec);
             } else {
-                item.missingAt = undefined;
+                item.missingAt = item.missingStop = undefined;
                 const f = item.trip;
                 f.clock = t.clock;
                 f.field('carplay','projectedGuidanceActive',t.flags.carplay.active,this.now());
@@ -176,12 +200,12 @@ class SharedRoute extends HudEtaRoute {
             // conflicting state, but never use it to authorize a maneuver.
             for (const r of this.records) {
                 const pending = r.emptyRead, item = r.finalTrip;
-                if (pending && expired(pending.at, now)) {
+                if (pending && expired(pending.at, now, this.sameStop(pending.stop))) {
                     if (pending.gen === r.generation && pending.epoch === t.epoch)
                         this._receive(r, 'waypoints', [], pending.epoch);
                     r.emptyRead = null;
                 }
-                if (item && expired(item.missingAt, now)) clearFinal(item,r);
+                if (item && expired(item.missingAt, now, this.sameStop(item.missingStop))) clearFinal(item,r);
                 if (!r.proxy || r.busy || r.losses) continue;
                 const src = r.service.source;
                 const cold = !this.hadRoute && now < r.coldUntil;
@@ -255,14 +279,22 @@ class SharedRoute extends HudEtaRoute {
         const g = this.records.find(r => r.service.source === 'guidance');
         if (source === 'projected') {
             if (epoch !== undefined && epoch !== t.epoch) return;
+            // Even before the first ETA, a live withdrawal, malformed
+            // destination or arrival ends any parked maneuver bridge.
+            const empty = value == null || (Array.isArray(value) && !value.length);
+            if ((notification || !empty) && !decodeDestination(finalDestination(value)))
+                this.stationary = null;
             // Do not turn a single empty poll into a new route epoch. A
             // live withdrawal, arrival or any real change always wins.
             const pending = rec.emptyRead;
             rec.emptyRead = null;
-            if (!notification && (value == null || (Array.isArray(value) && !value.length)) &&
-                (!pending || pending.gen !== rec.generation || pending.epoch !== epoch) &&
+            const repeat = pending && pending.gen === rec.generation && pending.epoch === t.epoch;
+            if (!notification && empty &&
+                (!repeat || (this.sameStop(pending.stop) && !expired(pending.at,this.now(),true))) &&
                 this._selected() && super.snapshot()) {
-                rec.emptyRead = {gen:rec.generation,epoch:t.epoch,at:this.now()};
+                // Never slide the deadline or refresh the destination timestamp.
+                rec.emptyRead = repeat ? pending :
+                    {gen:rec.generation,epoch:t.epoch,at:this.now(),stop:this.stopToken()};
                 rec.due = this.now();
                 reportGap(this, 'recheck waypoints', rec.due);
                 return;

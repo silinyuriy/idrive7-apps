@@ -227,6 +227,22 @@ function render({ scene, shaders }) {
         }
         throw Error('outside sampled bezel '+[x,y]);
     }
+    // Independent photo samples along the silver spline. Approximate the
+    // correction between samples linearly, without calling the shader.
+    function targetDepth(ray) {
+        const [x,y]=ray.point(ray.tip), right=x>960, px=right?1920-x:x;
+        const v=y<340 ? px-y : px+y;
+        const marks=y<340 ? (right ?
+            [[148,0],[192,1.5],[244,3.5],[282,2],[330,0]] : []) : right ?
+            [[635,0],[677,1.5],[732,3.75],[781,2],[832,0],[850,0],[876,1],[886,2],[895,3],
+             [914,3.1],[924,2.65],[937,1.1],[948,0]] :
+            [[610,0],[675,1.7],[735,3.25],[790,1.4],[821,.4],[843,1],[887,2.5],[921,1],[946,0]];
+        for(let i=1;i<marks.length;i++) {
+            const [a,u]=marks[i-1],[b,w]=marks[i];
+            if(v>=a && v<=b) return ray.tip-Math.round(u+(w-u)*(v-a)/(b-a));
+        }
+        return ray.tip;
+    }
     const rimProbes = [], rings=[new Path2D(),new Path2D()];
     {
         const path = document.createElementNS('http://www.w3.org/2000/svg','path');
@@ -270,7 +286,7 @@ function render({ scene, shaders }) {
     const alphaAreas = [...readouts,[1205,298,407,129],[1414,264,139,36],[1420,514,137,122]];
     // These parts of the instrument graphics must be unchanged, even after
     // drawing the turn card and the trip pill.
-    const protectedAreas = [[96,640,1728,80],[752,622,416,18]];
+    const protectedAreas = [[96,640,1728,80],[752,622,416,18],[892,588,136,34]];
     const guardedPixels = [];
     {
         const seen=new Uint8Array(1920*720);
@@ -281,6 +297,11 @@ function render({ scene, shaders }) {
         };
         for(const [x,y,w,h] of protectedAreas)
             for(let j=y;j<y+h;j++) for(let i=x;i<x+w;i++) save(i,j);
+        // No video in either slope next to the factory lane arrows.
+        for(let y=588;y<622;y++) {
+            const half=68+Math.floor((y-588)*44/34);
+            for(let x=960-half;x<960+half;x++) save(x,y);
+        }
         // Both bevels measured from the silver rule, not from the shader.
         for(let x=724;x<752;x++) {
             const start=Math.ceil(622+(752-x)*28/42);
@@ -325,7 +346,7 @@ function render({ scene, shaders }) {
             const first=ray.findIndex(([x,y])=>alpha(x,y)>=26);
             nearest=Math.min(nearest,first);
             const [x,y]=ray[0];
-            const depth=ray.tip;
+            const depth=targetDepth(ray);
             const low=Math.round(depth)-1, high=Math.round(depth)+2;
             if(first<low || first>high) throw Error('margin at bezel '+[x,y,first,width,low,high]);
             reach=Math.max(reach,first);
@@ -341,7 +362,9 @@ function render({ scene, shaders }) {
             for (let x=96;x<1824;++x) {
                 const a=alpha(x,y);
                 if (a && !prev) {
-                    if(spans && !(y<=138 && x>=1118 && x<=(y<68?1310:1206)) && !(y>=621 && y<640 && x>=1167 && x<=1199))
+                    if(spans && !(y<=138 && x>=1118 && x<=(y<68?1310:1206)) &&
+                       !(y>=588 && y<622 && x>=1028 && x<=1072) &&
+                       !(y>=621 && y<640 && x>=1167 && x<=1199))
                         throw Error('gap '+[x,y,width]);
                     spans++;
                 }
@@ -366,7 +389,7 @@ function render({ scene, shaders }) {
             if(alpha(x,137) || !alpha(x,139)) throw Error('lower camera lip '+[x,width]);
         // The edge meets the lower tick tips near y=633. From there the edge
         // follows the upper side of the silver trim, including both bends.
-        for(const [x,edge] of [[245,595],[267,616],[295,630],[315,633],[330,633],[360,633],[380,633],[420,633]]) {
+        for(const [x,edge] of [[245,596],[267,618],[295,631],[315,633],[330,633],[360,633],[380,633],[420,633]]) {
             for(const index of [x,1919-x]) {
                 let y=580;
                 while(y<640 && alpha(index,y)>=28) ++y;
@@ -375,17 +398,37 @@ function render({ scene, shaders }) {
         }
         for(let x=420;x<1500;x++) {
             const sx=Math.min(x,1919-x);
-            const ref=sx<735 ? 633 : sx>=752 ? 622 : 622+(752-sx-0.5)*28/42;
-            let y=610;
+            const ref=sx<735 ? 633 : sx<752 ? 622+(752-sx-0.5)*28/42 :
+                sx<848 ? 622 : 588+Math.max(0,892-sx-0.5)*34/44;
+            let y=580;
             while (y<640 && alpha(x,y)) y++;
             if (Math.abs(y-ref)>1.1 || !alpha(x,y-2)) throw Error('bottom rail '+[x,y,ref,width]);
             if (sx<733 && (alpha(x,631)!==56 || !alpha(x,632) || alpha(x,634))) throw Error('short tick '+[x,width]);
-            if (sx>=752 && (!alpha(x,621) || alpha(x,622))) throw Error('silver trim '+[x,width]);
+            if (sx>=752 && sx<848 && (!alpha(x,621) || alpha(x,622))) throw Error('silver trim '+[x,width]);
         }
+        for(let x=848;x<960;x++) for(let y=586;y<622;y++)
+            if(Math.abs(alpha(x,y)-alpha(1919-x,y))>1) throw Error('asymmetric lane cut '+[x,y]);
         if (width===1) {
+            metrics.tickDepths={};
+            for (const [name,side,x,y,depth] of [['30',false,263,625,13.8],['60',false,188,545,8.7],
+                ['0.5',true,1615.5,626,15.65],['1.5',true,1731,541,8.2],
+                ['2.5',true,1803,412,11.92],['5.5',true,1572.5,102,8.53]]) {
+                const ray=rayAt(side,x,y);
+                function sample(t) {
+                    const [px,py]=ray.point(t), i=Math.floor(px-.5), j=Math.floor(py-.5);
+                    const u=px-.5-i, v=py-.5-j;
+                    const row=k=>alpha(i,k)*(1-u)+alpha(i+1,k)*u;
+                    return row(j)*(1-v)+row(j+1)*v;
+                }
+                if (sample(depth-.65)>=28 || sample(depth+.65)<28)
+                    throw Error('stationary tick '+name);
+                let d=0;
+                while(d<35 && sample(d)<28) d+=.01;
+                metrics.tickDepths[name]=Math.round(d*100)/100;
+            }
             metrics.ticks=tickEnds.map((ends,side)=>ends.map(([x,y])=>{
                 const ray=rayAt(!!side,x,y);
-                const offset=ray.findIndex(([a,b])=>alpha(a,b)>=26)-ray.tip;
+                const offset=ray.findIndex(([a,b])=>alpha(a,b)>=26)-targetDepth(ray);
                 if(Math.abs(offset)>1) throw Error('short tick gap '+[side,x,y,offset]);
                 return offset;
             }));
@@ -567,7 +610,7 @@ function render({ scene, shaders }) {
         if (wide && !block && !metrics.panFrames) {
             const original=new Uint8Array(yuv.buffer), shifted=original.slice();
             const mask=blockAlpha.get(host.mask_feather===1 ? 1 : 52);
-            const centre=offset(960,Math.round(rect.y+(pinY-src.y)*576/src.h));
+            const centre=offset(960,Math.round(rect.y-32+(pinY-src.y)*576/src.h));
             let changed=false;
             metrics.panFrames=0;
             for (const step of [4,16,32,64,96,128,64,0]) {
@@ -633,9 +676,9 @@ function render({ scene, shaders }) {
             gl.texSubImage2D(tex,0,0,0,W/2,H/4,gl.RGBA,gl.UNSIGNED_BYTE,test);
             gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
             gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
-            for (const [y,r,g] of [[586,39,41],[608,0,255],[614,255,255]]) {
+            for (const [y,r,g] of [[554,39,41],[576,0,255],[582,255,255]]) {
                 const p=offset(960,y);
-                if (Math.abs(buf[p]-r)>1 || Math.abs(buf[p+1]-g)>1 || buf[p+2] !== (y>=608 ? 0 : 52)) throw Error('packed lower edge '+[y,...buf.slice(p,p+3)]);
+                if (Math.abs(buf[p]-r)>1 || Math.abs(buf[p+1]-g)>1 || buf[p+2] !== (y>=576 ? 0 : 52)) throw Error('packed lower edge '+[y,...buf.slice(p,p+3)]);
             }
             // A flat field can expose the readout guard even when the map
             // has no holes. Check the blended colour on the dark panel between
@@ -667,7 +710,7 @@ function render({ scene, shaders }) {
         }
         if (wide) metrics[mode+'Widths'] = widths.length;
         if (!block) {
-            const x=rect.x+(scene.pin-src.x)*rect.w/src.w, y=Math.round(rect.y+(pinY-src.y)*(wide?576:rect.h)/src.h);
+            const x=rect.x+(scene.pin-src.x)*rect.w/src.w, y=Math.round(rect.y-(wide?32:0)+(pinY-src.y)*(wide?576:rect.h)/src.h);
             const j=offset(960,y);
             if(x!==960 || buf[j]<230 || (wide && scene.mapsPanel ? buf[j+1]<180 || buf[j+2]>45 : buf[j+2]<230)) throw Error('vehicle marker '+mode+' '+[x,y,buf[j]]);
         }
@@ -737,7 +780,7 @@ function render({ scene, shaders }) {
             for (const [colour,light] of [[0xffff],[0x87e6],[0xff20],[0xfa07],[0x67a2,true],[0x87e6,true]]) {
                 const r=(colour>>11)*255/31,g=((colour>>5)&63)*255/63,b=(colour&31)*255/31;
                 const y=.299*r+.587*g+.114*b;
-                const bands=[132,264,412];
+                const bands=[164,296,444];
                 if (block) {
                     const bytes=new Uint8Array(W*H/2);
                     if (light) for (let j=0;j<bytes.length;j+=8) {
@@ -1061,6 +1104,16 @@ function render({ scene, shaders }) {
         const bar='M334 650 H710 L752 622 H852 M1068 622 H1168 L1210 650 H1586';
         line(c,bar,'#54535d',9); line(c,bar,'#e0deda',3);
         line(c,'M376 650 L378 633 H382 L384 650 M1536 650 L1538 633 H1542 L1544 650',pearl,2);
+        // Model the factory lane panel underneath the video. checkProtected
+        // compares this fixture before and after both map and app overlays.
+        if (preset==='left' || preset==='resumed') {
+            box(c,896,596,128,55,3,'#030609');
+            for (const x of [938,982]) for (let y=600;y<=645;y+=12)
+                line(c,'M'+x+' '+y+'v6',silver,2);
+            line(c,'M922 643 V611 H908 M915 604 L908 611 L915 618',pearl,5);
+            line(c,'M960 643 V604 M953 612 L960 604 L967 612',silver,4);
+            line(c,'M1000 643 V604 M993 612 L1000 604 L1007 612 M1000 631 H1015 M1009 625 L1015 631 L1009 637',silver,4);
+        }
         if (sign) {
             for(const [size,colour] of [[35,'#ed1231'],[29,pearl]]) {
                 c.fillStyle=colour; c.beginPath(); c.arc(547,622,size,0,2*Math.PI); c.fill();
@@ -1237,21 +1290,21 @@ function render({ scene, shaders }) {
                 const i=4*(y*1920+x);
                 return stock[i]===final[i] && stock[i+1]===final[i+1] && stock[i+2]===final[i+2];
             });
-            const x=960, y=Math.round(rect.y+(pinY-180)*576/540), j=4*(y*1920+x);
+            const x=960, y=Math.round(rect.y-32+(pinY-180)*576/540), j=4*(y*1920+x);
             const reference=phone.getContext('2d').getImageData(0,0,1632,720).data;
             if (preset==='left') {
                 // Compare white ink inside the route and light street labels
                 // with the synthetic phone. Skip its antialiased boundary.
                 let ink=0, sum=0, bright=0, white=0;
-                for(let py=300;py<470;py++) for(let px=796;px<1120;px++) {
+                for(let py=268;py<438;py++) for(let px=796;px<1120;px++) {
                     const ux=Math.floor((px-rect.x+.5)*1632/rect.w);
-                    const uy=Math.floor(180+(py-rect.y+.5)*540/576);
+                    const uy=Math.floor(180+(py-rect.y+32+.5)*540/576);
                     const q=4*(uy*1632+ux), f=4*(py*1920+px);
                     if (reference[q]===255 && reference[q+1]===255 && reference[q+2]===255) {
                         ++white;
                         if(Math.min(final[f],final[f+1],final[f+2])>200) bright++;
                     }
-                    if(py>400 && px<930 && reference[q]>158 && reference[q+2]>reference[q]+20) {
+                    if(py>368 && px<930 && reference[q]>158 && reference[q+2]>reference[q]+20) {
                         ++ink;
                         sum+=final[f+1];
                     }
@@ -1262,9 +1315,9 @@ function render({ scene, shaders }) {
             }
             if (id==='route') {
                 let white=0, bright=0, green=0, clear=0;
-                for(let py=400;py<520;py++) for(let px=1100;px<1615;px++) {
+                for(let py=368;py<488;py++) for(let px=1100;px<1615;px++) {
                     const ux=Math.floor((px-rect.x+.5)*1632/rect.w);
-                    const uy=Math.floor(180+(py-rect.y+.5)*540/576);
+                    const uy=Math.floor(180+(py-rect.y+32+.5)*540/576);
                     const q=4*(uy*1632+ux), f=4*(py*1920+px);
                     if (reference[q]===255 && reference[q+1]===255 && reference[q+2]===255) {
                         ++white;
@@ -1282,11 +1335,11 @@ function render({ scene, shaders }) {
             // Inspect the tip and both rear corners after the final composite.
             for (const [dx,dy] of [[0,0],[0,-26],[-23,22],[23,22]]) {
                 const k=j+4*(dy*1920+dx);
-                const sample=4*(Math.floor(180+(y+dy-40+.5)*540/576)*1632+
+                const sample=4*(Math.floor(180+(y+dy-8+.5)*540/576)*1632+
                                       Math.floor((960+dx-96+.5)*1632/1728));
                 for(let t=0;t<3;t++) if(Math.abs(final[k+t]-reference[sample+t])>12)
                     throw Error('marker colour changed '+[velocity,y,dx,dy,...final.slice(k,k+3),...reference.slice(sample,sample+3)]);
-                if (final[k]<225 || final[k+1]<118 || final[k+2]>85 || y+33>616)
+                if (final[k]<225 || final[k+1]<118 || final[k+2]>85 || y+33>584)
                     throw Error('marker covered '+[velocity,y,dx,dy,...final.slice(k,k+3)]);
             }
             for (let py=298;py<=405;py++) for (let px=292;px<737;px++) {
