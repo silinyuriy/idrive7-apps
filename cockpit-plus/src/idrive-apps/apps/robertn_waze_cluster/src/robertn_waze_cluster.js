@@ -198,13 +198,16 @@ class WazeClusterApp extends OnlineApp {
         traceLoss(route, 'trip', value => value ? null : 'no-data');
         traceLoss(navigation, 'turn', value => value ? null : 'no-data');
         this._panel.on('change', () => this._render());
+        this._panel.on('monitor', () => {
+            if (!this._visible && !this._shutdownPromise) this._reportVisibilityStatus(false);
+        });
         this._eta.on('change', () => this._render());
         this._eta.on('settings', () => {
             this._reportVisibilityStatus(this._visible);
             this._render();
         });
         this.on('appStatusProxyReady', () => {
-            if (this._eta.enabled() || this._panel.enabled()) Promise.resolve().then(() => this.registerActive())
+            if (this._eta.enabled() || this._panel.monitoring()) Promise.resolve().then(() => this.registerActive())
                 .catch((err) => logger.warn(`HUD ETA active status: ${err && err.message}`));
         });
         this._control = new WazeClusterControl({ log: logger });
@@ -238,7 +241,7 @@ class WazeClusterApp extends OnlineApp {
         this._profiles.start();
         this._eta.start();
         this._panel.start();
-        if (this._eta.enabled() || this._panel.enabled()) this.registerActive();
+        if (this._eta.enabled() || this._panel.monitoring()) this.registerActive();
         if (!this.rhmiApplication) {
             logger.info('no RhmiApplication for this start reason; initializing without a screen');
             return this.initialized();
@@ -580,7 +583,7 @@ class WazeClusterApp extends OnlineApp {
         }
         const reports = visible ?
             [this.registerActive(), this.registerHmiVisible()] :
-            [this.unregisterHmiVisible(), (this._eta.enabled() || this._panel.enabled()) ? this.registerActive() : this.registerInactive()];
+            [this.unregisterHmiVisible(), (this._eta.enabled() || this._panel.monitoring()) ? this.registerActive() : this.registerInactive()];
         reports.forEach((report) => Promise.resolve(report).catch((err) =>
             logger.warn(`app status report failed: ${err && err.message}`)));
     }
@@ -661,7 +664,7 @@ class WazeClusterApp extends OnlineApp {
         this._setSelected(PANEL_NAME, this._panel.enabled());
         const panelStatus = ru && this._panel.status();
         const problem = c.renderStatus && ['error', 'unsupported', 'frozen'].includes(c.renderStatus.state);
-        const attention = ['failed', 'conflict', 'unavailable', 'off', 'door', 'bmwView', 'vehicle', 'starting'].includes(this._panel.state);
+        const attention = ['failed', 'conflict', 'unavailable', 'off', 'door', 'trunk', 'driveMode', 'modeUnknown', 'bmwView', 'vehicle', 'starting'].includes(this._panel.state);
         this._write(MAP_NAME, panelStatus && (attention || !problem) ? panelStatus : c.mapText());
         // No permanent status, statistics or extra help column in the wide menu.
         this._setVisibleComp(MAP_NAME, !!(attention || problem ||

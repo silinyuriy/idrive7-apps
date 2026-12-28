@@ -14,6 +14,23 @@ const route = new EventEmitter(), tracker = new RouteTracker();
 let now = 0, on = false;
 route.usePanel = enabled => { on = enabled; };
 route.snapshot = () => tracker.snapshot(now);
+// Only the FES and body proxies are live on this bench. Feed the archived
+// controller through its normal priority readers, including the FES poll.
+let driving, sendMode, sendContacts;
+const fes = () => ({actualValueModeDrivingExperience:driving});
+function selectMode(value) { driving = value; sendMode(fes()); }
+route._native = fn => Promise.resolve().then(fn);
+route._within = p => p;
+route.builders = {buildTypedProxy(name) {
+    const p = {init(){},waitUntilAvailable(){},shutdown(){}};
+    if (name==='de.bmw.infotainment.drivingexcitement.FES') p.statusFESVehicleDynamicSwitchHMI = {
+        getValue:fes, subscribe(fn){sendMode=fn; return 0;}, unsubscribe(){sendMode=null;}
+    };
+    if (name==='de.bmw.body.DoorsWindowsRoofMirrors') p.CentralLockingSystemAndPanelStatus = {
+        subscribe(fn){sendContacts=fn; return 0;}, unsubscribe(){sendContacts=null;}
+    };
+    return p;
+}};
 function update() { route.emit('change'); }
 function startTrip(points=waypoints,hour=18,minute=30) {
     tracker.available('projected', true);
@@ -267,6 +284,39 @@ async function dualDisplay() {
         assert(panelDrops>=5 && hudDrops>=5);
         assert.strictEqual(misses,5);
         console.log('PASS 587 simultaneous map + HUD samples, 5 outages, interval',length,'ms',mode);
+        // Exercise both the overlay path and the producer's own map
+        // target. The HUD is a separate target and must stay untouched.
+        let hidden = false;
+        const observe = (target, ev) => {
+            if (target==='map') hidden = ev.into==='panel' && !ev.shown;
+        };
+        maps.on('host',observe);
+        const checkHud = () => {
+            assert(visible && hud.status==='shown' && hud.renderShown.size===3);
+            assert.deepStrictEqual(hud.refs,refs);
+        };
+        const blocked = async reason => {
+            await until(mode+' '+reason,()=>full.paused && hidden && full.state===reason &&
+                !full.video && !row(tripKey) && !row(cardKey));
+            checkHud();
+        };
+        const restored = async () => {
+            await until(mode+' resume cards',()=>!hidden && !full.paused && full.video && row(tripKey) && row(cardKey));
+            assert.strictEqual(full.anchor,anchor);
+            checkHud();
+        };
+        try {
+            selectMode(10);
+            await blocked('driveMode');
+            selectMode('COMFORT');
+            await restored();
+            sendContacts({statusContactBootLid:'HECKKLAPPE_OFFEN'});
+            await blocked('trunk');
+            sendContacts({statusContactBootLid:0});
+            await blocked('starting');
+            await restored();
+            console.log('PASS Adaptive and trunk hide panel only, resume in Comfort',mode);
+        } finally { maps.removeListener('host',observe); }
     } finally {
         clearInterval(pumping);
         restore.forEach(fn=>fn());
@@ -316,7 +366,13 @@ async function run() {
     maps.on('layer',(ref, state)=>{if(ref===layer) shown=state==='shown';});
     maps.on('refused',(op,ref,msg)=>error.push(op+' '+msg));
     full.start();
-    assert(!full.cr && !on);
+    assert(full.cr && !full.telemetry && !on);
+    await until('no implicit Comfort at cold start',()=>sendMode && sendContacts && full.paused && full.state==='modeUnknown');
+    selectMode('ADAPTIVE');
+    await until('stock slot hidden in Adaptive',()=>full.paused && full.state==='driveMode');
+    selectMode(4);
+    await until('stock slot allowed in Comfort',()=>!full.paused && !full.anchor);
+    assert(!on && !full.telemetry && !full.enabled());
     startTrip();
     assert.strictEqual(full.values.mapHostMode,'center_panel');
     fs.writeFileSync(opts.file,JSON.stringify({enabled:true,values:{mapHostMode:'fullview_dials',
@@ -558,7 +614,7 @@ async function run() {
     // BMW state inputs. A hidden panel must not move this video to another
     // visible slot or leave a stale ETA or maneuver above Check Control.
     {
-        let tick = 4000, hiddenHost = false;
+        let tick = full.priority.now(), hiddenHost = false;
         const priority = full.priority;
         priority.now = () => tick;
         const visibility = (target, ev) => {
@@ -583,6 +639,25 @@ async function run() {
         const power = n => priority.condition({statusConditionVehicle:n}, true);
         view(2);
         power(10);
+        const firstAnchor=full.anchor;
+        selectMode('SPORT_DYNAMIC');
+        await pause('driveMode');
+        sendContacts({statusContactBootLid:1});
+        selectMode('COMFORT');
+        await pause('trunk');
+        sendContacts({statusContactBootLid:0,statusContactBootLid2:true});
+        await pause('trunk');
+        sendContacts({statusContactBootLid2:false,statusDoorSwitchPSD:1});
+        await pause('door');
+        selectMode(7);
+        sendContacts({statusDoorSwitchPSD:0});
+        tick+=1250;
+        full._draw();
+        await pause('driveMode');
+        selectMode(4);
+        await resume();
+        assert.strictEqual(firstAnchor,full.anchor);
+        console.log('PASS Comfort only, concurrent boot, door and Eco, same route and host');
         // IMG_0739. No BMW view change, GPS movement, new route or
         // manual draw. Simulate an accepted but lost first upload.
         for (let cycle=0;cycle<2;cycle++) {
@@ -624,6 +699,7 @@ async function run() {
         await pause('bmwView');
         view(14);
         tick+=1600;
+        selectMode(4);
         await pause('bmwView');
         view('ANZEIGE_RADIOBUTTON_KARTENANSICHT_AKTIV');
         await resume();
@@ -639,6 +715,7 @@ async function run() {
         power(8);
         await pause('vehicle');
         power(10);
+        selectMode(4);
         tick+=2099;
         await pause('starting');
         tick++;
@@ -646,6 +723,7 @@ async function run() {
         // A cancelled or replaced trip during the pause must never
         // flash a saved bitmap from the old session on re-entry.
         full.configure({mapBezelFeather:'wide',turnCardPlate:'none',etaPillPlate:'none'});
+        selectMode(4);
         await until('wide mask before opening',()=>cr.layerHosts.get('map').msg.mask_feather===1);
         priority.door({statusDoorSwitchPSD:1});
         await pause('door');
@@ -895,9 +973,29 @@ async function run() {
     await until('standard',()=>!host);
     assert(new ClusterFullview(opts).enabled());
     assert.strictEqual(new ClusterFullview(opts).values.mapHostMode,'native');
+    const original=fs.readFileSync(opts.file,'utf8');
+    full.telemetry.hub.callState=1;
+    sendContacts({statusContactRearScreenLocal:1});
+    await until('trunk hidden during call in native',()=>full.paused && full.state==='trunk' && host==='panel');
+    full._update('status');
+    full._draw();
+    assert(full.paused && full.cr.layerHosts.get('map').msg.hide===1);
+    assert.strictEqual(fs.readFileSync(opts.file,'utf8'),original);
     full.setEnabled(false);
     assert(!new ClusterFullview(opts).enabled());
-    assert(!on && !full.cr);
+    assert(!on && !full.telemetry && full.paused && full.monitoring());
+    sendContacts({statusContactRearScreenLocal:0});
+    await until('release stock map after boot close',()=>!host && !full.paused);
+    selectMode(5);
+    await until('stock mode blocked in Comfort Plus',()=>full.paused && host==='panel');
+    status({state:'showing',cluster:0,hud:1});
+    await until('HUD only stays off',()=>!full.monitoring() && !host);
+    status({state:'showing',cluster:1});
+    await until('stock map still blocked after re-enable',()=>full.monitoring() && full.paused && host==='panel');
+    selectMode('4');
+    await until('Comfort stock recovery',()=>!host && !full.paused);
+    assert(!on && !full.telemetry);
+    console.log('PASS trunk during call, keep veto without overlays, HUD-only and stock map recovery');
     // Round-trip each UI value through the packaged JSON writer, then
     // construct an entirely new instance as on a cold launch.
     const {fields}=require(path.join(src,'panel_settings'));

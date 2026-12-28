@@ -108,7 +108,7 @@ async function alternate() {
 }
 
 async function prioritySignals() {
-    let now=0, updates=0, closed=0, late, reads=0;
+    let now=0, updates=0, closed=0, late, lateMode, reads=0;
     const push={};
     const route={_native:fn=>Promise.resolve().then(fn),_within:p=>p,
         builders:{buildTypedProxy:(name,inst)=>{
@@ -118,6 +118,7 @@ async function prioritySignals() {
                 p[k]={
                     subscribe(cb){push[k]=cb;return k;}, unsubscribe(id){assert.strictEqual(id,k);},
                     getValue(){
+                        if(k==='statusFESVehicleDynamicSwitchHMI') return new Promise(resolve=>{lateMode=resolve;});
                         if(k==='statusConfigurationKombi5') return new Promise(resolve=>{late=resolve;});
                         reads++;
                         throw new Error('G30 has no getter for '+k);
@@ -130,7 +131,8 @@ async function prioritySignals() {
     g.start();
     try {
         assert.strictEqual(g.reason(),'starting');
-        for(let i=0;i<60 && (!late || !push.vehicleConditionNoCrc);i++) await wait(10);
+        for(let i=0;i<60 && (!late || !lateMode || !push.vehicleConditionNoCrc);i++) await wait(10);
+        const mode=v=>push.statusFESVehicleDynamicSwitchHMI({actualValueModeDrivingExperience:v});
         const view=v=>push.statusConfigurationKombi5({statusNavigationDisplayType:v});
         const door=v=>push.CentralLockingSystemAndPanelStatus(v);
         const power=v=>push.VehicleCondition({statusConditionVehicle:v});
@@ -145,10 +147,60 @@ async function prioritySignals() {
             assert.strictEqual(g.reason(),'bmwView');
         }
         view('2');
+        assert.strictEqual(g.reason(),'modeUnknown');
+        mode('SPORT_DYNAMIC');
+        lateMode({actualValueModeDrivingExperience:4});
+        await wait(5);
+        assert.strictEqual(g.reason(),'driveMode','a late Comfort getter must not override a notification');
+        for (const v of [4,'4','COMFORT',' Comfort ']) {
+            mode(v);
+            assert.strictEqual(g.reason(),'');
+        }
+        for(const v of [1,2,3,5,6,7,8,9,10,19,23,28,'5','SPORT','SPORT_INDIVIDUAL','ADAPTIVE',
+            'ECO_PRO_PLUS','COMFORT_PLUS','COMFORT_INDIVIDUAL','PHEV_HYBRID_COMFORT',
+            'SIGNAL_UNBEFUELLT',0,61,62,63,255,'','04','4.0',null,undefined,true,false,[4],{value:4}]) {
+            mode(4);
+            mode(v);
+            assert(g.reason(),'must not display in '+String(v));
+        }
+        mode(4);
+        now+=5499;
         assert.strictEqual(g.reason(),'');
+        now++;
+        assert.strictEqual(g.reason(),'modeUnknown');
+        mode(4);
+        assert.strictEqual(g.reason(),'');
+        door({statusCentralLockingSystemBootlid:1});
+        assert.strictEqual(g.reason(),'');
+        for (const k of ['statusContactBootLid','statusContactBootLid2','statusContactRearScreenLocal']) {
+            for (const v of [1,'1',true,'HECKKLAPPE_OFFEN','OPEN','opened','KONTAKT_GEOEFFNET','AUF']) {
+                door({[k]:v});
+                for(const invalid of [2,3,null,undefined,'SIGNAL_UNBEFUELLT','NOT_CLOSED']) door({[k]:invalid});
+                door({statusCentralLockingSystemBootlid:0,statusDoorSwitchPSD:0});
+                assert.strictEqual(g.reason(),'trunk',k+' '+v);
+                door({[k]:'CLOSED'});
+                now+=1249;
+                assert.strictEqual(g.reason(),'starting');
+                now++;
+                mode(4);
+                assert.strictEqual(g.reason(),'');
+            }
+        }
+        door({statusContactBootLid:1,statusContactBootLid2:1,statusDoorSwitchDRD:1});
+        door({statusContactBootLid:false,statusContactRearScreenLocal:1});
+        door({statusContactBootLid2:'0'});
+        assert.strictEqual(g.reason(),'trunk');
+        door({statusContactRearScreenLocal:'ZU'});
+        assert.strictEqual(g.reason(),'door');
+        door({statusDoorSwitchDRD:0});
+        mode('ADAPTIVE');
+        now+=1250;
+        assert.strictEqual(g.reason(),'driveMode');
+        mode(4);
         assert.strictEqual(g.power,10);
         for(const k of ['DRD','PSD','DRDR','PSDR']) {
             const field='statusDoorSwitch'+k;
+            mode(4);
             door({[field]:'TUER_OFFEN'});
             door({[field]:3});
             assert.strictEqual(g.reason(),'door');
@@ -165,6 +217,8 @@ async function prioritySignals() {
         power(10);
         assert.strictEqual(g.reason(),'starting');
         now+=2100;
+        assert.strictEqual(g.reason(),'modeUnknown');
+        mode(4);
         assert.strictEqual(g.reason(),'');
         power(10);
         push.vehicleConditionNoCrc({statusConditionVehicle:12});
@@ -174,6 +228,7 @@ async function prioritySignals() {
         assert.strictEqual(g.reason(),'vehicle');
         power('SIGNAL_UNBEFUELLT');
         push.vehicleConditionNoCrc({statusConditionVehicle:'FAHREN'});
+        mode('COMFORT');
         assert.strictEqual(g.reason(),'starting');
         now+=2100;
         assert.strictEqual(g.reason(),'');
@@ -182,9 +237,56 @@ async function prioritySignals() {
     push.statusConfigurationKombi5({statusNavigationDisplayType:1});
     await wait(5);
     assert.strictEqual(updates,before);
-    assert.strictEqual(closed,3);
+    assert.strictEqual(closed,4);
     assert.strictEqual(reads,0);
-    console.log('PASS BMW priority signals, four doors, stale read, no-change values, release and shutdown');
+    const offline=new PanelPriority({},()=>{},()=>now);
+    offline.start();
+    assert.strictEqual(offline.reason(),'modeUnknown');
+    offline.close();
+    console.log('PASS FES Comfort only, missing/stale/late mode, four doors, both boot contacts, rear window and wake');
+}
+
+async function modeRecovery() {
+    // No push support. A read issued before wake can finish after the
+    // startup hold, and a failed service can reconnect in a different mode.
+    let now=0, attempts=0, pending, broken=false, value=4;
+    const route={_native:fn=>Promise.resolve().then(fn),_within:p=>p,
+        builders:{buildTypedProxy:name=>{
+            const p={init(){},waitUntilAvailable(){},shutdown(){}};
+            if (name==='de.bmw.infotainment.drivingexcitement.FES') {
+                attempts++;
+                p.statusFESVehicleDynamicSwitchHMI={
+                    getValue(){
+                        if(!pending) return new Promise(resolve=>{pending=resolve;});
+                        if(broken) throw Error('offline');
+                        return value;
+                    }
+                };
+            }
+            return p;
+        }}};
+    const g=new PanelPriority(route,()=>{},()=>now);
+    const until=async fn=>{for(let i=0;i<200 && !fn();i++) await wait(15); assert(fn());};
+    g.start();
+    try {
+        await until(()=>!!pending);
+        g.condition({statusConditionVehicle:12},true);
+        g.condition({statusConditionVehicle:10},true);
+        now+=2100;
+        pending({actualValueModeDrivingExperience:'COMFORT'});
+        await wait(5);
+        assert.strictEqual(g.reason(),'modeUnknown');
+        await until(()=>g.reason()==='');
+        broken=true;
+        await until(()=>g.reason()==='modeUnknown');
+        broken=false;
+        value='ADAPTIVE';
+        await until(()=>attempts===2 && g.reason()==='driveMode');
+        value='COMFORT';
+        await until(()=>g.reason()==='');
+        assert.strictEqual(attempts,2);
+    } finally { g.close(); }
+    console.log('PASS discard prior-cycle FES read, offline, reconnected Adaptive and fresh Comfort');
 }
 
 async function notificationsOnly() {
@@ -216,6 +318,9 @@ async function notificationsOnly() {
                     subscribe(cb){requests++;backup=cb;return 2;},unsubscribe(){released++;}
                 };
             }
+            if(name==='de.bmw.infotainment.drivingexcitement.FES') p.statusFESVehicleDynamicSwitchHMI={
+                getValue(){return {actualValueModeDrivingExperience:'COMFORT'};}
+            };
             if(name==='de.bmw.infotainment.KombiIF') p.statusConfigurationKombi5={
                 getValue(){return {statusNavigationDisplayType:2};}
             };
@@ -241,6 +346,7 @@ async function notificationsOnly() {
         assert.strictEqual(g.reason(),'vehicle');
         main({statusConditionVehicle:10});
         now+=2100;
+        for(let i=0;i<80 && g.reason();i++) await wait(10);
         assert.strictEqual(g.reason(),'');
     } finally { g.close(); }
     await wait(5);
@@ -739,6 +845,7 @@ async function run(){
     await speed();
     await speed(false);
     await prioritySignals();
+    await modeRecovery();
     await notificationsOnly();
     upstream();
     layout();

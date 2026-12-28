@@ -553,6 +553,9 @@ const STATES = {
     center: 'Карта в центре с подсказками',
     native: 'Штатные приборы с подсказками на карте',
     call: 'Приборная панель временно показывает вызов',
+    trunk: 'Багажник открыт. На приборах показано предупреждение BMW.',
+    driveMode: 'Карта на приборах доступна только в режиме Comfort.',
+    modeUnknown: 'Ожидание режима движения BMW…',
     door: 'Дверь открыта. На приборах показано предупреждение BMW.',
     bmwView: 'В меню BMW выберите «Вид карты» для приборной панели.',
     vehicle: 'На приборах отображается состояние автомобиля.',
@@ -605,6 +608,9 @@ class ClusterFullview extends EventEmitter {
         this.refresh = () => this._draw();
     }
     enabled() { return this.onPanel; }
+    // The producer can draw on the stock map target even when the extra
+    // panel instruments and maneuver cards are switched off.
+    monitoring() { return this.onPanel || (this.started && !this.stockOff && this.cluster() !== false); }
     status() {
         if (this.state === 'live' && this.values.mapHostMode === 'tall_panel')
             return 'Высокая карта между шкалами';
@@ -639,18 +645,20 @@ class ClusterFullview extends EventEmitter {
         Object.assign(this.values, next);
         this.explicitZoom = zoom;
         this.onPanel = active;
-        if (active && this.started) {
-            if (!this.cr) this._connect();
-            else {
-                if (readersChanged) {
-                    const old = this.telemetry;
-                    this._sensors(this.cr, old.hub);
-                    old.stop();
-                } else if (this.telemetry.instruments) this.telemetry.hub.syncDemand(this.values);
-                this._poll();
-                this._draw();
-            }
-        } else this._close();
+        if (this.started) {
+            if (!active && this.telemetry) {
+                if (!this.paused) this._release();
+                this._stopSensors();
+                if (!this.paused) this._state('');
+            } else if (active && !this.telemetry) this._startSensors();
+            else if (active && readersChanged) {
+                const old = this.telemetry;
+                this._sensors(this.cr, old.hub);
+                old.stop();
+            } else if (active && this.telemetry.instruments) this.telemetry.hub.syncDemand(this.values);
+            this._poll();
+            this._draw();
+        }
         this.emit('change');
     }
     _zoom() {
@@ -685,7 +693,7 @@ class ClusterFullview extends EventEmitter {
     start() {
         if (this.started) return;
         this.started = true;
-        if (this.onPanel) this._connect();
+        this._connect();
     }
     stop() { this.started = false; this._close(); }
     _route(on) {
@@ -710,22 +718,32 @@ class ClusterFullview extends EventEmitter {
         if (!sensor.instruments) this._charging(null);
         sensor.start();
     }
+    _startSensors() {
+        if (!this.paused) this._state('connecting');
+        this._route(true);
+        this._sensors(this.cr);
+    }
+    _stopSensors() {
+        if (!this.telemetry) return;
+        this.telemetry.stop();
+        this.telemetry = null;
+        this._charging(null);
+        this._route(false);
+    }
     _connect() {
         const cr = this.cr = new FullViewClient('maps_fullview', this.socket);
-        this._state('connecting');
-        this._route(true);
         this.priority = new PanelPriority(this.route, () => {
             if (this.cr !== cr) return;
             this._draw();
             this._poll();
         });
         this.priority.start();
-        this._sensors(cr);
+        if (this.onPanel) this._startSensors();
         cr.on('ready', () => {
             if (this.cr !== cr) return;
             this.rejected = false;
             const targets = String(cr.targets).split(',');
-            this.supported = cr.mask && cr.hostLayers && targets.includes('map:1088x480') &&
+            this.supported = cr.mask && cr.hostLayers && cr.hostHide && targets.includes('map:1088x480') &&
                 targets.includes('panel:1920x720') && safePanel(this.dir);
             if (!this.supported) return this._state('unavailable');
             this.retryAt = 0;
@@ -735,7 +753,7 @@ class ClusterFullview extends EventEmitter {
             if (this.cr !== cr) return;
             this._release();
             this.supported = false;
-            this._state('connecting', 'disconnect');
+            this._state(this.onPanel ? 'connecting' : '', 'disconnect');
         });
         cr.on('refused', (op, ref) => {
             if (this.cr !== cr || op === 'status' || !this.renderer && !this.anchor) return;
@@ -784,7 +802,7 @@ class ClusterFullview extends EventEmitter {
             }
         }, 500);
         this.paintTimer = setInterval(() => {
-            if (this.navigation && this.navigation.readAlternate)
+            if (this.onPanel && this.navigation && this.navigation.readAlternate)
                 Promise.resolve(this.navigation.readAlternate()).catch(e => this._warn(e));
             // While waiting for the first hosted frame shorten the interval
             // only while the host is ready. Do not query on each speed tick.
@@ -795,7 +813,7 @@ class ClusterFullview extends EventEmitter {
     }
     _poll() {
         if (!this.cr || !this.cr.ready || !this.supported) return;
-        if (!this.paused && mono() - this.lastStatus > 2400) {
+        if (this.onPanel && !this.paused && mono() - this.lastStatus > 2400) {
             // Status is advisory. Only the producer controls video freshness.
             this.video = false;
             this._hide();
@@ -816,8 +834,8 @@ class ClusterFullview extends EventEmitter {
         this._state('unavailable');
     }
     _wantsFull() {
-        return this.values.mapHostMode === 'tall_panel' ||
-            (this.values.mapHostMode === 'fullview_dials' && !!(this.cr && this.cr.g30) && !this.rejected);
+        return this.onPanel && (this.values.mapHostMode === 'tall_panel' ||
+            (this.values.mapHostMode === 'fullview_dials' && !!(this.cr && this.cr.g30) && !this.rejected));
     }
     _call() {
         const hub = this.telemetry.hub;
@@ -834,15 +852,23 @@ class ClusterFullview extends EventEmitter {
         if (!cr || !this.supported || !cr.ready || mono() < this.retryAt) return;
         let feed = {};
         try { feed = JSON.parse(fs.readFileSync(this.statusFile, 'utf8')) || {}; } catch (_) {}
-        const off = this.cluster() === false || feed.cluster === 0;
-        const busy = /^layer \d+ \w+ of id7_cockpit_plus on panel, [^\n]*: shown(?:\s|$)/m.test(text);
-        if (off || busy || (this._call() && !this._holdFull())) {
-            this._release();
-            this.busy = busy || off;
-            return this._state(off ? 'off' : busy ? 'conflict' : 'call');
+        if (feed.cluster === 0 || feed.cluster === 1) {
+            const previous = this.monitoring();
+            this.stockOff = feed.cluster === 0;
+            if (this.monitoring() !== previous) this.emit('monitor');
         }
-        this.busy = false;
-        if (this._yieldPanel()) return;
+        const off = this.cluster() === false || this.stockOff;
+        const busy = /^layer \d+ \w+ of id7_cockpit_plus on panel, [^\n]*: shown(?:\s|$)/m.test(text);
+        this.busy = !!(busy || off);
+        if (this.busy) {
+            this._release();
+            return this._state(!this.onPanel ? '' : off ? 'off' : 'conflict');
+        }
+        if (this._yieldPanel() || !this.onPanel) return;
+        if (this._call() && !this._holdFull()) {
+            this._release();
+            return this._state('call');
+        }
         // An empty renderer reply is not a request to release the host.
         // Never extend a previous good sample, or ignore explicit stop/loss.
         this.incomplete = !String(text || '').trim();
@@ -923,6 +949,10 @@ class ClusterFullview extends EventEmitter {
                     return true;
                 }
             } else this._release();
+            if (!this.onPanel) {
+                this._state('');
+                return true;
+            }
             this.restore = { start:null, step:0 };
             this._state('waiting');
             this._refreshGuidance();
@@ -933,13 +963,11 @@ class ClusterFullview extends EventEmitter {
             this.restore = null;
             this._hide();
             this.video = this.live = false;
-            if (cr.hostHide) {
-                this.paused = true;
-                if (!this._anchor(cr) || !cr.host('panel', PAUSE)) {
-                    this._fail(Error('map pause unavailable'));
-                    return true;
-                }
-            } else if (this.anchor) this._release();
+            this.paused = true;
+            if (!this._anchor(cr) || !cr.host('panel', PAUSE)) {
+                this._fail(Error('map pause unavailable'));
+                return true;
+            }
         }
         this._state(reason);
         return true;
@@ -957,14 +985,16 @@ class ClusterFullview extends EventEmitter {
         this.emit('change');
     }
     _draw() {
-        if (!this.cr || !this.cr.ready || !this.telemetry || !this.supported) return;
+        if (!this.cr || !this.cr.ready || !this.supported) return;
         if (this.busy || mono() < this.retryAt) return;
-        if (this.cluster() === false || (this._call() && !this._holdFull())) {
+        if (this.cluster() === false) {
             if (this.anchor || this.renderer) this._release();
             return;
         }
-        if (this._yieldPanel()) return;
-        if (this.anchor && !this._wantsFull()) {
+        // Unhosting for a call would expose the producer on BMW's stock
+        // target. Check the BMW display veto before any such fallback.
+        if (this._yieldPanel() || !this.onPanel || !this.telemetry) return;
+        if ((this._call() && !this._holdFull()) || (this.anchor && !this._wantsFull())) {
             this._release();
             return;
         }
@@ -1065,11 +1095,9 @@ class ClusterFullview extends EventEmitter {
         this.lastStatus = -Infinity;
         this.priority.close();
         this.priority = null;
-        this.telemetry.stop();
-        this.telemetry = null;
-        this._charging(null);
+        this.busy = this.stockOff = false;
+        this._stopSensors();
         old.close();
-        this._route(false);
         this._state('');
     }
 }
