@@ -252,21 +252,29 @@ static void g30_map(bool packed)
     const auto safe = [&](int feather, bool required) {
         auto *g = r.g("panel");
         if (!g) return !required;
-        bool seen = false;
+        int map = 0, centre = 0;
         for (auto &q : g->shown.quads) {
-            if (!q.second.visible || q.second.r != h.rect) continue;
-            const auto &look = q.second.look;
-            // There must be exactly one map draw, with no preceding
-            // write to BMW's silver backing on either video path.
-            if (seen || !(look.blending() == blend_state(Blend::Max))) return false;
+            if (!q.second.visible) continue;
+            const bool local = q.second.r == R(928,512,64,72);
+            if (!local && q.second.r != h.rect) continue;
+            int &slot = local ? centre : map;
+            if (slot || !(q.second.look.blending() == blend_state(local ? Blend::Alpha : Blend::Max))) return false;
+            slot = q.first;
             const auto &shader = r.gpu.effects.at(q.second.effect);
             if (shader != (packed ? kMaskBlockFragmentShader : kMaskAtlasFragmentShader)) return false;
-            seen = true;
             const auto &m = q.second.uniforms["u_mask"];
             const auto &size = q.second.uniforms["u_mask_sz"];
             if (size.size() != 2 || size[0] != 1728 || size[1] != 600) return false;
-            if (m.size() != 4 || m[0] != 4 || (feather && m[1] != feather) || m[2] != 96 || m[3] != 40) return false;
+            if (m.size() != 4 || m[0] != (local ? 5 : 4) || (feather && m[1] != feather) ||
+                m[2] != 96 || m[3] != 40) return false;
         }
+        if (!!map != !!centre) return false;
+        if (map) {
+            auto &base = g->shown.quads[map], &pin = g->shown.quads[centre];
+            if (pin.order <= base.order || pin.textures["u_image"] != base.textures["u_image"] ||
+                pin.uniforms["u_opacity"] != base.uniforms["u_opacity"]) return false;
+        }
+        const bool seen = map != 0;
         // During unhost the producer may still have the last guarded
         // frame. Never accept an unmasked map.
         if (!required && !seen) return true;
@@ -293,7 +301,7 @@ static void g30_map(bool packed)
     const auto hidden = [&]() {
         auto *g = r.g("panel");
         if (g) for (const auto &q : g->shown.quads)
-            if (q.second.visible && q.second.r == h.rect) return false;
+            if (q.second.visible && (q.second.r == h.rect || q.second.r == R(928,512,64,72))) return false;
         return true;
     };
     ok("G30 never substitutes alpha when MAX is refused", hidden());

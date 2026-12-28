@@ -711,7 +711,9 @@ async function sharedStartupTests() {
         'other','withdraw','cancel','arrival','expired','late','emptyTwice',
         'twoMisses','cached','changedDirection','wrongDistance','lateDart','hung','revised','silent',
         'mixed','otherId','badId','wrapped','edge350','hardError','finalWithdraw'];
-    const stopped = ['g30Trace','g30Faults','g30InvalidAlt','g30Repeated','g30Timeout','g30Metadata','g30Move','g30Stop','g30Service','g30Expired','g30Getter','g30Empty','g30Reroute','g30Fallback','idleGap','idleFinal','idleTimeout','idleRoll','idleStale','idleBadSpeed',
+    const stopped = ['g30Late','g30MissingSpeed','g30NewProvider','g30Arrived','g30Conflict',
+        'g30Recovered','g30SpeedAge','g30Video','g30Queue','g30Cancel','g30Repeat','g30Limit','g30Roll','g30Replace','g30Busy',
+        'g30Trace','g30Faults','g30InvalidAlt','g30Repeated','g30Timeout','g30Metadata','g30Move','g30Stop','g30Service','g30Expired','g30Getter','g30Empty','g30Reroute','g30Fallback','idleGap','idleFinal','idleTimeout','idleRoll','idleStale','idleBadSpeed',
         'idleCancel','idleWithdraw','idleProvider','idleTurn','idleUnknown','idleArrival','idleError','idleDestination','idleCountdown','idleTurnFirst','idleEarlyCancel'];
     for (const test of moving.concat(stopped)) {
         const stationary = stopped.includes(test);
@@ -729,6 +731,18 @@ async function sharedStartupTests() {
             turn.formattedDistance.distance='220';
             turn.direction='LEFT';
         }
+        if (test==='g30Video') {
+            turn.formattedDistance.distance='30';
+            turn.direction='RIGHT';
+            dest.travelTime=3720;
+            dest.estimatedArrivalTime=destination().estimatedArrivalTime;
+            Object.assign(dest.estimatedArrivalTime.time,{hour:11,minute:15});
+            b.values.clock.statusShowTimeDate=()=>{
+                const seconds=44+Math.floor(c.time/1000);
+                return showClock(10,13+Math.floor(seconds/60),seconds%60);
+            };
+            dest.formattedDistance.distance='39';
+        }
         if (test === 'near') turn.formattedDistance = {unit:'METER',distance:'60'};
         if (test === 'edge350') turn.formattedDistance = {unit:'METER',distance:'350'};
         if (test === 'badId') turn.uid = {unknown:true};
@@ -744,7 +758,9 @@ async function sharedStartupTests() {
                 return copy(response);
             }};
         }}, {}, Object.assign(c.options(), {route}));
-        const cfg = validate({mapHostMode:'fullview_dials'});
+        const cfg = validate(test==='g30Video' ?
+            {mapHostMode:'fullview_dials',turnCardPlate:'glass',etaPillPlate:'glass',wideAlign:'right'} :
+            {mapHostMode:'fullview_dials'});
         const panel = new PanelTelemetry(route,navigation,cfg,{},()=>{});
         const drawn = new OverlayRenderer({log:{}});
         let ref = 0;
@@ -805,16 +821,110 @@ async function sharedStartupTests() {
             await advance(1000);
             lost.length=0;
         }
-        eq(state(),[true,true,2],test+' initial rows');
-        eq(cr.visible()[1].text,'13 мин · 6 км','no made-up time');
+        eq(state(),[true,true,test==='g30Video'?3:2],test+' initial rows');
+        eq(cr.visible()[1].text,test==='g30Video'?'Прибытие 11:15':'13 мин · 6 км','no made-up time');
         const start = route.tracker.at, epoch = route.tracker.epoch;
         const lanes = {viewContent:[{eventsInView:[{laneGuiding:{}}]}]};
         if (test.startsWith('g30')) {
-            // Synthetic transport faults at the times of the three blackouts
-            // in the 20.4 s recording. It contains no SDK or renderer log.
             const meta=cp.projectedGuidanceMetadataAvailable;
             const at=navigation.tracker.at;
-            if (test==='g30Trace') {
+            if (test==='g30Video') {
+                // IMG_0824, 4 Hz observations. The last outage is cut short.
+                // These are synthetic SDK inputs, not telemetry from the car.
+                const windows=[[6000,6750,10500],[13500,14250,17000],[20000,20750,23500],
+                    [26250,27250,31250],[34250,35000,35000]];
+                for (let ms=0;ms<35000;ms+=50) {
+                    const gap=windows.find(w=>ms>=w[0] && ms<w[2]);
+                    response=!gap ? reply : ms<gap[1] ? {} : lanes;
+                    if (gap && ms===gap[0]) wp.emit({waypoints:[]});
+                    if (gap && ms===gap[0]+250) meta.emit(false);
+                    if (ms===14000) {
+                        dest.estimatedArrivalTime.time.minute=16;
+                        b.proxies.clock.statusShowTimeDate.emit(showClock(10,14));
+                    }
+                    if (gap && ms===gap[1]) { meta.emit(true); wp.emit(data); }
+                    c.advance(50); await settle();
+                    if (ms%750===0) panel.hub.ctx.speed(0);
+                    cr.emit('status',status()); paint();
+                    eq(state(),[true,true,3],test+' missing at '+ms);
+                    eq(navigation.guidance().distance,'30 м','correct instruction throughout');
+                    eq(route.snapshot().arrival,ms<14250 ? '11:15' : '11:16','arrival refreshed without blanking');
+                    eq(cr.visible()[2].text,'1 ч 2 мин · 39 км','same destination');
+                    eq(route.tracker.epoch,epoch,'no phantom trip reset');
+                }
+                eq(lost,[],'neither card hidden, even between frames');
+                cp.projectedGuidanceActive.emit(false);
+                eq(state(),[false,false,0],'explicit stop wins during final gap');
+            } else if (['g30Late','g30MissingSpeed','g30NewProvider','g30Arrived','g30Conflict',
+                'g30Recovered','g30SpeedAge'].includes(test)) {
+                const wait=deferred();
+                if (test==='g30SpeedAge') {
+                    speed=undefined;
+                    await advance(1750,true);
+                }
+                wp.emit([]);
+                response=lanes;
+                await advance(250,true);
+                if (test==='g30Recovered') {
+                    // Only the re-read sees the same trip. No new push.
+                    b.values.projected.waypoints=data;
+                    await advance(2250,true);
+                    eq(route.tracker.at,start,'confirmation cannot renew an unchanged ETA');
+                    eq(lost,[],'no flicker while checking a notification');
+                } else {
+                    if (test==='g30Late') {
+                        wp.next=wait;
+                        await advance(1000,true);
+                        await advance(250);
+                        wait.resolve(data);
+                        await settle();
+                    }
+                    if (test==='g30MissingSpeed') panel.hub.ctx.speed(null);
+                    if (test==='g30SpeedAge') await advance(500);
+                    if (test==='g30NewProvider') g.guidingProvider.emit('OTHER');
+                    if (test==='g30Arrived') wp.emit([{travelTime:0,formattedDistance:{distance:'0',unit:'METER'}}]);
+                    if (test==='g30Conflict') b.proxies.androidauto.projectedGuidanceActive.emit(true);
+                    paint();
+                    eq(state(),[false,false,0],test+' must end the gap immediately');
+                    eq(!!route.withdrawal,false,'no verification left for an inactive stop');
+                    await advance(1750);
+                    eq(state(),[false,false,0],test+' no cancelled data may return');
+                }
+            } else if (test==='g30Queue') {
+                const wait=deferred();
+                route.nativeQueue=wait.promise;
+                await advance(4250,true);
+                eq(navigation.tracker.at,at,'waiting for a read cannot renew a maneuver');
+                wait.resolve(); await settle(40);
+                await advance(1250,true);
+                eq(lost,[],'native queue contention cannot blank a parked turn');
+            } else if (['g30Cancel','g30Repeat','g30Limit','g30Roll','g30Replace','g30Busy'].includes(test)) {
+                const wait=deferred();
+                if (test==='g30Busy') { wp.next=wait; route._read(rec); await settle(); }
+                wp.emit([]);
+                response=lanes;
+                await advance(500,true);
+                if (test==='g30Busy') {
+                    wp.emit(data); wait.resolve([]); await settle();
+                    await advance(2000,true);
+                    eq(lost,[],'older empty getter cannot replace a new notification');
+                } else if (test==='g30Replace') {
+                    const other=copy(data);
+                    other[1].formattedDistance.distance='25';
+                    wp.emit(other); paint();
+                    eq(state(),[false,true,1],'never retain a turn across changed destination');
+                    eq(route.snapshot().distance,'25 км','immediate trip change');
+                } else {
+                    if (test==='g30Cancel') cp.projectedGuidanceActive.emit(false);
+                    if (test==='g30Repeat') wp.emit([]);
+                    if (test==='g30Roll') panel.hub.ctx.speed(2);
+                    if (test==='g30Limit') await advance(1000);
+                    paint();
+                    eq(state(),[false,false,0],test+' ends confirmation');
+                    await advance(1250);
+                    eq(state(),[false,false,0],'cannot resurrect a stopped route');
+                }
+            } else if (test==='g30Trace') {
                 const windows=[[4000,4800,7600],[10200,11200,15800],[18000,19000,20400]];
                 let distance='220';
                 for (let ms=0;ms<20400;ms+=50) {

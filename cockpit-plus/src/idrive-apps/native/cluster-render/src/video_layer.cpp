@@ -123,20 +123,26 @@ void main() {
 
 // These functions are also compiled verbatim by the offline G30 fixture.
 static const char *const kG30Shared = R"(
-// The high G30 pointer puts the end of the phone image at y=584.
-// The lane cutout reaches 588, the bevels 622 and the shelves 634.
-// Distribute the extra rows over the lower map instead of repeating
-// the last texel. Keep the pointer and bezel in panel coordinates.
+// Both passes sample the very same texels. The small opaque centre is
+// rendered in its own viewport, not with a different video crop.
+vec2 mapUV(vec2 uv) {
+    return u_mask.x > 4.5 ? (vec2(928.0,512.0) + uv*vec2(64.0,72.0) - u_mask.zw) / u_mask_sz : uv;
+}
+// Smooth positive part with a linear tail. Its slope stays in [0,1].
+float lowerRamp(float v, float radius) {
+    float t = clamp(v + radius, 0.0, 2.0*radius);
+    return max(0.0,v-radius) + t*t/(4.0*radius);
+}
+// The phone ends at panel y=584. Leave the pointer and adjacent rows
+// at native scale. Follow the slope of the 44 x 34 bevels so the
+// extra 38 / 50 rows below them do not put a kink in a straight road.
 float g30SourceY(vec2 uv) {
     vec2 panel = u_mask.zw + uv * u_mask_sz;
     float ax = abs(panel.x - 960.0);
-    // Join the original projection with a 32 px quadratic shoulder,
-    // then use a constant slope so text at the bottom stays uniform.
-    float dy = max(panel.y - 438.0, 0.0);
-    float t = min(dy, 32.0);
-    float side = (dy - t + t*t / 64.0) * (52.0 / 180.0);
-    float centre = 5.0 * smoothstep(570.0, 588.0, panel.y);
-    float correction = mix(centre, side, smoothstep(36.0, 141.0, ax));
+    float bevel = lowerRamp(ax-63.0,10.0) - lowerRamp(ax-122.0,17.0);
+    float start = 575.0 - 1.225*bevel - 11.0*smoothstep(114.0,224.0,ax);
+    float radius = 4.0 + 12.0*smoothstep(65.0,129.0,ax);
+    float correction = 0.37 * lowerRamp(panel.y-start,radius);
     return (uv.y * u_mask_sz.y + 32.0 - correction) * (u_size.y / 576.0);
 }
 float smin_m(float a, float b, float k) {
@@ -398,6 +404,13 @@ vec4 g30Colour(vec3 colour, float wx, float wy, float fade, float detail, float 
     // not add the blue-grey panel floor to a vivid route pixel.
     target = mix(max(floorRGB,target),target,ribbon);
     target = mix(target,ink,keep);
+    if (u_mask.x > 4.5) {
+        // MAX cannot remove red from an underlying BMW location icon.
+        // Source-over only at that icon, never over the dials or lane strip.
+        float cover = (1.0-smoothstep(24.0,32.0,ax)) *
+                      smoothstep(512.0,520.0,wy) * (1.0-smoothstep(576.0,584.0,wy));
+        return vec4(target, cover * fade);
+    }
     return vec4(target * fade, 0.22 * fade);
 }
 )";
@@ -412,16 +425,17 @@ uniform vec2 u_mask_sz;
 varying vec2 v_uv;
 // G30_SHARED
 void main() {
-    vec2 l = v_uv * u_size;
-    if (u_mask.x > 3.5) l.y = g30SourceY(v_uv);
+    vec2 coord = mapUV(v_uv);
+    vec2 l = coord * u_size;
+    if (u_mask.x > 3.5) l.y = g30SourceY(coord);
     float th = u_size.y * 1.5;
     vec2 c = clamp(vec2(l.x * 0.5 + 0.25, l.y * 0.5), vec2(0.5), u_size * 0.5 - 0.5);
-    float y = texture2D(u_image, vec2(v_uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th)).r;
+    float y = texture2D(u_image, vec2(coord.x, clamp(l.y, 0.5, u_size.y - 0.5) / th)).r;
     float u = texture2D(u_image, vec2(c.x / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
     float v = texture2D(u_image, vec2((u_size.x * 0.5 + c.x) / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
     float detail = 0.0, contrast = 0.0;
     if (u_mask.x > 3.5) {
-        vec2 uv = vec2(v_uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th);
+        vec2 uv = vec2(coord.x, clamp(l.y, 0.5, u_size.y - 0.5) / th);
         vec2 dx = vec2(2.0 / u_size.x, 0.0);
         float sides = texture2D(u_image, uv - dx).r + texture2D(u_image, uv + dx).r;
         sides += texture2D(u_image, vec2(uv.x, max(uv.y - 2.0/th, 0.5/th))).r;
@@ -442,8 +456,8 @@ void main() {
     vec3 rgb = vec3(y + 1.402 * v, y - 0.344136 * u - 0.714136 * v, y + 1.772 * u);
     float ma = 1.0;
     if (u_mask.x > 0.5) {
-        float wx = u_mask.z + v_uv.x * u_mask_sz.x;
-        float wy = u_mask.w + v_uv.y * u_mask_sz.y;
+        float wx = u_mask.z + coord.x * u_mask_sz.x;
+        float wy = u_mask.w + coord.y * u_mask_sz.y;
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
@@ -524,8 +538,9 @@ float nearLight(vec2 b, vec2 sz) {
                luma(rgb565(byte_of(e.b),byte_of(e.a))));
 }
 void main() {
-    vec2 l = v_uv * u_size;
-    if (u_mask.x > 3.5) l.y = g30SourceY(v_uv);
+    vec2 coord = mapUV(v_uv);
+    vec2 l = coord * u_size;
+    if (u_mask.x > 3.5) l.y = g30SourceY(coord);
     vec2 p = clamp(floor(l), vec2(0.0), u_size - 1.0);
     vec2 blk = floor(p / 4.0);
     vec2 q = p - blk * 4.0;
@@ -540,8 +555,8 @@ void main() {
     vec3 c = sel < 0.5 ? c0 : sel < 1.5 ? c1 : sel < 2.5 ? (2.0 * c0 + c1) / 3.0 : (c0 + 2.0 * c1) / 3.0;
     float ma = 1.0;
     if (u_mask.x > 0.5) {
-        float wx = u_mask.z + v_uv.x * u_mask_sz.x;
-        float wy = u_mask.w + v_uv.y * u_mask_sz.y;
+        float wx = u_mask.z + coord.x * u_mask_sz.x;
+        float wy = u_mask.w + coord.y * u_mask_sz.y;
         float ax = abs(wx - 960.0);
         float fPx = clamp(u_mask.y > 1.0 ? u_mask.y : 52.0, 28.0, 160.0);
         if (u_mask.x > 3.5) {
@@ -895,7 +910,7 @@ bool VideoLayer::ensure_block_resources()
         return false;
     }
     block_bank_ = 0;
-    if (edge_.on()) {
+    if (edge_.on() || edge_.mask_mode == 4) {
         drop_edge_quads();
         make_edge_quads();
     }
@@ -1047,10 +1062,33 @@ bool VideoLayer::set_edge(const VideoEdge &e, int atlas_effect, int block_effect
  * not drawn. */
 void VideoLayer::make_edge_quads()
 {
-    if (!g_ || !edge_.on())
+    if (!g_ || (!edge_.on() && edge_.mask_mode != 4))
         return;
     const Rect r = edge_at_ = drawn_params().rect;
     const float size[2] = {(float)p_.w, (float)p_.h}, zero = 0.0f;
+    // The guarded G30 host disallows top/bottom extensions, so its
+    // small centre pass can share their texture, bank and lifetime.
+    if (edge_.mask_mode == 4) {
+        const Turn turn = drawn_params().turn();
+        if (!masked_quads_ || r != Rect{96,40,1728,600} || turn.rotate != 0 || turn.sx != 1 || turn.sy != 1) return;
+        const float mask[4] = {5, (float)edge_.mask_feather, (float)r.x, (float)r.y};
+        const float dim[2] = {(float)r.w, (float)r.h};
+        for (int k = 0; k < 2; ++k) {
+            if (!(k ? block_quad_ : atlas_quad_)) continue;
+            int &q = edge_quad_[k][0];
+            q = g_->quad(mask_fx_[k], Rect{928,512,64,72});
+            if (q && !(g_->show(q, false) && g_->texture(q, "u_image", k ? block_buf_[block_bank_] : atlas_buf_) &&
+                       g_->uniform(q, "u_size", size, 2) && g_->uniform(q, "u_mask", mask, 4) &&
+                       g_->uniform(q, "u_mask_sz", dim, 2) && g_->uniform(q, "u_opacity", &zero, 1) &&
+                       g_->order(q, order_ + 2))) {
+                g_->drop_quad(q);
+                q = 0;
+            }
+        }
+        show_quads(blocks_shown_);
+        set_opacity();
+        return;
+    }
     const float look[2] = {(float)edge_.dim, r.w ? (float)edge_.blur * p_.w / r.w : 0.0f};
     const uint32_t in = std::min(kEdgeInset, p_.h - 1);
     for (int k = p_.always_packed ? 1 : 0; k < (p_.pan_blocks && block_buf_[0] ? 2 : 1); k++)
@@ -1132,7 +1170,7 @@ void VideoLayer::show_quads(bool blocks)
     for (int side = 0; side < 2; side++)
         for (int k = 0; k < 2; k++)
             if (edge_quad_[k][side])
-                g_->show(edge_quad_[k][side], drawn_ && blocks == (k == 1));
+                g_->show(edge_quad_[k][side], safe && drawn_ && blocks == (k == 1));
 }
 
 bool VideoLayer::bank_quads(int buf)
@@ -1182,7 +1220,7 @@ void VideoLayer::place()
         g_->place(block_quad_, drawn_params().rect);
         g_->turn(block_quad_, drawn_params().turn());
     }
-    if (edge_.on() && drawn_params().rect != edge_at_) {   /* the edge's quads and blur follow the rect */
+    if ((edge_.on() || edge_.mask_mode == 4) && drawn_params().rect != edge_at_) {   /* the edge's quads and blur follow the rect */
         drop_edge_quads();
         make_edge_quads();
     }

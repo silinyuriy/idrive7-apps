@@ -43,7 +43,7 @@ async function capture() {
         await page.setContent('<style>body{margin:0;background:#030609}canvas{display:block}</style><main></main>');
 
         const result = await page.evaluate(render, { scene, shaders });
-        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : [],scene.modes.framed ? ['framed'] : [],scene.modes.left ? ['left','route','directions','kmh-ticks','rpm-ticks','sweep','details'] : []) : ['tall']) : [])) {
+        for (const id of ['standard','fullscreen','native'].concat(scene.tall ? (scene.mapsPanel ? ['tall','day','crossing'].concat(scene.modes.resumed ? ['resumed'] : [],scene.modes.aligned ? ['aligned'] : [],scene.modes.framed ? ['framed'] : [],scene.modes.parked ? ['parked'] : [],scene.modes.left ? ['left','route','directions','kmh-ticks','rpm-ticks','sweep','details'] : []) : ['tall']) : [])) {
             await page.locator('#' + id).screenshot({ path: path.join(out, id + '.png') });
         }
         if (scene.mapsPanel && scene.modes.left && scene.tall) {
@@ -640,7 +640,30 @@ function render({ scene, shaders }) {
                 }
             }
             if (columns<1300) throw Error('bottom coverage '+columns);
-            metrics[mode+'Bottom']={columns,worst};
+            let aligned=0;
+            for(let y=473;y<567;y++) for(let x=896;x<1024;x++) {
+                if (Math.abs(buf[offset(x,y)+1]-buf[offset(960,y)+1])>1)
+                    throw Error('warped marker row '+[mode,x,y]);
+                ++aligned;
+            }
+            const underlay=new ImageData(rect.w,rect.h);
+            for(let i=3;i<underlay.data.length;i+=4) underlay.data[i]=255;
+            display(underlay);
+            const clean=buf.slice(), points=[];
+            for(let y=526;y<=570;y++) {
+                const r=Math.floor((y-526)/2);
+                for(let x=960-r;x<=960+r;x++) {
+                    underlay.data[4*((y-rect.y)*rect.w+x-rect.x)]=255;
+                    points.push(offset(x,y));
+                }
+            }
+            display(underlay,false);
+            const leaked=points.filter(i=>buf[i]>clean[i]+64).length;
+            if (leaked<150) throw Error('missing red control '+[mode,leaked]);
+            display(underlay);
+            for (const i of points) for(let c=0;c<4;c++)
+                if (buf[i+c]!==clean[i+c]) throw Error('red arrow leaked '+[mode,i,c]);
+            metrics[mode+'Bottom']={columns,worst,aligned,leaked,covered:points.length};
             upload(block?new Uint8Array(W*H/2).fill(255):new Uint8Array(yuv.buffer));
         }
         // Pan the phone image below the fixed instruments. Exercise the
@@ -673,7 +696,7 @@ function render({ scene, shaders }) {
         }
         // Draw against the unchanged instrument fixture. This models a
         // shared framebuffer, not a software reordering of the two layers.
-        function display(stock) {
+        function display(stock, coverPointer=true) {
             const ext=gl.getExtension('EXT_blend_minmax');
             if(!ext) throw Error('missing MAX blend equation');
             const base=gl.createTexture(), fb=gl.createFramebuffer();
@@ -693,6 +716,17 @@ function render({ scene, shaders }) {
             gl.blendEquationSeparate(ext.MAX_EXT,ext.MAX_EXT);
             gl.blendFunc(gl.ONE,gl.ONE);
             gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+            if (wide && coverPointer) {
+                // The client submits a second, tightly bounded centre quad
+                // from the same frame. The viewport origin here is bottom left.
+                gl.viewport(928-rect.x,rect.h-(512-rect.y)-72,64,72);
+                gl.blendEquationSeparate(gl.FUNC_ADD,gl.FUNC_ADD);
+                gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+                gl.uniform4f(loc('u_mask'),5,widths[widths.length-1],rect.x,rect.y);
+                gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+                gl.uniform4f(loc('u_mask'),4,widths[widths.length-1],rect.x,rect.y);
+                gl.viewport(0,0,rect.w,rect.h);
+            }
             gl.readPixels(0,0,rect.w,rect.h,gl.RGBA,gl.UNSIGNED_BYTE,buf);
             if(gl.getError()) throw Error('MAX composite GL error');
             gl.disable(gl.BLEND);
@@ -940,7 +974,7 @@ function render({ scene, shaders }) {
             if (!metrics.sweep && scene.modes.left) {
                 // Fixed phone frame over the actual dial input at every
                 // position. Sample between markings on both ascent and return.
-                display(new ImageData(rect.w,rect.h));
+                display(new ImageData(rect.w,rect.h),false);
                 const phonePixels=buf.slice();
                 const strip=canvas(1520,528,'sweep').getContext('2d');
                 box(strip,0,0,1520,528,0,'#090d14');
@@ -953,7 +987,7 @@ function render({ scene, shaders }) {
                     box(panel,0,0,1920,720,0,gradient(panel,'#060b12','#010205'));
                     mockCluster(panel,0,false,'rpm'+n);
                     const dial=panel.getImageData(rect.x,rect.y,rect.w,rect.h);
-                    display(dial);
+                    display(dial,false);
                     const [rootX,rootY,tipX,tipY]=revAt(n);
                     let visible=0;
                     for(let y=0;y<rect.h;++y) {
@@ -1163,7 +1197,7 @@ function render({ scene, shaders }) {
         line(c,'M135 666 V640 H151 V666 M131 667 H155 M154 647 L161 652 V662 Q157 665 155 661 V657 H151',silver,3);
         box(c,137,643,12,8,1,silver);
         label(c,230,656,'643 км',37,pearl,600);
-        label(c,391,656,preset==='resumed'?'00:17':(preset==='aligned'||preset==='framed')?'02:13':'18:30',37,pearl,500);
+        label(c,391,656,preset==='parked'?'10:13':preset==='resumed'?'00:17':(preset==='aligned'||preset==='framed')?'02:13':'18:30',37,pearl,500);
         c.fillStyle=pearl;
         const drive='M1443 673V641H1477Q1487 641 1487 651V663Q1487 673 1477 673ZM1455 648V666H1475V648Z';
         const park='M1443 673V641H1478Q1487 641 1487 648V655Q1487 662 1478 662H1455V673ZM1455 648V655H1475V648Z';
@@ -1292,8 +1326,24 @@ function render({ scene, shaders }) {
             label(c,610,657,scene.cutouts?'18:30':'14:26',34,white,500);
             label(c,1585,657,'+8,5 °C',34,white,500);
         }
+        // Preserve every instrument in the reference, excluding only the
+        // duplicate location icon which must disappear in the composite.
         const stock = guarded && c.getImageData(0,0,1920,720).data;
+        let cleanCentre;
+        if (guarded && preset==='parked') {
+            const clean=canvas(1920,720).getContext('2d');
+            clean.drawImage(c.canvas,0,0);
+            clean.drawImage(draw(mode,rect,clean),rect.x,rect.y);
+            cleanCentre=clean.getImageData(936,520,48,56).data;
+            // Simulate the OEM pointer behind the live phone map at 0 km/h.
+            c.fillStyle='#ff1430';
+            c.fill(new Path2D('M960 527 L939 571 L960 564 L981 571 Z'));
+        }
         if (guarded) c.drawImage(draw(mode,rect,c),rect.x,rect.y);
+        if (cleanCentre) {
+            const withIcon=c.getImageData(936,520,48,56).data;
+            if (!cleanCentre.every((v,i)=>v===withIcon[i])) throw Error('parked pointer bleed');
+        }
         // Test actual ink, excluding the now legible street labels.
         const baseMap = guarded && c.getImageData(0,0,1920,720).data;
         for (const layer of scene.modes[preset]){
@@ -1365,9 +1415,11 @@ function render({ scene, shaders }) {
                 let white=0, bright=0, green=0, clear=0;
                 for(let py=368;py<488;py++) for(let px=1100;px<1615;px++) {
                     const ux=Math.floor((px-rect.x+.5)*1632/rect.w);
-                    // This sample is entirely in the outer projection.
-                    const d=Math.max(0,py+.5-438), t=Math.min(32,d);
-                    const uy=Math.floor(180+(py-rect.y+32+.5-(d-t+t*t/64)*52/180)*540/576);
+                    // The outer ramp can affect the final twelve rows of this sample.
+                    const t=Math.max(0,Math.min(1,(px+.5-960-114)/110));
+                    const d=py+.5-(575-1.225*59-11*t*t*(3-2*t));
+                    const bend=.37*Math.pow(Math.max(0,d+16),2)/64;
+                    const uy=Math.floor(180+(py-rect.y+32+.5-bend)*540/576);
                     const q=4*(uy*1632+ux), f=4*(py*1920+px);
                     if (reference[q]===255 && reference[q+1]===255 && reference[q+2]===255) {
                         ++white;
@@ -1397,7 +1449,7 @@ function render({ scene, shaders }) {
                 for(let c=0;c<3;c++) if (stock[i+c]>180 && final[i+c]<stock[i+c])
                     throw Error('speed or BMW underline covered '+[px,py]);
             }
-            metrics['marker'+velocity]=[pinY,y];
+            metrics[preset==='parked' ? 'parkedMarker' : 'marker'+velocity]=[pinY,y];
             for (let sy=588;sy<598;sy++) {
                 const f=4*(sy*1920+547);
                 if (velocity>0 && final[f]<213) throw Error('BMW sign obscured '+[velocity,sy]);
@@ -1423,6 +1475,10 @@ function render({ scene, shaders }) {
             pinY=657; phone=frame();
             cluster('fullscreen',scene.host,'aligned','aligned');
             if (scene.modes.framed) cluster('fullscreen',scene.host,'framed','framed');
+            if (scene.modes.parked) {
+                pinY=686; phone=frame();
+                cluster('fullscreen',scene.host,'parked','parked');
+            }
         }
         if (scene.modes.left) {
             const grid=canvas(1600,920,'directions').getContext('2d');

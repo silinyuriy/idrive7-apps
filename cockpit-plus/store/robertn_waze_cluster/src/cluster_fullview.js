@@ -63,6 +63,9 @@ function liveCountdown(rec, value, epoch, now) {
 // A getter can be sampled between updates. Recheck it on the existing
 // 1 s timer, expiring the grace even if the second read never resolves.
 const CONFIRM_MS = 2000;
+const RECHECK_MS = 1050;
+const WITHDRAW_MS = 1500;
+const SPEED_FRESH_MS = 2300;
 const STOPPED_GAP_MS = 12000;
 function expired(at, now, stopped) {
     return at !== undefined && (now < at || now - at >= (stopped ? STOPPED_GAP_MS : CONFIRM_MS));
@@ -97,20 +100,67 @@ class SharedRoute extends HudEtaRoute {
     // Use the route clock throughout. No coordinates or speed history.
     observeSpeed(speed) {
         const now = this.now();
-        if (speed !== 0) { this.stationary = null; return; }
-        if (!this.stationary || now < this.speedAt || now-this.speedAt >= 2300)
-            this.stationary = {};
+        if (speed !== 0 || !this.stationary || now < this.speedAt || now-this.speedAt >= SPEED_FRESH_MS) {
+            this.stationary = null;
+            this._finishWithdrawal(true);
+        }
+        if (speed !== 0) return;
+        if (!this.stationary) this.stationary = {};
         this.speedAt = now;
     }
     stopToken() {
         const age = this.now() - this.speedAt;
-        if (!this.stationary || age < 0 || age >= 2300 || !this._selected() ||
+        if (!this.stationary || age < 0 || age >= SPEED_FRESH_MS || !this._selected() ||
             this.tracker._guide() !== 'carplay') return null;
         return this.stationary;
     }
     sameStop(token, age) {
         return !!token && token === this.stopToken() &&
             (age === undefined || (age >= 0 && age < STOPPED_GAP_MS));
+    }
+    // A lone [] can be the gap between two pushes of the same destination.
+    // Check once *after* the interval between pushes, not immediately against
+    // the same empty cache. Never restart the deadline on a poll or another [].
+    _checkWithdrawal(rec) {
+        const pending = this.withdrawal = {rec, at:this.now(), stop:this.stopToken(),
+            gen:rec.generation, epoch:this.tracker.epoch};
+        pending.check = this.later(() => {
+            if (this.withdrawal !== pending || rec.busy || rec.losses) return;
+            if (!this._validWithdrawal()) return this._finishWithdrawal(true);
+            this._read(rec);
+        }, RECHECK_MS);
+        const expire = () => {
+            if (this.withdrawal !== pending) return;
+            if (!this._validWithdrawal()) return this._finishWithdrawal(true);
+            // A stop can age out between the 1 Hz polls. New speed samples
+            // move the speed deadline only, never the cancellation deadline.
+            const until = Math.min(pending.at + WITHDRAW_MS, this.speedAt + SPEED_FRESH_MS);
+            pending.end = this.later(expire, Math.max(1,until-this.now()));
+        };
+        expire();
+        reportGap(this,'verify empty notification',pending.at);
+    }
+    _validWithdrawal() {
+        const p = this.withdrawal, age = this.now()-p.at;
+        return this.panel && age >= 0 && age < WITHDRAW_MS &&
+            this._valid(p.rec,p.gen) && p.epoch === this.tracker.epoch && this.sameStop(p.stop);
+    }
+    _finishWithdrawal(clear) {
+        const p = this.withdrawal;
+        if (!p) return;
+        this.withdrawal = null;
+        this.cancel(p.check);
+        this.cancel(p.end);
+        if (clear && this._valid(p.rec,p.gen) && this.tracker.epoch === p.epoch) {
+            reportGap(this,'confirmed withdrawal',this.now());
+            // A getter still in flight must not reinstate the cancelled trip.
+            p.rec.revisions.waypoints = (p.rec.revisions.waypoints || 0) + 1;
+            this._receive(p.rec,'waypoints',[],p.epoch,true,true);
+        }
+    }
+    _publish(freshActive) {
+        if (this.withdrawal && !this._validWithdrawal()) this._finishWithdrawal(true);
+        super._publish(freshActive);
     }
     observeTurn(epoch, present, gap) {
         if (gap && epoch === this.tracker.epoch) reportGap(this, 'recheck turn', this.now());
@@ -130,6 +180,7 @@ class SharedRoute extends HudEtaRoute {
         return !!trip && trip.distance === last.distance;
     }
     snapshot(now) {
+        if (this.withdrawal && !this._validWithdrawal()) return null;
         const primary = super.snapshot(now), t = this.tracker;
         if (primary || t.current || !this._selected()) return primary;
         const rec = this.records.find(r => r.service.source === 'guidance');
@@ -295,7 +346,7 @@ class SharedRoute extends HudEtaRoute {
         }
         return super._read(rec);
     }
-    _receive(rec, name, value, epoch, notification) {
+    _receive(rec, name, value, epoch, notification, confirmed) {
         if (value === SKIP_READ) return;
         const t = this.tracker;
         const source = rec.service.source;
@@ -303,10 +354,24 @@ class SharedRoute extends HudEtaRoute {
         const wp = this.records.find(r => r.service.source === 'projected');
         const g = this.records.find(r => r.service.source === 'guidance');
         if (source === 'projected') {
+            if (this.withdrawal && !this._validWithdrawal()) this._finishWithdrawal(true);
             if (epoch !== undefined && epoch !== t.epoch) return;
-            // Even before the first ETA, a live withdrawal, malformed
-            // destination or arrival ends any parked maneuver bridge.
             const empty = value == null || (Array.isArray(value) && !value.length);
+            const emptyList = Array.isArray(value) && !value.length;
+            if (this.withdrawal) {
+                if (!notification && emptyList &&
+                    rec.readAt - this.withdrawal.at < RECHECK_MS) return;
+                const next = decodeDestination(finalDestination(value));
+                const changed = next && t.current && next.distance !== t.current.distance;
+                this._finishWithdrawal(!!changed);
+                if (changed) epoch = t.epoch;
+                // The second notification or a post-gap read is conclusive.
+                if (empty) notification = true;
+            } else if (!confirmed && notification && emptyList && !rec.emptyRead &&
+                this.panel && t.current && this._sameParkedTurn(t.epoch)) {
+                this._checkWithdrawal(rec);
+                return;
+            }
             if ((notification || !empty) && !decodeDestination(finalDestination(value)))
                 this.stationary = null;
             // Do not turn a single empty poll into a new route epoch. A
@@ -390,7 +455,7 @@ class SharedRoute extends HudEtaRoute {
                 g.finalSeen = null;
             } else g.finalTrip = null;
         }
-        const previous = t.provider, oldEpoch = t.epoch;
+        const previous = t.provider, oldEpoch = t.epoch, hadTrip = !!t.current;
         // A late "metadata unavailable" can follow an already live
         // maneuver. Tearing down the epoch here would blacklist BOTH the
         // valid turn and its unchanged destination as a cancelled trip.
@@ -401,6 +466,8 @@ class SharedRoute extends HudEtaRoute {
             if ((age >= 0 && age < TURN_MS) || this._sameParkedTurn(oldEpoch)) t.liveTurn = true;
         }
         super._receive(rec, name, value, epoch, notification);
+        if (this.panel && hadTrip && oldEpoch !== t.epoch)
+            reportGap(this, 'reset ' + source + (notification ? ' event' : ' read'), this.now());
         if (g && metadata && oldEpoch !== t.epoch && this._selected() && g.finalTrip && g.finalTrip.epoch === oldEpoch) {
             // Merely confirming metadata doesn't replace the phone trip.
             g.finalTrip.epoch = t.epoch;
@@ -428,6 +495,7 @@ class SharedRoute extends HudEtaRoute {
     }
     usePanel(on) {
         this.panel = on;
+        if (!on) this._finishWithdrawal(true);
         if (on) return super.start();
         if (!this.hud) return super.stop();
     }

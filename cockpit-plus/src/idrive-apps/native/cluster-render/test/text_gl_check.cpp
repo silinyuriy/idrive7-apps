@@ -264,11 +264,11 @@ void g30_check()
         gl<void (*)(float,float,float,float)>("glClearColor")(r, g, b, 1.0f);
         gl<void (*)(unsigned)>("glClear")(GL_COLOR_BUFFER_BIT);
     };
-    auto paint = [&](unsigned prog, float opacity) {
+    auto paint = [&](unsigned prog, float opacity, int mode = 4) {
         gl<void (*)(unsigned)>("glUseProgram")(prog);
         auto loc = [&](const char *name) { return gl<int (*)(unsigned, const char *)>("glGetUniformLocation")(prog,name); };
         gl<void (*)(int,int,unsigned char,const float *)>("glUniformMatrix4fv")(loc("u_mvp"),1,0,mvp);
-        gl<void (*)(int,float,float,float,float)>("glUniform4f")(loc("u_mask"),4,1,96,40);
+        gl<void (*)(int,float,float,float,float)>("glUniform4f")(loc("u_mask"),mode,1,96,40);
         gl<void (*)(int,float,float)>("glUniform2f")(loc("u_mask_sz"),w,h);
         gl<void (*)(int,float,float)>("glUniform2f")(loc("u_size"),2,2);
         gl<void (*)(int,float)>("glUniform1f")(loc("u_opacity"),opacity);
@@ -332,6 +332,24 @@ void g30_check()
     ok("G30 GL: continuous silver sweep between marks on both dials, symmetric MAX",covering);
     ok("G30 GL: mid-grey tick tips and silver foot under 0 and 1",detail);
     ok("G30 GL: dial needle, light marks, camera, edge and zero opacity",red && marks && idle);
+    bool clean = true;
+    for (float opacity : {0.0f,0.5f,1.0f}) {
+        clear(1,0,0);
+        gl<void (*)(unsigned)>("glBlendEquation")(0x8008);
+        gl<void (*)(int,int,int,int)>("glViewport")(0,0,w,h);
+        paint(map,opacity);
+        gl<void (*)(unsigned)>("glBlendEquation")(0x8006); // ADD
+        gl<void (*)(unsigned,unsigned,unsigned,unsigned)>("glBlendFuncSeparate")(0x302,0x303,1,0x303);
+        gl<void (*)(int,int,int,int)>("glViewport")(928-96,640-584,64,72);
+        paint(map,opacity,5);
+        gl<void (*)(int,int,int,int,unsigned,unsigned,void *)>("glReadPixels")(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,px.data());
+        const int expected = (int)std::lround(255*(1-opacity) + sample*opacity);
+        for (int y=520;y<576;++y) for (int x=936;x<984;++x)
+            clean &= std::abs(at(x,y)[0]-expected)<=1 && at(x,y)[3]==255;
+        clean &= at(960,588)[0]==255 && at(960,510)[0]==255 &&
+                 at(927,543)[0]==255 && at(992,543)[0]==255 && at(1613,588)[0]==255;
+    }
+    ok("G30 GL: live map replaces only the centre underlay, including fade",clean);
     ok("G30 GL: no rendering errors",gl<unsigned (*)()>("glGetError")()==0);
 }
 

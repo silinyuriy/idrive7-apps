@@ -117,7 +117,14 @@ class PanelTracker extends NavigationTracker {
         return !!trip && this.trip.distance === trip.distance;
     }
     snapshot(now) {
-        if (!this.holding) return super.snapshot(now);
+        if (!this.holding) {
+            const live = super.snapshot(now);
+            // The shared SDK queue can stall *before* the 900 ms call timer
+            // starts. Bridge only an outstanding query of this exact stop.
+            if (live || this.pendingSequence !== this.sequence || !this.trip ||
+                !this.route.panel || !this._atRest(now)) return live;
+            this.holding = true;
+        }
         if (this._atRest(now)) return Object.assign({},this.current);
         // A lost sample, rolling away or expiration irrevocably ends the
         // bridge, even if the car stops again before the next poll.
@@ -221,9 +228,11 @@ class SharedNavigation extends HudNavRoute {
             return raw.callMethod(method,params,timeout);
         }};
         let request;
+        if (this.panel && t.stop && t.snapshot(this.now())) t.pendingSequence = seq;
         try { request = super._read(); }
         finally { this.raw = raw; }
         return request.then(() => {
+            if (t.pendingSequence === seq) t.pendingSequence = null;
             if (!this._valid(gen) || t.sequence !== seq || !t.active || this.busy) return;
             if (this.failures || t.emptyReplies) this.noLanes = !narrow;
             const gap = t.emptyReplies > 0 && !!this._primary();

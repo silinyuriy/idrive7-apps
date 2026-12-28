@@ -76,6 +76,99 @@ function monitor() {
     cr.on('status', t=>{last=t;});
     cr.on('refused',(op,ref,msg)=>error.push(op+' '+msg));
 }
+// Exercise the archived route and event readers together with the real
+// renderer socket. The times come from the camera. The SDK events are
+// injected faults, since the camera cannot tell us the payload on the bus.
+async function parkedRoute(capture) {
+    const { SharedNavigation }=require(path.join(src,'panel_navigation'));
+    const { SERVICES }=require(path.join(src,'hud_eta_route'));
+    const points=JSON.parse(JSON.stringify(waypoints));
+    const end=points.find(w=>w.isCheckeredFlag);
+    end.travelTime=3720;
+    end.formattedDistance.distance='39';
+    Object.assign(end.estimatedArrivalTime.time,{hour:11,minute:15});
+    const tick={statusDisplayClockTimeDate:1,displayHour:10,displayMinute:13,displaySecond:44};
+    const fields={};
+    function field(value) {
+        let notify;
+        return {subscribe(cb){notify=cb;return 1;},unsubscribe(){notify=null;},
+            getValue(){return value;},send(v){value=v;notify(v);}};
+    }
+    const proxy={init(){},waitUntilAvailable(){},shutdown(){}};
+    const builder={buildTypedProxy(iface) {
+        const service=SERVICES.find(s=>s.iface===iface);
+        const initial={projectedGuidanceActive:false,projectedGuidanceMetadataAvailable:true,
+            guidingProvider:'CAR_PLAY',waypoints:[],statusShowTimeDate:tick};
+        const p=fields[service.source]=Object.assign({},proxy);
+        for (const k of service.fields) p[k]=field(initial[k]);
+        return p;
+    }};
+    const data=new SharedRoute(builder,console);
+    const instruction={intersection:{direction:'RIGHT',formattedDistance:{unit:'METER',distance:'30'}}};
+    const valid={viewContent:[{eventsInView:[instruction]}]};
+    let response=valid;
+    const turns=new SharedNavigation({buildTypedProxy(){
+        return Object.assign({},proxy,{callMethod(){return response;}});
+    }},console,{route:data});
+    const panel=full.telemetry, cr=full.cr, anchor=full.anchor;
+    const ids=[row('guidance_turn_card'),row()];
+    const hidden=[];
+    function ack(id,state) {
+        if (ids.includes(id) && state!=='shown') hidden.push([id,state]);
+    }
+    try {
+        await data.usePanel(true);
+        await turns.usePanel(true);
+        const cp=fields.carplay, wp=fields.projected.waypoints;
+        cp.projectedGuidanceActive.send(true);
+        wp.send(points);
+        data.observeSpeed(0);
+        await until('live 30 m maneuver',()=>turns.guidance() && data.snapshot());
+        panel.route=data; panel.navigation=turns;
+        data.on('change',full.refresh); turns.on('change',full.refresh);
+        full._draw();
+        assert.strictEqual(turns.guidance().distance,'30 м');
+        assert.strictEqual(data.snapshot().arrival,'11:15');
+        capture('parked');
+        const epoch=data.tracker.epoch;
+        cr.on('layer',ack);
+        const windows=[[6000,6750,10500],[13500,14250,17000],[20000,20750,23500],
+            [26250,27250,31250],[34250,35000,35000]];
+        const began=Date.now();
+        for(let ms=0;ms<35000;ms+=50) {
+            await wait(Math.max(0,began+ms-Date.now()));
+            if(ms%750===0) data.observeSpeed(0);
+            const gap=windows.find(w=>ms>=w[0] && ms<w[2]);
+            response=!gap ? valid : ms<gap[1] ? {} : {viewContent:[{eventsInView:[{laneGuiding:{}}]}]};
+            if(gap && ms===gap[0]) wp.send([]);
+            if(gap && ms===gap[0]+250) cp.projectedGuidanceMetadataAvailable.send(false);
+            if(ms===14000) {
+                end.estimatedArrivalTime.time.minute=16;
+                fields.clock.statusShowTimeDate.send(Object.assign({},tick,{displayMinute:14,displaySecond:0}));
+            }
+            if(gap && ms===gap[1]) { cp.projectedGuidanceMetadataAvailable.send(true); wp.send(points); }
+            assert.strictEqual(data.tracker.epoch,epoch,'route reset at '+ms);
+            assert.strictEqual(data.snapshot().arrival,ms<14250?'11:15':'11:16');
+            assert.strictEqual(turns.guidance().distance,'30 м');
+            assert.strictEqual(full.anchor,anchor);
+            assert(shown && full.live && full.video);
+            assert.deepStrictEqual([row('guidance_turn_card'),row()],ids,'lost image at '+ms);
+            for (const id of ids) assert(cr.layers.get(id).opts.visible);
+        }
+        assert.deepStrictEqual(hidden,[],'renderer lost a live row');
+        cr.removeListener('layer',ack);
+        cp.projectedGuidanceActive.send(false);
+        assert(!row() && !row('guidance_turn_card'),'cancel during the final gap');
+        console.log('PASS 700 G30 samples, 5 parked route gaps, both layers retained, arrival updated, cancel');
+    } finally {
+        cr.removeListener('layer',ack);
+        data.removeListener('change',full.refresh); turns.removeListener('change',full.refresh);
+        panel.route=route; panel.navigation=navigation;
+        await turns.usePanel(false); await data.usePanel(false);
+        full._draw();
+    }
+}
+
 // Feed both compositor targets through their real Unix sockets. These windows
 // reproduce the timing of the 20 Hz recording, not its unknown underlying fault.
 // Drop status *samples*, never a negative state, and alternate speed availability.
@@ -625,6 +718,7 @@ async function run() {
         full.configure({turnCardPlate:'glass',etaPillPlate:'glass'});
         full._draw();
         capture('framed');
+        if (process.env.FULL_TIMELINE || process.env.PARKED_TIMELINE) await parkedRoute(capture);
         full.configure({turnCardPlate:'none',etaPillPlate:'none'});
         turn.intersection=previousTurn;
         startTrip(replacement,0,17);
