@@ -1445,13 +1445,13 @@ function decodeCallState(v) {
         return null;
     }
     if (typeof v === 'number' && isFinite(v)) {
-        const n = Math.round(v);
+        const n = Number.isInteger(v) ? v : -1;
         return (n >= 0 && n <= 4) ? n : null;
     }
     const s = String(v).trim().toUpperCase();
     if (!s) return null;
     if (/^[0-4]$/.test(s)) return Number(s);
-    if (s.indexOf('DISCONNECT') !== -1 || s === 'IDLE' || s === 'NONE' || s === 'NO_CALL') return 0;
+    if (s.indexOf('DISCONNECT') !== -1 || s === 'IDLE' || s === 'NONE' || s === 'NO_CALL' || /(?:^|[_. ])(?:INACTIVE|NOT_ACTIVE|NO_CALL)$/.test(s)) return 0;
     if (s.indexOf('INCOMING') !== -1 || s.indexOf('RING') !== -1 || s.indexOf('ALERT') !== -1) return 1;
     if (s.indexOf('ACTIVE') !== -1 || s.indexOf('CONNECT') !== -1 || s.indexOf('TALK') !== -1) return 2;
     if (s.indexOf('DIAL') !== -1 || s.indexOf('OUTGOING') !== -1 || s.indexOf('CALLING') !== -1) return 3;
@@ -2033,8 +2033,8 @@ class SignalHub {
                 const st = decodeCallState(v);
                 if (st === null) return;
                 const prev = this.callState;
+                const now = this.callSampleAt = Date.now();
                 if (st === prev) return;
-                const now = Date.now();
                 this.callState = st;
                 this.callStateChangedAt = now;
                 if (st === 0 && prev > 0) {
@@ -2446,7 +2446,7 @@ class SignalHub {
 
         const rawCallState = this.callState || 0;
         const callRingingStale = (rawCallState === 1 || rawCallState === 3) &&
-            this.callStateChangedAt > 0 && (now - this.callStateChangedAt) > 120000;
+            (this.callSampleAt || this.callStateChangedAt) > 0 && (now - (this.callSampleAt || this.callStateChangedAt)) > 120000;
         const effCallState = callRingingStale ? 0 : rawCallState;
         const callActive = effCallState > 0;
         const callRinging = effCallState === 1 || effCallState === 3;

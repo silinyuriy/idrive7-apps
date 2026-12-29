@@ -383,6 +383,11 @@ async function run() {
     full._draw();
     full._poll();
     assert.strictEqual(full.anchor,earlyAnchor);
+    assert(cr.mapsState && full.paused && cr.layerHosts.get('map').msg.hide===1);
+    full.telemetry.hub.callState=0;
+    full.telemetry.hub.callEndedAt=Date.now()-2100;
+    full._draw();
+    await until('resume after early call',()=>!full.paused && full.live);
     maps.connect();
     await until('map not hosted',()=>host==='panel');
     layer = maps.video({target:'panel',hosted:'map',x:96,y:40,w:1728,h:600,vw:64,vh:32,stall_ms:1000});
@@ -391,8 +396,6 @@ async function run() {
     await until('first trip missing',()=>shown && row());
     assert(!row('speed'));
     assert.strictEqual(full.anchor,earlyAnchor);
-    full.telemetry.hub.callState=0;
-    full.telemetry.hub.callEndedAt=Date.now();
     full.configure({instruments:false});
     assert(!full.telemetry.instruments);
     speed(72);
@@ -607,6 +610,11 @@ async function run() {
                 tick+=1249;
                 await pause('starting');
                 tick++;
+                if(cycle===0) {
+                    await pause('call');
+                    full.telemetry.hub.callState=0;
+                    full._draw();
+                }
                 await until('first identical trip and turn restored',()=>seen.size===2);
                 await until('bounded navigation refresh',()=>!full.restore);
                 assert.strictEqual(full.anchor,originalAnchor);
@@ -727,7 +735,8 @@ async function run() {
         maps.removeListener('host',visibility);
         console.log('PASS cluster yields for door, view, shutdown and startup, same CarPlay trip resumes');
     }
-    const held=full.anchor, pill=row();
+    const held=full.anchor;
+    let pill=row();
     const actualUnhost=cr.unhost.bind(cr);
     let transitions=0;
     cr.unhost = k => { transitions++; return actualUnhost(k); };
@@ -769,6 +778,26 @@ async function run() {
     }
     console.log('PASS independent loss of turn / ETA layer, real renderer acknowledgements');
     const originalHost = JSON.stringify(cr.layerHosts.get('map').msg);
+    // IMG_0871. Opening recents does not imply a telephony state.
+    // Reproduce two button presses with the over-notifications option.
+    const hudRef=maps.image({target:'hud',x:200,y:40,w:50,h:32,
+        visible:true,contend:true,yield:false});
+    let hudLive=false;
+    const watchHud=(ref,state)=>{if(ref===hudRef) hudLive=state==='shown';};
+    maps.on('layer',watchHud);
+    maps.pixels(hudRef,null,Buffer.alloc(50*32*4,255));
+    await until('HUD live before menu',()=>hudLive);
+    for(let i=0;i<2;++i) {
+        server.stdin.write('list show\n');
+        await until('BMW recent calls',()=>!hudLive);
+        await wait(850);
+        assert(!hudLive && row()===pill && !full.paused);
+        server.stdin.write('list hide\n');
+        await wait(400);
+        assert(!hudLive);
+        await until('map after BMW closes menu',()=>hudLive);
+    }
+    console.log('PASS two independent phone button presses, no call or panel reset');
     const phone = full.telemetry.hub;
     for (const sequence of [[1,0],[1,2,4,2,0],[3,2,0]]) {
         for (const state of sequence) {
@@ -779,16 +808,20 @@ async function run() {
             await wait(550);
             assert.strictEqual(host,'panel');
             assert.strictEqual(full.anchor,held);
-            assert.strictEqual(row(),pill);
-            assert(row('guidance_turn_card'));
-            assert.strictEqual(JSON.stringify(cr.layerHosts.get('map').msg),originalHost);
+            assert(full.paused && full.state==='call' && !row() && !row('guidance_turn_card'));
+            assert(!hudLive && cr.layerHosts.get('map').msg.hide===1);
             assert.strictEqual(transitions,0);
         }
         phone.callEndedAt -= 2100;
         full._draw();
+        await until('return to same route after call',()=>hudLive && row() && row('guidance_turn_card'));
+        assert.strictEqual(JSON.stringify(cr.layerHosts.get('map').msg),originalHost);
+        pill=row();
         assert.strictEqual(full.anchor,held);
     }
-    console.log('PASS incoming and declined, answered, held, ended CarPlay call without host changes');
+    maps.removeListener('layer',watchHud);
+    maps.drop(hudRef);
+    console.log('PASS ringing, declined, answered, held, ended, dialled, both maps yield then restore');
     for(let i=0; i<120; ++i) {
         full.telemetry.hub.live.rpm = i%10 === 9 ? null : i%10*1000;
         speed(i%2 ? null : i);
@@ -815,8 +848,11 @@ async function run() {
     await until('temporary stream interruption during call',()=>!row());
     assert.strictEqual(full.anchor,held);
     status({state:'showing',cluster:1});
-    await until('stream back during call',()=>row() && row('guidance_turn_card'));
+    await wait(550);
+    assert(full.paused && !row() && full.anchor===held);
     phone.callState = 0;
+    full._draw();
+    await until('stream back after call',()=>row() && row('guidance_turn_card'));
     // Reproduce a stale producer file on a live G30 video, then
     // verify the deadline, freeze and producer loss still take priority.
     const between = {state:'idle',cluster:1,hosted:1,reason:''};

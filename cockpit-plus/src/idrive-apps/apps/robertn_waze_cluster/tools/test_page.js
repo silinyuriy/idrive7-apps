@@ -440,6 +440,9 @@ async function main() {
         assert.strictEqual(byName.wocMap.visible, false, 'no FPS or duplicate ready line');
         const panel = OnlineApp.instance._panel;
         const oldPanel = panel.state, hud = OnlineApp.instance._eta, oldHud = hud.status;
+        const codes = [], trace = panel.trace;
+        panel.trace = code => codes.push(code);
+        panel.route.emit('diagnostic','queue');
         for (let i=0; i<2; ++i) {
             panel._state('live'); panel._state('waiting','frozen');
             hud._status('shown'); hud._status('geometry');
@@ -447,6 +450,12 @@ async function main() {
                 stream.emit('change', {text:'test-private-road'}); stream.emit('change', null);
             }
         }
+        panel.trace = trace;
+        assert.strictEqual(codes[0], 'queue');
+        for (const key of ['turn','trip','panel','hud']) {
+            assert(codes.includes(key) && codes.includes(key + '_back'), 'missing visibility event ' + key);
+        }
+        assert(codes.every(code => /^(queue|(turn|trip|panel|hud)(_back)?)$/.test(code)));
         panel._state(oldPanel); hud._status(oldHud);
         assert.deepStrictEqual(logs.filter(l=>l.includes('Maps visibility ')), [
             'info: Maps visibility panel frozen','info: Maps visibility hud geometry',

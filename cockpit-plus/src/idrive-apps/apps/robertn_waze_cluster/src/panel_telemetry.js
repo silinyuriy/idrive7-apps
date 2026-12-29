@@ -20,6 +20,9 @@ class PanelReaders {
             (!this.callsOnly || n === 'aggregatedCallState' || n === 'statusCarSpeed2'));
         if (!names.length) return null;
         const priority = options && options.priority;
+        const phone = names.includes('aggregatedCallState');
+        const urgent = priority || phone || names.includes('statusCarSpeed2');
+        const setup = fn => urgent || !route._panelNative ? route._native(fn) : route._panelNative(fn);
         let retry, attempt, stopped = false;
         const valid = a => a && a === attempt && !stopped;
         const safe = fn => Promise.resolve().then(fn).catch(() => {});
@@ -48,11 +51,11 @@ class PanelReaders {
         function lost(a) {
             if (!valid(a)) return;
             release();
-            retry = setTimeout(connect, priority || names.includes('statusCarSpeed2') ? 1100 : 30000);
+            retry = setTimeout(connect, urgent ? 1100 : 30000);
         }
         async function listen(a, n, backoff = 1100) {
             const field = a.p[n], speed = n === 'statusCarSpeed2';
-            if (!field) { if (speed || (priority && names.length === 1)) lost(a); return; }
+            if (!field) { if (speed || phone || (priority && names.length === 1)) lost(a); return; }
             let rev = 0, busy = false, missed = 0, subscribed = false, expired = false;
             const update = value => {
                 if (expired || !valid(a)) return;
@@ -70,7 +73,7 @@ class PanelReaders {
                     if (rev === since) update(v);
                 }, () => {
                     busy = false;
-                    if (rev === since && ++missed >= 3 && (speed || !subscribed || priority) &&
+                    if (rev === since && ++missed >= 3 && (speed || phone || !subscribed || priority) &&
                         !(priority && names.length > 1 && a.lastGood && mono() - a.lastGood < 5500)) lost(a);
                 });
             };
@@ -88,7 +91,7 @@ class PanelReaders {
             if (!valid(a)) return;
             if (rule.attrs[n].includes('r') && field.getValue) {
                 if (!rev) poll();
-                const ms = priority ? (subscribed ? 2000 : 350) : speed ? (subscribed ? 750 : 150) : (options && options.pollMs) || (!subscribed ? 4000 : 0);
+                const ms = phone ? 1000 : priority ? (subscribed ? 2000 : 350) : speed ? (subscribed ? 750 : 150) : (options && options.pollMs) || (!subscribed ? 4000 : 0);
                 if (ms) a.timers.push(setInterval(poll, ms));
             } else if (priority && !subscribed && typeof field.subscribe === 'function') {
                 // Door and ignition events on G30 have no getter. Retry just
@@ -98,20 +101,20 @@ class PanelReaders {
                     if (valid(a)) listen(a, n, Math.min(30000, backoff * 2)).catch(() => lost(a));
                 }, backoff);
                 a.retries.add(timer);
-            } else if (!subscribed && (speed || (priority && names.length === 1))) lost(a);
+            } else if (!subscribed && (speed || phone || (priority && names.length === 1))) lost(a);
         }
         async function connect() {
             if (stopped) return;
             const a = attempt = { timers: [], retries: new Set(), unsub: [] };
             try {
-                await route._native(async () => {
+                await setup(async () => {
                     if (!valid(a)) return;
                     const p = await b.buildTypedProxy(iface, inst);
                     if (valid(a)) a.p = p;
                     else if (p) safe(() => p.shutdown());
                 });
                 if (!valid(a)) return;
-                await route._native(() => valid(a) && a.p.init());
+                await setup(() => valid(a) && a.p.init());
                 if (!valid(a)) return;
                 await timed(() => a.p.waitUntilAvailable(route.readMs));
                 if (priority && !names.some(n => a.p[n] && (rule.attrs[n].includes('r') ||
@@ -121,7 +124,7 @@ class PanelReaders {
         }
         // Speed first. Stagger the other bindings so 20 unavailable optional
         // services cannot queue in front of guidance or each other at boot.
-        retry = setTimeout(connect, priority || names.includes('statusCarSpeed2') ? 0 : 70 * this.subs.size);
+        retry = setTimeout(connect, urgent ? 0 : 70 * this.subs.size);
         return sub;
     }
     close() { this.subs.forEach(s => s.shutdown()); }

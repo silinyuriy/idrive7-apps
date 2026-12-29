@@ -119,6 +119,7 @@ void Service::after_poll(const std::vector<pollfd> &fds, size_t first, int64_t n
     comp_->arrange(now_ms);
     // Native presentation policy: does not depend on route or on any client.
     slots_.follow(now_ms, cfg_.backend == "id7", server_->guide_prepare(now_ms));
+    slots_.phone_active(server_->maps_call(now_ms));
     slots_.tick(now_ms);
     server_->tick(now_ms);
     comp_->render(now_ms);

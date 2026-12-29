@@ -210,10 +210,58 @@ static bool is_guidance(uint64_t content)
     }
 }
 
+// BMW reports recent calls and media lists on the same surface. No
+// telephony event is required to open it. On some layouts the list moves
+// to the cluster. Watch both reports, including the hand-off between them.
+static bool id7_hud(const TargetSpec &s)
+{
+    return s.name == "hud" && (s.slot == 0x323 || s.slot == 0x373);
+}
+
+static bool id7_panel(const TargetSpec &s)
+{
+    return s.name == "panel" && s.slot == 0x203;
+}
+
+static bool stock_list(const TargetSpec &s, const SlotInfo &r)
+{
+    if (!r.content || is_guidance(r.content) || !r.status || (r.map_status != 1 && r.map_status != 2))
+        return false;
+    if (r.slot == 0x202 && r.content == 0x01000351)
+        return id7_panel(s) || id7_hud(s);
+    return id7_hud(s) && r.slot == s.slot - 1;
+}
+
 bool SlotManager::popup_blocks(int i, int64_t now_ms)
 {
     Target &t = t_[i];
     const TargetSpec &spec = specs_[i];
+    if (id7_hud(spec) || id7_panel(spec)) {
+        // on_slots latches even a brief opening. A partial update to
+        // another slot must not be interpreted as closing the menu.
+        auto has_list = [&](uint64_t slot) {
+            auto rows = slots_.find(slot);
+            if (rows != slots_.end())
+                for (const SlotInfo &r : rows->second)
+                    if (stock_list(spec, r))
+                        return true;
+            return false;
+        };
+        if (has_list(0x202) || (id7_hud(spec) && has_list(spec.slot - 1)))
+            t.list_ms = now_ms;
+        if (t.list_ms >= 0) {
+            if (t.list_ms == now_ms || now_ms - t.list_ms < spec.yield_ms)
+                return true;
+            log_info("target %s: BMW list no longer shown", spec.name.c_str());
+            t.list_ms = -1;
+        }
+    }
+    // A verified call preempts the map even before the shared BMW pop-up
+    // slot is populated. Other pop-ups still respect the driver's choice.
+    if (phone_active_ && id7_hud(spec))
+        return true;
+    if (spec.yield_slots.empty())
+        return false;
     if (!t.yield) {
         if (t.popup_ms >= 0)
             log_info("target %s: a layer keeps it shown (yield 0); asking again", spec.name.c_str());
@@ -1175,8 +1223,10 @@ void SlotManager::on_availability(bool up, int64_t now_ms)
     slots_.clear();
     away_.clear();
     disabled_.clear();
-    for (Target &t : t_)
+    for (Target &t : t_) {
+        t.list_ms = t.popup_ms = -1;
         t.alt_since_ms = -1;   /* the reports start over */
+    }
     if (up) {
         available_since_ms_ = now_ms;
         boot_hold_ = port_->slot_table();
@@ -1578,8 +1628,17 @@ void SlotManager::on_slots(const std::vector<SlotInfo> &slots, int64_t now_ms)
     /* A slot named in the report is replaced by its rows there; one it
      * leaves out keeps its last rows. */
     std::map<uint64_t, std::vector<SlotInfo>> rows;
-    for (const SlotInfo &s : slots)
+    for (const SlotInfo &s : slots) {
         rows[s.slot].push_back(s);
+        if (s.slot == 0x322 || s.slot == 0x372 || s.slot == 0x202)
+            for (size_t i = 0; i < specs_.size(); ++i)
+                if (stock_list(specs_[i], s)) {
+                    if (t_[i].list_ms < 0)
+                        log_info("target %s: BMW list shown in slot 0x%llx", specs_[i].name.c_str(),
+                                 (unsigned long long)s.slot);
+                    t_[i].list_ms = now_ms;
+                }
+    }
     /* The boot hold ends with the stock HMI's content mapped: none of our
      * scene ids, which share its range. */
     for (const SlotInfo &s : slots) {
@@ -1738,8 +1797,13 @@ void SlotManager::on_slots(const std::vector<SlotInfo> &slots, int64_t now_ms)
      * once, ahead of the stock HMI's. */
     for (size_t i = 0; i < t_.size(); i++) {
         auto d = disabled.find(specs_[i].slot);
-        if (t_[i].kept && d != disabled.end() && d->second < 0 && remap_due((int)i, now_ms))
+        if (t_[i].kept && d != disabled.end() && d->second < 0 && remap_due((int)i, now_ms)) {
+            // An unlock and the opening of a BMW list can be in this
+            // very report. Do not steal its slot before the next tick.
+            if ((id7_hud(specs_[i]) || id7_panel(specs_[i])) && popup_blocks((int)i, now_ms))
+                continue;
             remap((int)i, now_ms);
+        }
     }
     /* A slot that comes back (disabled or held, then free) ends the wait of
      * a target on the ladder: it is asked for at once, not at the next
@@ -1859,8 +1923,10 @@ void SlotManager::tick(int64_t now_ms)
          * the assisted driving view), or (on such a target) stock content
          * parked behind it while it doesn't contend: out of the display at
          * once and not asked for until it has gone. */
-        if (!spec.yield_slots.empty()) {
+        if (!spec.yield_slots.empty() || id7_hud(spec) || id7_panel(spec)) {
             if (t.wanted && popup_blocks(i, now_ms)) {
+                if (s == TargetState::Waiting && t.list_ms >= 0)
+                    poll_slots = true;  // recover a missed list close
                 if (s == TargetState::Acquiring || s == TargetState::Parked || s == TargetState::Shown ||
                     s == TargetState::Lingering || t.kept || (t.loaded && !t.load_done)) {
                     loss_hint_ = "yielded to a pop-up";

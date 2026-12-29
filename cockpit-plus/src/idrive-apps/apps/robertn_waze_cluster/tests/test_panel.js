@@ -248,6 +248,48 @@ async function notificationsOnly() {
     console.log('PASS G30 subscription-only manifest, failed subscription, live backup, retry and cleanup');
 }
 
+async function phonePriority() {
+    let push, release, reads=0, next='IDLE';
+    const delayed=new Promise(resolve=>{release=resolve;});
+    const route={snapshot:()=>null,_native:fn=>Promise.resolve().then(fn),_within:p=>p,
+        builders:{buildTypedProxy:name=>{
+            const p={init(){},waitUntilAvailable(){},shutdown(){}};
+            if (name.endsWith('.ConnectivityAggregator')) p.aggregatedCallState={
+                subscribe(cb){ push=cb; return 6; },
+                unsubscribe(id){assert.strictEqual(id,6);},
+                getValue(){ return ++reads===1 ? delayed : next; }
+            };
+            return p;
+        }}};
+    const t=new PanelTelemetry(route,null,validate({instruments:false}),log,()=>{});
+    t.start();
+    try {
+        for(let i=0;i<50 && !reads;i++) await wait(10);
+        assert.strictEqual(reads,1);
+        push({aggregatedCallState:'INCOMING'});
+        release('IDLE');
+        await wait(20);
+        assert.strictEqual(t.hub.callState,1,'an older getter cannot dismiss ringing');
+        push({value:2}); push(null); push(0.25);
+        assert.strictEqual(t.hub.callState,2);
+        push('HELD');
+        assert.strictEqual(t.hub.callState,4);
+        next='INACTIVE'; // no hang-up notification
+        for(let i=0;i<40 && t.hub.callState;i++) await wait(50);
+        assert.strictEqual(t.hub.callState,0);
+        const ended=t.hub.callEndedAt;
+        assert(ended && t.hub.snapshot(ended+1999).callHoldActive);
+        assert(!t.hub.snapshot(ended+2000).callHoldActive);
+        push('OUTGOING');
+        assert.strictEqual(t.hub.callState,3);
+        push('NO_CALL');
+        assert.strictEqual(t.hub.callState,0);
+    } finally { t.stop(); }
+    push('INCOMING');
+    assert.strictEqual(t.hub.callState,0);
+    console.log('PASS phone events, delayed getter, missing hang-up and stale callback');
+}
+
 async function speed(instruments = true) {
     const observed = [];
     let now = 0, push, closed = 0, last;
@@ -736,6 +778,7 @@ async function run(){
         });
     });
     await alternate();
+    await phonePriority();
     await speed();
     await speed(false);
     await prioritySignals();

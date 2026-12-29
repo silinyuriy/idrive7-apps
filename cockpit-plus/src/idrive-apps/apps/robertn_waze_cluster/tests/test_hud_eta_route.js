@@ -711,7 +711,8 @@ async function sharedStartupTests() {
         'other','withdraw','cancel','arrival','expired','late','emptyTwice',
         'twoMisses','cached','changedDirection','wrongDistance','lateDart','hung','revised','silent',
         'mixed','otherId','badId','wrapped','edge350','hardError','finalWithdraw'];
-    const stopped = ['g30Late','g30MissingSpeed','g30NewProvider','g30Arrived','g30Conflict',
+    const stopped = ['g30DoubleNull','g30LateIdentity','g30NoReply','g30NoProvider','g30NoActive','g30RepeatMiss','g30RealStop','g30Priority',
+        'g30Late','g30MissingSpeed','g30NewProvider','g30Arrived','g30Conflict',
         'g30Recovered','g30SpeedAge','g30Video','g30Queue','g30Cancel','g30Repeat','g30Limit','g30Roll','g30Replace','g30Busy',
         'g30Trace','g30Faults','g30InvalidAlt','g30Repeated','g30Timeout','g30Metadata','g30Move','g30Stop','g30Service','g30Expired','g30Getter','g30Empty','g30Reroute','g30Fallback','idleGap','idleFinal','idleTimeout','idleRoll','idleStale','idleBadSpeed',
         'idleCancel','idleWithdraw','idleProvider','idleTurn','idleUnknown','idleArrival','idleError','idleDestination','idleCountdown','idleTurnFirst','idleEarlyCancel'];
@@ -828,7 +829,70 @@ async function sharedStartupTests() {
         if (test.startsWith('g30')) {
             const meta=cp.projectedGuidanceMetadataAvailable;
             const at=navigation.tracker.at;
-            if (test==='g30Video') {
+            if (test==='g30DoubleNull') {
+                response=null;
+                await advance(1000,true);
+                await advance(1000);
+                eq(navigation.guidance(),null,'a second missing method reply cannot keep the last turn');
+                eq(state(),[false,true,1],'ETA remains while both turns are gone');
+            } else if (test==='g30LateIdentity') {
+                const wait=deferred(), item=route.records.find(r=>r.service.source==='carplay');
+                cp.projectedGuidanceActive.next=wait;
+                const read=route._read(item);
+                await settle();
+                cp.projectedGuidanceActive.emit(false);
+                wait.resolve(null);
+                await read; paint();
+                eq(state(),[false,false,0],'late getter after cancellation cannot restore the trip');
+                eq(!!item.emptyIdentity,false,'stale getter does not consume the next verification');
+            } else if (test==='g30NoReply') {
+                const seen=[];
+                route.on('diagnostic',code=>seen.push(code));
+                response=null;
+                await advance(1000,true);
+                eq(navigation.tracker.at,at,'a null result does not renew the turn');
+                eq(seen.includes('empty'),true,'missing maneuver exported without payload');
+                response=reply;
+                await advance(1250,true);
+                eq(lost,[],'no HUD or cluster loss from one missing method result');
+            } else if (['g30NoProvider','g30NoActive','g30RepeatMiss','g30RealStop'].includes(test)) {
+                const phone=test==='g30NoActive'||test==='g30RealStop';
+                const src=phone?'carplay':'guidance';
+                const key=phone?'projectedGuidanceActive':'guidingProvider';
+                const item=route.records.find(r=>r.service.source===src);
+                const seen=[];
+                route.on('diagnostic',code=>seen.push(code));
+                b.values[src][key]=phone?{projectedGuidanceActive:null}:{};
+                const last=route.activeAt;
+                await route._read(item); paint();
+                eq(route.activeAt,last,'an empty getter is not a heartbeat');
+                eq(route.tracker.epoch,epoch,'missing getter keeps route generation');
+                eq(state(),[true,true,2],test+' missing getter');
+                eq(seen.includes('empty'),true,'missing identity recorded');
+                if (test==='g30RepeatMiss'||test==='g30RealStop') {
+                    if (test==='g30RealStop') cp.projectedGuidanceActive.emit(false);
+                    else await route._read(item);
+                    paint();
+                    eq(state(),[false,false,0],test+' both displays must clear');
+                } else {
+                    b.values[src][key]=phone?true:'CAR_PLAY';
+                    await advance(1500,true);
+                    eq(lost,[],'one missing identity read does not blank both displays');
+                }
+            } else if (test==='g30Priority') {
+                const order=[], wait=deferred();
+                const tasks=Array.from({length:24},(_,i)=>route._panelNative(()=>{
+                    order.push(i);
+                    if (i===0) return wait.promise;
+                }));
+                await settle();
+                const turnRead=route._native(()=>order.push('turn'));
+                eq(order,[0],'no concurrent proxy setup');
+                wait.resolve();
+                await Promise.all(tasks.concat(turnRead));
+                eq(order.slice(0,3),[0,'turn',1],'navigation goes before pending optional setups');
+                eq(order.length,25,'all panel calls complete');
+            } else if (test==='g30Video') {
                 // IMG_0824, 4 Hz observations. The last outage is cut short.
                 // These are synthetic SDK inputs, not telemetry from the car.
                 const windows=[[6000,6750,10500],[13500,14250,17000],[20000,20750,23500],

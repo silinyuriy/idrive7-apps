@@ -42,6 +42,8 @@ int main(int argc, char **argv)
     m.take_over_stock = true;
     p.name = "panel"; p.slot = 0x203; p.scene_id = 0x010004f8; p.width = 1920; p.height = 720; p.linger_ms = 3000;
     h.name = "hud"; h.slot = 0x323; h.scene_id = 0x01000400; h.width = 800; h.height = 480; h.linger_ms = 3000;
+    h.yield_ms = 1500;
+    h.yield_slots = {0x321, 0x322};
     p.scene_files = argc == 3;
     sc.targets = {m, p, h};
     if (argc == 3) {
@@ -85,7 +87,14 @@ int main(int argc, char **argv)
                     port.free_slot(svc.slots().targets()[t]);
                 else if (cmd == "down" || cmd == "up")
                     port.set_up(cmd == "up");
-                else if (cmd == "budget")
+                else if (cmd == "list") {
+                    crs::SlotInfo row{};
+                    row.slot = 0x322;
+                    row.content = 0x01000251;
+                    row.map_status = target == "show" ? 1 : 0;
+                    row.status = 2;
+                    svc.slots().on_slots({row}, now);
+                } else if (cmd == "budget")
                     std::printf("budget %llu\n", (unsigned long long)(svc.compositor().governor().cap() / 1024));
                 std::fflush(stdout);
             }

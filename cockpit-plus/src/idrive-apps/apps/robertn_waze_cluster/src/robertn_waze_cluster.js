@@ -155,11 +155,12 @@ function isTrue(raw) {
 
 // Only log the edge from displayed to missing. No raw replies, route text,
 // coordinates or identifiers. Per-source throttling still reveals a 5 s cycle.
-function traceLoss(source, name, current) {
+function traceLoss(source, name, current, notify) {
     let present = false, last = -Infinity;
     source.on('change', (value) => {
         const cause = current(value);
         const lost = present && cause;
+        if (present !== !cause && cause !== 'off') notify(cause ? name : name + '_back');
         present = !cause;
         if (!lost || cause === 'off') return;
         const now = process.uptime();
@@ -189,14 +190,16 @@ class WazeClusterApp extends OnlineApp {
         const navigation = new SharedNavigation(someipBuilders, logger, { route });
         this._eta = new SharedHud({ someipBuilders, log: logger, route, navigation });
         this._panel = new ClusterFullview({ route, navigation, log: logger, cluster: () => this._control.clusterOn() });
+        const trace = code => { if (this._panel.trace) this._panel.trace(code); };
+        route.on('diagnostic', trace);
         traceLoss(this._panel, 'panel', cause => {
             const state = this._panel.state;
             if (['live', 'center', 'native'].includes(state)) return null;
             return cause || state || 'off';
-        });
-        traceLoss(this._eta, 'hud', () => this._eta.status === 'shown' ? null : this._eta.status);
-        traceLoss(route, 'trip', value => value ? null : 'no-data');
-        traceLoss(navigation, 'turn', value => value ? null : 'no-data');
+        }, trace);
+        traceLoss(this._eta, 'hud', () => this._eta.status === 'shown' ? null : this._eta.status, trace);
+        traceLoss(route, 'trip', value => value ? null : 'no-data', trace);
+        traceLoss(navigation, 'turn', value => value ? null : 'no-data', trace);
         this._panel.on('change', () => this._render());
         this._eta.on('change', () => this._render());
         this._eta.on('settings', () => {

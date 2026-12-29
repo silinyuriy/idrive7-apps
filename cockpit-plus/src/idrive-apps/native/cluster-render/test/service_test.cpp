@@ -1755,6 +1755,47 @@ static void hud_auto_move()
            r.svc->server().status_text(r.now).find("(auto: moved from 0x323)") != std::string::npos);
 }
 
+static void phone_lease()
+{
+    Rig r;
+    r.sc.backend = "id7";
+    r.start();
+    auto active = [&] { return r.svc->server().maps_call(r.now); };
+    const char *on = R"({"op":"maps_state","code":"call"})";
+    Raw other(r.path);
+    other.send(R"({"op":"hello","app":"other","proto":1})");
+    other.send(on);
+    r.pump(50);
+    ok("phone priority: ignored for other apps", !active() && has(other.events(), "unsupported maps client"));
+    {
+        Raw peer(r.path);
+        peer.send(R"({"op":"hello","app":"maps_fullview","proto":1})");
+        peer.send(R"({"op":"maps_state","code":"test_private_dummy"})");
+        r.pump(30);
+        const std::string ev = peer.events();
+        ok("phone priority: fixed diagnostic codes only, no echo",
+           has(ev, "unknown maps event") && !has(ev, "test_private_dummy") && !active());
+        peer.send(on);
+        r.pump(4800);
+        ok("phone priority: active before expiry", active());
+        peer.send(on);
+        r.pump(4800);
+        ok("phone priority: renewed for a long call", active());
+        r.pump(300);
+        ok("phone priority: stale lease expires", !active());
+        peer.send(on);
+        r.pump(50);
+        peer.send(R"({"op":"maps_state","code":"end"})");
+        r.pump(50);
+        ok("phone priority: explicit end", !active());
+        peer.send(on);
+        r.pump(30);
+        ok("phone priority: another incoming call", active());
+    }
+    r.pump(40);
+    ok("phone priority: client disconnected", !active());
+}
+
 /* The HUD's layers decide whether it gives way: by default it does, to a
  * pop-up in a yield slot, and is asked for again yield_ms after it goes;
  * yield 0 keeps it shown over pop-ups, 1 gives way again; a client that
@@ -1792,9 +1833,15 @@ static void hud_yield_choice()
     r.pump(20);
     r.port.stock_map(0x322, 0x01000251);   /* the media source list */
     r.pump(3000);
-    ok("yield 0: kept shown over the list", ea.target["hud"] == "shown" && r.port.row(0x323, 0x01000400));
-    ok("the status names the layer's yield 0",
+    ok("yield 0: the shared phone/media list still has priority", ea.target["hud"] == "waiting" && !r.port.row(0x323, 0x01000400));
+    r.port.stock_unmap(0x322, 0x01000251);
+    r.pump(3000);
+    r.port.stock_map(0x321, 0x01000501);
+    r.pump(100);
+    ok("yield 0: ordinary notifications still configurable",
        has(r.svc->server().status_text(r.now), "effect of waze on hud, content z 0, yield 0: shown"));
+    r.port.stock_unmap(0x321, 0x01000501);
+    r.port.stock_map(0x322, 0x01000251);
     lo.yield = true;
     a.set(hud, lo);
     r.pump(100);
@@ -5350,6 +5397,7 @@ int main()
     take_over_and_fall_back();
     guide_hold();
     guide_hold_choice();
+    phone_lease();
     hud_yield_choice();
     hud_auto_move();
     display_drops();

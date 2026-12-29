@@ -1307,6 +1307,14 @@ bool Server::guide_prepare(int64_t now_ms) const
     return false;
 }
 
+bool Server::maps_call(int64_t now_ms) const
+{
+    for (const Client &c : clients_)
+        if (!c.closing && c.app == "maps_fullview" && c.call_until > now_ms)
+            return true;
+    return false;
+}
+
 void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
 {
     cr::Json j;
@@ -1321,7 +1329,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
         status_gen_++;
     if (op == "hello") {
         c.app = str(j, "app", "?").substr(0, 64);
-        c.guide_prepare_until = -1;
+        c.guide_prepare_until = c.call_until = -1;
     }
     if (!c.greeted && op != "status") {
         c.greeted = true;
@@ -1347,6 +1355,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"always_packed", "1"},
                                  {"host_edge", "1"},
                                  {"host_mask", "1"},
+                                 {"maps_state", backend_ == "id7" || backend_ == "host" ? "1" : "0"},
                                  {"host_g30", backend_ == "id7" || backend_ == "host" ? "4" : "0"},
                                  {"preload", "1"},
                                  {"guide_prepare", backend_ == "id7" ? "1" : "0"},
@@ -1381,6 +1390,39 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
         c.hosting_sent.clear();
         c.host_gen = 0;
         log_info("client %llu: %s", (unsigned long long)c.id, c.app.c_str());
+        return;
+    }
+    if (op == "maps_state") {
+        // Fixed codes only. No raw replies, text, contact or destination
+        // identifiers enter the renderer log included in the export.
+        const std::string code = str(j, "code");
+        if ((backend_ != "id7" && backend_ != "host") || c.app != "maps_fullview") {
+            error(c, op, 0, "unsupported maps client");
+            return;
+        }
+        if (code == "call" || code == "end") {
+            const bool on = code == "call";
+            if ((c.call_until > now_ms) != on)
+                log_info("Maps phone priority %s", on ? "on" : "off");
+            c.call_until = on ? now_ms + 5000 : -1;
+            return;
+        }
+        static const std::vector<std::string> events = {
+            "turn", "trip", "hud", "panel", "queue", "empty", "provider", "active", "timeout",
+            "turn_back", "trip_back", "hud_back", "panel_back", "stop", "withdraw", "popup"
+        };
+        auto event = std::find(events.begin(), events.end(), code);
+        if (event == events.end()) {
+            error(c, op, 0, "unknown maps event");
+            return;
+        }
+        if (now_ms >= c.trace_after) {
+            // Coalesced changes can affect four independent rows in one tick.
+            if (now_ms > c.trace_after + 1000)
+                c.trace_after = now_ms - 1000;
+            log_info("Maps visibility %s", event->c_str());
+            c.trace_after += 100;
+        }
         return;
     }
     if (op == "guide_prepare") {

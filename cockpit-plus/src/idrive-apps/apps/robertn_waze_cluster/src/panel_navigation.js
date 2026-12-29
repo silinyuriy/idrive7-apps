@@ -140,6 +140,15 @@ class PanelTracker extends NavigationTracker {
     receive(reply, now, seq) {
         if (!this.active || seq !== this.sequence) return false;
         const previous = this.emptyReplies;
+        // A single missing transport result is different from an explicit
+        // removal or failure. Don't refresh the distance or the deadline.
+        if (reply == null && !previous && this.route && this.route.panel &&
+            this.snapshot(now) && (this._atRest(now) ||
+            (distant(this.guide) && this.route._selected() && this.route.snapshot()))) {
+            this.emptyReplies = 1;
+            this.route.emit('diagnostic','empty');
+            return false;
+        }
         reply = normalizedTurn(reply);
         const error = reply && reply.GuidanceEventListError;
         const unavailable = error !== undefined && error !== 'NO_ERROR' && error !== 0;
@@ -190,7 +199,12 @@ class SharedNavigation extends HudNavRoute {
     _native(fn, ms) {
         // Only the timed event query can represent a missing view.
         // Setup, availability and disconnects retain X400 failure handling.
-        const req = super._native(fn, ms);
+        const start = this.now();
+        const req = super._native(ms !== 900 ? fn : () => {
+            if (this.route && this.route.panel && this.now() - start >= 500)
+                this.route.emit('diagnostic','queue');
+            return fn();
+        }, ms);
         if (ms !== 900) return req;
         const t = this.tracker, seq = t.sequence, gen = this.generation;
         const current = () => this._valid(gen) && t.active && t.sequence === seq;
@@ -199,8 +213,9 @@ class SharedNavigation extends HudNavRoute {
             return reply;
         }, err => {
             const now = this.now();
-            if (!current() || this.missedReads >= 2 || !t.snapshot(now) || !t._atRest(now))
-                throw err;
+            if (!current()) throw err;
+            if (this.route && this.route.panel) this.route.emit('diagnostic','timeout');
+            if (this.missedReads >= 2 || !t.snapshot(now) || !t._atRest(now)) throw err;
             // Do not renew the turn or confirm a probing route. Let the
             // normal empty-view path recheck the stop at publication.
             this.missedReads++;

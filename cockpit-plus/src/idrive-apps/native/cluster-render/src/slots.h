@@ -626,6 +626,7 @@ public:
     void drop_kept(const char *why, int64_t now_ms);
 
     void tick(int64_t now_ms);
+    void phone_active(bool on) { phone_active_ = on; }
 
     /* What the display's renderer reports about our scenes, from the RAMSES
      * console (ramses_console.h): a subscription or unsubscription of
@@ -807,6 +808,7 @@ private:
         bool early_guide = false;
         /* A pop-up in one of its yield slots was last seen shown then. */
         int64_t popup_ms = -1;
+        int64_t list_ms = -1;  // independent of optional pop-up suppression
         /* Accepted and not mapped since then (Accepted, not mapped); -1:
          * mapped, or not accepted yet. */
         int64_t unmapped_ms = -1;
@@ -941,7 +943,7 @@ private:
     /* The table shows the target's own scene id in its slot. */
     bool named(int i) const;
     /* A pop-up shows in one of the target's yield slots, or went less than
-     * its yield_ms ago; never while a wanting layer has yield false, and
+     * its yield_ms ago. ID7 lists and calls take priority over yield 0 and
      * route guidance never counts (is_guidance). */
     bool popup_blocks(int i, int64_t now_ms);
     /* A shown scene the display removed: evidence for the governor, a
@@ -1018,6 +1020,7 @@ private:
     bool settling_ = false;   /* settling(), as of the last tick() */
     int preparing_ = -1;      /* the target acquire() or load() publishes now */
     int64_t reconnect_ms_ = kNoMapping;   /* the last on_renderer_stuck */
+    bool phone_active_ = false;
     int64_t slot_poll_ms_ = 0;
     std::map<uint64_t, int64_t> released_;   /* scene id -> its release not yet followed by a request */
     std::map<uint64_t, Subscribers> subs_;   /* by published scene id */
