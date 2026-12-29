@@ -32,6 +32,13 @@ Android Auto. The app's **Status** for each tells you.
 - The map shows whenever your phone sends it. The app doesn't need to be
   open.
 
+### What happens during a call?
+
+With panel guidance enabled, the incoming or outgoing call card takes
+priority on the cluster and HUD until BMW reports an answer or cancellation.
+The map stays up during a conversation or on hold. Manually opening the
+recent calls list still gives the list priority until BMW closes it.
+
 ### Do I need to press Patch or Remove patch?
 
 No. Leave them alone unless something is wrong.

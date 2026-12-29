@@ -1307,12 +1307,17 @@ bool Server::guide_prepare(int64_t now_ms) const
     return false;
 }
 
-bool Server::maps_call(int64_t now_ms) const
+PhonePhase Server::maps_call(int64_t now_ms) const
 {
-    for (const Client &c : clients_)
-        if (!c.closing && c.app == "maps_fullview" && c.call_until > now_ms)
-            return true;
-    return false;
+    PhonePhase phase = PhonePhase::Idle;
+    for (const Client &c : clients_) {
+        if (c.closing || c.app != "maps_fullview" || c.call_until <= now_ms)
+            continue;
+        if (c.phone == PhonePhase::Pending)
+            return c.phone;
+        phase = c.phone;
+    }
+    return phase;
 }
 
 void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
@@ -1330,6 +1335,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
     if (op == "hello") {
         c.app = str(j, "app", "?").substr(0, 64);
         c.guide_prepare_until = c.call_until = -1;
+        c.phone = PhonePhase::Idle;
     }
     if (!c.greeted && op != "status") {
         c.greeted = true;
@@ -1356,6 +1362,7 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"host_edge", "1"},
                                  {"host_mask", "1"},
                                  {"maps_state", backend_ == "id7" || backend_ == "host" ? "1" : "0"},
+                                 {"maps_answer", backend_ == "id7" || backend_ == "host" ? "1" : "0"},
                                  {"host_g30", backend_ == "id7" || backend_ == "host" ? "4" : "0"},
                                  {"preload", "1"},
                                  {"guide_prepare", backend_ == "id7" ? "1" : "0"},
@@ -1400,11 +1407,14 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
             error(c, op, 0, "unsupported maps client");
             return;
         }
-        if (code == "call" || code == "end") {
-            const bool on = code == "call";
-            if ((c.call_until > now_ms) != on)
-                log_info("Maps phone priority %s", on ? "on" : "off");
-            c.call_until = on ? now_ms + 5000 : -1;
+        if (code == "call" || code == "answered" || code == "end") {
+            const PhonePhase phase = code == "call" ? PhonePhase::Pending :
+                                     code == "answered" ? PhonePhase::Connected : PhonePhase::Idle;
+            if (c.phone != phase || c.call_until <= now_ms)
+                log_info("Maps phone priority %s", phase == PhonePhase::Pending ? "on" :
+                         phase == PhonePhase::Connected ? "off (answered)" : "off");
+            c.phone = phase;
+            c.call_until = phase == PhonePhase::Idle ? -1 : now_ms + 5000;
             return;
         }
         static const std::vector<std::string> events = {

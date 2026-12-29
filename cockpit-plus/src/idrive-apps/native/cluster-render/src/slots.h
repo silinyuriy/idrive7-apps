@@ -476,6 +476,8 @@ public:
     virtual bool outdated(const TargetSpec &) const { return false; }
 };
 
+enum class PhonePhase { Idle, Pending, Connected };
+
 enum class TargetState { Idle, Acquiring, Parked, Shown, Lingering, Waiting, Unavailable, Loading, Loaded };
 const char *target_state_name(TargetState s);
 
@@ -626,7 +628,7 @@ public:
     void drop_kept(const char *why, int64_t now_ms);
 
     void tick(int64_t now_ms);
-    void phone_active(bool on) { phone_active_ = on; }
+    void phone_phase(PhonePhase phase);
 
     /* What the display's renderer reports about our scenes, from the RAMSES
      * console (ramses_console.h): a subscription or unsubscription of
@@ -808,6 +810,7 @@ private:
         bool early_guide = false;
         /* A pop-up in one of its yield slots was last seen shown then. */
         int64_t popup_ms = -1;
+        uint64_t call_card = 0;  // unchanged shared HUD popup first mapped while ringing/dialling
         int64_t list_ms = -1;  // independent of optional pop-up suppression
         /* Accepted and not mapped since then (Accepted, not mapped); -1:
          * mapped, or not accepted yet. */
@@ -1020,7 +1023,7 @@ private:
     bool settling_ = false;   /* settling(), as of the last tick() */
     int preparing_ = -1;      /* the target acquire() or load() publishes now */
     int64_t reconnect_ms_ = kNoMapping;   /* the last on_renderer_stuck */
-    bool phone_active_ = false;
+    PhonePhase phone_ = PhonePhase::Idle;
     int64_t slot_poll_ms_ = 0;
     std::map<uint64_t, int64_t> released_;   /* scene id -> its release not yet followed by a request */
     std::map<uint64_t, Subscribers> subs_;   /* by published scene id */

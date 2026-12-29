@@ -232,6 +232,18 @@ static bool stock_list(const TargetSpec &s, const SlotInfo &r)
     return id7_hud(s) && r.slot == s.slot - 1;
 }
 
+void SlotManager::phone_phase(PhonePhase phase)
+{
+    if (phase == phone_)
+        return;
+    // A waiting call can reuse the first call's still-mapped surface.
+    // Keep its identity through either transition until idle or unmap.
+    if (phase == PhonePhase::Idle)
+        for (Target &t : t_)
+            t.call_card = 0;
+    phone_ = phase;
+}
+
 bool SlotManager::popup_blocks(int i, int64_t now_ms)
 {
     Target &t = t_[i];
@@ -258,7 +270,7 @@ bool SlotManager::popup_blocks(int i, int64_t now_ms)
     }
     // A verified call preempts the map even before the shared BMW pop-up
     // slot is populated. Other pop-ups still respect the driver's choice.
-    if (phone_active_ && id7_hud(spec))
+    if (phone_ == PhonePhase::Pending && id7_hud(spec))
         return true;
     if (spec.yield_slots.empty())
         return false;
@@ -280,6 +292,9 @@ bool SlotManager::popup_blocks(int i, int64_t now_ms)
                 shown = shown || (r.content != 0 && r.content != spec.scene_id && r.map_status == 3);
     }
     for (uint64_t slot : spec.yield_slots) {
+        // An answer releases only the same card observed during call setup.
+        if (phone_ == PhonePhase::Connected && t.call_card && t.call_card == slot)
+            continue;
         auto rows = slots_.find(slot);
         if (rows == slots_.end())
             continue;
@@ -1225,6 +1240,7 @@ void SlotManager::on_availability(bool up, int64_t now_ms)
     disabled_.clear();
     for (Target &t : t_) {
         t.list_ms = t.popup_ms = -1;
+        t.call_card = 0;
         t.alt_since_ms = -1;   /* the reports start over */
     }
     if (up) {
@@ -1696,8 +1712,25 @@ void SlotManager::on_slots(const std::vector<SlotInfo> &slots, int64_t now_ms)
         for (size_t k = 0; same && k < dst.size(); k++)
             same = dst[k].status == kv.second[k].status && dst[k].content == kv.second[k].content &&
                    dst[k].klass == kv.second[k].klass && dst[k].map_status == kv.second[k].map_status;
-        if (!same)
+        if (!same) {
             status_gen_++;
+            // BMW also uses this surface for camera and other app alerts.
+            // Never suppress a pre-existing, replaced or reopened popup.
+            if (kv.first == 0x321 || kv.first == 0x371) {
+                for (size_t i = 0; i < specs_.size(); ++i) {
+                    Target &t = t_[i];
+                    if (t.call_card == kv.first)
+                        t.call_card = 0;
+                    if (phone_ != PhonePhase::Pending || !id7_hud(specs_[i]) ||
+                        specs_[i].slot != kv.first + 2 || kv.second.size() != 1)
+                        continue;
+                    const SlotInfo &r = kv.second.front();
+                    if (r.content == 0x01000600 && r.klass == 0 && r.status == 2 &&
+                        (r.map_status == 1 || r.map_status == 2))
+                        t.call_card = r.slot;
+                }
+            }
+        }
         dst.swap(kv.second);
     }
     for (const auto &mv : moves)

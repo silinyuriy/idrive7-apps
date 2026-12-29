@@ -171,8 +171,11 @@ Every client's layers on a target are drawn in that target's scene.
   after they go. Route guidance never triggers this pause. A layer with
   `yield` 0 keeps the map over ordinary notifications. On iDrive 7 the
   shared phone/media list takes priority even then, including a move to
-  the cluster (0x01000351 in 0x202). A call reported by Maps also pauses
-  the HUD until the client releases priority or its five-second lease expires. On the standard HUD, `hud_yield_slots = 0x322` gives way
+  the cluster (0x01000351 in 0x202). Maps pauses the HUD while ringing or
+  dialling. On answer, the HUD can resume over the same shared card
+  observed during call setup. A pre-existing or newly mapped notification
+  still follows the driver's preference. The phone state expires after
+  five seconds without a renewal. On the standard HUD, `hud_yield_slots = 0x322` gives way
   to the lists alone (it keeps `hud` on 0x323, "The HUD").
   `map` gives way the same way
   while the cluster shows BMW's assisted driving view (slot 0x111), as the

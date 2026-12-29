@@ -37,9 +37,15 @@ function maneuver() {
     navTracker.receive({viewContent:[{eventsInView:[turn]}]}, now, navTracker.sequence);
     navigation.emit('change');
 }
-let speed = null;
+let speed = null, call;
+// Feed the same watcher and synchronous redraw as ConnectivityAggregator.
 const opts = { zoomFile:file('zoom'), navigation, log:console, factory:(...args)=>{
     const t = new PanelTelemetry(...args);
+    const watch = t.readers.watch.bind(t.readers);
+    t.readers.watch = (iface,inst,handlers,...rest) => {
+        if (handlers.aggregatedCallState) call=handlers.aggregatedCallState;
+        return watch(iface,inst,handlers,...rest);
+    };
     t.now = () => 1;
     t.hub.live = Object.assign(t.hub.live, {stage:'D',rpm:1600,gear:5,tripDistKm:42.1,tripMinutes:50,
         oilTempC:90,coolantTempC:88,frangeKm:417,soc12:88,avgFuelL100:7.8,bcFuelLPer100km:7.5});
@@ -379,15 +385,15 @@ async function run() {
         }
         return firstSend.call(this,ref,rects,px);
     };
-    full.telemetry.hub.callState=1;
-    full._draw();
+    call('INCOMING');
     full._poll();
     assert.strictEqual(full.anchor,earlyAnchor);
-    assert(cr.mapsState && full.paused && cr.layerHosts.get('map').msg.hide===1);
-    full.telemetry.hub.callState=0;
-    full.telemetry.hub.callEndedAt=Date.now()-2100;
-    full._draw();
-    await until('resume after early call',()=>!full.paused && full.live);
+    assert(cr.mapsState && cr.mapsAnswer && full.paused && cr.layerHosts.get('map').msg.hide===1);
+    call('CONNECTED');
+    assert(!full.paused && cr.phone==='answered');
+    await until('resume on answer before first frame',()=>full.live);
+    call('IDLE');
+    assert(!full.paused && cr.phone==='end');
     maps.connect();
     await until('map not hosted',()=>host==='panel');
     layer = maps.video({target:'panel',hosted:'map',x:96,y:40,w:1728,h:600,vw:64,vh:32,stall_ms:1000});
@@ -491,6 +497,21 @@ async function run() {
     assert(!row('speed'));
     capture('tall_panel');
     await dualDisplay();
+    async function checkCall(mode,state,turnKey='guidance_turn_card',etaKey='eta_pill') {
+        const anchor=full.anchor;
+        call(state);
+        assert(full.paused && cr.phone==='call' && !row(turnKey) && !row(etaKey));
+        await until('pause '+mode,()=>cr.layerHosts.get('map').msg.hide===1);
+        await wait(300);
+        call('ACTIVE');
+        assert(!full.paused && cr.phone==='answered');
+        await until('restore '+mode+' on answer',()=>row(turnKey) && row(etaKey));
+        assert.strictEqual(full.anchor,anchor);
+        call('IDLE');
+        assert(!full.paused && row(turnKey) && row(etaKey));
+        console.log('PASS return on answer, unchanged view',mode);
+    }
+    await checkCall('tall_panel','OUTGOING');
     // Switch the fake producer to 0x100 as the real map service does.
     clearInterval(frames);
     maps.drop(layer);
@@ -526,6 +547,7 @@ async function run() {
     await until('center resumes after refusal',()=>!full.rejected && row() && row('guidance_turn_card'));
     capture('center_panel');
     await dualDisplay();
+    await checkCall('center_panel','INCOMING');
     full.configure({clusterSpeedOverlay:'on'});
     assert(!row('speed'));
     assert(!fs.existsSync(opts.zoomFile));
@@ -536,6 +558,7 @@ async function run() {
     assert.strictEqual(full.renderer.layers.map_turn_card.rect.y,12);
     capture('native');
     await dualDisplay();
+    await checkCall('native','DIALING','map_turn_card','map_eta_pill');
     assert.strictEqual(fs.readFileSync(opts.zoomFile,'utf8').trim(),'120');
     fs.unlinkSync(opts.zoomFile);
     full.lastZoomCheck=-Infinity;
@@ -589,10 +612,15 @@ async function run() {
         // IMG_0739. No BMW view change, GPS movement, new route or
         // manual draw. Simulate an accepted but lost first upload.
         for (let cycle=0;cycle<2;cycle++) {
-            full.telemetry.hub.callState = cycle === 0 ? 1 : 0;
+            call(cycle === 0 ? 1 : 3);
             const originalAnchor=full.anchor, send=cr.pixels;
             priority.door({statusDoorSwitchDRD:1});
             await pause('door');
+            if (cycle===1) {
+                call(2);
+                await pause('door');
+                assert.strictEqual(cr.phone,'answered');
+            }
             const counts={guidance_turn_card:0,eta_pill:0};
             const seen=new Set();
             cr.pixels=function(ref,rects,px) {
@@ -612,14 +640,15 @@ async function run() {
                 tick++;
                 if(cycle===0) {
                     await pause('call');
-                    full.telemetry.hub.callState=0;
-                    full._draw();
+                    call(2);
                 }
                 await until('first identical trip and turn restored',()=>seen.size===2);
                 await until('bounded navigation refresh',()=>!full.restore);
                 assert.strictEqual(full.anchor,originalAnchor);
                 assert.deepStrictEqual(counts,{guidance_turn_card:3,eta_pill:3});
                 assert(full.video && row() && row('guidance_turn_card'));
+                call(0);
+                assert(!full.paused && row() && row('guidance_turn_card'));
             } finally { cr.pixels=send; }
         }
         console.log('PASS repeated door close, unchanged trip, lost turn and ETA, two bounded retries');
@@ -798,30 +827,42 @@ async function run() {
         await until('map after BMW closes menu',()=>hudLive);
     }
     console.log('PASS two independent phone button presses, no call or panel reset');
-    const phone = full.telemetry.hub;
-    for (const sequence of [[1,0],[1,2,4,2,0],[3,2,0]]) {
-        for (const state of sequence) {
-            phone.callState = state;
-            phone.callEndedAt = state ? 0 : Date.now();
-            full._draw();
-            full._poll();
-            await wait(550);
-            assert.strictEqual(host,'panel');
-            assert.strictEqual(full.anchor,held);
-            assert(full.paused && full.state==='call' && !row() && !row('guidance_turn_card'));
-            assert(!hudLive && cr.layerHosts.get('map').msg.hide===1);
-            assert.strictEqual(transitions,0);
+    // No extra draw, fake time shift, resume or manual choice of route.
+    // The projected map must also come back with the original popup mapped.
+    for (const normalYield of [false,true]) {
+        maps.set(hudRef,{yield:normalYield});
+        for (const sequence of [[1,0],[3,0],[1,2,4,2,1,2,0],[3,2,0],[2,0]]) {
+            for (const state of sequence) {
+                const pending = state===1 || state===3;
+                // BMW closes its card by hang-up, but can keep it mapped
+                // across answer, hold and a second incoming call.
+                if (!state) server.stdin.write('popup hide\n');
+                call({aggregatedCallState:state});
+                assert.strictEqual(!!full.paused,pending);
+                assert.strictEqual(cr.phone,pending?'call':state?'answered':'end');
+                if (pending) {
+                    await until('pause both displays',()=>!hudLive && full.state==='call' &&
+                        !row() && !row('guidance_turn_card'));
+                    assert.strictEqual(cr.layerHosts.get('map').msg.hide,1);
+                    server.stdin.write('popup show\n');
+                    await wait(350);
+                    assert(!hudLive && full.paused && !row());
+                } else {
+                    await until('same trip, yield='+normalYield+' sequence='+sequence+' state='+state,()=>hudLive && row() && row('guidance_turn_card'));
+                    assert.strictEqual(JSON.stringify(cr.layerHosts.get('map').msg),originalHost);
+                    pill=row();
+                    await wait(150);
+                    assert(!full.paused && hudLive && row()===pill && row('guidance_turn_card'));
+                }
+                assert.strictEqual(host,'panel');
+                assert.strictEqual(full.anchor,held);
+                assert.strictEqual(transitions,0);
+            }
         }
-        phone.callEndedAt -= 2100;
-        full._draw();
-        await until('return to same route after call',()=>hudLive && row() && row('guidance_turn_card'));
-        assert.strictEqual(JSON.stringify(cr.layerHosts.get('map').msg),originalHost);
-        pill=row();
-        assert.strictEqual(full.anchor,held);
     }
     maps.removeListener('layer',watchHud);
     maps.drop(hudRef);
-    console.log('PASS ringing, declined, answered, held, ended, dialled, both maps yield then restore');
+    console.log('PASS both HUD settings, incoming/outgoing, restore on answer, holding, call waiting, rejection, hang-up');
     for(let i=0; i<120; ++i) {
         full.telemetry.hub.live.rpm = i%10 === 9 ? null : i%10*1000;
         speed(i%2 ? null : i);
@@ -843,16 +884,16 @@ async function run() {
     full._poll();
     assert(!row() && full.anchor===held);
     await until('status recovered in place',()=>row());
-    phone.callState = 1;
+    call('INCOMING');
     status({state:'error',cluster:1});
     await until('temporary stream interruption during call',()=>!row());
     assert.strictEqual(full.anchor,held);
     status({state:'showing',cluster:1});
     await wait(550);
     assert(full.paused && !row() && full.anchor===held);
-    phone.callState = 0;
-    full._draw();
-    await until('stream back after call',()=>row() && row('guidance_turn_card'));
+    call('ACTIVE');
+    await until('stream back on answer',()=>row() && row('guidance_turn_card'));
+    call('IDLE');
     // Reproduce a stale producer file on a live G30 video, then
     // verify the deadline, freeze and producer loss still take priority.
     const between = {state:'idle',cluster:1,hosted:1,reason:''};

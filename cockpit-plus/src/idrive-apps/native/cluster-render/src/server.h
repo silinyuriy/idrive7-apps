@@ -48,7 +48,7 @@ public:
 
     size_t clients() const { return clients_.size(); }
     bool guide_prepare(int64_t now_ms) const;
-    bool maps_call(int64_t now_ms) const;
+    PhonePhase maps_call(int64_t now_ms) const;
     /* Closes every client with anything on target (Compositor::uses), or
      * with nothing at all after its hello: the target moved to its alternate
      * slot and size (SlotManager::on_retarget), and the client connects
@@ -92,6 +92,7 @@ private:
         std::string app;
         int64_t guide_prepare_until = -1;
         int64_t call_until = -1;
+        PhonePhase phone = PhonePhase::Idle;
         int64_t trace_after = 0;
         RecvBuffer in;
         std::string out;

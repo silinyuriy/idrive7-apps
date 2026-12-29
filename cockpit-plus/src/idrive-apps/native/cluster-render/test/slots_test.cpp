@@ -5567,15 +5567,77 @@ int main()
         run(1400);
         ok("migrated list closed: normal return", shown_again());
         calls.clear();
-        m5.phone_active(true);
+        m5.phone_phase(PhonePhase::Pending);
         run(250);
         row(0x321, 2, 0x01000600, 1);
         run(6000);
         ok("incoming call has priority before and during the BMW pop-up", m5.status(0).state == TargetState::Waiting &&
            joined().find("request hud") == std::string::npos);
         row(0x321, 1, 0, 0);
-        m5.phone_active(false);
-        ok("call ended: returns", shown_again());
+        m5.phone_phase(PhonePhase::Idle);
+        ok("declined call: returns", shown_again());
+
+        // With normal pop-up yielding, BMW may leave the very same card
+        // mapped after the telephony service already reports an answer.
+        yield = true;
+        m5.phone_phase(PhonePhase::Pending);
+        run(50);
+        row(kHudSlot, 1, 0, 0);
+        row(0x321, 2, 0x01000600, 1);
+        run(300);
+        m5.phone_phase(PhonePhase::Connected);
+        calls.clear();
+        run(300);
+        ok("connected: HUD requested while the old card is still mapped",
+           joined().find("request hud") != std::string::npos);
+        ok("connected: same card no longer hides map", shown_again());
+        m5.phone_phase(PhonePhase::Pending);
+        run(300);
+        ok("call waiting: shared surface takes priority again", m5.status(0).state == TargetState::Waiting);
+        row(kHudSlot, 1, 0, 0);
+        m5.phone_phase(PhonePhase::Connected);
+        ok("call waiting: answer returns the map on the unchanged surface", shown_again());
+        row(0x330, 2, 0x01000210, 1);
+        row(0x321, 2, 0x01000600, 1);
+        run(3000);
+        ok("connected: identical and partial reports leave the map shown",
+           m5.status(0).state == TargetState::Shown);
+        row(0x321, 1, 0, 0);
+        row(0x321, 2, 0x01000600, 1);
+        run(100);
+        ok("connected: a new notification in the same slot takes priority",
+           m5.status(0).state == TargetState::Waiting);
+        row(kHudSlot, 1, 0, 0);
+        row(0x321, 1, 0, 0);
+        run(1600);
+        ok("connected: normal notification grace still works", shown_again());
+        row(0x321, 2, 0x01000600, 1);
+        run(50);
+        m5.phone_phase(PhonePhase::Pending);
+        run(100);
+        m5.phone_phase(PhonePhase::Connected);
+        run(2200);
+        ok("connected: unrelated popup mapped before the call stays protected",
+           m5.status(0).state == TargetState::Waiting);
+        row(0x321, 1, 0, 0);
+        run(1600);
+        ok("connected: returns after a pre-existing notification", shown_again());
+        m5.phone_phase(PhonePhase::Pending);
+        run(100);
+        row(0x321, 2, 0x01000600, 2);
+        m5.phone_phase(PhonePhase::Connected);
+        ok("connected: second call also restores the map", shown_again());
+        row(0x322, 2, 0x01000251, 1);
+        run(50);
+        ok("connected: manual menu has priority over the map",
+           m5.status(0).state == TargetState::Waiting);
+        row(0x322, 1, 0, 0);
+        run(1700);
+        ok("connected: closing manual menu restores map", shown_again());
+        m5.phone_phase(PhonePhase::Idle);
+        run(50);
+        ok("lease cleared: no persistent exemption for shared popup",
+           m5.status(0).state == TargetState::Waiting);
     }
     {
         for (bool panel : {false,true}) {

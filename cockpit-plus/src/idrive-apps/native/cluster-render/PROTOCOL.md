@@ -38,7 +38,7 @@ lacks.
 | op | Fields |
 |---|---|
 | `hello` | `app` (a name for the logs), `proto` 1 |
-| `maps_state` | With `maps_state` 1 in the hello, `maps_fullview` may send `code` `call` to pause the HUD for five seconds (renewable), or `end` to release it. Disconnect or a new hello clears the pause. The other accepted codes are diagnostic events only, listed in `server.cpp`. No payload or route text is required. |
+| `maps_state` | With `maps_state` 1 in the hello, `maps_fullview` sends `code` `call` while ringing or dialling and `end` on cancellation or hang-up. With `maps_answer` 1 it sends `answered` on connection and while held, otherwise `end`. Only `call` pauses the HUD. A transition to `answered` permits resuming over the unchanged call card. Both states expire after five seconds without renewal, on disconnect or on a new hello. The other accepted codes are diagnostic events only, listed in `server.cpp`. No payload or route text is required. |
 | `layer` | `ref`, `target`, `kind` (`video`, `image`, `effect`, `mesh`, `text`), the layer fields, and the kind's fields |
 | `asset` | `ref`, `target`, `format` (`rgba8` default, `r8`, `etc2rgba`, `etc2rgb`: below), `w`, `h` (1-2048, within one frame message), `sampling` (`nearest` default, `bilinear`; with mipmaps `nearest_mips`, `bilinear_mips`, `trilinear`, and `min_linear_mag_nearest`, `min_nearest_mag_linear`: [below](#mipmaps-and-samplers)), `wrap` (`clamp` default, `repeat`, `mirror`), `wrap_u`, `wrap_v` (each axis in place of `wrap`), `anisotropy` (1 default, to 16), `cube` (1: a [cube map](#cube-maps)) |
 | `set` | `ref` and any layer field; for a mesh layer also its camera and projection fields (not `projection` itself) |

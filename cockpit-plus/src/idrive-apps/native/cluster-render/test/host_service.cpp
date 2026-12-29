@@ -10,6 +10,7 @@
  *   steal <target>   the stock HMI maps its content over the target's slot
  *   free <target>    the slot is free again
  *   down / up        the display service goes away / comes back
+ *   list|popup show|hide   map or clear a stock HUD list or shared card
  *   budget           prints the upload cap */
 #include <poll.h>
 #include <signal.h>
@@ -87,10 +88,10 @@ int main(int argc, char **argv)
                     port.free_slot(svc.slots().targets()[t]);
                 else if (cmd == "down" || cmd == "up")
                     port.set_up(cmd == "up");
-                else if (cmd == "list") {
+                else if (cmd == "list" || cmd == "popup") {
                     crs::SlotInfo row{};
-                    row.slot = 0x322;
-                    row.content = 0x01000251;
+                    row.slot = cmd == "list" ? 0x322 : 0x321;
+                    row.content = cmd == "list" ? 0x01000251 : 0x01000600;
                     row.map_status = target == "show" ? 1 : 0;
                     row.status = 2;
                     svc.slots().on_slots({row}, now);

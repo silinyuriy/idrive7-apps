@@ -557,18 +557,20 @@ class FullViewClient extends ClusterRender {
     trace(code) {
         if (this.ready && this.mapsState) this._send({op:'maps_state',code});
     }
-    callPriority(active) {
+    callPriority(call) {
+        const code = call.pending ? 'call' : call.connected && this.mapsAnswer ? 'answered' : 'end';
         const now = mono();
         if (!this.ready || !this.mapsState ||
-            (this.phone === active && (!active || now - this.phoneAt < 1500))) return;
-        this.phone = active;
+            (this.phone === code && (code === 'end' || now - this.phoneAt < 1500))) return;
+        this.phone = code;
         this.phoneAt = now;
-        this.trace(active ? 'call' : 'end');
+        this.trace(code);
     }
     _event(ev) {
         if (ev.ev === 'hello') {
             this.mapsState = ev.maps_state === 1;
-            this.phone = false;
+            this.mapsAnswer = ev.maps_answer === 1;
+            this.phone = 'end';
             this.mask = ev.host_mask === 1;
             // Versions 1 through 3 require different destination or source bounds.
             this.g30 = ev.host_g30 === 4;
@@ -757,9 +759,7 @@ class ClusterFullview extends EventEmitter {
         });
         if (prev) {
             sensor.hub.callState = prev.callState;
-            sensor.hub.callStateChangedAt = prev.callStateChangedAt;
             sensor.hub.callSampleAt = prev.callSampleAt;
-            sensor.hub.callEndedAt = prev.callEndedAt;
         }
         this.telemetry = sensor;
         if (!sensor.instruments) this._charging(null);
@@ -784,6 +784,7 @@ class ClusterFullview extends EventEmitter {
                 targets.includes('panel:1920x720') && safePanel(this.dir);
             if (!this.supported) return this._state('unavailable');
             this.retryAt = 0;
+            cr.callPriority(this.telemetry.hub.callStatus());
             this._poll();
         });
         cr.on('disconnected', () => {
@@ -874,12 +875,6 @@ class ClusterFullview extends EventEmitter {
         return this.values.mapHostMode === 'tall_panel' ||
             (this.values.mapHostMode === 'fullview_dials' && !!(this.cr && this.cr.g30) && !this.rejected);
     }
-    _call() {
-        const hub = this.telemetry.hub, now = Date.now();
-        const at = hub.callSampleAt || hub.callStateChangedAt;
-        return (hub.callState > 0 && (!at || now - at <= 120000)) ||
-            (hub.callEndedAt > 0 && now >= hub.callEndedAt && now - hub.callEndedAt < 2000);
-    }
     _holdFull() {
         return this.values.mapHostMode === 'fullview_dials' && this._wantsFull();
     }
@@ -960,8 +955,8 @@ class ClusterFullview extends EventEmitter {
             w:4, h:4, z:1, contend:false, yield:true, visible:true });
         return this.anchor && cr.pixels(this.anchor, null, Buffer.alloc(64));
     }
-    _yieldPanel() {
-        const cr = this.cr, reason = (this.priority && this.priority.reason()) || (this._call() && 'call');
+    _yieldPanel(pending = this.telemetry.hub.callStatus().pending) {
+        const cr = this.cr, reason = (this.priority && this.priority.reason()) || (pending && 'call');
         if (!reason) {
             if (!this.paused) return false;
             // The producer can remain idle for as long as PAUSE is in
@@ -1013,13 +1008,14 @@ class ClusterFullview extends EventEmitter {
     }
     _draw() {
         if (!this.cr || !this.cr.ready || !this.telemetry || !this.supported) return;
-        this.cr.callPriority(this._call());
+        const call = this.telemetry.hub.callStatus();
+        this.cr.callPriority(call);
         if (this.busy || mono() < this.retryAt) return;
         if (this.cluster() === false) {
             if (this.anchor || this.renderer) this._release();
             return;
         }
-        if (this._yieldPanel()) return;
+        if (this._yieldPanel(call.pending)) return;
         if (this.anchor && !this._wantsFull()) {
             this._release();
             return;
