@@ -91,6 +91,15 @@ async function alternate() {
     now += 3000;
     assert.strictEqual(n.guidance(),null);
     assert.strictEqual(n.snapshot(),null);
+    const token = {};
+    const parked = new PanelTracker({tracker:{epoch:4}, stopToken:()=>token,
+        sameStop:k=>k===token, snapshot:()=>({distance:'6 км'})});
+    parked.gate({active:true,epoch:4});
+    parked.receive(pair([turn(190,'RIGHT')]),now,parked.sequence);
+    assert(parked.snapshot(now));
+    assert.strictEqual(parked.snapshot(now+3000),null);
+    parked.receive(pair([]),now+4000,parked.sequence);
+    assert.strictEqual(parked.snapshot(now+4000),null,'an empty poll cannot revive an expired turn');
     t.gate({epoch:5,warming:true,probe:true});
     t.receive(pair([turn(180,'LEFT')]),now,t.sequence);
     assert.strictEqual(n.guidance().dir,'LEFT');
@@ -239,7 +248,8 @@ async function notificationsOnly() {
     console.log('PASS G30 subscription-only manifest, failed subscription, live backup, retry and cleanup');
 }
 
-async function speed() {
+async function speed(instruments = true) {
+    const observed = [];
     let now = 0, push, closed = 0, last;
     const iface = 'de.bmw.infotainment.vehicle.Vehicle2';
     const route = {snapshot:()=>null,_native:fn=>Promise.resolve().then(fn),_within:p=>p,
@@ -252,7 +262,8 @@ async function speed() {
             };
             return p;
         }}};
-    const t = new PanelTelemetry(route,null,validate({instruments:true}),log,v=>{last=v;});
+    route.observeSpeed = value => observed.push(value);
+    const t = new PanelTelemetry(route,null,validate({instruments}),log,v=>{last=v;});
     t.now=()=>now;
     assert(!t.fresh());
     t.start();
@@ -263,6 +274,17 @@ async function speed() {
         push({speedVehicleCentreOfGravity:64*72});
         assert.strictEqual(last,72);
         assert.strictEqual(t.model(0).telemetry.speedKmh,72);
+        assert.deepStrictEqual(observed,[0,72]);
+        push({statusCarSpeed2:{speedVehicleCentreOfGravity:0}});
+        assert.strictEqual(last,0);
+        push({statusCarSpeed2:{speedVehicleCentreOfGravity:64}});
+        assert.strictEqual(last,1);
+        for(const bad of [{statusCarSpeed2:{}},{statusCarSpeed2:0},0,
+            {speedVehicleCentreOfGravity:64,statusCarSpeed2:{speedVehicleCentreOfGravity:0}}]) {
+            push(bad);
+            assert(!t.fresh(),'ambiguous or missing speed cannot establish standstill');
+        }
+        if (!instruments) assert(t.readers.subs.size<=2,'only speed and phone state');
         for (const bad of [null,NaN,-1,'900',65535,400*64+1,1.3,undefined]) {
             push({speedVehicleCentreOfGravity:bad});
             assert(!t.fresh());
@@ -276,6 +298,7 @@ async function speed() {
     } finally { t.stop(); }
     await wait(5);
     assert(closed>=1);
+    assert.strictEqual(observed[observed.length-1],null);
     push({speedVehicleCentreOfGravity:90*64});
     assert.strictEqual(last,0);
     assert.strictEqual(t.readers.subs.size,0);
@@ -351,7 +374,7 @@ function layout(){
         const box=renderer.layers.guidance_turn_card.rect;
         assert.deepStrictEqual([box.x+box.w/2,box.y+box.h],[589,314]);
         const etaBox = renderer.layers.eta_pill.rect;
-        assert.deepStrictEqual([etaBox.x+etaBox.w/2,etaBox.y],[589,409]);
+        assert.deepStrictEqual([etaBox.x+etaBox.w/2,etaBox.y],[589,417]);
     }
     assert.deepStrictEqual(seen,{turn:90,branch:41,roundabout:13,destination:5});
     console.log('PASS',guideChecks,'two-line symbol heights across recorded guidance and all scales');
@@ -443,6 +466,8 @@ function layout(){
                 return out;
             }
             const data=ink(l), etaPixels=ink(ep);
+            assert(ep.rect.y>=415 && ep.rect.y+Math.min(...etaPixels.map(p=>p.y))>=417,
+                'trip ink below BMW underline '+size);
             assert(etaPixels.every(p=>p.blue-p.red<16),'no blue arrival');
             const right=pts=>Math.max(...pts.map(p=>p.x));
             const bottom=pts=>Math.max(...pts.map(p=>p.y));
@@ -463,6 +488,21 @@ function layout(){
             assert(l.rect.y+bottom(streetInk)<314 && l.rect.y+bottom(streetInk)>277);
             assert(text.every(p=>p.blue-p.red<16),'white text and units');
             for (const group of [top,streetInk]) assert.strictEqual(l.rect.x+right(group),694,'align '+[dir,name,size]);
+            // Black plates use their rim for alignment. Very faint drop
+            // shadows do not count. Check actual raster ink independently.
+            paint(validate({mapHostMode:'fullview_dials',turnCardScale:size,etaPillScale:size,
+                turnCardPlate:'glass',etaPillPlate:'glass',wideAlign:'right'}));
+            const framed = [renderer.layers.guidance_turn_card,renderer.layers.eta_pill];
+            assert(framed[1].rect.y>=415 && framed[1].rect.y<=417,'plate below BMW underline '+size);
+            const ends = framed.map(layer=>{
+                let rim=-1;
+                const cv=layer.cv;
+                for(let i=3;i<cv.d.length;i+=4) if(cv.d[i]>=160) rim=Math.max(rim,((i-3)/4)%cv.w);
+                assert.strictEqual(layer.rect.x+rim,694,'dark plate vs h '+[name,dir,size]);
+                return layer.rect.x+right(ink(layer));
+            });
+            assert(ends[0]<694 && ends[0]>670 && Math.abs(ends[0]-ends[1])<=1,
+                'framed text inset '+[name,dir,size,ends]);
             checks++;
         }
     }
@@ -532,7 +572,7 @@ function layout(){
         const a = validate({mapHostMode:'fullview_dials',etaPillScale:scale,etaPillNudgeY:offset,clusterNudgeY:offset,etaPillNudgeX:offset});
         paint(a);
         const pill=renderer.layers.eta_pill.rect;
-        assert(pill.y>=406 && pill.y+pill.h<=530 && pill.x+pill.w<=888 && pill.x>=386);
+        assert(pill.y>=414 && pill.y+pill.h<=530 && pill.x+pill.w<=888 && pill.x>=386);
         paint(Object.assign({},a,{instruments:true,gearDisplay:'below_speed'}));
         const top=renderer.layers.eta_pill.rect;
         assert.deepStrictEqual(top,pill,'unchanged trip geometry when showing readings');
@@ -697,6 +737,7 @@ async function run(){
     });
     await alternate();
     await speed();
+    await speed(false);
     await prioritySignals();
     await notificationsOnly();
     upstream();

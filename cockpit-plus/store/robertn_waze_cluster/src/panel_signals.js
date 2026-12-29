@@ -1575,8 +1575,14 @@ class SignalHub {
 
         watch('de.bmw.infotainment.vehicle.Vehicle2', {
             statusCarSpeed2: (v) => {
-                const raw = v && v.speedVehicleCentreOfGravity;
-                const val = v && Number.isInteger(raw) && raw >= 0 && raw <= 400 * 64 ? sc('speed', raw) : null;
+                // Some Vehicle2 bindings wrap the getter's named result.
+                // Never infer a stop from a missing or ambiguous speed.
+                const wrapped = v && Object.prototype.hasOwnProperty.call(v,'statusCarSpeed2');
+                const sample = wrapped ? v.statusCarSpeed2 : v;
+                const raw = sample && sample.speedVehicleCentreOfGravity;
+                const valid = sample && typeof sample === 'object' && !Array.isArray(sample) &&
+                    (!wrapped || !Object.prototype.hasOwnProperty.call(v,'speedVehicleCentreOfGravity'));
+                const val = valid && Number.isInteger(raw) && raw >= 0 && raw <= 400 * 64 ? sc('speed', raw) : null;
                 if (typeof this.ctx.speed === 'function') this.ctx.speed(val);
                 if (val !== null) {
                     const prevSpd = this.live.speedKmh;

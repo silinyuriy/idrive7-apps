@@ -1,0 +1,27 @@
+--- garage_app.js
++++ garage_app.js
+@@ -1346,7 +1346,9 @@
+                 left ? 'Автомобиль закрыт.' : comfort ? 'Подсветкой управляет Comfort.' :
+                 !lights ? 'Подключаемся к блоку подсветки…' :
+                 !g30Ready() ? 'Ищем 19 модулей подсветки G30…' :
+-                lights.error ? 'Нет подтверждения от блока подсветки.' :
++                (restorePending || lights._starting || lights._startPending) && lights.startNote ? lights.startNote :
++                lights.error && /TEMPORARILY_NOT_ACCEPTED|BUSY/i.test(lights.error) ? 'Канал BDC занят. Цвет не подтверждён.' :
++                lights.error ? 'Нет подтверждения от блока подсветки.' :
+                 lights.startNote || 'Проверяем подсветку…');
+             const p = presets[V.preset] || presets[0];
+             const beatF = V.playAt != null || !armed() ? ((t - (V.playAt || t0)) / PF.msOf(p, store)) % PF.BEATS : 0, beat = Math.floor(beatF);
+--- pages.js
++++ pages.js
+@@ -212,7 +212,10 @@
+         const a = v.ambient || {};
+         if (a.comfort) return ['The Comfort tool colours the cabin. Turn its ambient light off to use this.', C.red];
+         if (a.looking && !a.n) return ['Looking for the car\'s ambient lights...', C.dim];
+-        if (a.error) return ['The car did not take the colour: ' + plainErr(a.error), C.amber];
++        // The G30 pane already reports the current result or a scheduled
++        // retry. Never promise another attempt for a cancelled selection.
++        if (a.error && v.schemesOpen && v.start && v.start.pending && v.start.note) return null;
++        if (a.error) return ['The car did not take the colour: ' + plainErr(a.error), C.amber];
+         if (a.hung && a.state !== 'none') return ['The car did not answer when the colour of its light was read. Look again tries once more.', C.amber];
+         if (a.state === 'none') return ['The car\'s ambient lights did not answer. Lights asks again every 2 minutes.', C.amber];
+         // blind (lights.js _tryBlind): the body module took a test write but never said which lights it has, so nothing

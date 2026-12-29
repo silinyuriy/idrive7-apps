@@ -296,7 +296,7 @@ private:
     int atlas_quad_ = 0, block_quad_ = 0;
     VideoEdge edge_;
     int edge_fx_[2] = {0, 0};
-    int edge_quad_[2][2] = {{0, 0}, {0, 0}};   /* [atlas, blocks][top, bottom] */
+    int edge_quad_[2][2] = {{0, 0}, {0, 0}};   /* [atlas, blocks][top, bottom] or G30 centre in slot 0 */
     Rect edge_at_;                               /* the rect they were made for */
     void make_edge_quads();
     void drop_edge_quads();

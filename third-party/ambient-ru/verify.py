@@ -77,6 +77,7 @@ def verify(out, root, node, source):
     subprocess.run([node, HERE / 'test_zones.js', root / 'szs_ambient'], check=True, timeout=15)
     subprocess.run([node, HERE / 'test_cabin.js', root / 'szs_ambient'], check=True, timeout=15)
     subprocess.run([node, HERE / 'test_lights_g30.js', root / 'p96_lights'], check=True, timeout=15)
+    subprocess.run([node, HERE / 'test_g30_stage.js', root / 'p96_lights'], check=True, timeout=45)
     subprocess.run([node, HERE / 'test_lights_start.js', root / 'p96_lights'], check=True, timeout=90)
     subprocess.run([node, HERE / 'test_lights_doors.js', root / 'p96_lights'], check=True, timeout=45)
     subprocess.run([node, HERE / 'test_lights_park.js', root / 'p96_lights'], check=True, timeout=15)

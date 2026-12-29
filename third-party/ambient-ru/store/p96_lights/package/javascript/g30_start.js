@@ -388,6 +388,14 @@ async function attempt(out, hold) {
     let intact = false, verified = null, zeroOnly = null, pairedLive = null;
     let maintaining = false, checkingLive = false, touched = false, trayOnly = true, darkAt = null, revealed = false;
     let profile = test || learn ? null : out.startCalibration, phase = 'Блок';
+    // A queued read can lose its entire slot to another client. Return it
+    // to the normal scheduler only before any write or live safety check.
+    const expiredCheck = () => {
+        const error = new Error(phase + '. Истекло время проверки.');
+        if (group && out.autoStart && !test && !touched && !checkingLive && phase === 'Блок')
+            error.wait = 'probe';
+        throw error;
+    };
     const valid = () => {
         if (out._stopped || out.held || out._startId !== token || out.scene !== scene ||
             out._release.length || out._cmds.length || out._moving(50, p.entry) || out._own.size ||
@@ -398,7 +406,7 @@ async function attempt(out, hold) {
         if (reason) throw Object.assign(new Error(reason), {wait:'gate'});
         const t = out.now();
         if (t < start || t - start > 45000 || (darkAt !== null && !revealed && t - darkAt > MAX_DARK_MS))
-            fail(phase + '. Истекло время проверки.');
+            expiredCheck();
     };
     out._starting = true;
     try {
@@ -411,6 +419,8 @@ async function attempt(out, hold) {
                     valid();
                 }
             };
+            let checkedMissing = false;
+            const staged = new Map();
             const exchange = async (sid, data, settling) => {
                 const write = sid === 0x2e;
                 // A cached layout still needs a fresh inventory. The first
@@ -426,15 +436,19 @@ async function attempt(out, hold) {
                     // Deduct only time actually spent on previous reads.
                     const until = darkAt !== null && !revealed ? darkAt + MAX_DARK_MS : Infinity;
                     const budget = Math.min(start + 45000, until - (write ? 0 : WRITE_MS)) - out.now();
-                    if (budget < 100) fail(phase + '. Истекло время проверки.');
+                    if (budget < 100) expiredCheck();
                     const quickCheck = sid === 0x19 || (settling && touched);
-                    const timeout = Math.min(budget, write ? WRITE_MS : quickCheck ? 1800 : probe ? 12000 : 6000);
-                    let r;
+                    const timeout = Math.min(budget, write ? WRITE_MS : quickCheck ? 1800 :
+                        wakingUp ? 3500 : probe ? 12000 : 6000);
+                    let r, refused = false, pending = false, threw = false;
                     try {
                         r = await physical(Lin.BDC, sid, data, timeout,
                             u => ok(u, sid, data) || (u[0] === 0x7f && u[1] === sid),
-                            { urgent:true, maxRetries:0, pendingTimeoutMs:timeout, callTimeoutMs:timeout, hardTimeoutMs:timeout });
+                            { urgent:true, maxRetries:0, pendingTimeoutMs:timeout, callTimeoutMs:timeout,
+                                hardTimeoutMs:timeout, onPending:() => { pending = true; } });
                     } catch (e) {
+                        threw = true;
+                        refused = /^transport refused: (?:APP_REQUEST_TEMPORARILY_NOT_ACCEPTED|BUSY)$/.test(e && e.message);
                         out.log.warn('lights: G30 ' + phase + ' ' + String(e && e.message || e).slice(0,100));
                         r = null;
                     }
@@ -443,6 +457,16 @@ async function attempt(out, hold) {
                     const preflight = !touched && sid === 0x22 && group && out.autoStart && !test;
                     const incomplete = positive && (wakingUp || preflight) && waking(data, r, p.all);
                     const nrc = r && r[0] === 0x7f && r[1] === sid && r[2];
+                    // Only a transport refusal *before acceptance* is safe to
+                    // retry. A missing echo, a pending reply and an ECU error
+                    // never cause a second submission. Recheck ownership in pause.
+                    const staging = write && group && out.autoStart && !test && darkAt !== null &&
+                        !revealed && data[3] === 1 && data[4] === 0;
+                    if (staging && refused && !pending && pass < 2 && budget > 2 * WRITE_MS + 500) {
+                        status(out, 'Канал занят. Ждём освобождения…');
+                        await pause(120 * (pass + 1));
+                        continue;
+                    }
                     if (probe && pass < waits.length && (!r || incomplete || nrc === 0x21 || nrc === 0x78) &&
                         out.now() - start + waits[pass] < 30000) {
                         status(out, phase + '. Повторное чтение…');
@@ -460,6 +484,29 @@ async function attempt(out, hold) {
                     if (positive) {
                         if (write) { out.writes++; out._times.push(out.now()); }
                         return r;
+                    }
+                    // The BDC can apply an addressed dark colour and lose
+                    // its echo. Prove the complete intermediate state twice.
+                    // Never infer success from darkness, a cached colour, a
+                    // broadcast or a later zone. Do not extend either deadline.
+                    if (staging && data[2] && !r && !threw && !pending && !checkedMissing &&
+                        !zeroOnly && !early && staged.has(0) && !staged.has(data[2]) &&
+                        G.accents.includes(data[2]) && !exact(data.slice(5,8),staged.get(0)) &&
+                        Math.min(until, start + 45000) - out.now() >= 4500) {
+                        checkedMissing = true;
+                        status(out, 'Зона ' + data[2] + '. Сверяем цвета всех 19 зон…');
+                        const expected = l => l.nad === data[2] ? data.slice(5,8) :
+                            staged.get(l.nad) || staged.get(0);
+                        for (let sample = 0; sample < 2; sample++) {
+                            await pause(100);
+                            const zones = inventory(await exchange(0x22, READ, true));
+                            const wrong = zones.find(l => l.bright !== 0 || !l.rgb.some(Boolean) ||
+                                !exact(l.rgb,expected(l)));
+                            if (wrong) fail('Подготовка. Не подтверждена зона ' + wrong.nad + '.');
+                        }
+                        out.log.info('lights: G30 зона ' + data[2] + ' подтверждена двумя чтениями без повтора записи.');
+                        out.writes++; out._times.push(out.now());
+                        return;
                     }
                     const label = write ? (data[2] ? 'Запись в зону ' + data[2] : 'Общая запись') : phase;
                     fail(label + (nrc ? '. Отказ BDC ' + nrc.toString(16).toUpperCase() + '.' :
@@ -579,6 +626,8 @@ async function attempt(out, hold) {
                 if (group) group.touched = true;
                 trayOnly = trayOnly && data[2] === TRAY && darkAt === null;
                 await exchange(0x2e, data);
+                if (darkAt !== null && !revealed && data[3] === 1 && !data[4])
+                    staged.set(data[2], data.slice(5,8));
             };
             // FF is deliberately confined to the two brightness-only steps.
             // Every RGB value elsewhere still goes through Lin's FE ceiling.
@@ -842,6 +891,9 @@ async function attempt(out, hold) {
                 }
                 if (after.bright !== a.bright || !sameSample(after,a,p,profile)) fail('Модуль консоли не сохранил цвет.');
             }
+            // Leave room for the whole dark stage and a live verification.
+            if (!touched && group && !test && out.autoStart && out.now() - start > 45000 - MAX_DARK_MS - 6000)
+                throw Object.assign(new Error('Повторим проверку блока до включения.'), {wait:'probe'});
             phase = 'Подготовка зон';
             status(out, 'Подготовка цветов при нулевой яркости…');
             darkAt = out.now();

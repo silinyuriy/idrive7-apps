@@ -932,31 +932,47 @@ texel. Both shaders evaluate the contour in panel pixels independently
 of this texture transform. In 2.9.1025 the G30 camera profile has sloping
 sides tangent to 42 px fillets centred at (960 ± 161.30, 94). The flat
 part ends at y=136 with a further 2 px margin. Below the two dial zeroes
-the edge follows the short tick tips at y=638. The bevel runs
-from approximately x=728 to x=752 on the left and is reflected about x=960 on the
+the edge follows the short tick tips at y=633. The bevel runs
+from approximately x=735 to x=752 on the left and is reflected about x=960 on the
 right. The centre meets the silver trim at y=622. There is no speed sign cutout.
 
-For mode 4 only, mask_feather=1 selects the wide frame. It exposes
-12 px of the stock bezel along the rim normal with 1.5 px of antialiasing.
-The stationary tick at 7 sets this inset. Near 1 and 30 the curve turns
-earlier to follow the tick tips. Neither RPM nor the OEM needle enters the mask.
-It does not overwrite factory graphics with black. Values 28 through
-160 retain the feathered edge and meet the same bottom contour.
-Both dials and the middle use one colour curve. Saturated yellow near
-the lower centre retains the colour of the phone's position marker.
-The same fixed contrast limit protects white dial strokes for every
-phone palette. No theme detection or phone brightness change is used.
-Only mode 4 uses MAX blending on both atlas and packed video quads (2.9.1020).
-This does not change BMW scene order. With the dials already in the
-destination, MAX retains bright digits over a bounded map colour and
-replaces dark dial shading. Fade both RGB and alpha since MAX ignores
-blend factors. Recreate both quads when entering or leaving this mode.
+In 2.9.1028 both mode 4 paths share the same signed distance function.
+The reference inset at 7 and 270 is 12 px. The lower corners clear the
+fixed zero ticks. Smooth local offsets in panel pixels bring the contour
+out to the stationary tips at 30, 60, 150, 180 and 210 on the speedometer
+and at 1, 4 and 5 on the tachometer. Calibration is independent on each
+side. The centre, camera housing and both shelves are unchanged.
+The wide frame (mask_feather=1)
+has 1.5 px antialiasing. Other values select up to 5 px of smoothing.
+No speed, RPM, needle position or video sample enters the mask.
 
-A later source-over pass on a separate panel surface may still reveal
-the dial background. Use a uniform 22% source alpha and roll off bright
-neutral tones to about 0.434 at the readouts. Whether the panel and gauges share a
-framebuffer on a given head unit is unverified. The application adds
-no speed layer and the mask does not depend on speed data.
+Both paths compare bright details to the mean of the two darkest of
+four neighbours at a distance of 28 source pixels. The atlas samples
+the Y plane only. The motion path estimates contrast from nearby RGB565
+endpoints seven blocks away. Restore colour on high-contrast routes and
+turn arrows across the usable map, reserving contrast near the gauge
+readings and the lower status area. The amber marker keeps its gradient.
+There is no day or night switch. MAX ignores blend factors, so fade both
+RGB and alpha. Panel alpha remains 0.22 at full opacity for separate
+surface devices.
+
+In 2.9.1029 green and yellow route segments can also recover their
+source RGB in the gaps between dial readings. Both shaders reuse the
+same four neighbours. The largest absolute luma difference detects a
+bend even against a brighter road surface. Flat fields get no gain.
+For these colours the protected area follows the two sets of calibrated
+label boxes with a 16 px transition. Under a reading the luma ceiling
+remains in force without adding the blue-grey background floor to the
+ribbon. This changes neither the contour nor the alpha or blend mode.
+
+Both dials use a single MAX draw on the shared G30 framebuffer. The
+pre-pass in 2.9.1027 attenuated the factory silver tachometer sector
+between ticks as the needle moved. Removing it keeps the original
+midtones along the entire sweep, subject to the same per-channel
+maximum as on the speedometer. The renderer does not synthesize gauge
+pixels, read RPM, or require framebuffer fetch. Bright video can still
+outshine a dim gauge pixel. Devices using a separate surface ultimately
+depend on the panel compositor.
 
 A client that draws a target with layers only (a cluster theme on `panel`)
 hosts another target there with no scene file: `host` with `into`, the
