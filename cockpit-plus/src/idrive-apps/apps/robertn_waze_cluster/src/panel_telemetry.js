@@ -48,7 +48,6 @@ class PanelReaders {
         function lost(a) {
             if (!valid(a)) return;
             release();
-            if (options && options.onLost) options.onLost();
             retry = setTimeout(connect, priority || names.includes('statusCarSpeed2') ? 1100 : 30000);
         }
         async function listen(a, n, backoff = 1100) {
@@ -66,11 +65,9 @@ class PanelReaders {
                 if (busy || !valid(a)) return;
                 busy = true;
                 const since = rev;
-                const current = options && options.generation;
-                const generation = current && current();
                 get(a, n).then(v => {
                     busy = false;
-                    if (rev === since && (!current || generation === current())) update(v);
+                    if (rev === since) update(v);
                 }, () => {
                     busy = false;
                     if (rev === since && ++missed >= 3 && (speed || !subscribed || priority) &&
@@ -136,30 +133,13 @@ const VIEWS = ['AUS', 'TAFELANSICHT', 'KARTENANSICHT', 'FAHRZEUGUMGEBUNG'];
 const CONDITIONS = { PARKEN_BN_NIO:1, PARKEN_BN_IO:2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG:3,
     WOHNEN:5, PRUEFEN_ANALYSE_DIAGNOSE:7, FAHRBEREITSCHAFT_HERSTELLEN:8,
     FAHREN:10, FAHRBEREITSCHAFT_BEENDEN:12 };
-const BOOT = ['statusContactBootLid', 'statusContactBootLid2', 'statusContactRearScreenLocal'];
-const SWITCHES = ['DRD','PSD','DRDR','PSDR'].map(k => 'statusDoorSwitch' + k).concat(BOOT);
-// FES is read every 2 s even if subscribed. Never infer Comfort from a
-// missing response, the instrument theme, or a previous ignition cycle.
-const MODE_FRESH_MS = 5500;
-function contactOpen(raw) {
-    if (raw === true || raw === 1 || raw === '1') return true;
-    if (raw === false || raw === 0 || raw === '0') return false;
-    if (typeof raw !== 'string') return null;
-    const value = raw.trim().toUpperCase();
-    if (/(?:^|_)(NOT|NICHT)_/.test(value)) return null;
-    if (/(?:^|_)(OFFEN|GEOEFFNET|OPEN|OPENED|AUF)$/.test(value)) return true;
-    if (/(?:^|_)(GESCHLOSSEN|CLOSED|ZU)$/.test(value)) return false;
-    return null;
-}
-
+const SWITCHES = ['DRD','PSD','DRDR','PSDR'].map(k => 'statusDoorSwitch' + k);
 class PanelPriority {
     constructor(route, refresh, now) {
         this.now = now || mono;
         this.readers = new PanelReaders(route, false);
         this.refresh = refresh;
-        this.contacts = new Set();
-        this.modeAt = -Infinity;
-        this.cycle = 0;
+        this.doors = new Set();
         this.until = 0;
         this.primaryAt = -Infinity;
     }
@@ -167,12 +147,9 @@ class PanelPriority {
         const route = this.readers.route;
         if (!route.builders || !route.builders.buildTypedProxy) return;
         // A short quiet period covers an already running application at wake.
+        // Unsupported optional properties must not prevent use on older units.
         this.until = this.now() + 2100;
-        const read = (iface, fields, opts) => this.readers.watch('de.bmw.' + iface, '1', fields, null,
-            Object.assign({priority:true}, opts));
-        read('infotainment.drivingexcitement.FES', {
-            statusFESVehicleDynamicSwitchHMI: v => this.mode(v)
-        }, {onLost: () => this.mode(null), generation: () => this.cycle});
+        const read = (iface, fields) => this.readers.watch('de.bmw.' + iface, '1', fields, null, {priority:true});
         read('infotainment.KombiIF', { statusConfigurationKombi5: v => this.view(v) });
         read('body.DoorsWindowsRoofMirrors', { CentralLockingSystemAndPanelStatus: v => this.door(v) });
         read('infrastructure.VehicleCondition', {
@@ -191,41 +168,16 @@ class PanelPriority {
         this.selection = n;
         this.refresh();
     }
-    mode(v) {
-        const raw = v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v;
-        const value = typeof raw === 'string' ? raw.trim().toUpperCase() : raw;
-        const before = this.modeReason();
-        // BMW wire enum 4 only. Plus (5), Individual (6) and Adaptive (10)
-        // are independent modes even on a cluster with identical dials.
-        this.comfort = value === 4 || value === '4' || value === 'COMFORT';
-        const code = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
-        const valid = typeof code === 'string' ? !!code && code !== 'SIGNAL_UNBEFUELLT'
-            : Number.isInteger(code) && code > 0 && code < 61;
-        this.modeAt = valid ? this.now() : -Infinity;
-        if (before !== this.modeReason()) this.refresh();
-    }
-    modeReason() {
-        const age = this.now() - this.modeAt;
-        if (age < 0 || age >= MODE_FRESH_MS) return 'modeUnknown';
-        return this.comfort ? '' : 'driveMode';
-    }
-    contactReason() {
-        if (BOOT.some(k => this.contacts.has(k))) return 'trunk';
-        return this.contacts.size ? 'door' : '';
-    }
     door(v) {
         if (!v) return;
-        // The notifier can send a partial update. Neither a lock command,
-        // another closed contact nor an unfilled signal clears an open lid.
-        const before = this.contactReason();
+        const wasOpen = this.doors.size > 0;
         SWITCHES.forEach(k => {
-            const open = contactOpen(v[k]);
-            if (open === true) this.contacts.add(k);
-            if (open === false) this.contacts.delete(k);
+            const raw = v[k];
+            if (raw === 1 || raw === true || raw === '1' || typeof raw === 'string' && /(?:^|_)OFFEN$/.test(raw)) this.doors.add(k);
+            if (raw === 0 || raw === false || raw === '0' || typeof raw === 'string' && /(?:^|_)(GESCHLOSSEN|ZU)$/.test(raw)) this.doors.delete(k);
         });
-        const after = this.contactReason();
-        if (before === after) return;
-        if (!after) this.hold(1250);
+        if (wasOpen === (this.doors.size > 0)) return;
+        if (wasOpen) this.hold(1250);
         this.refresh();
     }
     condition(v, primary) {
@@ -244,21 +196,14 @@ class PanelPriority {
         if (n === this.power) return;
         const old = this.power;
         this.power = n;
-        const active = n === 7 || n === 10;
-        if (!active || (old !== undefined && old !== 10 && old !== 7)) {
-            // Discard even a successful FES getter started before wake.
-            this.cycle++;
-            this.modeAt = -Infinity;
-            if (active) this.hold(2100);
-        }
+        if ((n === 7 || n === 10) && old !== undefined && old !== 10 && old !== 7) this.hold(2100);
         this.refresh();
     }
     reason() {
-        const contact = this.contactReason();
-        if (contact) return contact;
+        if (this.doors.size) return 'door';
         if (this.selection !== undefined && this.selection !== 2) return 'bmwView';
         if ([1,2,3,5,8,12].includes(this.power)) return 'vehicle';
-        return this.now() < this.until ? 'starting' : this.modeReason();
+        return this.now() < this.until ? 'starting' : '';
     }
     close() { this.readers.close(); }
 }

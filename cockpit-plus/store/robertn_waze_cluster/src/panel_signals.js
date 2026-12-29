@@ -108,6 +108,23 @@ function selectionOf(x) {
     return undefined;
 }
 
+function driveModeOf(raw) {
+    let v = raw;
+    if (typeof v === 'string' && /^\d+$/.test(v.trim())) v = Number(v.trim());
+    if (typeof v === 'number') {
+        if (v >= 1 && v <= 3) return 'sport';
+        if (v >= 7 && v <= 9) return 'eco';
+        if ((v >= 4 && v <= 6) || v === 10) return 'comfort';
+        return null;
+    }
+    if (typeof v !== 'string') return null;
+    const u = v.trim().toUpperCase();
+    if (u.indexOf('SPORT') === 0) return 'sport';
+    if (u.indexOf('ECO') === 0) return 'eco';
+    if (u.indexOf('COMFORT') === 0 || u.indexOf('ADAPTIVE') === 0) return 'comfort';
+    return null;
+}
+
 function pad2(n) {
     const v = Math.max(0, Math.min(99, Math.round(n)));
     return v < 10 ? ('0' + v) : String(v);
@@ -1655,6 +1672,10 @@ class SignalHub {
         });
 
         watch('de.bmw.infotainment.drivingexcitement.FES', {
+            statusFESVehicleDynamicSwitchHMI: (v) => {
+                const m = driveModeOf(v && v.actualValueModeDrivingExperience);
+                if (m) { this.live.driveMode = m; markReal(); }
+            },
             statusSwitchDriveDynamicSport2: (v) => {
                 const b = sc('boost', v && v.displayBoostPressure);
                 if (b !== null) { this.live.boostBar = b; this.live.boostT = Date.now(); markReal(); }
@@ -2586,6 +2607,7 @@ class SignalHub {
             bcAvgSpeedKmh: avgSpdVal,
             probeRemainingSec,
             probeSavedPath: this.probe.savedPath,
+            driveMode: l.driveMode || 'comfort',
             ambientC: l.ambientC !== undefined ? l.ambientC : null,
             cabinTempC: l.cabinTempC !== undefined ? l.cabinTempC : null,
             cabinHvacMode: resolveHvacMode(this.hvacState, l.cabinTempC),

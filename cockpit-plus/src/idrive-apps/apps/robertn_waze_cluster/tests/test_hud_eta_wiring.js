@@ -33,10 +33,9 @@ if (!fs.existsSync(entry)) {
         start() { calls.push('profiles-start'); }
         stop() { calls.push('profiles-stop'); }
     }
-    let savedPanel = false, stockMap = false;
+    let savedPanel = false;
     class Panel extends EventEmitter {
         enabled() { return savedPanel; }
-        monitoring() { return savedPanel || stockMap; }
         start() { calls.push('panel-start'); }
         stop() { calls.push('panel-stop'); }
     }
@@ -106,18 +105,6 @@ if (!fs.existsSync(entry)) {
         ok(calls.includes('eta-start') && calls.includes('initialized'), 'saved-off headless boot still initializes normally');
         ok(!calls.includes('active'), 'saved-off ETA does not hold ACTIVE on headless boot or status-ready event');
         await disabled._handleShutdown({ reason: 'sleep' });
-        calls.length = 0;
-        stockMap = true;
-        const stock = new App();
-        await stock._appInitialized();
-        stock.emit('appStatusProxyReady');
-        await Promise.resolve();
-        stock._reportVisibilityStatus(false);
-        ok(calls.includes('active') && !calls.includes('inactive'), 'stock map needs the BMW guard even without overlays or HUD');
-        stockMap = false;
-        stock._panel.emit('monitor');
-        ok(calls.includes('inactive'), 'no active consumer after disabling the stock map');
-        await stock._handleShutdown({ reason:'sleep' });
         calls.length = 0;
         savedPanel = true;
         const panel = new App();

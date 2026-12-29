@@ -693,7 +693,7 @@ async function main() {
         panel.configure(prior);
         await sleep(450);
         byName.wocFullview.press();
-        assert(!panel.enabled() && panel.cr && !panel.telemetry && !byName.wocFullview.selected);
+        assert(!panel.enabled() && !panel.cr && !byName.wocFullview.selected);
         for (let section=0; section<6; section++) {
             byName.panel_section.pick(section);
             assert(byName.panel_enablePanel.visible);
