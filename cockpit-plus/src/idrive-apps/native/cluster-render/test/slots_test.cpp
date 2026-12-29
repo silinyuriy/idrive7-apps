@@ -89,8 +89,8 @@
  * asked for again yield_ms after they go, never for a row listed unmapped
  * or free; a pop-up in 0x321 left alone with hud_yield_slots = 0x322;
  * never to route guidance (BMW's, in its own
- * slot or a yield slot, and the turn box); to nothing while a layer has
- * yield false, and asked for again at once when one sets it while waiting.
+ * slot or a yield slot, and the turn box). Lists and calls have
+ * priority even with yield false.
  * Kept through a lock, with a port that keeps fetched scenes: a shown or
  * parked target (map, panel, HUD, guide hold) lost to a lock, or refused
  * or unmapped with no map status in a locked slot, is kept: nothing
@@ -4104,6 +4104,30 @@ static void keep_panel_and_hud()
     r.m.on_shown(kPanelScene, r.now);
     ok("hud: shown, nothing resent", r.state(2) == TargetState::Shown && r.scenes.resends == 0);
 
+    // A BMW menu can appear in the report that unlocks our HUD slot.
+    // The usual fast remap from on_slots runs before the next tick.
+    KeepRig menu;
+    menu.m.want(2, true, true, true, false);
+    menu.m.tick(menu.now);
+    menu.rows(kHudSlot, 2, {{kPanelScene, 1}});
+    menu.m.on_shown(kPanelScene, menu.now);
+    menu.run(5000);
+    menu.rows(kHudSlot, 0, {{kPanelScene, 1}});
+    menu.m.on_lost(kPanelScene, "unmapped", menu.now);
+    menu.run(1200);
+    ok("phone menu: scene kept during lock", menu.m.kept(2));
+    SlotInfo open, free;
+    open.slot = 0x322; open.content = 0x01000251; open.status = 2; open.map_status = 1;
+    free.slot = kHudSlot; free.content = kPanelScene; free.status = 1; free.map_status = 0;
+    calls.clear();
+    menu.m.on_slots({free, open}, menu.now);
+    menu.run(400);
+    ok("phone menu: no fast remap on simultaneous unlock and list open",
+       !has(joined(), "remap hud") && menu.state(2) == TargetState::Waiting);
+    menu.slot(0x322, 1, 0);
+    menu.run(3000);
+    ok("phone menu: HUD requested again after close", has(joined(), "request hud"));
+
     KeepRig p;   /* the panel parked behind other content when the lock comes */
     p.m.want(1, true, false);
     p.m.tick(p.now);
@@ -5431,7 +5455,7 @@ int main()
          * way to an app's pop-up in 0x321 and a list in 0x322, is not asked for while they show, and comes back
          * yield_ms after they go; a row in 0x321 listed unmapped, or the slot free, leaves it shown; never to route
          * guidance, BMW's (0x01000210, in its own slot or one it gives way to) or the turn box (0x01000310); and
-         * not at all while a layer has yield false */
+         * only to lists and calls while a layer has yield false */
         TargetSpec hud5;
         FakePort port5;
         FakeScenes scenes5;
@@ -5504,22 +5528,149 @@ int main()
            m5.status(0).state == TargetState::Shown && joined().find("release hud") == std::string::npos);
         row(0x322, 1, 0x01000211, 0);
 
-        yield = false;                          /* a layer keeps it shown */
-        run(20);
-        row(0x322, 2, 0x01000251, 1);
-        run(3000);
-        ok("keep shown: a list leaves the HUD map shown",
-           m5.status(0).state == TargetState::Shown && joined().find("release hud") == std::string::npos);
-        yield = true;
-        run(50);
-        ok("keep shown off: the list showing releases it", m5.status(0).state == TargetState::Waiting &&
-                                                                 joined().find("release hud") != std::string::npos);
-        row(kHudSlot, 1, 0, 0);
-        calls.clear();
         yield = false;
+        run(20);
+        row(0x321, 2, 0x01000600, 1);
+        run(2000);
+        ok("keep shown: ordinary pop-ups still respect the choice", m5.status(0).state == TargetState::Shown);
+        row(0x321, 1, 0, 0);
+        // Two separate presses, without a phone-state event. Include a
+        // partial unrelated report, a preference change and a second open.
+        for (int press = 0; press < 2; ++press) {
+            calls.clear();
+            row(0x322, 2, 0x01000251, press + 1);
+            run(340);
+            ok("call list: no HUD map at 340 ms", m5.status(0).state == TargetState::Waiting &&
+               joined().find("release hud") != std::string::npos);
+            row(kHudSlot, 1, 0, 0);
+            calls.clear();
+            yield = true;
+            run(100);
+            yield = false;
+            row(0x330, 2, 0x01000210, 1);
+            run(8000);
+            ok("call list: no retry until closed", joined().find("request hud") == std::string::npos);
+            row(0x322, 1, 0, 0);
+            run(1400);
+            ok("call list: grace even with yield zero", joined().find("request hud") == std::string::npos);
+            ok("call list: returns afterwards", shown_again());
+        }
+        calls.clear();
+        row(0x322, 2, 0x01000251, 1);
+        row(0x322, 1, 0, 0);
+        run(300);
+        row(0x202, 2, 0x01000351, 1);
+        run(4000);
+        ok("coalesced open/close and migration: keep yielding", m5.status(0).state == TargetState::Waiting &&
+           joined().find("request hud") == std::string::npos);
+        row(0x202, 1, 0, 0);
+        run(1400);
+        ok("migrated list closed: normal return", shown_again());
+        calls.clear();
+        m5.phone_phase(PhonePhase::Pending);
+        run(250);
+        row(0x321, 2, 0x01000600, 1);
+        run(6000);
+        ok("incoming call has priority before and during the BMW pop-up", m5.status(0).state == TargetState::Waiting &&
+           joined().find("request hud") == std::string::npos);
+        row(0x321, 1, 0, 0);
+        m5.phone_phase(PhonePhase::Idle);
+        ok("declined call: returns", shown_again());
+
+        // With normal pop-up yielding, BMW may leave the very same card
+        // mapped after the telephony service already reports an answer.
+        yield = true;
+        m5.phone_phase(PhonePhase::Pending);
         run(50);
-        ok("keep shown on while it waits: asked for again at once, the list still showing",
+        row(kHudSlot, 1, 0, 0);
+        row(0x321, 2, 0x01000600, 1);
+        run(300);
+        m5.phone_phase(PhonePhase::Connected);
+        calls.clear();
+        run(300);
+        ok("connected: HUD requested while the old card is still mapped",
            joined().find("request hud") != std::string::npos);
+        ok("connected: same card no longer hides map", shown_again());
+        m5.phone_phase(PhonePhase::Pending);
+        run(300);
+        ok("call waiting: shared surface takes priority again", m5.status(0).state == TargetState::Waiting);
+        row(kHudSlot, 1, 0, 0);
+        m5.phone_phase(PhonePhase::Connected);
+        ok("call waiting: answer returns the map on the unchanged surface", shown_again());
+        row(0x330, 2, 0x01000210, 1);
+        row(0x321, 2, 0x01000600, 1);
+        run(3000);
+        ok("connected: identical and partial reports leave the map shown",
+           m5.status(0).state == TargetState::Shown);
+        row(0x321, 1, 0, 0);
+        row(0x321, 2, 0x01000600, 1);
+        run(100);
+        ok("connected: a new notification in the same slot takes priority",
+           m5.status(0).state == TargetState::Waiting);
+        row(kHudSlot, 1, 0, 0);
+        row(0x321, 1, 0, 0);
+        run(1600);
+        ok("connected: normal notification grace still works", shown_again());
+        row(0x321, 2, 0x01000600, 1);
+        run(50);
+        m5.phone_phase(PhonePhase::Pending);
+        run(100);
+        m5.phone_phase(PhonePhase::Connected);
+        run(2200);
+        ok("connected: unrelated popup mapped before the call stays protected",
+           m5.status(0).state == TargetState::Waiting);
+        row(0x321, 1, 0, 0);
+        run(1600);
+        ok("connected: returns after a pre-existing notification", shown_again());
+        m5.phone_phase(PhonePhase::Pending);
+        run(100);
+        row(0x321, 2, 0x01000600, 2);
+        m5.phone_phase(PhonePhase::Connected);
+        ok("connected: second call also restores the map", shown_again());
+        row(0x322, 2, 0x01000251, 1);
+        run(50);
+        ok("connected: manual menu has priority over the map",
+           m5.status(0).state == TargetState::Waiting);
+        row(0x322, 1, 0, 0);
+        run(1700);
+        ok("connected: closing manual menu restores map", shown_again());
+        m5.phone_phase(PhonePhase::Idle);
+        run(50);
+        ok("lease cleared: no persistent exemption for shared popup",
+           m5.status(0).state == TargetState::Waiting);
+    }
+    {
+        for (bool panel : {false,true}) {
+            TargetSpec t;
+            t.name = panel ? "panel" : "hud";
+            t.slot = panel ? 0x203 : 0x373;
+            t.scene_id = panel ? 0x010004f8 : kPanelScene;
+            t.width = panel ? 1920 : 480;
+            t.height = panel ? 720 : 240;
+            FakePort port;
+            FakeScenes scenes;
+            SlotManager m{&port, &scenes};
+            m.add(t);
+            m.want(0, true, true, true, false);
+            SlotInfo info;
+            info.slot = panel ? 0x202 : 0x372;
+            info.status = 2;
+            info.content = panel ? 0x01000310 : 0x01000210;
+            info.map_status = 1;
+            m.on_slots({info},100000);
+            m.tick(100010);
+            m.on_shown(t.scene_id,100020);
+            ok("guidance is not a list", m.status(0).state == TargetState::Shown);
+            info.content = panel ? 0x01000351 : 0x01000251;
+            m.on_slots({info},100030);
+            m.tick(100040);
+            ok(panel ? "cluster list protected" : "F-series list protected", m.status(0).state == TargetState::Waiting);
+            m.on_availability(false,100060);
+            m.on_availability(true,100070);
+            m.tick(106000);
+            m.tick(106020);
+            ok("old list discarded on reconnect", m.status(0).state == TargetState::Acquiring);
+        }
     }
     {
         /* hud_yield_slots = 0x322 in the local conf: a call's pop-up in 0x321 leaves the HUD map shown, a list in

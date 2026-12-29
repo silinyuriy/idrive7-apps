@@ -1222,12 +1222,7 @@ class OverlayRenderer {
         this._standbyRescueActive = false;
         this.standbyRescue = false;
         const nativePanelReleased = Boolean(basePanelAvailable && !isOuterOnlyMode && isPureNativeMode);
-        const keepFull = rawMapMode === 'fullview_dials' && !s.tallPanel && this.hostingState === 'live';
-        const phoneCallYield = !keepFull && Boolean(t.callHoldActive || t.callActive);
-        const hudCallYield = Boolean(
-            t.callRinging ||
-            (typeof t.callEndedAt === 'number' && t.callEndedAt > 0 && now >= t.callEndedAt && (now - t.callEndedAt) < 2000)
-        );
+        const phoneCallYield = Boolean(t.callRinging);
         let panelAllowed = false;
         let showMapOverlay = false;
         if (wantCluster) {
@@ -1239,7 +1234,7 @@ class OverlayRenderer {
 
         let hudYieldedToNav = false;
         let hudYieldReason = '';
-        if (hudCallYield) {
+        if (phoneCallYield) {
             hudYieldedToNav = true;
             hudYieldReason = 'phone_call';
         } else if (hudNavMode === 'yield_route') {
@@ -1523,7 +1518,7 @@ class OverlayRenderer {
             isParked, isCharging, showBrakeRail, brakeHold,
             belowSpeedLine1, belowSpeedLine2, showBelowSpeed,
             iceChargeActive, iceChargeKw, iceChargeLit,
-            panelAllowed, phoneCallYield, hudCallYield,
+            panelAllowed, phoneCallYield, hudCallYield: phoneCallYield,
             showHud, showHudMain, showOwnHudNav, showHudRoad, showHudHeadway, hudHeadwayMode,
             showHvSocGauge, showCabinTemp,
             showClusterSpeed, showClusterTurnCard, showClusterEtaPill, showNativeMapTurnCard, showNativeMapEtaPill,

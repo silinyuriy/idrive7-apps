@@ -248,6 +248,93 @@ async function notificationsOnly() {
     console.log('PASS G30 subscription-only manifest, failed subscription, live backup, retry and cleanup');
 }
 
+async function phonePriority() {
+    let push, release, reads=0, next='IDLE';
+    const delayed=new Promise(resolve=>{release=resolve;});
+    const route={snapshot:()=>null,_native:fn=>Promise.resolve().then(fn),_within:p=>p,
+        builders:{buildTypedProxy:name=>{
+            const p={init(){},waitUntilAvailable(){},shutdown(){}};
+            if (name.endsWith('.ConnectivityAggregator')) p.aggregatedCallState={
+                subscribe(cb){ push=cb; return 6; },
+                unsubscribe(id){assert.strictEqual(id,6);},
+                getValue(){ return ++reads===1 ? delayed : next; }
+            };
+            return p;
+        }}};
+    const changes=[];
+    const t=new PanelTelemetry(route,null,validate({instruments:false}),log,()=>{
+        changes.push(t.hub.snapshot().callRinging);
+    });
+    function check(state,pending) {
+        const snap=t.hub.snapshot();
+        assert.strictEqual(snap.callState,state);
+        assert.strictEqual(snap.callRinging,pending);
+        assert.strictEqual(snap.callActive,state!==0);
+        assert.strictEqual(t.hub.callStatus().connected,state===2 || state===4);
+    }
+    t.start();
+    try {
+        for(let i=0;i<50 && !reads;i++) await wait(10);
+        assert.strictEqual(reads,1);
+        push({aggregatedCallState:'INCOMING'});
+        release('IDLE');
+        await wait(20);
+        assert.strictEqual(t.hub.callState,1,'an older getter cannot dismiss ringing');
+        check(1,true);
+        push({value:2}); push(null); push(0.25);
+        check(2,false);
+        push('HELD');
+        check(4,false);
+        next='INACTIVE'; // no hang-up notification
+        for(let i=0;i<40 && t.hub.callState;i++) await wait(50);
+        check(0,false);
+        assert.deepStrictEqual(changes,[true,false,false,false]);
+
+        // A slow getter started before acceptance must never reinstate
+        // ringing. A missed answer notification is recovered by the poll.
+        let resolveOld;
+        next=new Promise(resolve=>{resolveOld=resolve;});
+        const before=reads;
+        push('RINGING');
+        for(let i=0;i<40 && reads===before;i++) await wait(50);
+        assert(reads>before);
+        push('ACTIVE');
+        resolveOld('INCOMING');
+        await wait(20);
+        check(2,false);
+        push('DIALING');
+        next='CONNECTED';
+        for(let i=0;i<40 && t.hub.callState===3;i++) await wait(50);
+        check(2,false);
+        assert.deepStrictEqual(changes.slice(-4),[true,false,true,false]);
+        for (const [v,state,pending] of [
+            ['OUTGOING',3,true], ['CONNECTING',3,true], ['OUTGOING_CONNECTED',2,false],
+            ['CALL_WAITING',1,true], ['INCOMING_ANSWERED',2,false],
+            ['ON_HOLD',4,false], ['ACTIVE',2,false], ['DISCONNECTED',0,false],
+            [{state:'ALERTING'},1,true], ['REJECTED',0,false],
+            ['DIALING',3,true], ['NO_CALL',0,false], ['INCOMING',1,true],
+            ['INCOMING_CONNECTED',2,false], ['ACTIVE_CALL_WAITING',1,true],
+            ['INCOMING_UNANSWERED',0,false], ['IDLE',0,false]
+        ]) {
+            push(v);
+            check(state,pending);
+        }
+        for(const state of [1,3]) {
+            push(state);
+            const at=t.hub.callSampleAt;
+            assert(t.hub.snapshot(at+120000).callRinging);
+            assert(!t.hub.snapshot(at+120001).callRinging);
+            push(state);
+            check(state,true);
+            push(0);
+            check(0,false);
+        }
+    } finally { t.stop(); }
+    push('INCOMING');
+    assert.strictEqual(t.hub.callState,0);
+    console.log('PASS incoming/outgoing until answer, waiting, hold, rejection, missing hang-up and stale callback');
+}
+
 async function speed(instruments = true) {
     const observed = [];
     let now = 0, push, closed = 0, last;
@@ -343,6 +430,14 @@ function layout(){
             assert.notStrictEqual(name,'right_widget','right dial is reserved for BMW');
             assert(r.x>=0 && r.y>=0 && r.x+r.w<=1920 && r.y+r.h<=720, name+JSON.stringify(r));
         }
+    }
+    for (const state of [1,2,4,0,3,2,1,0]) {
+        panel.hub.callState=state;
+        paint(cfg);
+        const pending=state===1 || state===3;
+        assert.strictEqual(renderer.lastSummary.phoneCallYield,pending);
+        assert.strictEqual(renderer.lastSummary.hudCallYield,pending);
+        assert.strictEqual(renderer.lastSummary.panelAllowed,!pending);
     }
     const seen={};
     let guideChecks = 0;
@@ -736,6 +831,7 @@ async function run(){
         });
     });
     await alternate();
+    await phonePriority();
     await speed();
     await speed(false);
     await prioritySignals();

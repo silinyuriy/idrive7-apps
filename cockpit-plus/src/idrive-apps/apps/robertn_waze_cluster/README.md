@@ -32,6 +32,13 @@ Android Auto. The app's **Status** for each tells you.
 - The map shows whenever your phone sends it. The app doesn't need to be
   open.
 
+### What happens during a call?
+
+With panel guidance enabled, the incoming or outgoing call card takes
+priority on the cluster and HUD until BMW reports an answer or cancellation.
+The map stays up during a conversation or on hold. Manually opening the
+recent calls list still gives the list priority until BMW closes it.
+
 ### Do I need to press Patch or Remove patch?
 
 No. Leave them alone unless something is wrong.
@@ -86,8 +93,9 @@ The app is in the head unit's display language.
 - **HUD map:** what the HUD map is doing.
 - **Keep HUD map over BMW's pop-ups:** unticked (the default), the map steps
   aside while BMW's pop-ups and lists show on the HUD (calls, Traffic
-  Camera Information, the media source list). Ticked, it
-  stays.
+  Camera Information, the media source list). With this option enabled
+  on iDrive 7, ordinary notifications can still be covered. The shared
+  recent calls and media list and reported calls take priority.
 - **Size:** how wide the map is on the HUD.
 - **Move left / Move right / Move up / Move down** and **Centre:** where the
   map sits on the HUD.

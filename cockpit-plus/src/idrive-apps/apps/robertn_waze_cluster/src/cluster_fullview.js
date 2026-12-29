@@ -73,12 +73,13 @@ function expired(at, now, stopped) {
 
 // Only fixed reason codes, never a reply, destination, UID or street.
 function reportGap(owner, reason, now) {
-    if (!owner.log.info) return;
     if (!owner.gapTimes) owner.gapTimes = Object.create(null);
     const last = owner.gapTimes[reason];
     if (last !== undefined && now >= last && now - last < 4000) return;
     owner.gapTimes[reason] = now;
-    owner.log.info('Maps guidance: ' + reason);
+    if (reason === 'recheck turn' || reason === 'verify empty notification' || reason === 'recheck waypoints')
+        owner.emit('diagnostic','empty');
+    if (owner.log.info) owner.log.info('Maps guidance: ' + reason);
 }
 
 function clearFinal(item, rec) {
@@ -90,6 +91,14 @@ function clearFinal(item, rec) {
 // One read-only navigation subscription. Either consumer may be turned off
 // without interrupting the other or clearing its first CarPlay destination.
 class SharedRoute extends HudEtaRoute {
+    // At most one optional panel setup in the shared SDK queue. Never let
+    // a batch of proxy inits/retries overtake the next maneuver query.
+    _panelNative(fn) {
+        const run = () => this._native(fn);
+        const request = (this.panelQueue || Promise.resolve()).then(run,run);
+        this.panelQueue = request.catch(() => {});
+        return request;
+    }
     start() { this.hud = true; return super.start(); }
     stop() { this.hud = false; if (!this.panel) return super.stop(); }
     _selected() {
@@ -316,6 +325,26 @@ class SharedRoute extends HudEtaRoute {
         if (!hint && !core) return result;
         return result.then(value => {
             if (core && this._valid(rec,gen)) rec.retryingField = false;
+            // A missing value from a subscribed getter isn't a stop event.
+            // Verify once without publishing a heartbeat or extending a TTL.
+            // Real false/NONE, provider switches and notifications go through.
+            if (this.panel && (name === 'guidingProvider' ||
+                (src === 'carplay' && name === 'projectedGuidanceActive')) &&
+                this._valid(rec,gen) && this.tracker.epoch === epoch &&
+                (rec.revisions[name] || 0) === revision) {
+                const raw = fieldValue(name,value), last = rec.emptyIdentity;
+                const missing = raw == null || (typeof raw === 'object' &&
+                    !Array.isArray(raw) && Object.keys(raw).length === 0);
+                if (missing && this._selected() && this.snapshot() &&
+                    rec.subscriptions.some(sub => sub.field === field) &&
+                    !(last && last.gen === gen && last.epoch === epoch && last.revision === revision)) {
+                    rec.emptyIdentity = {gen,epoch,revision};
+                    rec.due = this.now();
+                    this.emit('diagnostic','empty');
+                    return SKIP_READ;
+                }
+                rec.emptyIdentity = null;
+            }
             return value;
         }, err => {
             if (!this._valid(rec,gen) || this.tracker.epoch !== epoch ||
@@ -326,11 +355,18 @@ class SharedRoute extends HudEtaRoute {
             // Do not fabricate a heartbeat or bypass waitUntilAvailable.
             if (rec.retryingField || !this.stopToken() || !this.snapshot() ||
                 !rec.subscriptions.some(sub => sub.field === field)) throw err;
+            this.emit('diagnostic','timeout');
             rec.retryingField = true;
             rec.due = this.now();
             reportGap(this, 'retry ' + src, rec.due);
             return SKIP_READ;
         });
+    }
+    _lost(rec) {
+        if (this.panel && this.running && this.tracker.current &&
+            ['carplay', 'guidance', 'projected'].includes(rec.service.source))
+            this.emit('diagnostic','timeout');
+        return super._lost(rec);
     }
     _read(rec) {
         if (this.running && rec.proxy && !rec.busy) {
@@ -466,8 +502,11 @@ class SharedRoute extends HudEtaRoute {
             if ((age >= 0 && age < TURN_MS) || this._sameParkedTurn(oldEpoch)) t.liveTurn = true;
         }
         super._receive(rec, name, value, epoch, notification);
-        if (this.panel && hadTrip && oldEpoch !== t.epoch)
+        if (this.panel && hadTrip && oldEpoch !== t.epoch) {
+            this.emit('diagnostic',source === 'projected' ? 'withdraw' :
+                source === 'guidance' ? 'provider' : stop && value === false ? 'stop' : 'active');
             reportGap(this, 'reset ' + source + (notification ? ' event' : ' read'), this.now());
+        }
         if (g && metadata && oldEpoch !== t.epoch && this._selected() && g.finalTrip && g.finalTrip.epoch === oldEpoch) {
             // Merely confirming metadata doesn't replace the phone trip.
             g.finalTrip.epoch = t.epoch;
@@ -515,8 +554,23 @@ const NAV_LAYERS = ['eta_pill','guidance_turn_card','map_turn_card','map_eta_pil
 const PAUSE = { target:'map', x:724, y:112, w:472, h:496, shown:false, hide:true };
 
 class FullViewClient extends ClusterRender {
+    trace(code) {
+        if (this.ready && this.mapsState) this._send({op:'maps_state',code});
+    }
+    callPriority(call) {
+        const code = call.pending ? 'call' : call.connected && this.mapsAnswer ? 'answered' : 'end';
+        const now = mono();
+        if (!this.ready || !this.mapsState ||
+            (this.phone === code && (code === 'end' || now - this.phoneAt < 1500))) return;
+        this.phone = code;
+        this.phoneAt = now;
+        this.trace(code);
+    }
     _event(ev) {
         if (ev.ev === 'hello') {
+            this.mapsState = ev.maps_state === 1;
+            this.mapsAnswer = ev.maps_answer === 1;
+            this.phone = 'end';
             this.mask = ev.host_mask === 1;
             // Versions 1 through 3 require different destination or source bounds.
             this.g30 = ev.host_g30 === 4;
@@ -568,6 +622,7 @@ function horizontal(v) {
 }
 
 class ClusterFullview extends EventEmitter {
+    trace(code) { if (this.cr) this.cr.trace(code); }
     constructor(opts) {
         super();
         this.route = opts.route;
@@ -704,7 +759,7 @@ class ClusterFullview extends EventEmitter {
         });
         if (prev) {
             sensor.hub.callState = prev.callState;
-            sensor.hub.callEndedAt = prev.callEndedAt;
+            sensor.hub.callSampleAt = prev.callSampleAt;
         }
         this.telemetry = sensor;
         if (!sensor.instruments) this._charging(null);
@@ -729,6 +784,7 @@ class ClusterFullview extends EventEmitter {
                 targets.includes('panel:1920x720') && safePanel(this.dir);
             if (!this.supported) return this._state('unavailable');
             this.retryAt = 0;
+            cr.callPriority(this.telemetry.hub.callStatus());
             this._poll();
         });
         cr.on('disconnected', () => {
@@ -819,14 +875,7 @@ class ClusterFullview extends EventEmitter {
         return this.values.mapHostMode === 'tall_panel' ||
             (this.values.mapHostMode === 'fullview_dials' && !!(this.cr && this.cr.g30) && !this.rejected);
     }
-    _call() {
-        const hub = this.telemetry.hub;
-        return hub.callState > 0 || (hub.callEndedAt > 0 && Date.now() - hub.callEndedAt < 2000);
-    }
     _holdFull() {
-        // Ringing and the two-second hang-up guard are audio transitions.
-        // Leave the selected G30 video reservation on the panel. Keep the
-        // existing yielding policy for all other layouts and BMW warnings.
         return this.values.mapHostMode === 'fullview_dials' && this._wantsFull();
     }
     _update(text) {
@@ -836,10 +885,10 @@ class ClusterFullview extends EventEmitter {
         try { feed = JSON.parse(fs.readFileSync(this.statusFile, 'utf8')) || {}; } catch (_) {}
         const off = this.cluster() === false || feed.cluster === 0;
         const busy = /^layer \d+ \w+ of id7_cockpit_plus on panel, [^\n]*: shown(?:\s|$)/m.test(text);
-        if (off || busy || (this._call() && !this._holdFull())) {
+        if (off || busy) {
             this._release();
             this.busy = busy || off;
-            return this._state(off ? 'off' : busy ? 'conflict' : 'call');
+            return this._state(off ? 'off' : 'conflict');
         }
         this.busy = false;
         if (this._yieldPanel()) return;
@@ -856,7 +905,7 @@ class ClusterFullview extends EventEmitter {
         const px = feather(this.values);
         const view = this.values.mapHostMode === 'tall_panel' ? TALL : HOST;
         if (this.anchor && !full) this._release();
-        if (feed.state === 'unsupported' || (feed.state === 'error' && !(this._holdFull() && this.anchor && this._call()))) {
+        if (feed.state === 'unsupported' || feed.state === 'error') {
             this._release();
             return this._state('waiting', feed.state);
         }
@@ -906,8 +955,8 @@ class ClusterFullview extends EventEmitter {
             w:4, h:4, z:1, contend:false, yield:true, visible:true });
         return this.anchor && cr.pixels(this.anchor, null, Buffer.alloc(64));
     }
-    _yieldPanel() {
-        const cr = this.cr, reason = this.priority && this.priority.reason();
+    _yieldPanel(pending = this.telemetry.hub.callStatus().pending) {
+        const cr = this.cr, reason = (this.priority && this.priority.reason()) || (pending && 'call');
         if (!reason) {
             if (!this.paused) return false;
             // The producer can remain idle for as long as PAUSE is in
@@ -930,6 +979,7 @@ class ClusterFullview extends EventEmitter {
             return true;
         }
         if (!this.paused) {
+            this.trace('popup');
             this.restore = null;
             this._hide();
             this.video = this.live = false;
@@ -958,12 +1008,14 @@ class ClusterFullview extends EventEmitter {
     }
     _draw() {
         if (!this.cr || !this.cr.ready || !this.telemetry || !this.supported) return;
+        const call = this.telemetry.hub.callStatus();
+        this.cr.callPriority(call);
         if (this.busy || mono() < this.retryAt) return;
-        if (this.cluster() === false || (this._call() && !this._holdFull())) {
+        if (this.cluster() === false) {
             if (this.anchor || this.renderer) this._release();
             return;
         }
-        if (this._yieldPanel()) return;
+        if (this._yieldPanel(call.pending)) return;
         if (this.anchor && !this._wantsFull()) {
             this._release();
             return;

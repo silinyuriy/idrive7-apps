@@ -1445,17 +1445,20 @@ function decodeCallState(v) {
         return null;
     }
     if (typeof v === 'number' && isFinite(v)) {
-        const n = Math.round(v);
+        const n = Number.isInteger(v) ? v : -1;
         return (n >= 0 && n <= 4) ? n : null;
     }
     const s = String(v).trim().toUpperCase();
     if (!s) return null;
     if (/^[0-4]$/.test(s)) return Number(s);
-    if (s.indexOf('DISCONNECT') !== -1 || s === 'IDLE' || s === 'NONE' || s === 'NO_CALL') return 0;
-    if (s.indexOf('INCOMING') !== -1 || s.indexOf('RING') !== -1 || s.indexOf('ALERT') !== -1) return 1;
-    if (s.indexOf('ACTIVE') !== -1 || s.indexOf('CONNECT') !== -1 || s.indexOf('TALK') !== -1) return 2;
-    if (s.indexOf('DIAL') !== -1 || s.indexOf('OUTGOING') !== -1 || s.indexOf('CALLING') !== -1) return 3;
-    if (s.indexOf('HELD') !== -1 || s.indexOf('HOLD') !== -1) return 4;
+    // A qualified state can include both direction and disposition.
+    // In particular, CONNECTING is still setup, CONNECTED is an answer.
+    if (/DISCONNECT|(?:^|[_. ])(?:IDLE|NONE|INACTIVE|NOT_ACTIVE|NO_CALL|REJECTED|DECLINED|CANCELLED|CANCELED|ENDED|NOT_CONNECTED|UNANSWERED|MISSED)$/.test(s)) return 0;
+    if (/WAITING|RINGING|ALERTING/.test(s)) return 1;
+    if (/HELD|HOLD/.test(s)) return 4;
+    if (/ACTIVE|CONNECTED|ANSWERED|TALK/.test(s) || /(?:^|[_. ])CONNECT$/.test(s)) return 2;
+    if (/INCOMING|RING|ALERT/.test(s)) return 1;
+    if (/DIAL|OUTGOING|CALLING|CONNECTING/.test(s)) return 3;
     return null;
 }
 
@@ -1478,8 +1481,7 @@ class SignalHub {
         this.onSpeedChange = null;
         this.onCallStateChange = null;
         this.callState = 0;
-        this.callStateChangedAt = 0;
-        this.callEndedAt = 0;
+        this.callSampleAt = 0;
         this.live = { tpms: {}, brakeRestVal: null, rawBraking: null };
         this._bdsGbxFirst = null;
         this._bdsGbxMoved = false;
@@ -2033,15 +2035,9 @@ class SignalHub {
                 const st = decodeCallState(v);
                 if (st === null) return;
                 const prev = this.callState;
+                this.callSampleAt = Date.now();
                 if (st === prev) return;
-                const now = Date.now();
                 this.callState = st;
-                this.callStateChangedAt = now;
-                if (st === 0 && prev > 0) {
-                    this.callEndedAt = now;
-                } else if (st > 0) {
-                    this.callEndedAt = 0;
-                }
                 if (typeof this.onCallStateChange === 'function') {
                     try { this.onCallStateChange(st, prev); } catch (e) { /* ignore listener error */ }
                 }
@@ -2439,19 +2435,21 @@ class SignalHub {
         const settingsObj = this.ctx.settings && this.ctx.settings.values ? this.ctx.settings.values : {};
         return resolveUnits(settingsObj, this.detectedUnits());
     }
+    // Only the unanswered card owns the displays. A connected or held
+    // call keeps navigation live. A new waiting call can claim them again.
+    callStatus(now = Date.now()) {
+        const state = this.callState;
+        if (this.callSampleAt > 0 && now - this.callSampleAt > 120000)
+            return { state: 0, pending: false, connected: false };
+        return { state, pending: state === 1 || state === 3, connected: state === 2 || state === 4 };
+    }
+
     snapshot(nowMs) {
         const now = typeof nowMs === 'number' && isFinite(nowMs) ? nowMs : Date.now();
         const demoMode = (this.ctx.settings && this.ctx.settings.get('demo')) || 'auto';
         const probeRemainingSec = this.probe.untilMs > now ? Math.ceil((this.probe.untilMs - now) / 1000) : 0;
 
-        const rawCallState = this.callState || 0;
-        const callRingingStale = (rawCallState === 1 || rawCallState === 3) &&
-            this.callStateChangedAt > 0 && (now - this.callStateChangedAt) > 120000;
-        const effCallState = callRingingStale ? 0 : rawCallState;
-        const callActive = effCallState > 0;
-        const callRinging = effCallState === 1 || effCallState === 3;
-        const callEndedAt = this.callEndedAt || 0;
-        const callHoldActive = callActive || (callEndedAt > 0 && now >= callEndedAt && (now - callEndedAt) < 2000);
+        const call = this.callStatus(now);
         const l = this.live;
         const ipcFresh = this.ipc.active;
         const speedKmh = l.speedKmh !== undefined ? l.speedKmh : null;
@@ -2624,11 +2622,9 @@ class SignalHub {
             iatC: l.iatC !== undefined ? l.iatC : null,
             xdriveFrontPct: l.xdriveFrontPct !== undefined ? l.xdriveFrontPct : null,
             tpms: l.tpms || {},
-            callState: effCallState,
-            callActive,
-            callRinging,
-            callEndedAt,
-            callHoldActive,
+            callState: call.state,
+            callActive: call.state > 0,
+            callRinging: call.pending,
             smeAnswered: this.uds.smeAnswered,
             ipcActive: ipcFresh,
             demo: false,
